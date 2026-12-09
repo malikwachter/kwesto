@@ -101,6 +101,20 @@
     </form>
   </dialog>
 
+  <!-- Our own popup instead of the browser's confirm()/prompt(), filled by ask() in app.js.
+       The class on <dialog> (info, warn, danger) sets the color: how serious the question is. -->
+  <dialog id="ask">
+    <form method="dialog" class="card">
+      <h2 id="ask-title"></h2>
+      <p id="ask-text"></p>
+      <input id="ask-input" maxlength="30" autocomplete="off" hidden>
+      <div class="row">
+        <button type="button" class="btn grey" id="ask-cancel" data-i18n="cancel"></button>
+        <button class="btn" value="ok" id="ask-ok"></button>
+      </div>
+    </form>
+  </dialog>
+
   <div id="toasts"></div>
 
   <script src="/i18n.js"></script>

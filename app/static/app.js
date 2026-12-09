@@ -57,6 +57,31 @@ function bar(value, max, kind = "", text = "") {
 const stars = (w) => `<span class="stars">${"★".repeat(w)}</span>`;
 const petName = (p) => p.name || t("pet." + p.species);
 
+// Our own popup instead of confirm()/prompt(), so it looks like the rest of the app.
+// level: "info" (a plain question), "warn" (think twice), "danger" (cannot be undone).
+// Returns a Promise: true/false, or, when `value` is given, the typed text (null = cancelled).
+// Use it with await: if (await ask(t("confirm.delete"))) { … }
+function ask(text, { level = "warn", value = null } = {}) {
+  const box = $("#ask");
+  const input = $("#ask-input");
+  box.className = level;
+  $("#ask-title").textContent = t("ask." + level);
+  $("#ask-text").textContent = text;
+  $("#ask-ok").textContent = t(level === "danger" ? "ask.ok_danger" : "ok");
+  $("#ask-ok").className = "btn" + (level === "danger" ? " red" : "");
+  input.hidden = value === null;
+  input.value = value ?? "";
+  box.returnValue = "";
+  box.showModal();
+  // Danger: the cursor starts on "Cancel", so a quick Enter never does the irreversible thing.
+  (value !== null ? input : level === "danger" ? $("#ask-cancel") : $("#ask-ok")).focus();
+  return new Promise((resolve) => box.addEventListener("close", () => {
+    const ok = box.returnValue === "ok";   // Esc and "Cancel" leave returnValue empty
+    resolve(value === null ? ok : (ok && input.value.trim()) || null);
+  }, { once: true }));
+}
+$("#ask-cancel").addEventListener("click", () => $("#ask").close(""));
+
 // ------------------------------------------------------------------ Drawing
 function draw() {
   $("#login").hidden = true;
@@ -408,10 +433,10 @@ document.addEventListener("click", async (e) => {
     case "close-dialog": dialog.close(); break;
     case "check": await run(`/api/quests/${id}/check`); break;
     case "delete":
-      if (confirm(t("confirm.delete"))) await run(`/api/quests/${id}/delete`);
+      if (await ask(t("confirm.delete"))) await run(`/api/quests/${id}/delete`);
       break;
     case "close-day":
-      if (confirm(t("confirm.close_day"))) {
+      if (await ask(t("confirm.close_day"))) {
         await run("/api/close-day");
         Battle.open();
       }
@@ -425,16 +450,16 @@ document.addEventListener("click", async (e) => {
     case "reward-delete": await run(`/api/rewards/${id}/delete`); break;
     case "pause-remove": await run("/api/pauses", { day: id, on: false }); break;
     case "pet-name": {
-      const name = prompt(t("prompt.pet_name"), petName(S.pet));
+      const name = await ask(t("prompt.pet_name"), { level: "info", value: petName(S.pet) });
       if (name) await run("/api/pet/name", { name });
       break;
     }
     case "dev-enable":
-      if (confirm(t("confirm.dev_enable"))) await run("/api/dev/enable");
+      if (await ask(t("confirm.dev_enable"), { level: "danger" })) await run("/api/dev/enable");
       break;
     case "dev": await run(`/api/dev/${id}`, { step: el.dataset.step, item: $("#dev-item").value }); break;
     case "dev-reset":
-      if (confirm(t("confirm.dev_reset"))) await run("/api/dev/reset");
+      if (await ask(t("confirm.dev_reset"), { level: "danger" })) await run("/api/dev/reset");
       break;
     case "logout": await api("/api/logout", {}); showLogin(); break;
     case "language":

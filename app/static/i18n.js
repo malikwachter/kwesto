@@ -12,6 +12,11 @@ const STRINGS = {
     "login.go": "Let's go",
     "logout": "Log out",
     "cancel": "Cancel",
+    "ok": "OK",
+    "ask.info": "Question",
+    "ask.warn": "Are you sure?",
+    "ask.danger": "⚠ Cannot be undone",
+    "ask.ok_danger": "Yes, for good",
     "create": "Create",
 
     "tab.quests": "Quests",
@@ -311,6 +316,11 @@ const STRINGS = {
     "login.go": "Los geht's",
     "logout": "Abmelden",
     "cancel": "Abbrechen",
+    "ok": "OK",
+    "ask.info": "Frage",
+    "ask.warn": "Sicher?",
+    "ask.danger": "⚠ Nicht rückgängig zu machen",
+    "ask.ok_danger": "Ja, endgültig",
     "create": "Anlegen",
 
     "tab.quests": "Quests",
