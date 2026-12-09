@@ -194,12 +194,16 @@ function questRow(q) {
   if (q.kind === "daily" && q.streak > 0) meta += " · " + t("quest.streak", { days: q.streak });
   if (q.pending) meta += " · " + t("quest.pending", { changes: pendingText(q.pending) });
   const locked = !q.due_today || (q.kind === "daily" && S.closed);
-  return `<div class="${classes}">
-    <button class="check" data-action="check" data-id="${q.id}" ${locked ? "disabled" : ""}>${q.done ? "✓" : ""}</button>
-    <div class="title">${esc(q.title)}<div class="meta">${stars(q.weight)} ${esc(meta)}</div></div>
-    ${q.checklist.length ? checklistButton(q) : ""}
-    <button class="x" data-action="edit" data-id="${q.id}" title="${t("quest.edit")}">✎</button>
-    <button class="x" data-action="delete" data-id="${q.id}" title="${t("quest.delete")}">✕</button>
+  // Title on its own line across the full width, so long titles don't get squeezed by the buttons.
+  return `<div class="${classes} stacked">
+    <div class="title">${esc(q.title)}</div>
+    <div class="quest-line">
+      <button class="check" data-action="check" data-id="${q.id}" ${locked ? "disabled" : ""}>${q.done ? "✓" : ""}</button>
+      <div class="meta">${stars(q.weight)} ${esc(meta)}</div>
+      ${q.checklist.length ? checklistButton(q) : ""}
+      <button class="x" data-action="edit" data-id="${q.id}" title="${t("quest.edit")}">✎</button>
+      <button class="x" data-action="delete" data-id="${q.id}" title="${t("quest.delete")}">✕</button>
+    </div>
   </div>`;
 }
 
