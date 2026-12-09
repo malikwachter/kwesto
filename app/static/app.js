@@ -201,6 +201,7 @@ function questRow(q) {
     parts.push(q.due ? t(q.overdue ? "quest.overdue_since" : "quest.due", { date: fmtDate(q.due) }) : t("quest.no_date"));
   }
   if (q.source === "ha") parts.push("HA");
+  if (q.habit_id) parts.push(t("quest.plan_of"));   // a habit's plan: checking it taps the habit
   if (q.kind === "daily" && q.streak > 0) parts.push(t("quest.streak", { days: q.streak }));
   if (q.pending) parts.push(t("quest.pending", { changes: pendingText(q.pending) }));
   const meta = stars(q.weight) + " " + parts.map((p) => `<span>${esc(p)}</span>`).join(" · ");
@@ -225,6 +226,7 @@ function habitRow(q) {
   const classes = ["quest", "stacked", q.taps && (q.bad ? "slipped" : "tapped")].filter(Boolean).join(" ");
   const parts = [t(q.bad ? "habit.bad" : "habit.good")];
   if (q.taps) parts.push(t("quest.taps", { n: q.taps }));
+  if (q.has_plan) parts.push(t("habit.has_plan"));
   if (q.streak > 0) parts.push(t(q.bad ? "quest.clean" : "quest.streak", { days: q.streak }));
   if (q.pending) parts.push(t("quest.pending", { changes: pendingText(q.pending) }));
   const meta = stars(q.weight) + " " + parts.map((p) => `<span>${esc(p)}</span>`).join(" · ");
@@ -521,20 +523,34 @@ function startValue() {
 
 let lastMode = "daily", previewTimer = null;
 let editId = null;   // id of the quest being edited, null = new quest
+let planOf = null;   // habit id when the form makes a new plan for it
+let planMode = false;   // the form shows a habit's plan (new or existing): title and weight are the habit's
 
 // One form for both: new quest (q = null) or editing q. Editing keeps the kind and
 // the start date, and fills in the planned values if there are any (they win tomorrow).
-function openQuestForm(q) {
+// With `habit` it makes a new plan for that habit: a daily that shows and counts as the habit.
+function openQuestForm(q, habit = null) {
   const f = questForm;
   editId = q ? q.id : null;
+  planOf = habit ? habit.id : null;
+  planMode = !!habit || !!(q && q.habit_id);
   const set = (el, key) => { el.dataset.i18n = key; el.textContent = t(key); };
-  set($("#quest-form-title"), q ? "edit.title" : "new.title");
+  set($("#quest-form-title"), habit ? "plan.title" : q ? "edit.title" : "new.title");
   set($("#quest-form-ok"), q ? "save" : "create");
   $("#edit-hint").hidden = !q;
   $("#start-fields").hidden = !!q;
   $("#quest-delete").hidden = !q;   // deleting only makes sense for an existing quest
-  f.querySelectorAll("[name=kind], [name=bad]").forEach((r) => (r.disabled = !!q));   // kind and good/bad stay
-  if (q) {
+  f.querySelectorAll("[name=kind], [name=bad]").forEach((r) => (r.disabled = !!q || planMode));   // kind and good/bad stay
+  f.querySelectorAll("[name=weight]").forEach((r) => (r.disabled = planMode));
+  f.title.disabled = planMode;
+  $("#plan-hint").hidden = !planMode;
+  $("#quest-plan").hidden = !(q && q.kind === "habit" && !q.bad && !q.has_plan);
+  if (habit) {
+    f.title.value = habit.title;
+    f.kind.value = "daily";
+    f.weight.value = String(habit.weight);
+    f.due.value = "";
+  } else if (q) {
     const p = q.pending || {};
     const rhythm = p.rhythm ?? q.rhythm;
     f.title.value = q.title;
@@ -553,7 +569,7 @@ function openQuestForm(q) {
   $("#checklist-new").value = "";
   drawChecklistEdit();
   updateForm();
-  dialog.showModal();
+  if (!dialog.open) dialog.showModal();   // "plan it" switches the open form, so it may already be shown
   f.title.focus();
 }
 function updateForm() {
@@ -562,7 +578,7 @@ function updateForm() {
   $("#daily-fields").hidden = !daily;
   $("#due-field").hidden = daily || habit;
   $("#habit-fields").hidden = !habit;
-  $("#checklist-fields").hidden = habit;   // a habit is a single tap, no steps
+  $("#checklist-fields").hidden = habit || planMode;   // a habit is a single tap, no steps
   const mode = f.rmode.value;
   // Switching to "advanced": take over the rhythm chosen so far as text
   if (mode === "advanced" && lastMode !== "advanced") f.expression.value = expressionFromButtons(lastMode);
@@ -597,7 +613,7 @@ questForm.addEventListener("submit", async (e) => {
   const daily = f.kind.value === "daily", todo = f.kind.value === "todo";
   addFormItem();   // text still typed in the "add" field counts too
   const values = {
-    checklist: f.kind.value === "habit" ? null : formItems,
+    checklist: f.kind.value === "habit" || planMode ? null : formItems,
     title: f.title.value, weight: Number(f.weight.value),
     rhythm: daily ? expressionFromButtons() : null,
     due: todo ? f.due.value || null : null,
@@ -605,7 +621,7 @@ questForm.addEventListener("submit", async (e) => {
   const r = editId
     ? await run(`/api/quests/${editId}/edit`, values)
     : await run("/api/quests", { ...values, kind: f.kind.value, start: daily ? startValue() : null,
-                                 bad: f.bad.value === "1" });
+                                 bad: f.bad.value === "1", habit_id: planOf });
   if (r) { dialog.close(); f.title.value = ""; f.due.value = ""; }
 });
 
@@ -655,6 +671,7 @@ document.addEventListener("click", async (e) => {
   switch (el.dataset.action) {
     case "new": openQuestForm(null); break;
     case "edit": openQuestForm(S.quests.find((q) => q.id === Number(id))); break;
+    case "plan-habit": openQuestForm(null, S.quests.find((q) => q.id === editId)); break;
     case "close-dialog": dialog.close(); break;
     case "check": {
       // An open checklist: ask before ticking everything at once.

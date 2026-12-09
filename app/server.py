@@ -111,7 +111,7 @@ def api_battle_turn(db, uid, now, data, g):
 def api_quest_new(db, uid, now, data, g, source="app"):
     new_id = game.add_quest(db, uid, now, data.get("title"), data.get("kind", "todo"), data.get("weight", 2),
                             data.get("rhythm") or "* * *", data.get("due"), source, data.get("start"),
-                            data.get("checklist"), bool(data.get("bad")))
+                            data.get("checklist"), bool(data.get("bad")), data.get("habit_id"))
     return {"id": new_id}
 
 

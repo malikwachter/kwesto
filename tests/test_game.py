@@ -799,3 +799,67 @@ class TestHabits(Basics):
         game.delete_quest(self.db, UID, self.now, q)
         self.later(days=1)
         self.assertEqual(len(self.plan()["attacks"]), 1)
+
+
+class TestHabitPlans(Basics):
+    """A daily as the firm plan of a good habit: one tap, one count, one streak."""
+    def setUp(self):
+        super().setUp()
+        self.h = game.add_quest(self.db, UID, self.now, "Read", "habit", 2)
+        self.d = game.add_quest(self.db, UID, self.now, "", "daily", 1, habit_id=self.h)
+
+    def plan(self):
+        return json.loads(game.open_battle(self.db, UID)["plan"])
+
+    def row(self, q):
+        return self.db.execute("SELECT * FROM quests WHERE id = ?", (q,)).fetchone()
+
+    def test_checking_the_plan_is_one_tap_on_the_habit(self):
+        game.check_quest(self.db, UID, self.now, self.d)
+        self.assertEqual(game.habit_taps(self.db, self.h, game.game_day(self.now).isoformat()), 1)
+        self.assertEqual(self.p()["xp"], 20)   # paid once, as the habit's tap, not again as a daily
+        game.check_quest(self.db, UID, self.now, self.d)   # unchecking takes the tap back
+        self.assertEqual(self.p()["xp"], 0)
+
+    def test_tapping_the_habit_fulfils_the_plan_and_counts_once(self):
+        game.tap_habit(self.db, UID, self.now, self.h)
+        game.tap_habit(self.db, UID, self.now, self.h)
+        self.later(days=1)
+        plan = self.plan()
+        self.assertEqual(plan["attacks"], [])
+        self.assertEqual(plan["budget"], 2)   # habit and plan are one thing: not 2 + 2
+        self.assertEqual(plan["streak"]["done"], 1)   # the plan counts for the profile streak like a daily
+
+    def test_missed_plan_attacks_with_the_habits_title_and_weight(self):
+        game.edit_quest(self.db, UID, self.now, self.h, "Read a book", 3)
+        self.later(days=1)   # weight 3 counts from today; nothing tapped yesterday
+        game.close_day(self.db, UID, self.now)
+        self.later(days=1)
+        attack = self.plan()["attacks"][0]
+        self.assertEqual((attack["title"], attack["weight"]), ("Read a book", 3))
+
+    def test_one_streak_the_habits(self):
+        game.check_quest(self.db, UID, self.now, self.d)
+        self.later(days=1)
+        self.assertEqual((self.row(self.h)["streak"], self.row(self.d)["streak"]), (1, 0))
+        shown = next(q for q in game.visible_quests(self.db, UID, game.game_day(self.now).isoformat())
+                     if q["id"] == self.d)
+        self.assertEqual((shown["title"], shown["streak"]), ("Read", 1))
+
+    def test_one_plan_per_habit_and_none_for_bad_habits(self):
+        with self.assertRaises(game.GameError):
+            game.add_quest(self.db, UID, self.now, "", "daily", habit_id=self.h)
+        bad = game.add_quest(self.db, UID, self.now, "Smoke", "habit", bad=True)
+        with self.assertRaises(game.GameError):
+            game.add_quest(self.db, UID, self.now, "", "daily", habit_id=bad)
+        game.delete_quest(self.db, UID, self.now, self.d)   # a deleted plan still counts today
+        with self.assertRaises(game.GameError):
+            game.add_quest(self.db, UID, self.now, "", "daily", habit_id=self.h)
+
+    def test_deleting_the_habit_deletes_its_plan(self):
+        game.delete_quest(self.db, UID, self.now, self.h)
+        self.assertIsNotNone(self.row(self.d)["deleted_from"])
+
+    def test_plan_weight_cannot_be_changed_on_its_own(self):
+        game.edit_quest(self.db, UID, self.now, self.d, "Other", 3, "* * 1")
+        self.assertEqual(json.loads(self.row(self.d)["pending"]), {"rhythm": "* * 1", "from": "2026-12-08"})

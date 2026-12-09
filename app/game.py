@@ -248,14 +248,19 @@ def clean_rhythm(rhythm_expr):
 
 
 def add_quest(db, uid, now, title, kind, weight=2, rhythm_expr="* * *", due=None, source="app", start=None,
-              checklist=None, bad=False):
+              checklist=None, bad=False, habit_id=None):
     """Creates a quest. Dailies get a rhythm (see rhythm.py) and a date from which
-    they count and cause damage when missed. Habits are good or bad (`bad`) and are tapped, not checked."""
+    they count and cause damage when missed. Habits are good or bad (`bad`) and are tapped, not checked.
+    With `habit_id` the daily becomes the firm plan of that habit (see plan_parent)."""
+    today = game_day(now).isoformat()
+    if habit_id is not None:
+        parent = plan_parent(db, uid, today, habit_id)
+        kind, title, weight, checklist = "daily", parent["title"], parent["weight"], None
+        habit_id = parent["id"]
     title = clean_title(title)
     if kind not in ("daily", "todo", "habit"):
         raise GameError("error.bad_kind")
     weight = clean_weight(weight)
-    today = game_day(now).isoformat()
     if kind == "daily":
         rhythm_expr = clean_rhythm(rhythm_expr)
         start = start or today
@@ -272,12 +277,37 @@ def add_quest(db, uid, now, title, kind, weight=2, rhythm_expr="* * *", due=None
     if kind == "habit":
         checklist = None   # a habit is one tap, a list of steps makes no sense there
     cur = db.execute(
-        "INSERT INTO quests (user_id, title, kind, weight, rhythm, start_day, due, created_day, source, bad)"
-        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        (uid, title, kind, weight, rhythm_expr, start, due or None, today, source, int(kind == "habit" and bool(bad))))
+        "INSERT INTO quests (user_id, title, kind, weight, rhythm, start_day, due, created_day, source, bad, habit_id)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (uid, title, kind, weight, rhythm_expr, start, due or None, today, source, int(kind == "habit" and bool(bad)),
+         habit_id))
     set_checklist(db, cur.lastrowid, checklist)
     db.commit()
     return cur.lastrowid
+
+
+def plan_parent(db, uid, today, habit_id):
+    """A daily can be the firm plan of a good habit ("read on Mon, Wed, Fri"). Checking it is a tap
+    on the habit, so nothing is counted twice. Only one plan per habit: otherwise one tap would
+    fulfil two dailies and fill the battle budget twice. A plan deleted today still counts today,
+    so a new one has to wait until tomorrow. Bad habits get no plan ("smoke on Mondays" makes no sense)."""
+    p = db.execute("SELECT * FROM quests WHERE id = ? AND user_id = ? AND kind = 'habit' AND deleted_from IS NULL",
+                   (habit_id, uid)).fetchone()
+    if not p or p["bad"]:
+        raise GameError("error.plan_parent")
+    if db.execute("SELECT 1 FROM quests WHERE habit_id = ? AND (deleted_from IS NULL OR deleted_from > ?)",
+                  (p["id"], today)).fetchone():
+        raise GameError("error.plan_exists")
+    return p
+
+
+def with_habit(db, q):
+    """A habit's plan has no title, weight or streak of its own: it shows and counts with its habit's.
+    So renaming or reweighting the habit changes the plan too, and there is only one streak."""
+    if not q["habit_id"]:
+        return q
+    h = db.execute("SELECT title, weight, streak, best_streak FROM quests WHERE id = ?", (q["habit_id"],)).fetchone()
+    return {**dict(q), **dict(h)}
 
 
 def scheduled_on(quest, day):
@@ -290,6 +320,8 @@ def scheduled_on(quest, day):
 def is_done(db, quest, day):
     if quest["kind"] == "todo":
         return quest["done_day"] is not None
+    if quest["habit_id"]:   # a habit's plan is done as soon as the habit was tapped that day, either way
+        return habit_taps(db, quest["habit_id"], day) > 0
     return db.execute("SELECT 1 FROM completions WHERE quest_id = ? AND day = ?",
                       (quest["id"], day)).fetchone() is not None
 
@@ -314,6 +346,8 @@ def check_quest(db, uid, now, quest_id, done=None):
             raise GameError("error.day_closed", hour=DAY_CHANGE_HOUR)
         if not scheduled_on(q, today):
             raise GameError("error.not_due_today")
+        if q["habit_id"]:   # checking a habit's plan is one tap on the habit (its reward, its streak)
+            return tap_habit(db, uid, now, q["habit_id"], undo=not target)
         if target:
             bonus_xp, bonus_gold = streak_bonus(q)
             db.execute("INSERT INTO completions (quest_id, day, bonus_xp, bonus_gold) VALUES (?, ?, ?, ?)",
@@ -396,6 +430,9 @@ def delete_quest(db, uid, now, quest_id):
     tomorrow = (game_day(now) + timedelta(days=1)).isoformat()
     db.execute("UPDATE quests SET deleted_from = ? WHERE id = ? AND user_id = ? AND deleted_from IS NULL",
                (tomorrow, quest_id, uid))
+    # A habit takes its plan along: a plan without its habit could never be done.
+    db.execute("UPDATE quests SET deleted_from = ? WHERE habit_id = ? AND user_id = ? AND deleted_from IS NULL",
+               (tomorrow, quest_id, uid))
     db.commit()
 
 
@@ -410,6 +447,8 @@ def edit_quest(db, uid, now, quest_id, title, weight, rhythm_expr=None, due=None
                    (quest_id, uid)).fetchone()
     if not q:
         raise GameError("error.quest_not_found")
+    if q["habit_id"]:   # a habit's plan: title and weight come from the habit, only the rhythm is its own
+        title, weight = q["title"], q["weight"]
     wanted = {"weight": clean_weight(weight)}
     if q["kind"] == "daily":
         wanted["rhythm"] = clean_rhythm(rhythm_expr)
@@ -541,7 +580,10 @@ def day_balance(db, uid, day):
     streak status in the app (then for today, while it is still running).
     attacks = due but not done, hits = done; planned/done = sum of weights."""
     attacks, hits, planned, done = [], [], 0, 0
-    for q in db.execute("SELECT * FROM quests WHERE user_id = ?", (uid,)).fetchall():
+    rows = [with_habit(db, q) for q in db.execute("SELECT * FROM quests WHERE user_id = ?", (uid,)).fetchall()]
+    # Habits with a plan for this day: the plan counts for them, so a tap fills the budget only once.
+    planned_habits = {q["habit_id"] for q in rows if q["habit_id"] and counts_on(q, day) and scheduled_on(q, day)}
+    for q in rows:
         if not counts_on(q, day):
             continue
         w = q["weight"]
@@ -553,7 +595,7 @@ def day_balance(db, uid, day):
                 for _ in range(min(taps, HABIT_BAD_MAX_ATTACKS)):
                     attacks.append(q)   # every tap one attack, worth as much as a missed quest of this weight
                     planned += w
-            else:
+            elif q["id"] not in planned_habits:
                 hits.append(q)   # once a day, however often tapped. Like a to-do without a date:
                 # it fills the budget but is not "planned", so it cannot water down tonight's attacks.
         elif q["kind"] == "daily":
@@ -602,11 +644,11 @@ def settle_quest_streaks(db, attacks, hits):
     """At the day change: every daily's own streak, +1 if done, 0 if missed.
     Days a quest is not scheduled are not in attacks/hits, so they change nothing."""
     for q in hits:
-        if q["kind"] == "daily":
+        if q["kind"] == "daily" and not q["habit_id"]:   # a habit's plan has no streak, the habit has it
             db.execute("UPDATE quests SET streak = streak + 1, best_streak = MAX(best_streak, streak + 1)"
                        " WHERE id = ?", (q["id"],))
     for q in attacks:
-        if q["kind"] == "daily":
+        if q["kind"] == "daily" and not q["habit_id"]:
             db.execute("UPDATE quests SET streak = 0 WHERE id = ?", (q["id"],))
 
 
@@ -877,6 +919,8 @@ def restore_streak(db, uid, now, attack, messages):
     Days the quest was kept up since then count on top, so: current streak + old streak."""
     old = attack.get("streak", 0)   # battles from before quest streaks have no value: nothing to restore
     q = db.execute("SELECT * FROM quests WHERE id = ? AND user_id = ?", (attack.get("quest_id"), uid)).fetchone()
+    if q and q["habit_id"]:   # a habit's plan: its streak is the habit's
+        q = db.execute("SELECT * FROM quests WHERE id = ?", (q["habit_id"],)).fetchone()
     if not old or not q:
         return
     days = q["streak"] + old
@@ -1107,11 +1151,13 @@ def visible_quests(db, uid, today):
                          " ORDER BY kind, weight DESC, id", (uid,)):
         if q["kind"] == "todo" and q["done_day"] and q["done_day"] < today:
             continue   # hide old completed to-dos
-        d = dict(q)
+        d = dict(with_habit(db, q))
         d["done"] = is_done(db, q, today)
         if q["kind"] == "habit":
             d["taps"] = habit_taps(db, q["id"], today)
             d["done"] = not q["bad"] and d["taps"] > 0
+            d["has_plan"] = db.execute("SELECT 1 FROM quests WHERE habit_id = ? AND deleted_from IS NULL",
+                                       (q["id"],)).fetchone() is not None
         d["due_today"] = q["kind"] == "todo" or scheduled_on(q, today)
         d["rhythm_parts"] = rhythm.describe(q["rhythm"]) if q["kind"] == "daily" else None
         d["starts_later"] = q["kind"] == "daily" and (q["start_day"] or "") > today

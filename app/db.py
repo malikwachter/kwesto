@@ -52,7 +52,8 @@ CREATE TABLE IF NOT EXISTS quests (
     streak       INTEGER NOT NULL DEFAULT 0,         -- dailies only: scheduled days done in a row
     best_streak  INTEGER NOT NULL DEFAULT 0,
     pending      TEXT,                               -- planned changes as JSON, count from "from" on (game.edit_quest)
-    bad          INTEGER NOT NULL DEFAULT 0          -- habits only: 1 = a bad habit (tapping it costs), 0 = a good one
+    bad          INTEGER NOT NULL DEFAULT 0,         -- habits only: 1 = a bad habit (tapping it costs), 0 = a good one
+    habit_id     INTEGER REFERENCES quests(id)       -- dailies only: the firm plan of this good habit (game.add_quest)
 );
 
 -- Checklist items of a quest (game.set_checklist). Only a help for the player: no XP of their own.
@@ -221,6 +222,9 @@ def upgrade(db):
     # a CHECK, so the quests table is built anew from SCHEMA and the rows are copied over.
     if "'habit'" not in db.execute("SELECT sql FROM sqlite_master WHERE name = 'quests'").fetchone()["sql"]:
         rebuild_quests(db)
+    # 2026-12: a daily can be the plan of a habit. Empty (NULL) = an ordinary daily, so old rows need nothing.
+    if "habit_id" not in columns(db, "quests"):
+        db.execute("ALTER TABLE quests ADD COLUMN habit_id INTEGER REFERENCES quests(id)")
     db.commit()
 
 
@@ -230,7 +234,7 @@ def rebuild_quests(db):
     because completions and checklist point at it. Ids stay the same, so they still fit."""
     start = SCHEMA.index("CREATE TABLE IF NOT EXISTS quests")
     create = SCHEMA[start:SCHEMA.index(");", start) + 2].replace("IF NOT EXISTS quests", "quests_new", 1)
-    copy = ", ".join(c for c in columns(db, "quests") if c != "bad")   # old tables have no "bad" yet
+    copy = ", ".join(columns(db, "quests"))   # only the old columns: newer ones ("bad", "habit_id") start empty
     db.commit()   # PRAGMA foreign_keys only works outside a transaction
     db.execute("PRAGMA foreign_keys = OFF")
     db.execute(create)

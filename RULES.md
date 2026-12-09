@@ -31,6 +31,16 @@ A habit is tapped instead of checked off, as often as it happens. When creating 
 - The ↶ button takes one tap back, but only until the day is closed (like dailies). A deleted habit still counts on the day it is deleted. Pause days leave its streak alone.
 - Habits have no checklist and no rhythm. Only title and weight can be edited (weight from tomorrow).
 
+#### Planning a habit firmly
+
+A good habit can get **one plan**: a daily with its own rhythm (e.g. "read on Mon, Wed, Fri"), made with "📅 Plan it firmly" in the habit's form. The plan is the same thing as the habit, so nothing counts twice:
+
+- **Checking the plan = one tap on the habit** (its reward, within the 3 paid taps). Tapping the habit on a plan day fulfils the plan too.
+- On plan days the plan counts in the battle like a daily (planned, missed = attack, done = hit) and the habit adds no second hit.
+- The plan counts for the profile streak 🔥 like any daily.
+- No streak of its own: it shows the habit's streak. Title and weight also come from the habit; only the rhythm is the plan's own.
+- Deleting the habit deletes its plan. A deleted plan still counts today, so a new one is possible from tomorrow. Bad habits get no plan.
+
 ### Rhythm of dailies
 
 Buttons for the usual cases, behind them is an expression like for cron jobs (only about days):
