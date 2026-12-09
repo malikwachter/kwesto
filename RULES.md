@@ -10,10 +10,26 @@ All numbers are tuning knobs at the top of `app/game.py` or in `app/items.py`.
 | **Daily** | according to its rhythm, from its "Starts" day | one boss attack at the end of the day |
 | **To-do with a date** | from the due date on | **one boss attack every day** until done |
 | **To-do without a date** | never | no attack, but completing it gives a hit |
+| **Habit** (good or bad) | never, tap it as often as it happens | not tapping costs nothing |
 
 - Weight: easy ★ (1), medium ★★ (2), important ★★★ (3).
 - Checking off: +10 XP and +4 gold per weight level. Unchecking takes both back.
 - **Starts:** when creating a daily you choose today, tomorrow or a date. From then on it counts and punishes when left open.
+
+### Habits
+
+A habit is tapped instead of checked off, as often as it happens. When creating it you choose **good** (＋) or **bad** (−); that stays fixed.
+
+| | Good habit (e.g. "drank water") | Bad habit (e.g. "doomscrolling") |
+|---|---|---|
+| Tap | +10 XP and +4 gold per weight level, but only for the **first 3 taps** a day | no reward |
+| Battle | counts **once** a day as a hit (its weight fills the budget), however often tapped | **every tap = one boss attack** tonight, like a missed quest of this weight, at most **3** a day |
+| Own streak | 🔥 +1 for every day it was tapped, 0 otherwise | ✨ +1 for every clean day without a tap, 0 otherwise |
+
+- A good habit fills the budget but does not count as "planned", so it cannot water down tonight's attacks from missed quests.
+- Habits never count for the profile streak 🔥: one quick tap must not save a day.
+- The ↶ button takes one tap back, but only until the day is closed (like dailies). A deleted habit still counts on the day it is deleted. Pause days leave its streak alone.
+- Habits have no checklist and no rhythm. Only title and weight can be edited (weight from tomorrow).
 
 ### Rhythm of dailies
 
@@ -31,7 +47,7 @@ Weekday 1 = Monday … 7 = Sunday (0 works too). If day **and** weekday are both
 `1 * 1` = every 1st of the month and every Monday. The form shows the next dates as a preview.
 Not possible (like cron): "every 3 days across month boundaries". `*/3` starts counting again from the 1st in every month.
 - Deleted quests still count on the day they are deleted, so you cannot quickly click away everything open in the evening.
-- Editing a quest (tap the quest card; deleting is in there too): the title changes right away. Weight, rhythm and due date only count **from tomorrow**, so today's battle stays as it was planned (no lighter weight, no rhythm that skips today, no pushing an overdue to-do away tonight). The list shows "from tomorrow: …" until then. Setting a value back cancels the change. The kind (daily/to-do) and the start date cannot be changed; a daily keeps its streak.
+- Editing a quest (tap the quest card; deleting is in there too): the title changes right away. Weight, rhythm and due date only count **from tomorrow**, so today's battle stays as it was planned (no lighter weight, no rhythm that skips today, no pushing an overdue to-do away tonight). The list shows "from tomorrow: …" until then. Setting a value back cancels the change. The kind (daily/to-do/habit, and good/bad) and the start date cannot be changed; a daily keeps its streak.
 - Checklist (optional, in the new/edit form, at most 30 items): the clipboard in the quest row shows the progress and opens the list for ticking. Items give no XP of their own. Ticking the last item completes the quest; taking an item back opens the quest again. Completing the quest with items still open asks first and then ticks them all; taking the quest back leaves the items ticked. Dailies start every day with a fresh list, to-dos keep their ticks. Adding or deleting items counts right away (the battle only looks at the quest itself).
 
 ## Game day and daily battle

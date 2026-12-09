@@ -160,6 +160,7 @@ function drawQuests() {
   const daysLeft = Math.round((new Date(b.end_day) - new Date(S.today)) / 864e5) + 1;
   const dailies = S.quests.filter((q) => q.kind === "daily");
   const todos = S.quests.filter((q) => q.kind === "todo");
+  const habits = S.quests.filter((q) => q.kind === "habit");
   $("#page-quests").innerHTML = `
     ${S.battle_open ? `<div class="battle-call wide"><strong>${t("quests.battle_waiting")}</strong>
         <div class="muted" style="color:inherit">${t("quests.battle_deadline", { date: fmtDate(S.battle_deadline), time: fmtTime(S.battle_deadline) })}</div>
@@ -177,6 +178,10 @@ function drawQuests() {
     <div class="card">
       <h2>${t("quests.todos")}</h2>
       ${todos.map(questRow).join("") || `<p class="muted">${t("quests.nothing_open")}</p>`}
+    </div>
+    <div class="card">
+      <h2>${t("quests.habits")}</h2>
+      ${habits.map(habitRow).join("") || `<p class="muted">${t("quests.no_habits")}</p>`}
     </div>
     <div class="row wide">
       <button class="btn gold big" data-action="new">${t("quests.add")}</button>
@@ -209,6 +214,27 @@ function questRow(q) {
       <button class="check" data-action="check" data-id="${q.id}" ${locked ? "disabled" : ""}>${q.done ? "✓" : ""}</button>
       <div class="meta">${meta}</div>
       ${q.checklist.length ? checklistButton(q) : ""}
+    </div>
+  </div>`;
+}
+
+// A habit looks like a quest card, but instead of a check box it has a tap button (+ or −)
+// that can be pressed several times a day, and a small ↶ to take one tap back.
+// Good habits turn green once tapped, bad ones red. No line through the title: you may tap again.
+function habitRow(q) {
+  const classes = ["quest", "stacked", q.taps && (q.bad ? "slipped" : "tapped")].filter(Boolean).join(" ");
+  const parts = [t(q.bad ? "habit.bad" : "habit.good")];
+  if (q.taps) parts.push(t("quest.taps", { n: q.taps }));
+  if (q.streak > 0) parts.push(t(q.bad ? "quest.clean" : "quest.streak", { days: q.streak }));
+  if (q.pending) parts.push(t("quest.pending", { changes: pendingText(q.pending) }));
+  const meta = stars(q.weight) + " " + parts.map((p) => `<span>${esc(p)}</span>`).join(" · ");
+  const locked = S.closed ? "disabled" : "";   // after "close day" today's taps are fixed (like dailies)
+  return `<div class="${classes}" data-action="edit" data-id="${q.id}" title="${t("quest.edit")}">
+    <div class="title">${esc(q.title)}</div>
+    <div class="quest-line">
+      <button class="check" data-action="tap" data-id="${q.id}" title="${t("quest.tap")}" ${locked}>${q.bad ? "−" : "+"}</button>
+      <div class="meta">${meta}</div>
+      ${q.taps ? `<button class="check undo" data-action="untap" data-id="${q.id}" title="${t("quest.untap")}" ${locked}>↶</button>` : ""}
     </div>
   </div>`;
 }
@@ -507,12 +533,13 @@ function openQuestForm(q) {
   $("#edit-hint").hidden = !q;
   $("#start-fields").hidden = !!q;
   $("#quest-delete").hidden = !q;   // deleting only makes sense for an existing quest
-  f.querySelectorAll("[name=kind]").forEach((r) => (r.disabled = !!q));
+  f.querySelectorAll("[name=kind], [name=bad]").forEach((r) => (r.disabled = !!q));   // kind and good/bad stay
   if (q) {
     const p = q.pending || {};
     const rhythm = p.rhythm ?? q.rhythm;
     f.title.value = q.title;
     f.kind.value = q.kind;
+    f.bad.value = q.bad ? "1" : "0";
     f.weight.value = String(p.weight ?? q.weight);
     f.due.value = ("due" in p ? p.due : q.due) || "";
     // Plain "every day" goes back to its button, anything else is shown as text.
@@ -531,9 +558,11 @@ function openQuestForm(q) {
 }
 function updateForm() {
   const f = questForm;
-  const daily = f.kind.value === "daily";
+  const daily = f.kind.value === "daily", habit = f.kind.value === "habit";
   $("#daily-fields").hidden = !daily;
-  $("#due-field").hidden = daily;
+  $("#due-field").hidden = daily || habit;
+  $("#habit-fields").hidden = !habit;
+  $("#checklist-fields").hidden = habit;   // a habit is a single tap, no steps
   const mode = f.rmode.value;
   // Switching to "advanced": take over the rhythm chosen so far as text
   if (mode === "advanced" && lastMode !== "advanced") f.expression.value = expressionFromButtons(lastMode);
@@ -565,17 +594,18 @@ questForm.addEventListener("input", (e) => { if (e.target.name === "expression")
 questForm.addEventListener("submit", async (e) => {
   e.preventDefault();
   const f = questForm;
-  const daily = f.kind.value === "daily";
+  const daily = f.kind.value === "daily", todo = f.kind.value === "todo";
   addFormItem();   // text still typed in the "add" field counts too
   const values = {
-    checklist: formItems,
+    checklist: f.kind.value === "habit" ? null : formItems,
     title: f.title.value, weight: Number(f.weight.value),
     rhythm: daily ? expressionFromButtons() : null,
-    due: daily ? null : f.due.value || null,
+    due: todo ? f.due.value || null : null,
   };
   const r = editId
     ? await run(`/api/quests/${editId}/edit`, values)
-    : await run("/api/quests", { ...values, kind: f.kind.value, start: daily ? startValue() : null });
+    : await run("/api/quests", { ...values, kind: f.kind.value, start: daily ? startValue() : null,
+                                 bad: f.bad.value === "1" });
   if (r) { dialog.close(); f.title.value = ""; f.due.value = ""; }
 });
 
@@ -634,6 +664,8 @@ document.addEventListener("click", async (e) => {
       await run(`/api/quests/${id}/check`);
       break;
     }
+    case "tap": await run(`/api/quests/${id}/tap`); break;
+    case "untap": await run(`/api/quests/${id}/tap`, { undo: true }); break;
     case "checklist": checklistId = Number(id); drawChecklist(); $("#checklist-dialog").showModal(); break;
     case "close-checklist": $("#checklist-dialog").close(); break;
     case "item-check": await run(`/api/checklist/${id}/check`); drawChecklist(); break;

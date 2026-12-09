@@ -40,7 +40,7 @@ CREATE TABLE IF NOT EXISTS quests (
     id           INTEGER PRIMARY KEY,
     user_id      INTEGER NOT NULL DEFAULT 1,
     title        TEXT NOT NULL,
-    kind         TEXT NOT NULL CHECK (kind IN ('daily', 'todo')),
+    kind         TEXT NOT NULL CHECK (kind IN ('daily', 'todo', 'habit')),
     weight       INTEGER NOT NULL DEFAULT 2 CHECK (weight BETWEEN 1 AND 3),
     rhythm       TEXT NOT NULL DEFAULT '* * *',     -- dailies only: "day month weekday" like cron (rhythm.py)
     start_day    TEXT,                               -- dailies only: counts (and punishes) from this game day
@@ -51,7 +51,8 @@ CREATE TABLE IF NOT EXISTS quests (
     source       TEXT NOT NULL DEFAULT 'app',        -- 'app' or 'ha'
     streak       INTEGER NOT NULL DEFAULT 0,         -- dailies only: scheduled days done in a row
     best_streak  INTEGER NOT NULL DEFAULT 0,
-    pending      TEXT                                -- planned changes as JSON, count from "from" on (game.edit_quest)
+    pending      TEXT,                               -- planned changes as JSON, count from "from" on (game.edit_quest)
+    bad          INTEGER NOT NULL DEFAULT 0          -- habits only: 1 = a bad habit (tapping it costs), 0 = a good one
 );
 
 -- Checklist items of a quest (game.set_checklist). Only a help for the player: no XP of their own.
@@ -70,6 +71,14 @@ CREATE TABLE IF NOT EXISTS completions (
     day      TEXT NOT NULL,
     bonus_xp   INTEGER NOT NULL DEFAULT 0,   -- streak bonus given, so unchecking takes back exactly that
     bonus_gold INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (quest_id, day)
+);
+
+-- How often a habit was tapped on which game day (game.tap_habit). No row = not tapped.
+CREATE TABLE IF NOT EXISTS habit_taps (
+    quest_id INTEGER NOT NULL REFERENCES quests(id),
+    day      TEXT NOT NULL,
+    taps     INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (quest_id, day)
 );
 
@@ -208,13 +217,34 @@ def upgrade(db):
     # 2026-12: editing quests. Empty (NULL) = nothing planned, so old quests need nothing.
     if "pending" not in columns(db, "quests"):
         db.execute("ALTER TABLE quests ADD COLUMN pending TEXT")
+    # 2026-12: habits. The old CHECK only allowed 'daily' and 'todo', and SQLite cannot change
+    # a CHECK, so the quests table is built anew from SCHEMA and the rows are copied over.
+    if "'habit'" not in db.execute("SELECT sql FROM sqlite_master WHERE name = 'quests'").fetchone()["sql"]:
+        rebuild_quests(db)
     db.commit()
+
+
+def rebuild_quests(db):
+    """The way SQLite recommends: new table, copy, drop the old one, rename the new one.
+    Foreign keys are switched off meanwhile, otherwise dropping the old table would fail
+    because completions and checklist point at it. Ids stay the same, so they still fit."""
+    start = SCHEMA.index("CREATE TABLE IF NOT EXISTS quests")
+    create = SCHEMA[start:SCHEMA.index(");", start) + 2].replace("IF NOT EXISTS quests", "quests_new", 1)
+    copy = ", ".join(c for c in columns(db, "quests") if c != "bad")   # old tables have no "bad" yet
+    db.commit()   # PRAGMA foreign_keys only works outside a transaction
+    db.execute("PRAGMA foreign_keys = OFF")
+    db.execute(create)
+    db.execute(f"INSERT INTO quests_new ({copy}) SELECT {copy} FROM quests")
+    db.execute("DROP TABLE quests")
+    db.execute("ALTER TABLE quests_new RENAME TO quests")
+    db.commit()
+    db.execute("PRAGMA foreign_keys = ON")
 
 
 def delete_game(db, uid):
     """Deletes one account's whole game (dev mode reset, deleting an account). The account itself stays.
-    completions and checklist first: they point at quests, so they must go before the quests do."""
-    for table in ("completions", "checklist"):
+    completions, checklist and habit_taps first: they point at quests, so they must go before the quests do."""
+    for table in ("completions", "checklist", "habit_taps"):
         db.execute(f"DELETE FROM {table} WHERE quest_id IN (SELECT id FROM quests WHERE user_id = ?)", (uid,))
     for table in GAINED_USER_ID + REBUILT_WITH_USER_ID:
         db.execute(f"DELETE FROM {table} WHERE user_id = ?", (uid,))

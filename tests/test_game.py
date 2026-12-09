@@ -719,3 +719,83 @@ class TestChecklist(Basics):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestHabits(Basics):
+    def habit(self, bad=False, weight=2):
+        return game.add_quest(self.db, UID, self.now, "Habit", "habit", weight, bad=bad)
+
+    def tap(self, q, times=1, undo=False):
+        for _ in range(times):
+            game.tap_habit(self.db, UID, self.now, q, undo)
+
+    def plan(self):
+        return json.loads(game.open_battle(self.db, UID)["plan"])
+
+    def streak(self, q):
+        return self.db.execute("SELECT streak FROM quests WHERE id = ?", (q,)).fetchone()["streak"]
+
+    def test_good_habit_pays_only_the_first_taps(self):
+        q = self.habit()
+        self.tap(q, game.HABIT_REWARDED_TAPS + 2)   # no farming: taps 4 and 5 pay nothing
+        self.assertEqual(self.p()["xp"], game.HABIT_REWARDED_TAPS * 20)
+        self.tap(q, undo=True)                      # taking back an unpaid tap takes nothing
+        self.assertEqual(self.p()["xp"], game.HABIT_REWARDED_TAPS * 20)
+        self.tap(q, 4, undo=True)                   # one more undo than there are taps: no harm
+        self.assertEqual(self.p()["xp"], 0)
+
+    def test_good_habit_counts_once_in_the_budget_and_never_dilutes_attacks(self):
+        game.add_quest(self.db, UID, self.now, "Read", "daily", 2)
+        self.tap(self.habit(weight=3), 5)
+        self.later(days=1)
+        plan = self.plan()
+        self.assertEqual(plan["budget"], 3)                 # once, not five times
+        self.assertEqual(plan["attacks"][0]["share"], 1.0)  # the missed daily hurts as much as without the habit
+
+    def test_bad_habit_attacks_once_per_tap_at_most_three_times(self):
+        q = self.habit(bad=True)
+        self.tap(q, 5)
+        self.assertEqual(self.p()["xp"], 0)   # no reward for a bad habit
+        self.later(days=1)
+        self.assertEqual(len(self.plan()["attacks"]), game.HABIT_BAD_MAX_ATTACKS)
+
+    def test_not_tapping_costs_nothing(self):
+        self.habit()
+        self.habit(bad=True)
+        self.later(days=1)
+        self.assertIsNone(game.open_battle(self.db, UID))
+
+    def test_habits_dont_count_for_the_profile_streak(self):
+        game.add_quest(self.db, UID, self.now, "Read", "daily", 2)
+        self.tap(self.habit())
+        self.later(days=1)
+        self.assertEqual(self.plan()["streak"]["done"], 0)   # the tap does not save the day
+
+    def test_own_streak_good_tapped_bad_clean(self):
+        good, bad = self.habit(), self.habit(bad=True)
+        self.tap(good)
+        self.later(days=1)
+        self.assertEqual((self.streak(good), self.streak(bad)), (1, 1))   # tapped / clean day
+        game.close_day(self.db, UID, self.now)                          # day 2: nothing tapped
+        self.later(days=1)
+        self.tap(bad)
+        game.close_day(self.db, UID, self.now)
+        self.assertEqual((self.streak(good), self.streak(bad)), (0, 0))
+
+    def test_no_tapping_after_the_day_is_closed(self):
+        q = self.habit(bad=True)
+        self.tap(q)
+        game.close_day(self.db, UID, self.now)
+        with self.assertRaises(game.GameError):
+            self.tap(q, undo=True)   # you cannot take the bad tap back before the battle
+
+    def test_habits_are_tapped_not_checked(self):
+        with self.assertRaises(game.GameError):
+            game.check_quest(self.db, UID, self.now, self.habit())
+
+    def test_deleted_today_still_attacks_tonight(self):
+        q = self.habit(bad=True)
+        self.tap(q)
+        game.delete_quest(self.db, UID, self.now, q)
+        self.later(days=1)
+        self.assertEqual(len(self.plan()["attacks"]), 1)

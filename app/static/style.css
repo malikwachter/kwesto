@@ -163,6 +163,11 @@ main { padding: 1rem; padding-bottom: 6rem; max-width: 640px; margin: 0 auto; }
   color: var(--green); font-size: 1.3rem; font-weight: 900; cursor: pointer; display: grid; place-items: center;
 }
 .quest.done .check { background: var(--green); color: var(--border); }
+/* Habits: tapped good habit green, tapped bad habit red; the small ↶ button stays plain */
+.quest.tapped .check:not(.undo) { background: var(--green); color: var(--border); }
+.quest.slipped .check:not(.undo) { background: var(--red); color: var(--text); }
+.quest.slipped { border-color: var(--red); }
+.check.undo { width: 28px; height: 28px; font-size: 1rem; color: var(--muted); margin-left: auto; }
 .quest .title { flex: 1; }
 .quest .meta { font-size: .72rem; color: var(--muted); }
 /* Quest list: title on top across the full width, below it a line with check box, info and buttons */

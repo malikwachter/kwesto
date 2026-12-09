@@ -111,7 +111,7 @@ def api_battle_turn(db, uid, now, data, g):
 def api_quest_new(db, uid, now, data, g, source="app"):
     new_id = game.add_quest(db, uid, now, data.get("title"), data.get("kind", "todo"), data.get("weight", 2),
                             data.get("rhythm") or "* * *", data.get("due"), source, data.get("start"),
-                            data.get("checklist"))
+                            data.get("checklist"), bool(data.get("bad")))
     return {"id": new_id}
 
 
@@ -128,6 +128,11 @@ def api_rhythm(db, uid, now, data, g):
 
 def api_check(db, uid, now, data, g):
     return {"messages": game.check_quest(db, uid, now, int(g[0]))}
+
+
+def api_tap(db, uid, now, data, g):
+    """Habits: +1 tap for today, or with {"undo": true} one tap back."""
+    return {"messages": game.tap_habit(db, uid, now, int(g[0]), bool(data.get("undo")))}
 
 
 def api_edit(db, uid, now, data, g):
@@ -270,6 +275,7 @@ ROUTES = [
     ("POST", r"/api/quests", api_quest_new, "app"),
     ("POST", r"/api/rhythm", api_rhythm, "app"),
     ("POST", r"/api/quests/(\d+)/check", api_check, "app"),
+    ("POST", r"/api/quests/(\d+)/tap", api_tap, "app"),
     ("POST", r"/api/quests/(\d+)/edit", api_edit, "app"),
     ("POST", r"/api/quests/(\d+)/delete", api_delete, "app"),
     ("POST", r"/api/checklist/(\d+)/check", api_check_item, "app"),

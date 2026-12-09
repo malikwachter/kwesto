@@ -71,6 +71,12 @@
       <div class="choice">
         <label><input type="radio" name="kind" value="daily" checked><span data-i18n="kind.daily"></span></label>
         <label><input type="radio" name="kind" value="todo"><span data-i18n="kind.todo"></span></label>
+        <label><input type="radio" name="kind" value="habit"><span data-i18n="kind.habit"></span></label>
+      </div>
+      <!-- Habits only: good ones pay when tapped, bad ones attack in the evening battle. -->
+      <div class="choice" id="habit-fields" hidden>
+        <label><input type="radio" name="bad" value="0" checked><span data-i18n="habit.good"></span></label>
+        <label><input type="radio" name="bad" value="1"><span data-i18n="habit.bad"></span></label>
       </div>
       <div class="choice">
         <label><input type="radio" name="weight" value="1"><span data-i18n="weight.1"></span></label>

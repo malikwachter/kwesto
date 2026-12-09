@@ -53,6 +53,8 @@ TURNS_PERFECT_DAY = 0.1         # perfect day: 10 % of the quests as turns, roun
 STREAK_MIN_SHARE = 0.35         # streak: a day counts with 35 % of the due quests done (by count, rounded up, at least 1)
 QUEST_STREAK_BONUS = 0.05       # a daily's own streak: +5 % XP and gold per day …
 QUEST_STREAK_BONUS_MAX = 0.5    # … up to +50 %
+HABIT_REWARDED_TAPS = 3         # a good habit pays XP and gold for the first 3 taps a day (no farming)
+HABIT_BAD_MAX_ATTACKS = 3       # a bad habit attacks once per tap in the evening battle, at most 3 times a day
 # Hint about the next boss attack (pet with x-ray glasses). Hit quality for hint level 3, 2, 1:
 # A miss still gives level 1; a hit from this quality on one level more each (green, gold middle).
 HINT_STEPS = (0.6, 0.9)
@@ -246,11 +248,11 @@ def clean_rhythm(rhythm_expr):
 
 
 def add_quest(db, uid, now, title, kind, weight=2, rhythm_expr="* * *", due=None, source="app", start=None,
-              checklist=None):
+              checklist=None, bad=False):
     """Creates a quest. Dailies get a rhythm (see rhythm.py) and a date from which
-    they count and cause damage when missed."""
+    they count and cause damage when missed. Habits are good or bad (`bad`) and are tapped, not checked."""
     title = clean_title(title)
-    if kind not in ("daily", "todo"):
+    if kind not in ("daily", "todo", "habit"):
         raise GameError("error.bad_kind")
     weight = clean_weight(weight)
     today = game_day(now).isoformat()
@@ -263,12 +265,16 @@ def add_quest(db, uid, now, title, kind, weight=2, rhythm_expr="* * *", due=None
         due = None
     else:
         rhythm_expr, start = "* * *", None
-        if due:
+        if due and kind == "todo":
             date.fromisoformat(due)
+        else:
+            due = None
+    if kind == "habit":
+        checklist = None   # a habit is one tap, a list of steps makes no sense there
     cur = db.execute(
-        "INSERT INTO quests (user_id, title, kind, weight, rhythm, start_day, due, created_day, source)"
-        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        (uid, title, kind, weight, rhythm_expr, start, due or None, today, source))
+        "INSERT INTO quests (user_id, title, kind, weight, rhythm, start_day, due, created_day, source, bad)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (uid, title, kind, weight, rhythm_expr, start, due or None, today, source, int(kind == "habit" and bool(bad))))
     set_checklist(db, cur.lastrowid, checklist)
     db.commit()
     return cur.lastrowid
@@ -295,6 +301,8 @@ def check_quest(db, uid, now, quest_id, done=None):
     q = db.execute("SELECT * FROM quests WHERE id = ? AND user_id = ? AND deleted_from IS NULL", (quest_id, uid)).fetchone()
     if not q:
         raise GameError("error.quest_not_found")
+    if q["kind"] == "habit":
+        raise GameError("error.habit_tap")   # habits are tapped (tap_habit), not checked off
     was = is_done(db, q, today)
     target = (not was) if done is None else bool(done)
     messages = []
@@ -335,6 +343,47 @@ def check_quest(db, uid, now, quest_id, done=None):
     return messages
 
 
+def habit_taps(db, quest_id, day):
+    row = db.execute("SELECT taps FROM habit_taps WHERE quest_id = ? AND day = ?", (quest_id, day)).fetchone()
+    return row["taps"] if row else 0
+
+
+def tap_habit(db, uid, now, quest_id, undo=False):
+    """Taps a habit once (+1 for today) or takes one tap back (undo).
+    Good habit: XP and gold like checking off, but only for the first HABIT_REWARDED_TAPS taps a day.
+    Bad habit: no reward; every tap is a boss attack tonight (day_balance), at most HABIT_BAD_MAX_ATTACKS.
+    Like dailies, today's taps are locked once the day is closed, so you cannot undo them before the battle."""
+    today = game_day(now).isoformat()
+    q = db.execute("SELECT * FROM quests WHERE id = ? AND user_id = ? AND deleted_from IS NULL AND kind = 'habit'",
+                   (quest_id, uid)).fetchone()
+    if not q:
+        raise GameError("error.quest_not_found")
+    if player(db, uid)["settled_until"] >= today:
+        raise GameError("error.day_closed", hour=DAY_CHANGE_HOUR)
+    before = habit_taps(db, q["id"], today)
+    if undo and before == 0:
+        return []
+    after = before - 1 if undo else before + 1
+    db.execute("INSERT OR REPLACE INTO habit_taps (quest_id, day, taps) VALUES (?, ?, ?)", (q["id"], today, after))
+    messages = []
+    if q["bad"]:
+        if not undo:
+            messages.append(msg("msg.habit_bad", attacks=min(after, HABIT_BAD_MAX_ATTACKS), max=HABIT_BAD_MAX_ATTACKS))
+    else:
+        tap = before if undo else after   # the tap that is added or taken back: was it a paid one?
+        if tap <= HABIT_REWARDED_TAPS:
+            xp, gold = XP_PER_WEIGHT * q["weight"], GOLD_PER_WEIGHT * q["weight"]
+            sign = -1 if undo else 1
+            if not undo:
+                messages.append(msg("msg.quest_done", xp=xp, gold=gold))
+            set_player(db, uid, gold=max(0, player(db, uid)["gold"] + sign * gold))
+            give_xp(db, uid, now, sign * xp, messages)
+        elif not undo:
+            messages.append(msg("msg.habit_no_reward", max=HABIT_REWARDED_TAPS))
+    db.commit()
+    return messages
+
+
 def streak_bonus(q):
     """Extra XP and gold for a daily with a streak: +5 % per day, at most +50 %."""
     share = min(q["streak"] * QUEST_STREAK_BONUS, QUEST_STREAK_BONUS_MAX)
@@ -364,7 +413,7 @@ def edit_quest(db, uid, now, quest_id, title, weight, rhythm_expr=None, due=None
     wanted = {"weight": clean_weight(weight)}
     if q["kind"] == "daily":
         wanted["rhythm"] = clean_rhythm(rhythm_expr)
-    else:
+    elif q["kind"] == "todo":   # a habit has only its weight (good/bad stays, like the kind)
         if due:
             date.fromisoformat(due)   # checks the format
         wanted["due"] = due or None
@@ -496,7 +545,18 @@ def day_balance(db, uid, day):
         if not counts_on(q, day):
             continue
         w = q["weight"]
-        if q["kind"] == "daily":
+        if q["kind"] == "habit":
+            taps = habit_taps(db, q["id"], day)
+            if not taps:
+                continue   # a habit is never due: not tapping costs nothing
+            if q["bad"]:
+                for _ in range(min(taps, HABIT_BAD_MAX_ATTACKS)):
+                    attacks.append(q)   # every tap one attack, worth as much as a missed quest of this weight
+                    planned += w
+            else:
+                hits.append(q)   # once a day, however often tapped. Like a to-do without a date:
+                # it fills the budget but is not "planned", so it cannot water down tonight's attacks.
+        elif q["kind"] == "daily":
             if not scheduled_on(q, day):
                 continue
             if is_done(db, q, day):
@@ -517,9 +577,15 @@ def day_balance(db, uid, day):
     return attacks, hits, planned, done
 
 
+def without_habits(quests):
+    """Habits don't count for the profile streak: one quick tap on "drank water" must not save it."""
+    return [q for q in quests if q["kind"] != "habit"]
+
+
 def streak_status(attacks, hits):
     """Profile streak: how many quests are needed for the day to count, and how many are done.
-    needed = 0 means nothing was due and nothing done: the day does not count either way."""
+    needed = 0 means nothing was due and nothing done: the day does not count either way.
+    Callers pass only quests, no habits (see without_habits)."""
     due = len(attacks) + len(hits)
     # round(…, 6) first: 30 * 0.1 is 3.0000000000000004 in floating point and would round up to 4
     needed = max(1, math.ceil(round(due * STREAK_MIN_SHARE, 6))) if due else 0
@@ -541,6 +607,21 @@ def settle_quest_streaks(db, attacks, hits):
                        " WHERE id = ?", (q["id"],))
     for q in attacks:
         if q["kind"] == "daily":
+            db.execute("UPDATE quests SET streak = 0 WHERE id = ?", (q["id"],))
+
+
+def settle_habit_streaks(db, uid, day):
+    """At the day change: a habit's own streak. Good habit: +1 for a day it was tapped.
+    Bad habit: +1 for a clean day without a tap. Otherwise back to 0.
+    Every day counts (habits have no rhythm), except pause days: prepare_day stops before."""
+    for q in db.execute("SELECT * FROM quests WHERE user_id = ? AND kind = 'habit'", (uid,)).fetchall():
+        if not counts_on(q, day):
+            continue
+        kept = (habit_taps(db, q["id"], day) > 0) != bool(q["bad"])
+        if kept:
+            db.execute("UPDATE quests SET streak = streak + 1, best_streak = MAX(best_streak, streak + 1)"
+                       " WHERE id = ?", (q["id"],))
+        else:
             db.execute("UPDATE quests SET streak = 0 WHERE id = ?", (q["id"],))
 
 
@@ -579,6 +660,7 @@ def prepare_day(db, uid, day, now):
     attacks, hits, planned, done = day_balance(db, uid, day)
     db.execute("INSERT OR REPLACE INTO days (user_id, day, planned, done, pause) VALUES (?, ?, ?, ?, 0)",
                (uid, day, planned, done))
+    settle_habit_streaks(db, uid, day)   # before the early return: a clean day without a battle counts too
     if not attacks and not hits:
         return
 
@@ -602,7 +684,7 @@ def prepare_day(db, uid, day, now):
         "attacks": [{"title": q["title"], "weight": q["weight"], "share": q["weight"] / planned,
                      "quest_id": q["id"], "streak": q["streak"]} for q in attacks],
         "done": [q["title"] for q in hits],
-        "streak": streak_status(attacks, hits),   # share reached? The profile streak is decided after the battle
+        "streak": streak_status(without_habits(attacks), without_habits(hits)),   # share reached? The profile streak is decided after the battle
     }
     state = {"attack_i": 0, "turn_i": 0, "shield": None, "blocked": 0,
              "was_hit": False, "log": [], "result": None}
@@ -1027,6 +1109,9 @@ def visible_quests(db, uid, today):
             continue   # hide old completed to-dos
         d = dict(q)
         d["done"] = is_done(db, q, today)
+        if q["kind"] == "habit":
+            d["taps"] = habit_taps(db, q["id"], today)
+            d["done"] = not q["bad"] and d["taps"] > 0
         d["due_today"] = q["kind"] == "todo" or scheduled_on(q, today)
         d["rhythm_parts"] = rhythm.describe(q["rhythm"]) if q["kind"] == "daily" else None
         d["starts_later"] = q["kind"] == "daily" and (q["start_day"] or "") > today
@@ -1060,7 +1145,7 @@ def state(db, uid, now):
     return {
         "today": today,
         "day_change_hour": DAY_CHANGE_HOUR,
-        "streak_today": streak_status(*day_balance(db, uid, today)[:2]) | {"joker": equipped_joker(db, uid) is not None},
+        "streak_today": streak_status(*map(without_habits, day_balance(db, uid, today)[:2])) | {"joker": equipped_joker(db, uid) is not None},
         "closed": p["settled_until"] >= today,
         "player": p,
         "pet": pt,
@@ -1145,7 +1230,8 @@ def ha_complete(db, uid, now, quest_id=None, title=None):
     if quest_id is None:
         today = game_day(now).isoformat()
         found = [q for q in visible_quests(db, uid, today)
-                 if q["title"].casefold() == (title or "").strip().casefold() and not q["done"]]
+                 if q["title"].casefold() == (title or "").strip().casefold() and not q["done"]
+                 and q["kind"] != "habit"]
         if not found:
             raise GameError("error.no_open_quest", title=title)
         quest_id = found[0]["id"]
