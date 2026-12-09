@@ -45,7 +45,35 @@ input, select {
   font: inherit; color: var(--text); background: var(--night);
   border: var(--pixel) solid var(--border); padding: .6rem; width: 100%; border-radius: 0;
 }
-input:focus { outline: 2px solid var(--gold); }
+input:focus, select:focus { outline: 2px solid var(--gold); }
+/* accent-color: the color the browser uses inside its own parts (calendar, checkboxes).
+   The calendar popup itself cannot be styled further, only this color. */
+input, select { accent-color: var(--green); }
+
+/* Dropdown lists in pixel look. "base-select" lets CSS style the open list too.
+   Only newer Chromium knows it; other browsers skip this block and show their normal list. */
+@supports (appearance: base-select) {
+  select, ::picker(select) { appearance: base-select; }
+  select::picker-icon { color: var(--gold); }
+  ::picker(select) {
+    background: var(--panel); color: var(--text); border: var(--pixel) solid var(--border);
+    box-shadow: var(--shadow); padding: .2rem; max-height: 50dvh;
+  }
+  option { padding: .4rem .6rem; }
+  option::checkmark { display: none; }
+  option:hover, option:focus-visible { background: var(--panel-light); outline: none; }
+  option:checked { background: var(--green); color: var(--border); font-weight: 700; }
+}
+
+/* Our own hint for wrong inputs (showHint() in app.js), instead of the browser's bubble */
+.hint {
+  position: fixed; z-index: 50; max-width: 80vw; padding: .4rem .6rem; font-size: .85rem; font-weight: 700;
+  background: var(--gold); color: var(--border); border: var(--pixel) solid var(--border); box-shadow: var(--shadow);
+}
+.hint::before {   /* the little pixel arrow pointing up at the field */
+  content: ""; position: absolute; top: -12px; left: 10px;
+  border: 6px solid transparent; border-bottom-color: var(--border);
+}
 
 .btn {
   font: inherit; font-weight: 700; text-transform: uppercase; letter-spacing: .05em;

@@ -82,6 +82,42 @@ function ask(text, { level = "warn", value = null } = {}) {
 }
 $("#ask-cancel").addEventListener("click", () => $("#ask").close(""));
 
+// Our own hint instead of the browser's bubble ("Please fill out this field"), in the app's
+// look and language. The browser still checks the rules (required, min, minlength …);
+// we only catch its "invalid" event, stop the bubble and show our text.
+let hintShown = false;
+document.addEventListener("invalid", (e) => {
+  e.preventDefault();                        // no browser bubble
+  if (hintShown) return;                     // one submit can make several fields invalid: hint only the first
+  hintShown = true;
+  setTimeout(() => (hintShown = false));     // they all arrive in the same moment, so reset right after
+  showHint(e.target);
+}, true);   // true = listen on the way down: "invalid" does not bubble up to document
+
+function hintText(el) {
+  const v = el.validity;
+  if (v.valueMissing) return t("hint.required");
+  if (v.tooShort) return t("hint.too_short", { min: el.minLength });
+  if (v.rangeUnderflow) return t("hint.too_small", { min: el.min });
+  return t("hint.invalid");
+}
+
+function showHint(el) {
+  document.querySelectorAll(".hint").forEach((h) => h.remove());
+  const hint = document.createElement("div");
+  hint.className = "hint";
+  hint.textContent = hintText(el);
+  const r = el.getBoundingClientRect();
+  hint.style.left = r.left + "px";
+  hint.style.top = r.bottom + 10 + "px";
+  // Inside an open dialog the hint must go into the dialog, otherwise the dialog covers it.
+  (el.closest("dialog") || document.body).append(hint);
+  el.focus();
+  const remove = () => hint.remove();
+  el.addEventListener("input", remove, { once: true });
+  setTimeout(remove, 4000);
+}
+
 // ------------------------------------------------------------------ Drawing
 function draw() {
   $("#login").hidden = true;

@@ -17,6 +17,10 @@ const STRINGS = {
     "ask.warn": "Are you sure?",
     "ask.danger": "⚠ Cannot be undone",
     "ask.ok_danger": "Yes, for good",
+    "hint.required": "Please fill this in.",
+    "hint.too_short": "At least {min} characters.",
+    "hint.too_small": "At least {min}.",
+    "hint.invalid": "That doesn't look right.",
     "create": "Create",
 
     "tab.quests": "Quests",
@@ -321,6 +325,10 @@ const STRINGS = {
     "ask.warn": "Sicher?",
     "ask.danger": "⚠ Nicht rückgängig zu machen",
     "ask.ok_danger": "Ja, endgültig",
+    "hint.required": "Bitte ausfüllen.",
+    "hint.too_short": "Mindestens {min} Zeichen.",
+    "hint.too_small": "Mindestens {min}.",
+    "hint.invalid": "Das passt so nicht.",
     "create": "Anlegen",
 
     "tab.quests": "Quests",
