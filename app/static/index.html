@@ -49,6 +49,18 @@
   <!-- Battle (full screen on top) -->
   <div id="battle" hidden></div>
 
+  <!-- A quest's checklist: tick items here, add or delete them in the edit form. -->
+  <dialog id="checklist-dialog">
+    <form method="dialog" class="card">
+      <h2 id="checklist-title"></h2>
+      <div id="checklist-progress"></div>
+      <div id="checklist-items"></div>
+      <div class="row">
+        <button type="button" class="btn grey" data-action="close-checklist" data-i18n="close"></button>
+      </div>
+    </form>
+  </dialog>
+
   <!-- New quest -->
   <dialog id="new-quest">
     <form id="quest-form" method="dialog" class="card">
@@ -98,6 +110,15 @@
         </div>
       </div>
       <label id="due-field" hidden><span data-i18n="new.due"></span> <input type="date" name="due"></label>
+      <div id="checklist-fields">
+        <h3 data-i18n="new.checklist"></h3>
+        <!-- The items are drawn by app.js (drawChecklistEdit). -->
+        <div id="checklist-edit"></div>
+        <div class="row">
+          <input id="checklist-new" data-i18n-placeholder="new.checklist_add" maxlength="80" style="flex:1;width:auto">
+          <button type="button" class="btn small" data-action="checklist-add">＋</button>
+        </div>
+      </div>
       <div class="row">
         <button type="button" class="btn grey" data-action="close-dialog" data-i18n="cancel"></button>
         <button class="btn" value="ok" id="quest-form-ok" data-i18n="create"></button>

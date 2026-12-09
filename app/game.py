@@ -46,6 +46,8 @@ GOLD_PER_WEIGHT = 4
 BOSS_WIN_XP = 60
 BOSS_WIN_GOLD = 40
 PAUSE_MAX_DAYS_AHEAD = 30
+CHECKLIST_MAX_ITEMS = 30        # a quest's checklist: at most 30 items …
+CHECKLIST_TEXT_MAX = 80         # … of at most 80 characters
 DEV_GOLD = 100                  # dev mode: gold per click
 TURNS_PERFECT_DAY = 0.1         # perfect day: 10 % of the quests as turns, rounded up
 STREAK_MIN_SHARE = 0.35         # streak: a day counts with 35 % of the due quests done (by count, rounded up, at least 1)
@@ -243,7 +245,8 @@ def clean_rhythm(rhythm_expr):
     return rhythm_expr
 
 
-def add_quest(db, uid, now, title, kind, weight=2, rhythm_expr="* * *", due=None, source="app", start=None):
+def add_quest(db, uid, now, title, kind, weight=2, rhythm_expr="* * *", due=None, source="app", start=None,
+              checklist=None):
     """Creates a quest. Dailies get a rhythm (see rhythm.py) and a date from which
     they count and cause damage when missed."""
     title = clean_title(title)
@@ -266,6 +269,7 @@ def add_quest(db, uid, now, title, kind, weight=2, rhythm_expr="* * *", due=None
         "INSERT INTO quests (user_id, title, kind, weight, rhythm, start_day, due, created_day, source)"
         " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
         (uid, title, kind, weight, rhythm_expr, start, due or None, today, source))
+    set_checklist(db, cur.lastrowid, checklist)
     db.commit()
     return cur.lastrowid
 
@@ -313,6 +317,11 @@ def check_quest(db, uid, now, quest_id, done=None):
             db.execute("DELETE FROM completions WHERE quest_id = ? AND day = ?", (q["id"], today))
     else:
         db.execute("UPDATE quests SET done_day = ? WHERE id = ?", (today if target else None, q["id"]))
+    if target:   # done means the whole checklist is done. Taking it back leaves the items as they are.
+        if q["kind"] == "daily":
+            db.execute("UPDATE checklist SET done_day = ? WHERE quest_id = ?", (today, q["id"]))
+        else:
+            db.execute("UPDATE checklist SET done_day = ? WHERE quest_id = ? AND done_day IS NULL", (today, q["id"]))
 
     sign = 1 if target else -1
     xp, gold = XP_PER_WEIGHT * q["weight"], GOLD_PER_WEIGHT * q["weight"]
@@ -341,7 +350,7 @@ def delete_quest(db, uid, now, quest_id):
     db.commit()
 
 
-def edit_quest(db, uid, now, quest_id, title, weight, rhythm_expr=None, due=None):
+def edit_quest(db, uid, now, quest_id, title, weight, rhythm_expr=None, due=None, checklist=None):
     """Changes a quest. The title changes right away (harmless: tonight's battle reads it anyway).
     Weight, rhythm and due date only count from tomorrow on. The battle is set up from the
     quest's values at the day change, so changing them today could take the sting out of it:
@@ -365,7 +374,71 @@ def edit_quest(db, uid, now, quest_id, title, weight, rhythm_expr=None, due=None
         changes["from"] = (game_day(now) + timedelta(days=1)).isoformat()
     db.execute("UPDATE quests SET title = ?, pending = ? WHERE id = ?",
                (clean_title(title), json.dumps(changes) if changes else None, q["id"]))
+    # The checklist changes right away: it is only a help, the battle only looks at the quest itself.
+    set_checklist(db, q["id"], checklist)
     db.commit()
+
+
+# ---------------------------------------------------------------------------
+# Checklists: small steps inside a quest. No XP of their own (otherwise many tiny
+# items would pay), but ticking the last one completes the quest.
+# ---------------------------------------------------------------------------
+def item_done(quest, done_day, today):
+    """Dailies start every day with a fresh list, to-dos keep their ticks."""
+    return done_day == today if quest["kind"] == "daily" else done_day is not None
+
+
+def checklist_rows(db, quest_id):
+    return db.execute("SELECT * FROM checklist WHERE quest_id = ? ORDER BY position, id", (quest_id,)).fetchall()
+
+
+def set_checklist(db, quest_id, items):
+    """Saves the list from the form: [{"id": 4, "text": "…"}, {"text": "new item"}, …].
+    Items with a known id keep their tick, new ones are added, missing ones deleted.
+    items=None leaves the list alone (e.g. Home Assistant sends none)."""
+    if items is None:
+        return
+    if not isinstance(items, list) or len(items) > CHECKLIST_MAX_ITEMS:
+        raise GameError("error.checklist_too_long", max=CHECKLIST_MAX_ITEMS)
+    existing = {r["id"] for r in checklist_rows(db, quest_id)}
+    keep = set()
+    for position, item in enumerate(items):
+        text = str(item.get("text") or "").strip()[:CHECKLIST_TEXT_MAX] if isinstance(item, dict) else ""
+        if not text:
+            continue   # empty lines in the form are simply skipped
+        if item.get("id") in existing:   # only ids of this quest: nobody can change someone else's items
+            db.execute("UPDATE checklist SET text = ?, position = ? WHERE id = ?", (text, position, item["id"]))
+            keep.add(item["id"])
+        else:
+            db.execute("INSERT INTO checklist (quest_id, text, position) VALUES (?, ?, ?)", (quest_id, text, position))
+    for item_id in existing - keep:
+        db.execute("DELETE FROM checklist WHERE id = ?", (item_id,))
+
+
+def check_item(db, uid, now, item_id):
+    """Ticks an item or takes the tick back. The quest follows the list:
+    last item ticked -> quest done, an item of a done quest taken back -> quest open again."""
+    today = game_day(now).isoformat()
+    row = db.execute("SELECT c.id, c.done_day, c.quest_id FROM checklist c JOIN quests q ON q.id = c.quest_id"
+                     " WHERE c.id = ? AND q.user_id = ? AND q.deleted_from IS NULL", (item_id, uid)).fetchone()
+    if not row:
+        raise GameError("error.quest_not_found")
+    q = db.execute("SELECT * FROM quests WHERE id = ?", (row["quest_id"],)).fetchone()
+    if q["kind"] == "daily":   # same locks as for ticking the daily itself
+        if player(db, uid)["settled_until"] >= today:
+            raise GameError("error.day_closed", hour=DAY_CHANGE_HOUR)
+        if not scheduled_on(q, today):
+            raise GameError("error.not_due_today")
+    was = item_done(q, row["done_day"], today)
+    db.execute("UPDATE checklist SET done_day = ? WHERE id = ?", (None if was else today, row["id"]))
+    all_done = all(item_done(q, r["done_day"], today) for r in checklist_rows(db, q["id"]))
+    messages = []
+    if all_done and not is_done(db, q, today):
+        messages = check_quest(db, uid, now, q["id"], done=True)
+    elif was and is_done(db, q, today):
+        messages = check_quest(db, uid, now, q["id"], done=False)
+    db.commit()
+    return messages
 
 
 def apply_pending(db, uid, day):
@@ -958,6 +1031,8 @@ def visible_quests(db, uid, today):
         d["rhythm_parts"] = rhythm.describe(q["rhythm"]) if q["kind"] == "daily" else None
         d["starts_later"] = q["kind"] == "daily" and (q["start_day"] or "") > today
         d["overdue"] = q["kind"] == "todo" and not d["done"] and bool(q["due"]) and q["due"] < today
+        d["checklist"] = [{"id": r["id"], "text": r["text"], "done": item_done(q, r["done_day"], today)}
+                          for r in checklist_rows(db, q["id"])]
         d["pending"] = json.loads(q["pending"]) if q["pending"] else None   # changes from tomorrow on
         if d["pending"] and "rhythm" in d["pending"]:
             d["pending"]["rhythm_parts"] = rhythm.describe(d["pending"]["rhythm"])

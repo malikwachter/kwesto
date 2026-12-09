@@ -32,6 +32,7 @@ Weekday 1 = Monday … 7 = Sunday (0 works too). If day **and** weekday are both
 Not possible (like cron): "every 3 days across month boundaries". `*/3` starts counting again from the 1st in every month.
 - Deleted quests still count on the day they are deleted, so you cannot quickly click away everything open in the evening.
 - Editing a quest (✎): the title changes right away. Weight, rhythm and due date only count **from tomorrow**, so today's battle stays as it was planned (no lighter weight, no rhythm that skips today, no pushing an overdue to-do away tonight). The list shows "from tomorrow: …" until then. Setting a value back cancels the change. The kind (daily/to-do) and the start date cannot be changed; a daily keeps its streak.
+- Checklist (optional, in the new/edit form, at most 30 items): the clipboard in the quest row shows the progress and opens the list for ticking. Items give no XP of their own. Ticking the last item completes the quest; taking an item back opens the quest again. Completing the quest with items still open asks first and then ticks them all; taking the quest back leaves the items ticked. Dailies start every day with a fresh list, to-dos keep their ticks. Adding or deleting items counts right away (the battle only looks at the quest itself).
 
 ## Game day and daily battle
 

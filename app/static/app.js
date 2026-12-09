@@ -197,10 +197,59 @@ function questRow(q) {
   return `<div class="${classes}">
     <button class="check" data-action="check" data-id="${q.id}" ${locked ? "disabled" : ""}>${q.done ? "✓" : ""}</button>
     <div class="title">${esc(q.title)}<div class="meta">${stars(q.weight)} ${esc(meta)}</div></div>
+    ${q.checklist.length ? checklistButton(q) : ""}
     <button class="x" data-action="edit" data-id="${q.id}" title="${t("quest.edit")}">✎</button>
     <button class="x" data-action="delete" data-id="${q.id}" title="${t("quest.delete")}">✕</button>
   </div>`;
 }
+
+// ------------------------------------------------------------------ Checklist
+const listDone = (q) => q.checklist.filter((i) => i.done).length;
+
+// Clipboard with "3/10" and a small bar below it; opens the checklist popup.
+function checklistButton(q) {
+  const done = listDone(q), total = q.checklist.length;
+  return `<button class="list-btn" data-action="checklist" data-id="${q.id}" title="${t("quest.checklist")}">
+    ${sprite("clipboard", 2)}<small>${done}/${total}</small>
+    <span class="mini-bar"><i style="width:${(done / total) * 100}%"></i></span></button>`;
+}
+
+let checklistId = null;   // quest whose checklist popup is open
+
+// Draws the popup from the latest state S, so it is up to date after every tick.
+function drawChecklist() {
+  const q = S.quests.find((x) => x.id === checklistId);
+  if (!q || !q.checklist.length) { $("#checklist-dialog").close(); return; }
+  const done = listDone(q), total = q.checklist.length;
+  // Same locks as the quest's own check box (see questRow)
+  const locked = !q.due_today || (q.kind === "daily" && S.closed);
+  $("#checklist-title").textContent = q.title;
+  $("#checklist-progress").innerHTML = bar(done, total, "", `${done}/${total}`);
+  $("#checklist-items").innerHTML = q.checklist.map((i) => `<div class="quest ${i.done ? "done" : ""}">
+    <button type="button" class="check" data-action="item-check" data-id="${i.id}" ${locked ? "disabled" : ""}>${i.done ? "✓" : ""}</button>
+    <div class="title">${esc(i.text)}</div></div>`).join("");
+}
+
+// The list being edited in the quest form: [{id, text}], new items have no id yet.
+let formItems = [];
+function drawChecklistEdit() {
+  $("#checklist-edit").innerHTML = formItems.map((i, n) => `<div class="row checklist-edit-row">
+    <input data-item="${n}" value="${esc(i.text)}" maxlength="80">
+    <button type="button" class="x" data-action="checklist-remove" data-id="${n}" title="${t("quest.delete")}">✕</button>
+  </div>`).join("");
+}
+function addFormItem() {
+  const input = $("#checklist-new");
+  if (!input.value.trim()) return;
+  formItems.push({ text: input.value.trim() });
+  input.value = "";
+  drawChecklistEdit();
+}
+$("#checklist-edit").addEventListener("input", (e) => { formItems[e.target.dataset.item].text = e.target.value; });
+// Enter in the "add an item" field adds the item instead of sending the whole form.
+$("#checklist-new").addEventListener("keydown", (e) => {
+  if (e.key === "Enter") { e.preventDefault(); addFormItem(); }
+});
 
 // What changes tomorrow (see edit_quest in game.py), e.g. "★★★ · Mon–Fri".
 function pendingText(p) {
@@ -462,6 +511,9 @@ function openQuestForm(q) {
     f.title.value = "";
     f.due.value = "";
   }
+  formItems = q ? q.checklist.map(({ id, text }) => ({ id, text })) : [];
+  $("#checklist-new").value = "";
+  drawChecklistEdit();
   updateForm();
   dialog.showModal();
   f.title.focus();
@@ -503,7 +555,9 @@ questForm.addEventListener("submit", async (e) => {
   e.preventDefault();
   const f = questForm;
   const daily = f.kind.value === "daily";
+  addFormItem();   // text still typed in the "add" field counts too
   const values = {
+    checklist: formItems,
     title: f.title.value, weight: Number(f.weight.value),
     rhythm: daily ? expressionFromButtons() : null,
     due: daily ? null : f.due.value || null,
@@ -561,7 +615,19 @@ document.addEventListener("click", async (e) => {
     case "new": openQuestForm(null); break;
     case "edit": openQuestForm(S.quests.find((q) => q.id === Number(id))); break;
     case "close-dialog": dialog.close(); break;
-    case "check": await run(`/api/quests/${id}/check`); break;
+    case "check": {
+      // An open checklist: ask before ticking everything at once.
+      const q = S.quests.find((x) => x.id === Number(id));
+      const done = listDone(q), total = q.checklist.length;
+      if (!q.done && done < total && !(await ask(t("confirm.check_all", { done, total }), { level: "info" }))) break;
+      await run(`/api/quests/${id}/check`);
+      break;
+    }
+    case "checklist": checklistId = Number(id); drawChecklist(); $("#checklist-dialog").showModal(); break;
+    case "close-checklist": $("#checklist-dialog").close(); break;
+    case "item-check": await run(`/api/checklist/${id}/check`); drawChecklist(); break;
+    case "checklist-add": addFormItem(); break;
+    case "checklist-remove": formItems.splice(Number(id), 1); drawChecklistEdit(); break;
     case "delete":
       if (await ask(t("confirm.delete"))) await run(`/api/quests/${id}/delete`);
       break;

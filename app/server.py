@@ -110,7 +110,8 @@ def api_battle_turn(db, uid, now, data, g):
 
 def api_quest_new(db, uid, now, data, g, source="app"):
     new_id = game.add_quest(db, uid, now, data.get("title"), data.get("kind", "todo"), data.get("weight", 2),
-                            data.get("rhythm") or "* * *", data.get("due"), source, data.get("start"))
+                            data.get("rhythm") or "* * *", data.get("due"), source, data.get("start"),
+                            data.get("checklist"))
     return {"id": new_id}
 
 
@@ -131,8 +132,12 @@ def api_check(db, uid, now, data, g):
 
 def api_edit(db, uid, now, data, g):
     game.edit_quest(db, uid, now, int(g[0]), data.get("title"), data.get("weight", 2),
-                    data.get("rhythm"), data.get("due"))
+                    data.get("rhythm"), data.get("due"), data.get("checklist"))
     return {}
+
+
+def api_check_item(db, uid, now, data, g):
+    return {"messages": game.check_item(db, uid, now, int(g[0]))}
 
 
 def api_delete(db, uid, now, data, g):
@@ -267,6 +272,7 @@ ROUTES = [
     ("POST", r"/api/quests/(\d+)/check", api_check, "app"),
     ("POST", r"/api/quests/(\d+)/edit", api_edit, "app"),
     ("POST", r"/api/quests/(\d+)/delete", api_delete, "app"),
+    ("POST", r"/api/checklist/(\d+)/check", api_check_item, "app"),
     ("POST", r"/api/close-day", api_close_day, "app"),
     ("POST", r"/api/items/(\d+)/use", api_item_use, "app"),
     ("POST", r"/api/items/(\d+)/equip", api_item_equip, "app"),

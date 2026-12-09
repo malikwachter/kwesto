@@ -656,5 +656,66 @@ class TestEditQuest(Basics):
             game.edit_quest(self.db, 2, self.now, q, "Mine now", 2, "* * *")
 
 
+class TestChecklist(Basics):
+    def items(self, qid):
+        q = next(q for q in game.visible_quests(self.db, UID, game.game_day(self.now).isoformat()) if q["id"] == qid)
+        return q["checklist"], q["done"]
+
+    def make(self, kind="daily", texts=("A", "B")):
+        q = game.add_quest(self.db, UID, self.now, "Morning", kind, 2, checklist=[{"text": t} for t in texts])
+        return q, [i["id"] for i in self.items(q)[0]]
+
+    def test_last_item_completes_the_quest_without_extra_xp(self):
+        q, (a, b) = self.make()
+        self.assertEqual(game.check_item(self.db, UID, self.now, a), [])   # items give nothing themselves
+        self.assertEqual(self.p()["xp"], 0)
+        game.check_item(self.db, UID, self.now, b)
+        self.assertTrue(self.items(q)[1])
+        self.assertEqual(self.p()["xp"], 20)
+
+    def test_taking_an_item_back_reopens_the_quest(self):
+        q, (a, b) = self.make()
+        game.check_item(self.db, UID, self.now, a)
+        game.check_item(self.db, UID, self.now, b)
+        game.check_item(self.db, UID, self.now, a)
+        self.assertFalse(self.items(q)[1])
+        self.assertEqual(self.p()["xp"], 0)
+
+    def test_checking_the_quest_ticks_all_and_undo_keeps_the_items(self):
+        q, _ = self.make()
+        game.check_quest(self.db, UID, self.now, q)
+        self.assertTrue(all(i["done"] for i in self.items(q)[0]))
+        game.check_quest(self.db, UID, self.now, q)   # undo
+        items, done = self.items(q)
+        self.assertFalse(done)
+        self.assertTrue(all(i["done"] for i in items))
+
+    def test_daily_list_is_fresh_every_day_todo_keeps_ticks(self):
+        d, (a, _) = self.make("daily")
+        t, (c, _) = self.make("todo")
+        game.check_item(self.db, UID, self.now, a)
+        game.check_item(self.db, UID, self.now, c)
+        self.later(days=1)
+        self.assertEqual([i["done"] for i in self.items(d)[0]], [False, False])
+        self.assertEqual([i["done"] for i in self.items(t)[0]], [True, False])
+
+    def test_edit_keeps_ticks_adds_and_deletes(self):
+        q, (a, b) = self.make()
+        game.check_item(self.db, UID, self.now, a)
+        game.edit_quest(self.db, UID, self.now, q, "Morning", 2, "* * *",
+                        checklist=[{"id": a, "text": "A2"}, {"text": "C"}, {"text": "  "}])
+        self.assertEqual([(i["text"], i["done"]) for i in self.items(q)[0]], [("A2", True), ("C", False)])
+
+    def test_locks_and_other_players(self):
+        q, (a, _) = self.make()
+        with self.assertRaises(game.GameError):
+            game.check_item(self.db, 2, self.now, a)   # someone else's item
+        with self.assertRaises(game.GameError):
+            game.add_quest(self.db, UID, self.now, "Long", "todo", checklist=[{"text": "x"}] * 31)
+        game.close_day(self.db, UID, self.now)
+        with self.assertRaises(game.GameError):
+            game.check_item(self.db, UID, self.now, a)
+
+
 if __name__ == "__main__":
     unittest.main()

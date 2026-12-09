@@ -166,6 +166,18 @@ main { padding: 1rem; padding-bottom: 6rem; max-width: 640px; margin: 0 auto; }
 .quest .title { flex: 1; }
 .quest .meta { font-size: .72rem; color: var(--muted); }
 .stars { color: var(--gold); font-size: .75rem; letter-spacing: -1px; }
+/* Checklist button in a quest row: clipboard, "3/10" and a tiny progress bar */
+.list-btn {
+  flex: none; display: grid; justify-items: center; gap: 2px; padding: .25rem .35rem; cursor: pointer;
+  background: var(--night); border: 2px solid var(--border); box-shadow: 2px 2px 0 var(--border); color: var(--text);
+}
+.list-btn:active { transform: translate(2px, 2px); box-shadow: none; }
+.list-btn small { font: 700 .62rem/1 var(--font); color: var(--gold); }
+.mini-bar { display: block; width: 30px; height: 5px; background: var(--border); }
+.mini-bar > i { display: block; height: 100%; background: var(--green); }
+.checklist-edit-row { flex-wrap: nowrap; margin-bottom: .3rem; }
+.checklist-edit-row input { flex: 1; width: auto; padding: .35rem .5rem; }
+#checklist-items .quest { margin-bottom: .35rem; }
 .x { background: none; border: 0; color: var(--muted); font-size: 1rem; cursor: pointer; padding: .3rem; }
 
 /* Form choices */

@@ -89,6 +89,10 @@ const SPRITES = {
   glasses: [
     "..........", "kkkk..kkkk", "kbwbkkkbwb", "kbbbk.kbbb", "kkkk..kkkk", "..........",
   ],
+  clipboard: [
+    "...kkkk...", "kkkkyykkkk", "knnkkkknnk", "knwwwwwwnk", "knwgwAAwnk", "knwwwwwwnk",
+    "knwgwAAwnk", "knwwwwwwnk", "knwAwAAwnk", "knwwwwwwnk", "knnnnnnnnk", "kkkkkkkkkk",
+  ],
   joker: [
     "kkkkkkkk", "kwwwwwwk", "kwrwwwwk", "kwwyywwk", "kwyyyywk",
     "kwwyywwk", "kwwwwrwk", "kwwwwwwk", "kkkkkkkk",

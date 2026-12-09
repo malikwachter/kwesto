@@ -54,6 +54,16 @@ CREATE TABLE IF NOT EXISTS quests (
     pending      TEXT                                -- planned changes as JSON, count from "from" on (game.edit_quest)
 );
 
+-- Checklist items of a quest (game.set_checklist). Only a help for the player: no XP of their own.
+-- done_day: game day the item was ticked. Dailies count it only on that day (fresh list every day).
+CREATE TABLE IF NOT EXISTS checklist (
+    id        INTEGER PRIMARY KEY,
+    quest_id  INTEGER NOT NULL REFERENCES quests(id),
+    text      TEXT NOT NULL,
+    position  INTEGER NOT NULL DEFAULT 0,
+    done_day  TEXT
+);
+
 -- Which daily was completed on which game day.
 CREATE TABLE IF NOT EXISTS completions (
     quest_id INTEGER NOT NULL REFERENCES quests(id),
@@ -203,7 +213,8 @@ def upgrade(db):
 
 def delete_game(db, uid):
     """Deletes one account's whole game (dev mode reset, deleting an account). The account itself stays.
-    completions first: they point at quests, so they must go before the quests do."""
-    db.execute("DELETE FROM completions WHERE quest_id IN (SELECT id FROM quests WHERE user_id = ?)", (uid,))
+    completions and checklist first: they point at quests, so they must go before the quests do."""
+    for table in ("completions", "checklist"):
+        db.execute(f"DELETE FROM {table} WHERE quest_id IN (SELECT id FROM quests WHERE user_id = ?)", (uid,))
     for table in GAINED_USER_ID + REBUILT_WITH_USER_ID:
         db.execute(f"DELETE FROM {table} WHERE user_id = ?", (uid,))
