@@ -201,14 +201,14 @@ function questRow(q) {
   const meta = stars(q.weight) + " " + parts.map((p) => `<span>${esc(p)}</span>`).join(" · ");
   const locked = !q.due_today || (q.kind === "daily" && S.closed);
   // Title on its own line across the full width, so long titles don't get squeezed by the buttons.
-  return `<div class="${classes} stacked">
+  // A click anywhere on the card opens the edit form; check box and clipboard have their own
+  // data-action and win, because the click handler looks for the closest one (see below).
+  return `<div class="${classes} stacked" data-action="edit" data-id="${q.id}" title="${t("quest.edit")}">
     <div class="title">${esc(q.title)}</div>
     <div class="quest-line">
       <button class="check" data-action="check" data-id="${q.id}" ${locked ? "disabled" : ""}>${q.done ? "✓" : ""}</button>
       <div class="meta">${meta}</div>
       ${q.checklist.length ? checklistButton(q) : ""}
-      <button class="x" data-action="edit" data-id="${q.id}" title="${t("quest.edit")}">✎</button>
-      <button class="x" data-action="delete" data-id="${q.id}" title="${t("quest.delete")}">✕</button>
     </div>
   </div>`;
 }
@@ -506,6 +506,7 @@ function openQuestForm(q) {
   set($("#quest-form-ok"), q ? "save" : "create");
   $("#edit-hint").hidden = !q;
   $("#start-fields").hidden = !!q;
+  $("#quest-delete").hidden = !q;   // deleting only makes sense for an existing quest
   f.querySelectorAll("[name=kind]").forEach((r) => (r.disabled = !!q));
   if (q) {
     const p = q.pending || {};
@@ -638,8 +639,8 @@ document.addEventListener("click", async (e) => {
     case "item-check": await run(`/api/checklist/${id}/check`); drawChecklist(); break;
     case "checklist-add": addFormItem(); break;
     case "checklist-remove": formItems.splice(Number(id), 1); drawChecklistEdit(); break;
-    case "delete":
-      if (await ask(t("confirm.delete"))) await run(`/api/quests/${id}/delete`);
+    case "delete-quest":   // the red button in the edit form
+      if (await ask(t("confirm.delete")) && await run(`/api/quests/${editId}/delete`)) dialog.close();
       break;
     case "close-day":
       if (await ask(t("confirm.close_day"))) {
