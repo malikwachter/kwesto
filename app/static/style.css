@@ -177,7 +177,10 @@ main { padding: 1rem; padding-bottom: 6rem; max-width: 640px; margin: 0 auto; }
 .quest-line .check { margin-right: .2rem; }
 .quest.stacked { cursor: pointer; }
 .quest.stacked:hover { border-color: var(--muted); }   /* shows that the card can be clicked */
-.quest-line .meta { flex: 1; }
+/* min-height = height of the clipboard button, so every card is equally tall, with or without a checklist */
+.quest-line { min-height: 54px; }
+.quest-line .meta { flex: 1; font-size: .85rem; }
+.quest-line .stars { font-size: 1rem; }
 /* inline-block: a piece like "🔥 2" moves to the next line as a whole instead of being torn apart */
 .quest-line .meta > span { display: inline-block; max-width: 100%; }
 .stars { color: var(--gold); font-size: .75rem; letter-spacing: -1px; }
