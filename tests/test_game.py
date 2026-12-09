@@ -425,6 +425,80 @@ class TestStreaks(Basics):
         self.assertEqual(game.streak_bonus({"streak": 30, "weight": 2}), (10, 4))   # +50 % of 20 XP / 8 gold
 
 
+
+class TestJesterAndHints(Basics):
+    def setUp(self):
+        super().setUp()
+        self.ids = [game.add_quest(self.db, UID, self.now, f"Q{i}", "daily", 2, start=TOMORROW) for i in range(4)]
+        self.later(days=1)                                # Tuesday: the quests start
+
+    def give(self, item, equip=False):
+        self.db.execute("INSERT INTO inventory (user_id, item) VALUES (?, ?)", (UID, item))
+        iid = self.db.execute("SELECT MAX(id) AS id FROM inventory").fetchone()["id"]
+        if equip:
+            game.equip(self.db, UID, self.now, iid)
+        return iid
+
+    def streak(self, qid):
+        return self.db.execute("SELECT streak FROM quests WHERE id = ?", (qid,)).fetchone()["streak"]
+
+    def test_jester_blocks_and_gives_the_streak_back(self):
+        self.db.execute("UPDATE quests SET streak = 5")   # all four had a streak of 5 …
+        self.later(days=1)                                # … and were missed on Tuesday
+        first = game.read_plan(game.open_battle(self.db, UID))["attacks"][0]["quest_id"]
+        self.assertEqual(self.streak(first), 0)
+        jester = self.give("jester")
+        r = game.battle_turn(self.db, UID, self.now, "item", inventory_id=jester)
+        self.assertEqual([m["key"] for m in r["messages"]],
+                         ["msg.shield_on", "battle.jester_blocks", "battle.jester_restores"])
+        self.assertEqual(self.streak(first), 5)
+        self.assertEqual(self.p()["hp"], game.HP_MAX)    # blocked
+        self.assertEqual(game.battle_view(self.db, UID, self.now)["turns_left"], 3)   # it cost the turn
+
+    def test_jester_is_kept_when_nothing_is_left_to_block(self):
+        for q in self.ids:
+            game.check_quest(self.db, UID, self.now, q)
+        self.later(days=1)                                # perfect day: no boss attack
+        jester = self.give("jester")
+        with self.assertRaises(game.GameError) as e:
+            game.battle_turn(self.db, UID, self.now, "item", inventory_id=jester)
+        self.assertEqual(e.exception.key, "error.no_attack_left")
+        self.assertIsNotNone(self.db.execute("SELECT 1 FROM inventory WHERE id = ?", (jester,)).fetchone())
+
+    def test_hint_needs_pet_with_glasses_and_gets_clearer_with_better_hits(self):
+        self.later(days=1)                                # all four missed on Tuesday
+        attacks = game.read_plan(game.open_battle(self.db, UID))["attacks"]
+        hint = lambda: game.battle_view(self.db, UID, self.now)["hint"]
+        self.give("xray_glasses", equip=True)
+        game.battle_turn(self.db, UID, self.now, "attack", 1.0)
+        self.assertIsNone(hint())                         # glasses, but no pet to wear them
+        self.db.execute("INSERT INTO pet (user_id, species) VALUES (?, 'fox')", (UID,))
+        game.battle_turn(self.db, UID, self.now, "attack", 1.0)   # level 3: the one attacker
+        self.assertEqual(hint(), {"level": 3, "candidates": [attacks[2]["title"]], "cards": []})
+        self.assertEqual(hint(), hint())                  # stored: reloading rolls nothing new
+        self.db.execute("UPDATE battles SET state = json_set(state, '$.attack_i', 1)")   # one step back
+        game.battle_turn(self.db, UID, self.now, "attack", 0.7)   # level 2: two candidates, two cards
+        h = hint()
+        self.assertEqual((h["level"], sorted(h["candidates"])), (2, sorted(a["title"] for a in attacks[2:4])))
+        self.assertEqual([c["kind"] for c in h["cards"]], ["weight", "streak"])
+
+    def test_sad_pet_or_bad_care_weakens_the_hint(self):
+        self.db.execute("INSERT INTO pet (user_id, species) VALUES (?, 'fox')", (UID,))
+        self.give("xray_glasses", equip=True)
+        day = "2026-12-09"
+        self.assertEqual(game.hint_level(self.db, UID, day, 1.0), 3)   # no history: care 50 %
+        self.assertEqual(game.hint_level(self.db, UID, day, 0.2), 0)   # missed the slider
+        self.db.execute("INSERT INTO days (user_id, day, planned, done, pause) VALUES (?, '2026-12-08', 8, 2, 0)", (UID,))
+        self.assertEqual(game.hint_level(self.db, UID, day, 1.0), 2)   # care 25 %: one level worse
+        self.db.execute("UPDATE pet SET sad_until = '2026-12-31'")
+        self.assertEqual(game.hint_level(self.db, UID, day, 1.0), 0)   # sad: forgot the glasses
+
+    def test_glasses_go_on_the_pet_slot(self):
+        a, b = self.give("xray_glasses", equip=True), self.give("xray_glasses", equip=True)
+        on = [r["id"] for r in self.db.execute("SELECT id FROM inventory WHERE equipped = 1 AND item = 'xray_glasses'")]
+        self.assertEqual(on, [b])                         # only one pair at a time
+
+
 class TestDevMode(Basics):
     def setUp(self):
         super().setUp()

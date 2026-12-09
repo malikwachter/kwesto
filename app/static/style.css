@@ -261,6 +261,8 @@ dialog .card { display: grid; gap: .8rem; margin: 0; }
 .slider .core { position: absolute; top: 0; bottom: 0; background: var(--gold); }
 .slider .pointer { position: absolute; top: -6px; bottom: -6px; width: 6px; margin-left: -3px; background: var(--text); box-shadow: 0 0 0 2px var(--border); }
 .battle-buttons { display: grid; gap: .6rem; }
+.hint { display: grid; gap: .3rem; padding: .5rem; border: 3px dashed var(--gold); }   /* the pet's hint, dashed like a guess */
+.candidate { display: inline-block; margin: .1rem; padding: .1rem .4rem; border: 2px solid var(--border); background: var(--gold); color: var(--border); font-weight: 700; }
 .battle-items { display: flex; gap: .5rem; flex-wrap: wrap; }
 .battle-items .btn { display: flex; align-items: center; gap: .4rem; flex: none; }
 .result { text-align: center; }

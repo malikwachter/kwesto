@@ -237,10 +237,10 @@ function itemSlot(i) {
 function itemInfo(i) {
   const type = i.info.type;
   let button = "";
-  if (type === "weapon" || type === "armor" || i.info.effect === "joker") {
+  if (["weapon", "armor", "pet_gear"].includes(type) || i.info.effect === "joker") {
     button = `<button class="btn small" data-action="equip" data-id="${i.id}">${t(i.equipped ? "item.unequip" : "item.equip")}</button>`;
   }
-  if (type === "consumable" && !["joker", "half"].includes(i.info.effect)) {
+  if (type === "consumable" && !["joker", "half", "jester"].includes(i.info.effect)) {   // these work by themselves or in battle
     button = `<button class="btn small" data-action="use" data-id="${i.id}">${t("item.use")}</button>`;
   }
   return `<div class="item-info"><strong>${esc(itemName(i.item))}</strong> <span class="muted">${t("rarity." + i.info.rarity)}</span>

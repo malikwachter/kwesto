@@ -6,12 +6,12 @@ are not stored here but in static/i18n.js (one entry per language), so the app
 can show them in every language.
 
 Fields:
-  type        "consumable" (single use), "weapon", "armor" or "decor"
+  type        "consumable" (single use), "weapon", "armor", "pet_gear" (worn by the pet) or "decor"
   rarity      "common", "rare" or "epic" (decides the drop chance)
-  effect      consumables only: heal, joker, half, repair
+  effect      consumables only: heal, joker, half, repair, jester
   value       strength of the effect (HP when healing, durability when repairing)
   price       if set, the shop sells the item for this much gold
-  slot        weapons/armor only: weapon, head, body, feet
+  slot        weapons/armor/pet gear only: weapon, head, body, feet, pet
   attack      bonus damage (weapon)
   protection  percent less boss damage (armor, as long as it is not broken)
   image       name of the pixel image in static/sprites.js
@@ -25,6 +25,12 @@ ITEMS = {
                        image="hammer"),
     "half_shield": dict(type="consumable", rarity="rare", effect="half", image="half_shield"),
     "joker": dict(type="consumable", rarity="rare", effect="joker", image="joker"),
+    # Battle only, costs your turn: blocks the next attack and gives that quest its streak back.
+    "jester": dict(type="consumable", rarity="rare", effect="jester", image="jester"),
+
+    # --- Pet gear (the pet wears it) ---
+    # With it the pet gives hints which quest attacks next (better hit = clearer hint).
+    "xray_glasses": dict(type="pet_gear", slot="pet", rarity="epic", image="glasses"),
 
     # --- Weapons ---
     "wooden_sword": dict(type="weapon", slot="weapon", attack=2, rarity="common", image="sword"),

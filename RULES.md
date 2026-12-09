@@ -70,8 +70,24 @@ Instead of striking you can use an item. That costs your turn. If you have no tu
 | Healing potion | +35 HP (also outside of battle) |
 | Half shield | the next boss attack is only half as strong |
 | Repair kit | most damaged equipped armor piece +50 (also outside of battle) |
+| Jester | blocks the next boss attack completely and gives **that quest** its streak back (the one from before the missed day, plus any days since). Only while a boss attack is left |
 
 The joker is not used in battle any more: you equip it (see "Streaks").
+
+### Hints: which quest attacks next?
+
+With the **x-ray glasses** on your pet, it hints after each of your hits which quest attacks next. That helps you use the jester on the quest with the longest streak.
+
+| Your hit (slider) | Hint |
+|---|---|
+| 90 % or better | the one attacking quest |
+| 60 % or better | 2 possible quests, plus its weight and its streak before |
+| 30 % or better | 3 possible quests, plus its weight |
+| below | no hint |
+
+- Care below 50 %: one step worse. A **sad** pet forgets the glasses: no hint.
+- No hint before the first boss attack (you haven't hit yet), after using an item, or for the last attack (you can work that out yourself).
+- The hint is decided once; reloading the page does not change it.
 
 ## Boss
 
@@ -85,6 +101,7 @@ The joker is not used in battle any more: you equip it (see "Streaks").
 - It gets half your XP and levels up along with you.
 - **Care** = your completion rate over the last 7 days. It decides how hard it strikes.
 - The boss never attacks the pet.
+- It can wear **x-ray glasses** (one pair, equip in the inventory), see "Hints".
 - If you die, it is **sad** and only deals 20 % damage: 1 day with 100 % care, up to 4 days with bad care. After that it helps with full strength again.
 
 ## Armor and wear
@@ -110,7 +127,7 @@ The joker is not used in battle any more: you equip it (see "Streaks").
 - **Level up:** full HP. Only a **new highest level** gives a find, so dying and re-leveling does not pay off.
 - **Finds** at streaks of 3, 7, 14, 21, 30, 50, 75, 100, 150, 200 and 365 days.
 - A day without a missed quest heals 10 HP.
-- Jokers and half shields are **only found**, never sold in the shop.
+- Jokers, half shields, jesters and x-ray glasses are **only found**, never sold in the shop.
 
 ## Pause (sick, holiday)
 

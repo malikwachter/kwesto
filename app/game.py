@@ -48,6 +48,11 @@ TURNS_PERFECT_DAY = 0.1         # perfect day: 10 % of the quests as turns, roun
 STREAK_MIN_SHARE = 0.35         # streak: a day counts with 35 % of the due quests done (by count, rounded up, at least 1)
 QUEST_STREAK_BONUS = 0.05       # a daily's own streak: +5 % XP and gold per day …
 QUEST_STREAK_BONUS_MAX = 0.5    # … up to +50 %
+# Hint about the next boss attack (pet with x-ray glasses). Hit quality for hint level 3, 2, 1:
+HINT_STEPS = (0.9, 0.6, 0.3)
+HINT_CANDIDATES = {1: 3, 2: 2, 3: 1}   # level -> how many quests are shown as possible attackers
+HINT_CARDS = ("weight", "streak")       # level 1 shows the first card, level 2 both
+HINT_CARE_MIN = 0.5                     # below 50 % care the pet sees one level worse
 
 rng = random.Random()           # seeded in the tests so everything is repeatable
 
@@ -147,7 +152,7 @@ def equip(db, uid, now, inventory_id):
         raise GameError("error.item_not_found")
     item = ITEMS[row["item"]]
     joker = item.get("effect") == "joker"
-    if item["type"] not in ("weapon", "armor") and not joker:
+    if item["type"] not in ("weapon", "armor", "pet_gear") and not joker:
         raise GameError("error.cannot_equip")
     if row["equipped"]:
         db.execute("UPDATE inventory SET equipped = 0 WHERE id = ?", (inventory_id,))
@@ -587,7 +592,7 @@ def battle_turn(db, uid, now, action, quality=0.0, inventory_id=None):
             boss_hp -= pd
             messages.append({"who": "pet", "damage": pd, **msg("battle.pet_bites", damage=pd, **pet_params(pet(db, uid)))})
     elif action == "item":
-        m = use_item(db, uid, now, inventory_id, st)
+        m = use_item(db, uid, now, inventory_id, st, attacks_left=len(plan["attacks"]) - st["attack_i"])
         if turns_left > 0:
             st["turn_i"] += 1   # an item costs your turn
         messages.append({"who": "you", "damage": 0, **m})
@@ -608,10 +613,12 @@ def battle_turn(db, uid, now, action, quality=0.0, inventory_id=None):
         attack = plan["attacks"][st["attack_i"]]
         st["attack_i"] += 1
         raw = HP_MAX * DAMAGE_FULL_MISSED_DAY * attack["share"] * boss["strength"]
-        if st["shield"] == "joker":
+        if st["shield"] in ("jester", "joker"):   # "joker": battles from before the joker became passive
             st["blocked"] += 1
             messages.append({"who": "boss", "damage": 0,
-                             **msg("battle.joker_blocks", boss=boss["key"], quest=attack["title"])})
+                             **msg(f"battle.{st['shield']}_blocks", boss=boss["key"], quest=attack["title"])})
+            if st["shield"] == "jester":
+                restore_streak(db, uid, now, attack, messages)
         else:
             damage = raw * (1 - protection_percent(db, uid) / 100)
             if st["shield"] == "half":
@@ -627,6 +634,10 @@ def battle_turn(db, uid, now, action, quality=0.0, inventory_id=None):
         if hp <= 0:
             return end_battle(db, uid, now, b, plan, st, "death", messages)
 
+    # A hint about the next attack only after your own hit. Rolled once and stored,
+    # so reloading the page cannot roll a better one.
+    st["hint"] = make_hint(plan, st, hint_level(db, uid, day, q)) if action == "attack" else None
+
     finished = st["attack_i"] >= len(plan["attacks"]) and st["turn_i"] >= plan["turns"]
     if finished:
         return end_battle(db, uid, now, b, plan, st, "normal", messages)
@@ -634,6 +645,45 @@ def battle_turn(db, uid, now, action, quality=0.0, inventory_id=None):
     db.execute("UPDATE battles SET state = ? WHERE user_id = ? AND day = ?", (json.dumps(st), uid, day))
     db.commit()
     return {"messages": messages, "over": False}
+
+
+def restore_streak(db, uid, now, attack, messages):
+    """The jester gives the attacking quest its streak back from before the missed day.
+    Days the quest was kept up since then count on top, so: current streak + old streak."""
+    old = attack.get("streak", 0)   # battles from before quest streaks have no value: nothing to restore
+    q = db.execute("SELECT * FROM quests WHERE id = ? AND user_id = ?", (attack.get("quest_id"), uid)).fetchone()
+    if not old or not q:
+        return
+    days = q["streak"] + old
+    db.execute("UPDATE quests SET streak = ?, best_streak = MAX(best_streak, ?) WHERE id = ?", (days, days, q["id"]))
+    messages.append(info("battle.jester_restores", quest=attack["title"], days=days))
+    event(db, uid, now, "event.jester_restored", quest=attack["title"], days=days)
+
+
+def hint_level(db, uid, day, quality):
+    """How clear the hint about the next attack is: 0 (none) to 3 (one candidate left).
+    Needs a pet wearing the x-ray glasses. A sad pet forgets them, bad care blurs its view."""
+    pt = pet(db, uid)
+    if not pt or not equipped(db, uid, "pet_gear") or is_sad(pt, day):
+        return 0
+    level = sum(quality >= step for step in HINT_STEPS)
+    if care(db, uid, day) < HINT_CARE_MIN:
+        level -= 1
+    return max(0, level)
+
+
+def make_hint(plan, st, level):
+    """Possible attackers (the real one plus random other missed quests, shuffled)
+    and hint cards with facts about the real one."""
+    rest = plan["attacks"][st["attack_i"]:]
+    if level <= 0 or len(rest) < 2:   # the last attack you can work out yourself
+        return None
+    nxt = rest[0]
+    others = rng.sample(rest[1:], min(len(rest) - 1, HINT_CANDIDATES[level] - 1))
+    candidates = [a["title"] for a in [nxt] + others]
+    rng.shuffle(candidates)
+    cards = [] if len(candidates) == 1 else [{"kind": k, "value": nxt.get(k, 0)} for k in HINT_CARDS[:level]]
+    return {"level": level, "candidates": candidates, "cards": cards}
 
 
 def wear(db, uid, now, damage, messages):
@@ -720,8 +770,8 @@ def auto_battles(db, uid, now):
 # ---------------------------------------------------------------------------
 # Using items, shop, pause
 # ---------------------------------------------------------------------------
-def use_item(db, uid, now, inventory_id, battle_state=None):
-    """Uses a consumable. The half shield only works in battle, the joker is equipped instead."""
+def use_item(db, uid, now, inventory_id, battle_state=None, attacks_left=0):
+    """Uses a consumable. Half shield and jester only work in battle, the joker is equipped instead."""
     row = db.execute("SELECT * FROM inventory WHERE id = ? AND user_id = ?", (inventory_id, uid)).fetchone()
     if not row:
         raise GameError("error.item_not_found")
@@ -742,11 +792,13 @@ def use_item(db, uid, now, inventory_id, battle_state=None):
         result = msg("msg.repaired", item=pieces[0]["item"], durability=new)
     elif effect == "joker":
         raise GameError("error.joker_passive")   # since 2026-12-09: equip it, it works by itself
-    elif effect == "half":
+    elif effect in ("half", "jester"):
         if battle_state is None:
             raise GameError("error.only_in_battle", item=row["item"])
         if battle_state["shield"]:
             raise GameError("error.shield_active")
+        if effect == "jester" and not attacks_left:   # nothing left to block: do not waste it
+            raise GameError("error.no_attack_left")
         battle_state["shield"] = effect
         result = msg("msg.shield_on", item=row["item"])
     else:
@@ -892,6 +944,7 @@ def battle_view(db, uid, now):
         "budget": plan["budget"],
         "max_damage": round(max_damage(db, uid, p["level"], plan)),
         "shield": st["shield"],
+        "hint": st.get("hint"),   # battles from before hints have none
         "log": st["log"],
         "player": {"hp": p["hp"], "hp_max": HP_MAX, "level": p["level"], "fatigue": round(fatigue(p["hp"]), 2)},
         "boss": {k: v for k, v in boss_view(boss).items() if k in ("key", "image", "hp", "hp_max")},

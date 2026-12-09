@@ -71,7 +71,12 @@ const Battle = {
     const hasTurns = b.turns_left > 0;
     const items = b.items.map((i) => `<button class="btn small grey" data-battle="item" data-id="${i.id}">
         ${sprite(i.info.image, 2)}${esc(itemName(i.item))}</button>`).join("");
-    const shieldItem = { joker: "joker", half: "half_shield" }[b.shield];
+    const shieldItem = { joker: "joker", half: "half_shield", jester: "jester" }[b.shield];
+    // Hint from the pet with x-ray glasses: possible attackers plus facts about the real one.
+    const hint = b.hint ? `<div class="hint"><span>${t("battle.hint")}</span>
+        <div>${b.hint.candidates.map((c) => `<span class="candidate">${esc(c)}</span>`).join(" ")}</div>
+        ${b.hint.cards.map((c) => `<span class="muted">${t("hint." + c.kind, { stars: "★".repeat(c.value), value: c.value })}</span>`).join(" · ")}
+      </div>` : "";
     $("#battle").innerHTML = `
       <div>
         <h2>${t("battle.title", { date: fmtDate(b.day) })}</h2>
@@ -91,6 +96,7 @@ const Battle = {
       <div class="battle-log" id="b-log">${b.log.slice(-4).map((m) => `<p>${esc(tm(m))}</p>`).join("")
         || `<p>${t(b.perfect ? "battle.perfect" : "battle.intro", { turns: b.turns })}${b.budget ? "" : t("battle.no_budget")}</p>`}</div>
       <div class="battle-buttons">
+        ${hint}
         ${shieldItem ? `<p class="muted">${t("battle.shield", { item: shieldItem })}</p>` : ""}
         ${hasTurns ? `
           <div class="slider" data-battle="strike">
