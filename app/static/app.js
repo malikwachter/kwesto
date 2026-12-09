@@ -60,6 +60,7 @@ function draw() {
   drawHero();
   drawShop();
   drawChronicle();
+  drawSettings();
 }
 
 function drawHeader() {
@@ -196,8 +197,23 @@ function drawChronicle() {
     <div class="card">
       <h2>${t("chronicle.title")}</h2>
       <ul class="chronicle">${S.events.map((e) => `<li><time>${fmtDate(e.time)} ${fmtTime(e.time)}</time>${esc(tm(e))}</li>`).join("")}</ul>
+    </div>`;
+}
+
+// One card per setting. New settings later get their own card here.
+function drawSettings() {
+  const langButtons = Object.entries(LANGUAGES).map(([code, name]) =>
+    `<label><input type="radio" name="lang" value="${code}" data-action="language" ${code === LANG ? "checked" : ""}><span>${name}</span></label>`).join("");
+  $("#page-settings").innerHTML = `
+    <div class="card">
+      <h2>${t("settings.language")}</h2>
+      <div class="choice">${langButtons}</div>
+      <p class="muted">${t("settings.language_hint")}</p>
     </div>
-    <div class="wide"><button class="btn grey" data-action="logout">${t("logout")}</button></div>`;
+    <div class="card">
+      <h2>${t("settings.account")}</h2>
+      <button class="btn grey" data-action="logout">${t("logout")}</button>
+    </div>`;
 }
 
 // ------------------------------------------------------------------ Login
@@ -353,6 +369,12 @@ document.addEventListener("click", async (e) => {
       break;
     }
     case "logout": await api("/api/logout", {}); showLogin(); break;
+    case "language":
+      // Fixed texts are swapped by setLanguage(); the rest is drawn again in the new language.
+      setLanguage(el.value);
+      buildRhythmButtons();
+      draw();
+      break;
   }
 });
 

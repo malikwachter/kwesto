@@ -18,12 +18,12 @@ No packages, no build step. Python standard library on the server, plain HTML/CS
 | `app/rhythm.py` | cron-style rhythm of dailies | new kinds of rhythm |
 | `app/server.py` | web server, login, list of all API addresses (`ROUTES`) | new API addresses |
 | `app/static/i18n.js` | **all visible texts**, one block per language | wording, new languages |
-| `app/static/app.js` | interface: quests, hero, shop, chronicle | look and controls |
+| `app/static/app.js` | interface: quests, hero, shop, chronicle, settings | look and controls |
 | `app/static/battle.js` | battle screen and slider | battle feel, animations |
 | `app/static/sprites.js` | pixel images as text | draw your own monsters |
 | `app/static/style.css` | colors (at the top in `:root`) and layout | look |
 | `app/static/sw.js` | service worker (offline, installable) | bump `VERSION` after changes |
-| `tests/` | automated tests | new tests for new rules |
+| `tests/` | automated tests (`test_i18n.py` checks that every language has every text) | new tests for new rules |
 | `tools/icons.py` | creates the app icons | change the icon |
 | `Containerfile`, `deploy/` | container and Quadlet for the server | deployment |
 

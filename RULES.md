@@ -116,6 +116,11 @@ Instead of striking you can use an item. That costs your turn. If you have no tu
 - Healing potion (30 gold), repair kit (40 gold).
 - Your own rewards with your own price: "an episode of a series", "pizza" … Buying takes the gold and is written into the chronicle.
 
+## Settings
+
+- Language: German or English. At first the app follows the browser language (English if it has no translation). Your choice is saved in this browser only, so another phone or browser asks again.
+- The language changes only texts, never game values.
+
 ## Known limits
 
 - Whoever has access to the database can cheat. It's your own game.
