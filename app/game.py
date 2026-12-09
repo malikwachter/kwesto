@@ -117,6 +117,25 @@ def set_player(db, uid, **values):
     db.execute(f"UPDATE player SET {columns} WHERE user_id = ?", [*values.values(), uid])
 
 
+# The two lookups below always check the user_id, so no action can touch another account's
+# quest or item just by guessing its number. One place for that check instead of a copy per action.
+def own_quest(db, uid, quest_id, kind=None, error="error.quest_not_found"):
+    """A quest of this account that is not deleted (and of the given kind), else GameError."""
+    q = db.execute("SELECT * FROM quests WHERE id = ? AND user_id = ? AND deleted_from IS NULL",
+                   (quest_id, uid)).fetchone()
+    if not q or (kind and q["kind"] != kind):
+        raise GameError(error)
+    return q
+
+
+def own_item(db, uid, inventory_id):
+    """An inventory entry of this account, else GameError."""
+    row = db.execute("SELECT * FROM inventory WHERE id = ? AND user_id = ?", (inventory_id, uid)).fetchone()
+    if not row:
+        raise GameError("error.item_not_found")
+    return row
+
+
 def pet(db, uid):
     return db.execute("SELECT * FROM pet WHERE user_id = ?", (uid,)).fetchone()
 
@@ -157,9 +176,7 @@ def protection_percent(db, uid):
 
 def equip(db, uid, now, inventory_id):
     """Puts an item on, or takes it off if it is already equipped."""
-    row = db.execute("SELECT * FROM inventory WHERE id = ? AND user_id = ?", (inventory_id, uid)).fetchone()
-    if not row:
-        raise GameError("error.item_not_found")
+    row = own_item(db, uid, inventory_id)
     item = ITEMS[row["item"]]
     joker = item.get("effect") == "joker"
     if item["type"] not in ("weapon", "armor", "pet_gear") and not joker:
@@ -291,9 +308,8 @@ def plan_parent(db, uid, today, habit_id):
     on the habit, so nothing is counted twice. Only one plan per habit: otherwise one tap would
     fulfil two dailies and fill the battle budget twice. A plan deleted today still counts today,
     so a new one has to wait until tomorrow. Bad habits get no plan ("smoke on Mondays" makes no sense)."""
-    p = db.execute("SELECT * FROM quests WHERE id = ? AND user_id = ? AND kind = 'habit' AND deleted_from IS NULL",
-                   (habit_id, uid)).fetchone()
-    if not p or p["bad"]:
+    p = own_quest(db, uid, habit_id, kind="habit", error="error.plan_parent")
+    if p["bad"]:
         raise GameError("error.plan_parent")
     if db.execute("SELECT 1 FROM quests WHERE habit_id = ? AND (deleted_from IS NULL OR deleted_from > ?)",
                   (p["id"], today)).fetchone():
@@ -330,9 +346,7 @@ def check_quest(db, uid, now, quest_id, done=None):
     """Checks a quest off or takes the check mark back. done=True/False forces a state
     (for Home Assistant, so calling it twice does no harm)."""
     today = game_day(now).isoformat()
-    q = db.execute("SELECT * FROM quests WHERE id = ? AND user_id = ? AND deleted_from IS NULL", (quest_id, uid)).fetchone()
-    if not q:
-        raise GameError("error.quest_not_found")
+    q = own_quest(db, uid, quest_id)
     if q["kind"] == "habit":
         raise GameError("error.habit_tap")   # habits are tapped (tap_habit), not checked off
     was = is_done(db, q, today)
@@ -388,10 +402,7 @@ def tap_habit(db, uid, now, quest_id, undo=False):
     Bad habit: no reward; every tap is a boss attack tonight (day_balance), at most HABIT_BAD_MAX_ATTACKS.
     Like dailies, today's taps are locked once the day is closed, so you cannot undo them before the battle."""
     today = game_day(now).isoformat()
-    q = db.execute("SELECT * FROM quests WHERE id = ? AND user_id = ? AND deleted_from IS NULL AND kind = 'habit'",
-                   (quest_id, uid)).fetchone()
-    if not q:
-        raise GameError("error.quest_not_found")
+    q = own_quest(db, uid, quest_id, kind="habit")
     if player(db, uid)["settled_until"] >= today:
         raise GameError("error.day_closed", hour=DAY_CHANGE_HOUR)
     before = habit_taps(db, q["id"], today)
@@ -443,10 +454,7 @@ def edit_quest(db, uid, now, quest_id, title, weight, rhythm_expr=None, due=None
     a lighter weight, a rhythm that skips today, an overdue to-do pushed into next week.
     They wait in `pending` until settle() reaches tomorrow. The kind (daily/to-do) stays,
     and so does a daily's streak."""
-    q = db.execute("SELECT * FROM quests WHERE id = ? AND user_id = ? AND deleted_from IS NULL",
-                   (quest_id, uid)).fetchone()
-    if not q:
-        raise GameError("error.quest_not_found")
+    q = own_quest(db, uid, quest_id)
     if q["habit_id"]:   # a habit's plan: title and weight come from the habit, only the rhythm is its own
         title, weight = q["title"], q["weight"]
     wanted = {"weight": clean_weight(weight)}
@@ -839,21 +847,44 @@ def battle_turn(db, uid, now, action, quality=0.0, inventory_id=None):
     messages = []
     day = b["day"]
     boss = active_boss(db, uid, day, now)
-    boss_hp = boss["hp"]
-    p = player(db, uid)
-    hp = p["hp"]
-    turns_left = plan["turns"] - st["turn_i"]
 
-    # --- 1. Your turn ---
+    boss_hp, hit = hero_turn(db, uid, now, day, plan, st, boss, action, quality, inventory_id, messages)
+    db.execute("UPDATE bosses SET hp = ? WHERE id = ?", (max(0, boss_hp), boss["id"]))
+    if boss_hp <= 0:
+        boss_defeated(db, uid, now, boss, messages)
+        return end_battle(db, uid, now, b, plan, st, "victory", messages)
+
+    if boss_turn(db, uid, now, plan, st, boss, messages):
+        return end_battle(db, uid, now, b, plan, st, "death", messages)
+
+    # A hint about the next attack only after your own hit. Rolled once and stored,
+    # so reloading the page cannot roll a better one.
+    st["hint"] = make_hint(db, uid, day, plan, st, hit)
+
+    finished = st["attack_i"] >= len(plan["attacks"]) and st["turn_i"] >= plan["turns"]
+    if finished:
+        return end_battle(db, uid, now, b, plan, st, "normal", messages)
+    st["log"] = (st["log"] + [msg(m["key"], **m["params"]) for m in messages])[-30:]
+    db.execute("UPDATE battles SET state = ? WHERE user_id = ? AND day = ?", (json.dumps(st), uid, day))
+    db.commit()
+    return {"messages": messages, "over": False}
+
+
+def hero_turn(db, uid, now, day, plan, st, boss, action, quality, inventory_id, messages):
+    """Your half of the turn: attack (your pet bites along), use an item, or just go on.
+    Returns the boss's HP afterwards and how well you hit (None when you did not attack)."""
+    boss_hp, hit = boss["hp"], None
+    turns_left = plan["turns"] - st["turn_i"]
     if action == "attack":
         if turns_left <= 0:
             raise GameError("error.no_turns_left")
         st["turn_i"] += 1
-        q = min(1.0, max(0.0, float(quality)))
-        damage = round(max_damage(db, uid, p["level"], plan) * q * fatigue(hp))
+        p = player(db, uid)
+        hit = min(1.0, max(0.0, float(quality)))
+        damage = round(max_damage(db, uid, p["level"], plan) * hit * fatigue(p["hp"]))
         boss_hp -= damage
         key = "battle.you_hit" if plan["budget"] else "battle.no_strength"
-        messages.append({"who": "you", "damage": damage, "quality": q, **msg(key, damage=damage)})
+        messages.append({"who": "you", "damage": damage, "quality": hit, **msg(key, damage=damage)})
         if pet(db, uid) and boss_hp > 0:
             pd = pet_damage(db, uid, day, plan["turns"])
             boss_hp -= pd
@@ -863,55 +894,42 @@ def battle_turn(db, uid, now, action, quality=0.0, inventory_id=None):
         if turns_left > 0:
             st["turn_i"] += 1   # an item costs your turn
         messages.append({"who": "you", "damage": 0, **m})
-        hp = player(db, uid)["hp"]
     elif action == "continue":
         if turns_left > 0:
             raise GameError("error.turns_left")
     else:
         raise GameError("error.unknown_action")
+    return boss_hp, hit
 
-    db.execute("UPDATE bosses SET hp = ? WHERE id = ?", (max(0, boss_hp), boss["id"]))
-    if boss_hp <= 0:
-        boss_defeated(db, uid, now, boss, messages)
-        return end_battle(db, uid, now, b, plan, st, "victory", messages)
 
-    # --- 2. The boss's turn ---
-    if st["attack_i"] < len(plan["attacks"]):
-        attack = plan["attacks"][st["attack_i"]]
-        st["attack_i"] += 1
-        raw = HP_MAX * DAMAGE_FULL_MISSED_DAY * attack["share"] * boss["strength"]
-        if st["shield"] in ("jester", "joker"):   # "joker": battles from before the joker became passive
-            st["blocked"] += 1
-            messages.append({"who": "boss", "damage": 0,
-                             **msg(f"battle.{st['shield']}_blocks", boss=boss["key"], quest=attack["title"])})
-            if st["shield"] == "jester":
-                restore_streak(db, uid, now, attack, messages)
-        else:
-            damage = raw * (1 - protection_percent(db, uid) / 100)
-            if st["shield"] == "half":
-                damage /= 2
-            damage = max(1, round(damage))
-            hp -= damage
-            st["was_hit"] = True
-            messages.append({"who": "boss", "damage": damage,
-                             **msg("battle.boss_hits", boss=boss["key"], quest=attack["title"], damage=damage)})
-            wear(db, uid, now, damage, messages)
-        st["shield"] = None
-        set_player(db, uid, hp=max(0, hp))
-        if hp <= 0:
-            return end_battle(db, uid, now, b, plan, st, "death", messages)
-
-    # A hint about the next attack only after your own hit. Rolled once and stored,
-    # so reloading the page cannot roll a better one.
-    st["hint"] = make_hint(db, uid, day, plan, st, q if action == "attack" else None)
-
-    finished = st["attack_i"] >= len(plan["attacks"]) and st["turn_i"] >= plan["turns"]
-    if finished:
-        return end_battle(db, uid, now, b, plan, st, "normal", messages)
-    st["log"] = (st["log"] + [msg(m["key"], **m["params"]) for m in messages])[-30:]
-    db.execute("UPDATE battles SET state = ? WHERE user_id = ? AND day = ?", (json.dumps(st), uid, day))
-    db.commit()
-    return {"messages": messages, "over": False}
+def boss_turn(db, uid, now, plan, st, boss, messages):
+    """The boss's half: the next missed quest attacks, unless a shield catches it.
+    Returns True when the hit was deadly."""
+    if st["attack_i"] >= len(plan["attacks"]):
+        return False   # no attacks left, only your own turns remain
+    attack = plan["attacks"][st["attack_i"]]
+    st["attack_i"] += 1
+    hp = player(db, uid)["hp"]   # read now: a potion in your half may have healed you
+    if st["shield"] in ("jester", "joker"):   # "joker": battles from before the joker became passive
+        st["blocked"] += 1
+        messages.append({"who": "boss", "damage": 0,
+                         **msg(f"battle.{st['shield']}_blocks", boss=boss["key"], quest=attack["title"])})
+        if st["shield"] == "jester":
+            restore_streak(db, uid, now, attack, messages)
+    else:
+        damage = HP_MAX * DAMAGE_FULL_MISSED_DAY * attack["share"] * boss["strength"]
+        damage *= 1 - protection_percent(db, uid) / 100
+        if st["shield"] == "half":
+            damage /= 2
+        damage = max(1, round(damage))
+        hp -= damage
+        st["was_hit"] = True
+        messages.append({"who": "boss", "damage": damage,
+                         **msg("battle.boss_hits", boss=boss["key"], quest=attack["title"], damage=damage)})
+        wear(db, uid, now, damage, messages)
+    st["shield"] = None
+    set_player(db, uid, hp=max(0, hp))
+    return hp <= 0
 
 
 def restore_streak(db, uid, now, attack, messages):
@@ -1046,9 +1064,7 @@ def auto_battles(db, uid, now):
 # ---------------------------------------------------------------------------
 def use_item(db, uid, now, inventory_id, battle_state=None, attacks_left=0):
     """Uses a consumable. Half shield and jester only work in battle, the joker is equipped instead."""
-    row = db.execute("SELECT * FROM inventory WHERE id = ? AND user_id = ?", (inventory_id, uid)).fetchone()
-    if not row:
-        raise GameError("error.item_not_found")
+    row = own_item(db, uid, inventory_id)
     item = ITEMS[row["item"]]
     if item["type"] != "consumable":
         raise GameError("error.cannot_use")

@@ -138,7 +138,6 @@ def api_tap(db, uid, now, data, g):
 def api_edit(db, uid, now, data, g):
     game.edit_quest(db, uid, now, int(g[0]), data.get("title"), data.get("weight", 2),
                     data.get("rhythm"), data.get("due"), data.get("checklist"))
-    return {}
 
 
 def api_check_item(db, uid, now, data, g):
@@ -147,12 +146,10 @@ def api_check_item(db, uid, now, data, g):
 
 def api_delete(db, uid, now, data, g):
     game.delete_quest(db, uid, now, int(g[0]))
-    return {}
 
 
 def api_close_day(db, uid, now, data, g):
     game.close_day(db, uid, now)
-    return {}
 
 
 def api_item_use(db, uid, now, data, g):
@@ -161,43 +158,35 @@ def api_item_use(db, uid, now, data, g):
 
 def api_item_equip(db, uid, now, data, g):
     game.equip(db, uid, now, int(g[0]))
-    return {}
 
 
 def api_shop_buy(db, uid, now, data, g):
     game.buy(db, uid, now, g[0])
-    return {}
 
 
 def api_reward_new(db, uid, now, data, g):
     game.add_reward(db, uid, data.get("title"), data.get("price"))
-    return {}
 
 
 def api_reward_buy(db, uid, now, data, g):
     game.buy_reward(db, uid, now, int(g[0]))
-    return {}
 
 
 def api_reward_delete(db, uid, now, data, g):
     game.delete_reward(db, uid, int(g[0]))
-    return {}
 
 
 def api_pause(db, uid, now, data, g):
     game.set_pause(db, uid, now, data.get("day", ""), bool(data.get("on", True)))
-    return {}
 
 
 def api_pet_name(db, uid, now, data, g):
     game.rename_pet(db, uid, data.get("name"))
-    return {}
 
 
 def api_settings(db, uid, now, data, g):
     if "language" in data:
         accounts.set_language(db, uid, data["language"])
-    return {}
 
 
 def api_accounts(db, uid, now, data, g):
@@ -212,19 +201,16 @@ def api_account_new(db, uid, now, data, g):
 
 def api_account_role(db, uid, now, data, g):
     accounts.set_role(db, int(g[0]), data.get("role"))
-    return {}
 
 
 def api_account_password(db, uid, now, data, g):
     accounts.set_password(db, int(g[0]), data.get("password"))
     if int(g[0]) == uid:   # the admin's own account: keep this device logged in
         return {"_session": create_session(accounts.get(db, uid))}
-    return {}
 
 
 def api_account_delete(db, uid, now, data, g):
     accounts.delete(db, int(g[0]))
-    return {}
 
 
 def api_password(db, uid, now, data, g):
@@ -235,7 +221,6 @@ def api_password(db, uid, now, data, g):
 
 def api_dev_enable(db, uid, now, data, g):
     game.dev_enable(db, uid, now)
-    return {}
 
 
 def api_dev_tool(db, uid, now, data, g):
@@ -401,7 +386,8 @@ class Handler(BaseHTTPRequestHandler):
                 data = self.read_json() if method == "POST" else {}
                 now = accounts.now(account)                  # with the dev mode's time travel
                 game.settle(DB, account["id"], now)          # settle past days first
-                result = function(DB, account["id"], now, data, match.groups())
+                # A function that only does something returns nothing: then the answer is just {"ok": true}.
+                result = function(DB, account["id"], now, data, match.groups()) or {}
             # A function may hand out a new login cookie (after a password change).
             session = result.pop("_session", None)
             headers = {"Set-Cookie": self.cookie(session, SESSION_SECONDS)} if session else {}

@@ -56,6 +56,8 @@ function bar(value, max, kind = "", text = "") {
 }
 const stars = (w) => `<span class="stars">${"★".repeat(w)}</span>`;
 const petName = (p) => p.name || t("pet." + p.species);
+// Finds a quest, item or account by its id. Number() because ids from data-id arrive as text.
+const byId = (list, id) => list.find((x) => x.id === Number(id));
 
 // Our own popup instead of confirm()/prompt(), so it looks like the rest of the app.
 // level: "info" (a plain question), "warn" (think twice), "danger" (cannot be undone).
@@ -256,7 +258,7 @@ let checklistId = null;   // quest whose checklist popup is open
 
 // Draws the popup from the latest state S, so it is up to date after every tick.
 function drawChecklist() {
-  const q = S.quests.find((x) => x.id === checklistId);
+  const q = byId(S.quests, checklistId);
   if (!q || !q.checklist.length) { $("#checklist-dialog").close(); return; }
   const done = listDone(q), total = q.checklist.length;
   // Same locks as the quest's own check box (see questRow)
@@ -300,7 +302,7 @@ function pendingText(p) {
 
 function drawHero() {
   const p = S.player, pt = S.pet;
-  const item = S.inventory.find((i) => i.id === selectedItem);
+  const item = byId(S.inventory, selectedItem);
   $("#page-hero").innerHTML = `
     <div class="card">
       <h2>${t("hero.title", { level: p.level })}</h2>
@@ -672,12 +674,12 @@ document.addEventListener("click", async (e) => {
   const id = el.dataset.id;
   switch (el.dataset.action) {
     case "new": openQuestForm(null); break;
-    case "edit": openQuestForm(S.quests.find((q) => q.id === Number(id))); break;
-    case "plan-habit": openQuestForm(null, S.quests.find((q) => q.id === editId)); break;
+    case "edit": openQuestForm(byId(S.quests, id)); break;
+    case "plan-habit": openQuestForm(null, byId(S.quests, editId)); break;
     case "close-dialog": dialog.close(); break;
     case "check": {
       // An open checklist: ask before ticking everything at once.
-      const q = S.quests.find((x) => x.id === Number(id));
+      const q = byId(S.quests, id);
       const done = listDone(q), total = q.checklist.length;
       if (!q.done && done < total && !(await ask(t("confirm.check_all", { done, total }), { level: "info" }))) break;
       await run(`/api/quests/${id}/check`);
@@ -717,16 +719,16 @@ document.addEventListener("click", async (e) => {
       break;
     case "dev": await run(`/api/dev/${id}`, { step: el.dataset.step, item: $("#dev-item").value }); break;
     case "account-password": {
-      const name = S.accounts.find((a) => a.id === Number(id)).name;
+      const name = byId(S.accounts, id).name;
       const password = await ask(t("prompt.new_password", { name }), { level: "info", value: "" });
       if (password && await run(`/api/accounts/${id}/password`, { password })) toast(t("settings.password_changed"));
       break;
     }
-    case "account-delete": {
-      const name = S.accounts.find((a) => a.id === Number(id)).name;
-      if (await ask(t("confirm.delete_account", { name }), { level: "danger" })) await run(`/api/accounts/${id}/delete`);
+    case "account-delete":
+      if (await ask(t("confirm.delete_account", { name: byId(S.accounts, id).name }), { level: "danger" })) {
+        await run(`/api/accounts/${id}/delete`);
+      }
       break;
-    }
     case "dev-reset":
       if (await ask(t("confirm.dev_reset"), { level: "danger" })) await run("/api/dev/reset");
       break;
