@@ -75,7 +75,9 @@ const Battle = {
     // Hint from the pet with x-ray glasses, as a speech bubble above it:
     // possible attackers plus facts (cards) about the real one.
     const h = b.hint;
-    const hint = h && b.pet ? `<div class="pet-hint">
+    // Without candidates the pet says why it saw nothing (item turn, sad).
+    const hint = h && b.pet && h.reason ? `<div class="pet-hint"><span>${esc(t("battle.hint_" + h.reason, { pet: petName(b.pet) }))}</span></div>`
+      : h && b.pet ? `<div class="pet-hint">
         <span>${esc(t(h.candidates.length === 1 ? "battle.hint_one" : "battle.hint_many", { pet: petName(b.pet) }))}</span>
         <div>${h.candidates.map((c) => `<span class="candidate">${esc(c)}</span>`).join(" ")}</div>
         ${h.cards.map((c) => `<small>${t("battle.hint_" + c.kind, { stars: "★".repeat(c.value), value: c.value })}</small>`).join("")}

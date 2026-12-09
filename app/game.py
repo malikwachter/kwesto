@@ -49,10 +49,13 @@ STREAK_MIN_SHARE = 0.35         # streak: a day counts with 35 % of the due ques
 QUEST_STREAK_BONUS = 0.05       # a daily's own streak: +5 % XP and gold per day …
 QUEST_STREAK_BONUS_MAX = 0.5    # … up to +50 %
 # Hint about the next boss attack (pet with x-ray glasses). Hit quality for hint level 3, 2, 1:
-HINT_STEPS = (0.9, 0.6, 0.3)
+# A miss still gives level 1; a hit from this quality on one level more each (green, gold middle).
+HINT_STEPS = (0.6, 0.9)
 HINT_CANDIDATES = {1: 3, 2: 2, 3: 1}   # level -> how many quests are shown as possible attackers
 HINT_CARDS = ("weight", "streak")       # level 1 shows the first card, level 2 both
-HINT_CARE_MIN = 0.5                     # below 50 % care the pet sees one level worse
+HINT_CARE_MIN = 0.5                     # below 50 % care the pet sees one level worse (never below 1)
+HINT_FIRST_QUALITY = 0.6                # before the first attack you haven't hit yet: counts as a green hit
+HINT_SAD_FORGET = 0.7                   # a sad pet forgets the glasses 70 % of the time
 
 rng = random.Random()           # seeded in the tests so everything is repeatable
 
@@ -448,6 +451,10 @@ def prepare_day(db, uid, day, now):
         return
 
     rng.shuffle(attacks)
+    # The boss opens with the least important quest: lowest streak (0 first), then the lightest.
+    # The pet's first prediction comes for free, so a heavy opening would make the jester too easy.
+    if attacks:
+        attacks.insert(0, attacks.pop(attacks.index(min(attacks, key=lambda q: (q["streak"], q["weight"])))))
     settle_quest_streaks(db, attacks, hits)
     # Turns: one before every boss attack. Without a miss, 10 % of the quests (rounded up).
     turns = len(attacks) or math.ceil((len(attacks) + len(hits)) * TURNS_PERFECT_DAY)
@@ -636,7 +643,7 @@ def battle_turn(db, uid, now, action, quality=0.0, inventory_id=None):
 
     # A hint about the next attack only after your own hit. Rolled once and stored,
     # so reloading the page cannot roll a better one.
-    st["hint"] = make_hint(plan, st, hint_level(db, uid, day, q)) if action == "attack" else None
+    st["hint"] = make_hint(db, uid, day, plan, st, q if action == "attack" else None)
 
     finished = st["attack_i"] >= len(plan["attacks"]) and st["turn_i"] >= plan["turns"]
     if finished:
@@ -661,23 +668,28 @@ def restore_streak(db, uid, now, attack, messages):
 
 
 def hint_level(db, uid, day, quality):
-    """How clear the hint about the next attack is: 0 (none) to 3 (one candidate left).
-    Needs a pet wearing the x-ray glasses. A sad pet forgets them, bad care blurs its view."""
-    pt = pet(db, uid)
-    if not pt or not equipped(db, uid, "pet_gear") or is_sad(pt, day):
-        return 0
-    level = sum(quality >= step for step in HINT_STEPS)
+    """How clear the prediction is: 1 (three candidates) to 3 (the one attacker).
+    Every hit counts, even a miss. Bad care blurs the pet's view by one level."""
+    level = 1 + sum(quality >= step for step in HINT_STEPS)
     if care(db, uid, day) < HINT_CARE_MIN:
         level -= 1
-    return max(0, level)
+    return max(1, level)
 
 
-def make_hint(plan, st, level):
-    """Possible attackers (the real one plus random other missed quests, shuffled)
-    and hint cards with facts about the real one."""
+def make_hint(db, uid, day, plan, st, quality):
+    """The pet's prediction which quest attacks next: candidates (the real one plus random
+    other missed quests, shuffled) and hint cards with facts about the real one.
+    None = no speech bubble at all (no pet, no glasses, no attack left).
+    quality None = you used an item instead of hitting, so the pet watched you, not the boss."""
+    pt = pet(db, uid)
     rest = plan["attacks"][st["attack_i"]:]
-    if level <= 0 or len(rest) < 2:   # the last attack you can work out yourself
+    if not pt or not equipped(db, uid, "pet_gear") or not rest:
         return None
+    if quality is None:
+        return {"reason": "item"}
+    if is_sad(pt, day) and rng.random() < HINT_SAD_FORGET:
+        return {"reason": "sad"}
+    level = hint_level(db, uid, day, quality)
     nxt = rest[0]
     others = rng.sample(rest[1:], min(len(rest) - 1, HINT_CANDIDATES[level] - 1))
     candidates = [a["title"] for a in [nxt] + others]
@@ -930,6 +942,11 @@ def battle_view(db, uid, now):
     if not b:
         return None
     plan, st = read_plan(b), json.loads(b["state"])
+    if st["turn_i"] == 0 and st["attack_i"] == 0 and not st.get("hint"):
+        # Prediction before the first attack: made when you open the battle (so glasses put on
+        # after 4:00 still count) and then stored, so reloading cannot roll a better one.
+        st["hint"] = make_hint(db, uid, b["day"], plan, st, HINT_FIRST_QUALITY)
+        db.execute("UPDATE battles SET state = ? WHERE user_id = ? AND day = ?", (json.dumps(st), uid, b["day"]))
     p = player(db, uid)
     boss = active_boss(db, uid, b["day"], now)
     db.commit()

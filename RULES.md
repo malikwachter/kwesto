@@ -76,18 +76,18 @@ The joker is not used in battle any more: you equip it (see "Streaks").
 
 ### Hints: which quest attacks next?
 
-With the **x-ray glasses** on your pet, it hints after each of your hits which quest attacks next. That helps you use the jester on the quest with the longest streak.
+With the **x-ray glasses** on your pet, it predicts before **every** boss attack which quest attacks next, in a speech bubble. That helps you use the jester on the quest with the longest streak.
 
-| Your hit (slider) | Hint |
+| Your hit before (slider) | Prediction |
 |---|---|
-| 90 % or better | the one attacking quest |
-| 60 % or better | 2 possible quests, plus its weight and its streak before |
-| 30 % or better | 3 possible quests, plus its weight |
-| below | no hint |
+| gold middle | the one attacking quest |
+| green (also: before the first attack) | 2 possible quests, plus its weight and its streak |
+| miss | 3 possible quests, plus its weight |
 
-- Care below 50 %: one step worse. A **sad** pet forgets the glasses: no hint.
-- No hint before the first boss attack (you haven't hit yet), after using an item, or for the last attack (you can work that out yourself).
-- The hint is decided once; reloading the page does not change it.
+- Care below 50 %: one step worse, but never worse than 3 possible quests.
+- After an **item** turn the pet watched you, not the boss: no prediction. A **sad** pet forgets the glasses 70 % of the time. The bubble says why.
+- The boss always **opens with the least important quest**: lowest streak (0 first), then the lightest. So the free first prediction does not make it too easy.
+- The prediction is decided once; reloading the page does not change it.
 
 ## Boss
 

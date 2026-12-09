@@ -6,6 +6,7 @@ If you change a rule, the tests turn red afterwards if something broke.
 import json
 import sys
 import unittest
+from unittest import mock
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
@@ -465,33 +466,55 @@ class TestJesterAndHints(Basics):
         self.assertEqual(e.exception.key, "error.no_attack_left")
         self.assertIsNotNone(self.db.execute("SELECT 1 FROM inventory WHERE id = ?", (jester,)).fetchone())
 
-    def test_hint_needs_pet_with_glasses_and_gets_clearer_with_better_hits(self):
-        self.later(days=1)                                # all four missed on Tuesday
-        attacks = game.read_plan(game.open_battle(self.db, UID))["attacks"]
-        hint = lambda: game.battle_view(self.db, UID, self.now)["hint"]
-        self.give("xray_glasses", equip=True)
-        game.battle_turn(self.db, UID, self.now, "attack", 1.0)
-        self.assertIsNone(hint())                         # glasses, but no pet to wear them
+    def pet_with_glasses(self):
         self.db.execute("INSERT INTO pet (user_id, species) VALUES (?, 'fox')", (UID,))
-        game.battle_turn(self.db, UID, self.now, "attack", 1.0)   # level 3: the one attacker
-        self.assertEqual(hint(), {"level": 3, "candidates": [attacks[2]["title"]], "cards": []})
-        self.assertEqual(hint(), hint())                  # stored: reloading rolls nothing new
-        self.db.execute("UPDATE battles SET state = json_set(state, '$.attack_i', 1)")   # one step back
-        game.battle_turn(self.db, UID, self.now, "attack", 0.7)   # level 2: two candidates, two cards
-        h = hint()
-        self.assertEqual((h["level"], sorted(h["candidates"])), (2, sorted(a["title"] for a in attacks[2:4])))
-        self.assertEqual([c["kind"] for c in h["cards"]], ["weight", "streak"])
+        self.give("xray_glasses", equip=True)
 
-    def test_sad_pet_or_bad_care_weakens_the_hint(self):
-        self.db.execute("INSERT INTO pet (user_id, species) VALUES (?, 'fox')", (UID,))
-        self.give("xray_glasses", equip=True)
-        day = "2026-12-09"
-        self.assertEqual(game.hint_level(self.db, UID, day, 1.0), 3)   # no history: care 50 %
-        self.assertEqual(game.hint_level(self.db, UID, day, 0.2), 0)   # missed the slider
-        self.db.execute("INSERT INTO days (user_id, day, planned, done, pause) VALUES (?, '2026-12-08', 8, 2, 0)", (UID,))
-        self.assertEqual(game.hint_level(self.db, UID, day, 1.0), 2)   # care 25 %: one level worse
+    def hint(self):
+        return game.battle_view(self.db, UID, self.now)["hint"]
+
+    def test_prediction_before_every_attack(self):
+        self.pet_with_glasses()
+        self.later(days=1)                                # all four missed on Tuesday
+        a = [x["title"] for x in game.read_plan(game.open_battle(self.db, UID))["attacks"]]
+        first = self.hint()                               # before the first attack: like a green hit
+        self.assertEqual((first["level"], len(first["candidates"])), (2, 2))
+        self.assertIn(a[0], first["candidates"])
+        self.assertEqual(self.hint(), first)              # stored: reloading rolls nothing new
+        game.battle_turn(self.db, UID, self.now, "attack", 1.0)    # gold middle: the one attacker
+        self.assertEqual(self.hint(), {"level": 3, "candidates": [a[1]], "cards": []})
+        game.battle_turn(self.db, UID, self.now, "attack", 0.15)   # miss: still level 1
+        h = self.hint()
+        self.assertEqual((h["level"], sorted(h["candidates"])), (1, sorted(a[2:])))   # only 2 left
+        self.assertEqual([c["kind"] for c in h["cards"]], ["weight"])
+        game.battle_turn(self.db, UID, self.now, "attack", 0.7)    # the last attack is predicted too
+        self.assertEqual(self.hint()["candidates"], [a[3]])
+
+    def test_no_bubble_without_glasses_and_a_reason_when_the_pet_sees_nothing(self):
+        self.later(days=1)
+        self.assertIsNone(self.hint())                    # no pet, no glasses: no bubble
+        self.db.execute("UPDATE battles SET state = json_remove(state, '$.hint')")
+        self.pet_with_glasses()
+        game.battle_turn(self.db, UID, self.now, "item", inventory_id=self.give("healing_potion"))
+        self.assertEqual(self.hint(), {"reason": "item"})   # it watched you, not the boss
         self.db.execute("UPDATE pet SET sad_until = '2026-12-31'")
-        self.assertEqual(game.hint_level(self.db, UID, day, 1.0), 0)   # sad: forgot the glasses
+        with mock.patch.object(game, "HINT_SAD_FORGET", 1.0):
+            game.battle_turn(self.db, UID, self.now, "attack", 1.0)
+        self.assertEqual(self.hint(), {"reason": "sad"})
+
+    def test_hint_level_from_hit_and_care(self):
+        day = "2026-12-09"
+        level = lambda q: game.hint_level(self.db, UID, day, q)
+        self.assertEqual((level(1.0), level(0.7), level(0.15)), (3, 2, 1))   # no history: care 50 %
+        self.db.execute("INSERT INTO days (user_id, day, planned, done, pause) VALUES (?, '2026-12-08', 8, 2, 0)", (UID,))
+        self.assertEqual((level(1.0), level(0.7), level(0.15)), (2, 1, 1))   # care 25 %: one worse, never below 1
+
+    def test_boss_opens_with_the_least_important_quest(self):
+        for qid, streak, weight in zip(self.ids, (5, 0, 3, 0), (2, 3, 1, 1)):
+            self.db.execute("UPDATE quests SET streak = ?, weight = ? WHERE id = ?", (streak, weight, qid))
+        self.later(days=1)
+        first = game.read_plan(game.open_battle(self.db, UID))["attacks"][0]
+        self.assertEqual(first["quest_id"], self.ids[3])   # streak 0 before weight, then the lightest
 
     def test_glasses_go_on_the_pet_slot(self):
         a, b = self.give("xray_glasses", equip=True), self.give("xray_glasses", equip=True)
