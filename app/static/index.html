@@ -52,7 +52,9 @@
   <!-- New quest -->
   <dialog id="new-quest">
     <form id="quest-form" method="dialog" class="card">
-      <h2 data-i18n="new.title"></h2>
+      <h2 id="quest-form-title" data-i18n="new.title"></h2>
+      <!-- Only shown when editing: the same form is used for new and existing quests (app.js). -->
+      <p class="muted" id="edit-hint" data-i18n="edit.hint" hidden></p>
       <input name="title" data-i18n-placeholder="new.what" required maxlength="80">
       <div class="choice">
         <label><input type="radio" name="kind" value="daily" checked><span data-i18n="kind.daily"></span></label>
@@ -84,6 +86,7 @@
           <p class="muted" data-i18n-html="new.cron_help"></p>
         </div>
         <p class="muted" id="rhythm-preview"></p>
+        <div id="start-fields">
         <h3 data-i18n="new.starts"></h3>
         <div class="choice" id="start-choice">
           <label><input type="radio" name="startmode" value="today" checked><span data-i18n="start.today"></span></label>
@@ -92,11 +95,12 @@
         </div>
         <input type="date" name="start" hidden>
         <p class="muted" data-i18n="new.starts_hint"></p>
+        </div>
       </div>
       <label id="due-field" hidden><span data-i18n="new.due"></span> <input type="date" name="due"></label>
       <div class="row">
         <button type="button" class="btn grey" data-action="close-dialog" data-i18n="cancel"></button>
-        <button class="btn" value="ok" data-i18n="create"></button>
+        <button class="btn" value="ok" id="quest-form-ok" data-i18n="create"></button>
       </div>
     </form>
   </dialog>

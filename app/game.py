@@ -219,24 +219,40 @@ def drop(db, uid, now, source, messages):
 # ---------------------------------------------------------------------------
 # Quests
 # ---------------------------------------------------------------------------
-def add_quest(db, uid, now, title, kind, weight=2, rhythm_expr="* * *", due=None, source="app", start=None):
-    """Creates a quest. Dailies get a rhythm (see rhythm.py) and a date from which
-    they count and cause damage when missed."""
+# Small checks shared by add_quest and edit_quest, so both accept exactly the same values.
+def clean_title(title):
     title = (title or "").strip()
     if not title:
         raise GameError("error.title_missing")
-    if kind not in ("daily", "todo"):
-        raise GameError("error.bad_kind")
+    return title
+
+
+def clean_weight(weight):
     weight = int(weight)
     if weight not in (1, 2, 3):
         raise GameError("error.bad_weight")
+    return weight
+
+
+def clean_rhythm(rhythm_expr):
+    rhythm_expr = (rhythm_expr or "* * *").strip()
+    try:
+        rhythm.parse(rhythm_expr)
+    except rhythm.RhythmError as e:
+        raise GameError(e.key, **e.params) from None
+    return rhythm_expr
+
+
+def add_quest(db, uid, now, title, kind, weight=2, rhythm_expr="* * *", due=None, source="app", start=None):
+    """Creates a quest. Dailies get a rhythm (see rhythm.py) and a date from which
+    they count and cause damage when missed."""
+    title = clean_title(title)
+    if kind not in ("daily", "todo"):
+        raise GameError("error.bad_kind")
+    weight = clean_weight(weight)
     today = game_day(now).isoformat()
     if kind == "daily":
-        rhythm_expr = (rhythm_expr or "* * *").strip()
-        try:
-            rhythm.parse(rhythm_expr)
-        except rhythm.RhythmError as e:
-            raise GameError(e.key, **e.params) from None
+        rhythm_expr = clean_rhythm(rhythm_expr)
         start = start or today
         date.fromisoformat(start)   # checks the format
         if start < today:
@@ -325,6 +341,44 @@ def delete_quest(db, uid, now, quest_id):
     db.commit()
 
 
+def edit_quest(db, uid, now, quest_id, title, weight, rhythm_expr=None, due=None):
+    """Changes a quest. The title changes right away (harmless: tonight's battle reads it anyway).
+    Weight, rhythm and due date only count from tomorrow on. The battle is set up from the
+    quest's values at the day change, so changing them today could take the sting out of it:
+    a lighter weight, a rhythm that skips today, an overdue to-do pushed into next week.
+    They wait in `pending` until settle() reaches tomorrow. The kind (daily/to-do) stays,
+    and so does a daily's streak."""
+    q = db.execute("SELECT * FROM quests WHERE id = ? AND user_id = ? AND deleted_from IS NULL",
+                   (quest_id, uid)).fetchone()
+    if not q:
+        raise GameError("error.quest_not_found")
+    wanted = {"weight": clean_weight(weight)}
+    if q["kind"] == "daily":
+        wanted["rhythm"] = clean_rhythm(rhythm_expr)
+    else:
+        if due:
+            date.fromisoformat(due)   # checks the format
+        wanted["due"] = due or None
+    # Only what really differs is planned. Setting a value back cancels its plan.
+    changes = {k: v for k, v in wanted.items() if q[k] != v}
+    if changes:
+        changes["from"] = (game_day(now) + timedelta(days=1)).isoformat()
+    db.execute("UPDATE quests SET title = ?, pending = ? WHERE id = ?",
+               (clean_title(title), json.dumps(changes) if changes else None, q["id"]))
+    db.commit()
+
+
+def apply_pending(db, uid, day):
+    """Takes over planned changes (see edit_quest) that count from `day` on."""
+    for q in db.execute("SELECT id, pending FROM quests WHERE user_id = ? AND pending IS NOT NULL", (uid,)).fetchall():
+        changes = json.loads(q["pending"])
+        if changes.pop("from") > day:
+            continue
+        for column, value in changes.items():   # the column names come from edit_quest, never from outside
+            db.execute(f"UPDATE quests SET {column} = ? WHERE id = ?", (value, q["id"]))
+        db.execute("UPDATE quests SET pending = NULL WHERE id = ?", (q["id"],))
+
+
 # ---------------------------------------------------------------------------
 # Daily settlement
 # ---------------------------------------------------------------------------
@@ -337,9 +391,11 @@ def settle(db, uid, now):
     today = game_day(now)
     day = date.fromisoformat(player(db, uid)["settled_until"]) + timedelta(days=1)
     while day < today:
+        apply_pending(db, uid, day.isoformat())   # changes planned for this day, before its battle is set up
         prepare_day(db, uid, day.isoformat(), now)
         set_player(db, uid, settled_until=day.isoformat())
         day += timedelta(days=1)
+    apply_pending(db, uid, today.isoformat())
     db.commit()
     auto_battles(db, uid, now)
 
@@ -902,6 +958,9 @@ def visible_quests(db, uid, today):
         d["rhythm_parts"] = rhythm.describe(q["rhythm"]) if q["kind"] == "daily" else None
         d["starts_later"] = q["kind"] == "daily" and (q["start_day"] or "") > today
         d["overdue"] = q["kind"] == "todo" and not d["done"] and bool(q["due"]) and q["due"] < today
+        d["pending"] = json.loads(q["pending"]) if q["pending"] else None   # changes from tomorrow on
+        if d["pending"] and "rhythm" in d["pending"]:
+            d["pending"]["rhythm_parts"] = rhythm.describe(d["pending"]["rhythm"])
         result.append(d)
     return result
 

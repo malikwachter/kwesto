@@ -592,5 +592,69 @@ class TestDevMode(Basics):
         self.assertEqual(self.keys(), ["event.welcome", "event.dev_reset"])
 
 
+class TestEditQuest(Basics):
+    def quest(self, qid):
+        return self.db.execute("SELECT * FROM quests WHERE id = ?", (qid,)).fetchone()
+
+    def attacks(self):
+        return game.read_plan(game.open_battle(self.db, UID))["attacks"]
+
+    def test_title_changes_right_away(self):
+        q = game.add_quest(self.db, UID, self.now, "Old", "daily", 2)
+        game.edit_quest(self.db, UID, self.now, q, "New", 2, "* * *")
+        self.assertEqual(self.quest(q)["title"], "New")
+        self.assertIsNone(self.quest(q)["pending"])   # nothing else changed, nothing planned
+
+    def test_rhythm_change_cannot_dodge_todays_battle(self):
+        q = game.add_quest(self.db, UID, self.now, "Gym", "daily", 3)
+        game.edit_quest(self.db, UID, self.now, q, "Gym", 1, "* * 7")   # Sundays only, lighter
+        self.later(days=1)
+        self.assertEqual([(a["title"], a["weight"]) for a in self.attacks()], [("Gym", 3)])
+        self.assertEqual((self.quest(q)["weight"], self.quest(q)["rhythm"]), (1, "* * 7"))
+
+    def test_weight_trick_with_check_mark_gives_nothing(self):
+        q = game.add_quest(self.db, UID, self.now, "Read", "daily", 3)
+        game.check_quest(self.db, UID, self.now, q)
+        game.edit_quest(self.db, UID, self.now, q, "Read", 1, "* * *")
+        game.check_quest(self.db, UID, self.now, q)   # undo: takes back what was given
+        self.assertEqual((self.p()["xp"], self.p()["gold"]), (0, 0))
+
+    def test_postponed_todo_still_attacks_today(self):
+        q = game.add_quest(self.db, UID, self.now, "Taxes", "todo", 2, due=self.now.date().isoformat())
+        game.edit_quest(self.db, UID, self.now, q, "Taxes", 2, due="2026-12-20")
+        self.later(days=1)
+        self.assertEqual(len(self.attacks()), 1)
+        self.assertEqual(self.quest(q)["due"], "2026-12-20")
+
+    def test_setting_back_cancels_the_plan(self):
+        q = game.add_quest(self.db, UID, self.now, "Walk", "daily", 2)
+        game.edit_quest(self.db, UID, self.now, q, "Walk", 3, "* * *")
+        self.assertEqual(json.loads(self.quest(q)["pending"]), {"weight": 3, "from": TOMORROW})
+        game.edit_quest(self.db, UID, self.now, q, "Walk", 2, "* * *")
+        self.assertIsNone(self.quest(q)["pending"])
+
+    def test_after_closing_the_day_the_change_waits_for_tomorrow(self):
+        q = game.add_quest(self.db, UID, self.now, "Walk", "daily", 2)
+        game.close_day(self.db, UID, self.now)
+        game.edit_quest(self.db, UID, self.now, q, "Walk", 3, "* * *")
+        self.later(days=1)   # Tuesday: change applied, Tuesday's battle not set up yet
+        self.assertEqual(self.quest(q)["weight"], 3)
+
+    def test_streak_stays(self):
+        q = game.add_quest(self.db, UID, self.now, "Walk", "daily", 2)
+        game.check_quest(self.db, UID, self.now, q)
+        game.edit_quest(self.db, UID, self.now, q, "Walk", 2, "* * 1-5")
+        self.later(days=1)
+        self.assertEqual((self.quest(q)["streak"], self.quest(q)["rhythm"]), (1, "* * 1-5"))
+
+    def test_bad_values_and_other_players_quests(self):
+        q = game.add_quest(self.db, UID, self.now, "Walk", "daily", 2)
+        for args in [("", 2, "* * *"), ("Walk", 5, "* * *"), ("Walk", 2, "nonsense")]:
+            with self.assertRaises(game.GameError):
+                game.edit_quest(self.db, UID, self.now, q, *args)
+        with self.assertRaises(game.GameError):
+            game.edit_quest(self.db, 2, self.now, q, "Mine now", 2, "* * *")
+
+
 if __name__ == "__main__":
     unittest.main()

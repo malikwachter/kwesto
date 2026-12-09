@@ -50,7 +50,8 @@ CREATE TABLE IF NOT EXISTS quests (
     deleted_from TEXT,                               -- from this game day on the quest no longer counts
     source       TEXT NOT NULL DEFAULT 'app',        -- 'app' or 'ha'
     streak       INTEGER NOT NULL DEFAULT 0,         -- dailies only: scheduled days done in a row
-    best_streak  INTEGER NOT NULL DEFAULT 0
+    best_streak  INTEGER NOT NULL DEFAULT 0,
+    pending      TEXT                                -- planned changes as JSON, count from "from" on (game.edit_quest)
 );
 
 -- Which daily was completed on which game day.
@@ -194,6 +195,9 @@ def upgrade(db):
     if "session_key" not in columns(db, "accounts"):
         db.execute("ALTER TABLE accounts ADD COLUMN session_key TEXT NOT NULL DEFAULT ''")
     db.execute("UPDATE accounts SET session_key = lower(hex(randomblob(8))) WHERE session_key = ''")
+    # 2026-12: editing quests. Empty (NULL) = nothing planned, so old quests need nothing.
+    if "pending" not in columns(db, "quests"):
+        db.execute("ALTER TABLE quests ADD COLUMN pending TEXT")
     db.commit()
 
 

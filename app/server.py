@@ -129,6 +129,12 @@ def api_check(db, uid, now, data, g):
     return {"messages": game.check_quest(db, uid, now, int(g[0]))}
 
 
+def api_edit(db, uid, now, data, g):
+    game.edit_quest(db, uid, now, int(g[0]), data.get("title"), data.get("weight", 2),
+                    data.get("rhythm"), data.get("due"))
+    return {}
+
+
 def api_delete(db, uid, now, data, g):
     game.delete_quest(db, uid, now, int(g[0]))
     return {}
@@ -259,6 +265,7 @@ ROUTES = [
     ("POST", r"/api/quests", api_quest_new, "app"),
     ("POST", r"/api/rhythm", api_rhythm, "app"),
     ("POST", r"/api/quests/(\d+)/check", api_check, "app"),
+    ("POST", r"/api/quests/(\d+)/edit", api_edit, "app"),
     ("POST", r"/api/quests/(\d+)/delete", api_delete, "app"),
     ("POST", r"/api/close-day", api_close_day, "app"),
     ("POST", r"/api/items/(\d+)/use", api_item_use, "app"),

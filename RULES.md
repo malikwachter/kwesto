@@ -31,6 +31,7 @@ Weekday 1 = Monday … 7 = Sunday (0 works too). If day **and** weekday are both
 `1 * 1` = every 1st of the month and every Monday. The form shows the next dates as a preview.
 Not possible (like cron): "every 3 days across month boundaries". `*/3` starts counting again from the 1st in every month.
 - Deleted quests still count on the day they are deleted, so you cannot quickly click away everything open in the evening.
+- Editing a quest (✎): the title changes right away. Weight, rhythm and due date only count **from tomorrow**, so today's battle stays as it was planned (no lighter weight, no rhythm that skips today, no pushing an overdue to-do away tonight). The list shows "from tomorrow: …" until then. Setting a value back cancels the change. The kind (daily/to-do) and the start date cannot be changed; a daily keeps its streak.
 
 ## Game day and daily battle
 

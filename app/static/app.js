@@ -192,12 +192,23 @@ function questRow(q) {
     : (q.due ? t(q.overdue ? "quest.overdue_since" : "quest.due", { date: fmtDate(q.due) }) : t("quest.no_date"));
   if (q.source === "ha") meta += " · HA";
   if (q.kind === "daily" && q.streak > 0) meta += " · " + t("quest.streak", { days: q.streak });
+  if (q.pending) meta += " · " + t("quest.pending", { changes: pendingText(q.pending) });
   const locked = !q.due_today || (q.kind === "daily" && S.closed);
   return `<div class="${classes}">
     <button class="check" data-action="check" data-id="${q.id}" ${locked ? "disabled" : ""}>${q.done ? "✓" : ""}</button>
     <div class="title">${esc(q.title)}<div class="meta">${stars(q.weight)} ${esc(meta)}</div></div>
+    <button class="x" data-action="edit" data-id="${q.id}" title="${t("quest.edit")}">✎</button>
     <button class="x" data-action="delete" data-id="${q.id}" title="${t("quest.delete")}">✕</button>
   </div>`;
+}
+
+// What changes tomorrow (see edit_quest in game.py), e.g. "★★★ · Mon–Fri".
+function pendingText(p) {
+  const parts = [];
+  if ("weight" in p) parts.push(stars(p.weight));
+  if ("rhythm" in p) parts.push(rhythmText(p.rhythm_parts));
+  if ("due" in p) parts.push(p.due ? t("quest.due", { date: fmtDate(p.due) }) : t("quest.no_date"));
+  return parts.join(" · ");
 }
 
 function drawHero() {
@@ -418,11 +429,43 @@ function tomorrow() {
   return d.toISOString().slice(0, 10);
 }
 function startValue() {
+  if (editId) return tomorrow();   // changes count from tomorrow, so preview from there
   const m = questForm.startmode.value;
   return m === "tomorrow" ? tomorrow() : m === "date" ? questForm.start.value || S.today : S.today;
 }
 
 let lastMode = "daily", previewTimer = null;
+let editId = null;   // id of the quest being edited, null = new quest
+
+// One form for both: new quest (q = null) or editing q. Editing keeps the kind and
+// the start date, and fills in the planned values if there are any (they win tomorrow).
+function openQuestForm(q) {
+  const f = questForm;
+  editId = q ? q.id : null;
+  const set = (el, key) => { el.dataset.i18n = key; el.textContent = t(key); };
+  set($("#quest-form-title"), q ? "edit.title" : "new.title");
+  set($("#quest-form-ok"), q ? "save" : "create");
+  $("#edit-hint").hidden = !q;
+  $("#start-fields").hidden = !!q;
+  f.querySelectorAll("[name=kind]").forEach((r) => (r.disabled = !!q));
+  if (q) {
+    const p = q.pending || {};
+    const rhythm = p.rhythm ?? q.rhythm;
+    f.title.value = q.title;
+    f.kind.value = q.kind;
+    f.weight.value = String(p.weight ?? q.weight);
+    f.due.value = ("due" in p ? p.due : q.due) || "";
+    // Plain "every day" goes back to its button, anything else is shown as text.
+    f.rmode.value = lastMode = rhythm === "* * *" ? "daily" : "advanced";
+    f.expression.value = rhythm;
+  } else {
+    f.title.value = "";
+    f.due.value = "";
+  }
+  updateForm();
+  dialog.showModal();
+  f.title.focus();
+}
 function updateForm() {
   const f = questForm;
   const daily = f.kind.value === "daily";
@@ -460,12 +503,14 @@ questForm.addEventListener("submit", async (e) => {
   e.preventDefault();
   const f = questForm;
   const daily = f.kind.value === "daily";
-  const r = await run("/api/quests", {
-    title: f.title.value, kind: f.kind.value, weight: Number(f.weight.value),
+  const values = {
+    title: f.title.value, weight: Number(f.weight.value),
     rhythm: daily ? expressionFromButtons() : null,
-    start: daily ? startValue() : null,
     due: daily ? null : f.due.value || null,
-  });
+  };
+  const r = editId
+    ? await run(`/api/quests/${editId}/edit`, values)
+    : await run("/api/quests", { ...values, kind: f.kind.value, start: daily ? startValue() : null });
   if (r) { dialog.close(); f.title.value = ""; f.due.value = ""; }
 });
 
@@ -513,7 +558,8 @@ document.addEventListener("click", async (e) => {
   if (!el || el.disabled) return;
   const id = el.dataset.id;
   switch (el.dataset.action) {
-    case "new": updateForm(); dialog.showModal(); questForm.title.focus(); break;
+    case "new": openQuestForm(null); break;
+    case "edit": openQuestForm(S.quests.find((q) => q.id === Number(id))); break;
     case "close-dialog": dialog.close(); break;
     case "check": await run(`/api/quests/${id}/check`); break;
     case "delete":

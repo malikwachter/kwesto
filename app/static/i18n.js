@@ -88,6 +88,8 @@ const STRINGS = {
     "quest.due": "due {date}",
     "quest.no_date": "no date",
     "quest.delete": "Delete",
+    "quest.edit": "Edit",
+    "quest.pending": "from tomorrow: {changes}",
     "confirm.delete": "Delete quest? It still counts today.",
     "confirm.close_day": "Close the day now? Everything open counts as missed, then it's off to battle.",
 
@@ -107,6 +109,8 @@ const STRINGS = {
     // New quest dialog
     "new.title": "New quest",
     "new.what": "What needs to be done?",
+    "edit.title": "Edit quest",
+    "edit.hint": "Weight, rhythm and date count from tomorrow on. Today's battle stays as it is.",
     "kind.daily": "Daily",
     "kind.todo": "To-do",
     "weight.1": "easy ★",
@@ -429,6 +433,8 @@ const STRINGS = {
     "quest.due": "fällig {date}",
     "quest.no_date": "ohne Datum",
     "quest.delete": "Löschen",
+    "quest.edit": "Bearbeiten",
+    "quest.pending": "ab morgen: {changes}",
     "confirm.delete": "Quest löschen? Heute zählt sie noch.",
     "confirm.close_day": "Tag jetzt abschließen? Alles Offene gilt als versäumt, dann geht's in den Kampf.",
 
@@ -446,6 +452,8 @@ const STRINGS = {
 
     "new.title": "Neue Quest",
     "new.what": "Was ist zu tun?",
+    "edit.title": "Quest bearbeiten",
+    "edit.hint": "Gewicht, Rhythmus und Datum gelten ab morgen. Der heutige Kampf bleibt, wie er ist.",
     "kind.daily": "Daily",
     "kind.todo": "To-do",
     "weight.1": "leicht ★",
