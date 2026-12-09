@@ -176,6 +176,7 @@ main { padding: 1rem; padding-bottom: 6rem; max-width: 640px; margin: 0 auto; }
 .mini-bar { display: block; width: 30px; height: 5px; background: var(--border); }
 .mini-bar > i { display: block; height: 100%; background: var(--green); }
 .checklist-edit-row { flex-wrap: nowrap; margin-bottom: .3rem; }
+.row > .btn.add { flex: none; min-width: 2.6rem; }   /* the "＋" stays small, the text field gets the room */
 .checklist-edit-row input { flex: 1; width: auto; padding: .35rem .5rem; }
 #checklist-items .quest { margin-bottom: .35rem; }
 .x { background: none; border: 0; color: var(--muted); font-size: 1rem; cursor: pointer; padding: .3rem; }
