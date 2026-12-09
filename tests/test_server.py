@@ -3,6 +3,7 @@ Run with:  python3 -m unittest discover tests
 """
 import json
 import os
+import socket
 import sys
 import tempfile
 import threading
@@ -58,6 +59,12 @@ class TestServer(unittest.TestCase):
         status, body, _ = self.request("/api/state")
         self.assertEqual(status, 401)
         self.assertEqual(json.loads(body)["error"], "error.login_required")
+
+    def test_1_security_headers_everywhere(self):
+        for path in ("/", "/app.js", "/api/state"):   # page, file and API error alike
+            headers = self.request(path)[2]
+            self.assertIn("frame-ancestors 'none'", headers["Content-Security-Policy"])
+            self.assertEqual(headers["X-Frame-Options"], "DENY")
 
     def test_2_flow(self):
         self.log_in()
@@ -170,6 +177,50 @@ class TestServer(unittest.TestCase):
         self.assertEqual((status, json.loads(body)["error"]), (401, "error.wrong_password"))
         type(self).cookie = "kw_session=1.9999999999.forged"
         self.assertEqual(self.request("/api/state")[0], 401)
+
+    def test_9_failed_action_leaves_nothing_behind(self):
+        # The quest row is written before the checklist is checked. Without the rollback the
+        # next request's commit would save a quest the player was told was not created.
+        self.log_in()
+        too_long = ["x"] * (server.game.CHECKLIST_MAX_ITEMS + 1)
+        status, body, _ = self.request("/api/quests", {"title": "Half saved", "kind": "todo", "checklist": too_long})
+        self.assertEqual((status, json.loads(body)["error"]), (400, "error.checklist_too_long"))
+        self.request("/api/quests", {"title": "Next action", "kind": "todo"})   # commits
+        titles = [q["title"] for q in json.loads(self.request("/api/state")[1])["quests"]]
+        self.assertIn("Next action", titles)
+        self.assertNotIn("Half saved", titles)
+
+    def test_9_slow_body_blocks_nobody(self):
+        # A phone with a weak signal: headers sent, body still missing. Other requests must go on.
+        self.log_in()
+        slow = socket.create_connection(self.httpd.server_address)
+        slow.sendall(("POST /api/quests HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\n"
+                      f"Cookie: {self.cookie}\r\nContent-Length: 100\r\n\r\n").encode())
+        try:
+            req = urllib.request.Request(self.url + "/api/state", headers={"Cookie": self.cookie})
+            with urllib.request.urlopen(req, timeout=3) as r:
+                self.assertEqual(r.status, 200)
+        finally:
+            slow.close()
+
+    def test_8_login_lock(self):
+        type(self).cookie = None
+        old_delay, server.LOGIN_DELAY_SECONDS = server.LOGIN_DELAY_SECONDS, 0   # keep the test fast
+        try:
+            for _ in range(server.LOGIN_MAX_FAILS):
+                self.assertEqual(self.request("/api/login", {"name": "guessme", "password": "no"})[0], 401)
+            status, body, _ = self.request("/api/login", {"name": "GuessMe", "password": "no"})   # any spelling
+            self.assertEqual((status, json.loads(body)["error"]), (429, "error.too_many_logins"))
+            # While locked, the right password is refused too, so guessing cannot go on.
+            server.FAILED_LOGINS["admin"] = (server.LOGIN_MAX_FAILS, server.time.time() + 60)
+            self.assertEqual(self.request("/api/login", {"name": "admin", "password": "test"})[0], 429)
+            # Other names are not affected, and a right password clears the count.
+            server.FAILED_LOGINS["admin"] = (2, 0)
+            self.log_in()
+            self.assertNotIn("admin", server.FAILED_LOGINS)
+        finally:
+            server.LOGIN_DELAY_SECONDS = old_delay
+            server.FAILED_LOGINS.clear()
 
     def test_6_json_only(self):
         req = urllib.request.Request(self.url + "/api/login", data=b"password=test")

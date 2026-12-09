@@ -174,6 +174,7 @@ With the **x-ray glasses** on your pet, it predicts before **every** boss attack
 - Roles: **user** plays, **tester** may also use the dev mode, **admin** may also manage accounts.
 - Admins (in ⚙ Settings): create accounts, change roles, set a new password, delete an account. Deleting removes the whole game too and cannot be undone. The **last admin** can neither be deleted nor lose the admin role, otherwise nobody could manage accounts any more.
 - Everyone can change their own password (the current one is asked for). A new password, also one set by an admin, logs out all other devices of that account.
+- After 5 wrong passwords in a row for one name, that name is locked for 5 minutes (even the right password waits). A right password clears the count. Every wrong attempt also waits 1.5 seconds.
 - Account names cannot be changed (the name is the login and the link for Home Assistant, `KW_HA_USER`).
 - On the very first start there is one account, `admin`, with the password from `KW_PASSWORD`. A game from before accounts existed belongs to it.
 - Recommendation: use the admin account only to manage and test. Play with your own user account, so the dev tools never tempt you. The app is meant for people who struggle with discipline, so don't rely on it.
