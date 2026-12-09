@@ -74,7 +74,7 @@ function drawHeader() {
   $("#header").innerHTML = `
     <div class="brand">Kwesto</div>
     <div class="avatar">${sprite("hero", 3)}</div>
-    <div class="stats"><span>LV ${p.level}</span><span class="gold">🪙 ${p.gold}</span><span>🔥 ${p.streak}</span></div>
+    <div class="stats">${S.account.test_account ? `<span class="badge-test">${t("badge.test")}</span>` : ""}<span>LV ${p.level}</span><span class="gold">🪙 ${p.gold}</span><span>🔥 ${p.streak}</span></div>
     ${bar(p.hp, p.hp_max, "hp", `HP ${p.hp}/${p.hp_max}`)}
     ${bar(p.xp, p.xp_needed, "", `XP ${p.xp}/${p.xp_needed}`)}`;
 }
@@ -221,7 +221,34 @@ function drawSettings() {
       <p>${esc(t("settings.logged_in_as", { name: S.account.name, role: t("role." + S.account.role) }))}</p>
       <button class="btn grey" data-action="logout">${t("logout")}</button>
     </div>
+    ${S.account.role !== "user" ? drawDev() : ""}
     ${S.account.role === "admin" ? drawAccounts() : ""}`;
+}
+
+// Only for testers and admins. Before switching on: a warning and one button.
+// After: the tools. Each button sends its tool (and step) to /api/dev/<tool>; the server decides.
+function drawDev() {
+  if (!S.dev) {
+    return `
+    <div class="card">
+      <h2>${t("settings.dev")}</h2>
+      <p class="muted">${t("settings.dev_hint")}</p>
+      <button class="btn grey" data-action="dev-enable">${t("settings.dev_enable")}</button>
+    </div>`;
+  }
+  const tool = (name, label, step = "") =>
+    `<button class="btn small" data-action="dev" data-id="${name}" data-step="${step}">${t(label)}</button>`;
+  const items = S.dev.items.map((k) => `<option value="${k}">${esc(itemName(k))}</option>`).join("");
+  return `
+    <div class="card">
+      <h2>${t("settings.dev")}</h2>
+      <p>${t("settings.dev_time", { date: fmtDate(S.dev.now), time: fmtTime(S.dev.now) })}</p>
+      <div class="dev-tools">${tool("level", "dev.level")}${tool("gold", "dev.gold")}${tool("heal", "dev.heal")}</div>
+      <div class="dev-tools"><select id="dev-item">${items}</select>${tool("item", "dev.item")}</div>
+      <div class="dev-tools">${tool("time", "dev.hour", "hour")}${tool("time", "dev.day", "day")}${tool("time", "dev.day_change", "day_change")}</div>
+      <p class="muted">${t("dev.time_hint")}</p>
+      <button class="btn red" data-action="dev-reset">${t("dev.reset")}</button>
+    </div>`;
 }
 
 // Only for admins: all accounts and a form for a new one. Editing and deleting come later.
@@ -402,6 +429,13 @@ document.addEventListener("click", async (e) => {
       if (name) await run("/api/pet/name", { name });
       break;
     }
+    case "dev-enable":
+      if (confirm(t("confirm.dev_enable"))) await run("/api/dev/enable");
+      break;
+    case "dev": await run(`/api/dev/${id}`, { step: el.dataset.step, item: $("#dev-item").value }); break;
+    case "dev-reset":
+      if (confirm(t("confirm.dev_reset"))) await run("/api/dev/reset");
+      break;
     case "logout": await api("/api/logout", {}); showLogin(); break;
     case "language":
       // Fixed texts are swapped by setLanguage(); the rest is drawn again in the new language.

@@ -119,9 +119,17 @@ Instead of striking you can use an item. That costs your turn. If you have no tu
 ## Accounts
 
 - Every account has its own game: hero, quests, boss, pet, items, chronicle.
-- Roles: **user** plays, **tester** may also use the dev mode (planned), **admin** may also create accounts.
+- Roles: **user** plays, **tester** may also use the dev mode, **admin** may also create accounts.
 - On the very first start there is one account, `admin`, with the password from `KW_PASSWORD`. A game from before accounts existed belongs to it.
 - Recommendation: use the admin account only to manage and test. Play with your own user account, so the dev tools never tempt you. The app is meant for people who struggle with discipline, so don't rely on it.
+
+### Dev mode (testers and admins)
+
+- Switched on in ⚙ Settings. From then on the account is a **test account for good** (badge TEST in the header). There is no way back, even if the role is taken away later.
+- Tools: level +1 (like a real level up, with the find for a new highest level), +100 gold, full HP, give any item, reset the game.
+- Time travel: +1 hour, +1 day, or to the next day change (4:00). Only forward, otherwise settled days would count twice. Days you skip are settled as usual, missed quests included.
+- Reset deletes the whole game of the account (quests, hero, items, chronicle) and sets the clock back to the real time. Name, password, language and the TEST badge stay.
+- Every use of a tool lands in the chronicle (🧪).
 
 ## Settings
 

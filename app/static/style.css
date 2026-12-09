@@ -58,6 +58,10 @@ input:focus { outline: 2px solid var(--gold); }
 .btn.red { background: var(--red); color: var(--text); }
 .btn.grey { background: var(--panel-light); color: var(--text); }
 .btn.small { font-size: .75rem; padding: .3rem .5rem; box-shadow: 2px 2px 0 var(--border); }
+/* Dev mode: TEST badge in the header, rows of small tool buttons */
+.badge-test { background: var(--gold); color: var(--border); font-weight: 900; padding: 0 .35rem; border: 2px solid var(--border); }
+.dev-tools { display: flex; gap: .4rem; flex-wrap: wrap; margin-bottom: .5rem; }
+.dev-tools select { flex: 1; min-width: 8rem; }
 .btn:disabled { opacity: .45; cursor: default; }
 .row { display: flex; gap: .6rem; flex-wrap: wrap; align-items: center; }
 .row > .btn { flex: 1; }

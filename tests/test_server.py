@@ -109,13 +109,27 @@ class TestServer(unittest.TestCase):
 
         self.log_in("anna", "secret123")
         state = json.loads(self.request("/api/state")[1])
-        self.assertEqual(state["account"], {"name": "anna", "role": "user", "language": None})
+        self.assertEqual(state["account"], {"name": "anna", "role": "user", "language": None, "test_account": False})
+        self.assertIsNone(state["dev"])
+        status, body, _ = self.request("/api/dev/enable", {})
+        self.assertEqual((status, json.loads(body)["error"]), (403, "error.tester_only"))
         self.assertEqual(state["quests"], [])          # anna does not see the admin's quests
         status, body, _ = self.request("/api/accounts")
         self.assertEqual((status, json.loads(body)["error"]), (403, "error.admin_only"))
 
         self.assertEqual(self.request("/api/settings", {"language": "de"})[0], 200)
         self.assertEqual(json.loads(self.request("/api/state")[1])["account"]["language"], "de")
+
+    def test_9_dev_mode(self):
+        self.log_in()
+        self.request("/api/accounts", {"name": "tina", "password": "secret123", "role": "tester"})
+        self.log_in("tina", "secret123")
+        self.assertEqual(json.loads(self.request("/api/dev/gold", {})[1])["error"], "error.dev_off")
+        self.assertEqual(self.request("/api/dev/enable", {})[0], 200)
+        self.assertEqual(self.request("/api/dev/time", {"step": "day"})[0], 200)
+        state = json.loads(self.request("/api/state")[1])
+        self.assertTrue(state["account"]["test_account"])
+        self.assertEqual(state["dev"]["time_offset"], 24 * 60)
 
     def test_8_wrong_login_and_forged_cookie(self):
         type(self).cookie = None

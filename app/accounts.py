@@ -2,7 +2,7 @@
 
 Roles (each one may do everything the one before it may):
   user    plays the game
-  tester  may also switch on the dev mode (planned) to try things out
+  tester  may also switch on the dev mode to try things out (makes it a test account for good)
   admin   may also create accounts
 
 Passwords are never stored, only a hash made with scrypt (Python standard library).
@@ -13,6 +13,7 @@ import hashlib
 import hmac
 import re
 import secrets
+from datetime import datetime, timedelta
 
 from game import GameError
 
@@ -105,7 +106,14 @@ def overview(db):
 
 def view(account):
     """What the app may know about the logged-in account."""
-    return {"name": account["name"], "role": account["role"], "language": account["language"]}
+    return {"name": account["name"], "role": account["role"], "language": account["language"],
+            "test_account": bool(account["test_account"])}
+
+
+def now(account):
+    """The account's game time: the real time plus the dev mode's time travel (0 for normal accounts).
+    Every request uses this instead of datetime.now(), so time travel reaches every rule."""
+    return datetime.now() + timedelta(minutes=account["time_offset"])
 
 
 # ---------------------------------------------------------------------------

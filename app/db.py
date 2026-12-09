@@ -16,7 +16,9 @@ CREATE TABLE IF NOT EXISTS accounts (
     name     TEXT NOT NULL UNIQUE COLLATE NOCASE,   -- "Anna" and "anna" are the same account
     password TEXT NOT NULL,
     role     TEXT NOT NULL DEFAULT 'user' CHECK (role IN ('user', 'tester', 'admin')),
-    language TEXT                                  -- empty = the app follows the browser
+    language TEXT,                                 -- empty = the app follows the browser
+    test_account INTEGER NOT NULL DEFAULT 0,       -- 1 = dev mode was switched on (for good)
+    time_offset  INTEGER NOT NULL DEFAULT 0        -- dev mode: minutes this account's clock runs ahead
 );
 
 -- One row per account: the hero.
@@ -175,4 +177,16 @@ def upgrade(db):
         copy = ", ".join(c for c in old if c != "id")   # player/pet had "id = 1", now user_id is the key
         db.execute(f"INSERT INTO {table} (user_id, {copy}) SELECT 1, {copy} FROM old_{table}")
         db.execute(f"DROP TABLE old_{table}")
+    # 2026-12: dev mode
+    for column in ("test_account", "time_offset"):
+        if column not in columns(db, "accounts"):
+            db.execute(f"ALTER TABLE accounts ADD COLUMN {column} INTEGER NOT NULL DEFAULT 0")
     db.commit()
+
+
+def delete_game(db, uid):
+    """Deletes one account's whole game (for the dev mode's reset). The account itself stays.
+    completions first: they point at quests, so they must go before the quests do."""
+    db.execute("DELETE FROM completions WHERE quest_id IN (SELECT id FROM quests WHERE user_id = ?)", (uid,))
+    for table in GAINED_USER_ID + REBUILT_WITH_USER_ID:
+        db.execute(f"DELETE FROM {table} WHERE user_id = ?", (uid,))

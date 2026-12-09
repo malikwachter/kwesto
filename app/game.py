@@ -22,6 +22,7 @@ import random
 from datetime import date, datetime, time, timedelta
 
 import rhythm
+from db import delete_game
 from items import BOSSES, DROP_TABLES, ITEMS, PETS, START_ITEMS, STREAK_MILESTONES
 
 # ---------------------------------------------------------------------------
@@ -42,6 +43,7 @@ GOLD_PER_WEIGHT = 4
 BOSS_WIN_XP = 60
 BOSS_WIN_GOLD = 40
 PAUSE_MAX_DAYS_AHEAD = 30
+DEV_GOLD = 100                  # dev mode: gold per click
 TURNS_PERFECT_DAY = 0.1         # perfect day: 10 % of the quests as turns, rounded up
 
 rng = random.Random()           # seeded in the tests so everything is repeatable
@@ -380,25 +382,26 @@ def prepare_day(db, uid, day):
 # ---------------------------------------------------------------------------
 # Boss and pet
 # ---------------------------------------------------------------------------
-def boss_hp_for(db, uid, level):
+def boss_hp_for(db, uid, level, day):
     """Boss HP so that it falls within a week at about 75 % completed quests."""
-    per_day = sum(q["weight"] * rhythm.frequency(q["rhythm"], date.today())
+    per_day = sum(q["weight"] * rhythm.frequency(q["rhythm"], date.fromisoformat(day))
                   for q in db.execute("SELECT * FROM quests WHERE kind = 'daily' AND deleted_from IS NULL AND user_id = ?", (uid,)))
     per_day = max(3, per_day + 1)   # +1 for to-dos
     return max(60, round(7 * per_day * (base_damage(level) + 2) * 0.55))
 
 
-def active_boss(db, uid, day):
-    """The boss you fight on game day `day`. Creates a new one if needed."""
+def active_boss(db, uid, day, now):
+    """The boss you fight on game day `day`. Creates a new one if needed.
+    `now` is passed in (not datetime.now()) so the dev mode's time travel works here too."""
     b = db.execute("SELECT * FROM bosses WHERE user_id = ? AND status = 'active' ORDER BY id DESC LIMIT 1",
                        (uid,)).fetchone()
     if b and b["end_day"] < day:
         db.execute("UPDATE bosses SET status = 'fled' WHERE id = ?", (b["id"],))
-        event(db, uid, datetime.now(), "event.boss_fled", boss=b["key"])
+        event(db, uid, now, "event.boss_fled", boss=b["key"])
         b = None
     if not b:
         key = rng.choice(list(BOSSES))
-        hp = boss_hp_for(db, uid, player(db, uid)["level"])
+        hp = boss_hp_for(db, uid, player(db, uid)["level"], day)
         db.execute("INSERT INTO bosses (user_id, key, strength, hp_max, hp, start_day, end_day)"
                    " VALUES (?, ?, ?, ?, ?, ?, ?)",
                    (uid, key, BOSSES[key]["strength"], hp, hp, day, day_plus(day, 6)))
@@ -473,7 +476,7 @@ def battle_turn(db, uid, now, action, quality=0.0, inventory_id=None):
     plan, st = read_plan(b), json.loads(b["state"])
     messages = []
     day = b["day"]
-    boss = active_boss(db, uid, day)
+    boss = active_boss(db, uid, day, now)
     boss_hp = boss["hp"]
     p = player(db, uid)
     hp = p["hp"]
@@ -766,7 +769,7 @@ def state(db, uid, now):
     if pt:
         pt = dict(pt)
         pt.update(care=round(care(db, uid, today) * 100), sad=is_sad(pt, today))
-    boss = active_boss(db, uid, today)
+    boss = active_boss(db, uid, today, now)
     db.commit()
     b = open_battle(db, uid)
     return {
@@ -785,7 +788,7 @@ def state(db, uid, now):
         "pauses": [r["day"] for r in db.execute("SELECT day FROM pauses WHERE user_id = ? AND day > ? ORDER BY day",
                                                  (uid, today))],
         "events": [{"time": e["time"], "key": e["key"], "params": json.loads(e["params"])}
-                   for e in db.execute("SELECT * FROM events WHERE user_id = ? ORDER BY id DESC LIMIT 30", (uid,))],
+                   for e in db.execute("SELECT * FROM events WHERE user_id = ? ORDER BY id DESC LIMIT 30", (uid,))],        "dev": dev_view(db, uid, now),
     }
 
 
@@ -795,7 +798,7 @@ def battle_view(db, uid, now):
         return None
     plan, st = read_plan(b), json.loads(b["state"])
     p = player(db, uid)
-    boss = active_boss(db, uid, b["day"])
+    boss = active_boss(db, uid, b["day"], now)
     db.commit()
     pt = pet(db, uid)
     return {
@@ -825,7 +828,7 @@ def ha_status(db, uid, now):
     open_quests = [q for q in quests if q["due_today"] and not q["done"]
                    and (q["kind"] == "daily" or (q["due"] and q["due"] <= today))]
     pt = pet(db, uid)
-    boss = active_boss(db, uid, today)
+    boss = active_boss(db, uid, today, now)
     db.commit()
     return {
         "level": p["level"], "xp": p["xp"], "xp_needed": xp_needed(p["level"]),
@@ -855,3 +858,95 @@ def ha_complete(db, uid, now, quest_id=None, title=None):
             raise GameError("error.no_open_quest", title=title)
         quest_id = found[0]["id"]
     return check_quest(db, uid, now, quest_id, done=True)
+
+
+# ---------------------------------------------------------------------------
+# Dev mode: tools for testers and admins (who may use it is checked in server.py)
+# ---------------------------------------------------------------------------
+# The tools bend the rules (gold from nowhere, time travel). So switching the dev mode
+# on turns the account into a test account for good: its game never counts as a real
+# one, the app shows a TEST badge, and every use of a tool lands in the chronicle.
+DEV_TIME_STEPS = {"hour": 60, "day": 24 * 60}   # minutes; "day_change" is computed
+
+
+def is_test_account(db, uid):
+    row = db.execute("SELECT test_account FROM accounts WHERE id = ?", (uid,)).fetchone()
+    return bool(row and row["test_account"])
+
+
+def time_offset(db, uid):
+    """How many minutes this account's clock runs ahead of the real time."""
+    row = db.execute("SELECT time_offset FROM accounts WHERE id = ?", (uid,)).fetchone()
+    return row["time_offset"] if row else 0
+
+
+def dev_enable(db, uid, now):
+    """There is no way back: once a test account, always a test account."""
+    if is_test_account(db, uid):
+        return
+    db.execute("UPDATE accounts SET test_account = 1 WHERE id = ?", (uid,))
+    event(db, uid, now, "event.dev_enabled")
+    db.commit()
+
+
+def dev_note(db, uid, now, messages, key, **params):
+    """Same key for the chronicle and the message, so one text in i18n.js does both."""
+    event(db, uid, now, key, **params)
+    messages.append(msg(key, **params))
+
+
+def dev_minutes(now, step):
+    """How far a time travel step goes. Only forward: going back would settle days twice."""
+    if step == "day_change":
+        next_change = datetime.combine(game_day(now) + timedelta(days=1), time(DAY_CHANGE_HOUR))
+        return math.ceil((next_change - now).total_seconds() / 60)
+    if step not in DEV_TIME_STEPS:
+        raise GameError("error.bad_dev_tool")
+    return DEV_TIME_STEPS[step]
+
+
+def dev_tool(db, uid, now, tool, item=None, step=None):
+    """One click in the dev card. Returns the messages for the app."""
+    if not is_test_account(db, uid):
+        raise GameError("error.dev_off")
+    messages = []
+    p = player(db, uid)
+    if tool == "level":
+        # Through give_xp, like a real level up: full HP and a drop for a new highest level.
+        dev_note(db, uid, now, messages, "event.dev_level", level=p["level"] + 1)
+        give_xp(db, uid, now, xp_needed(p["level"]) - p["xp"], messages)
+    elif tool == "gold":
+        set_player(db, uid, gold=p["gold"] + DEV_GOLD)
+        dev_note(db, uid, now, messages, "event.dev_gold", gold=DEV_GOLD)
+    elif tool == "heal":
+        set_player(db, uid, hp=HP_MAX)
+        dev_note(db, uid, now, messages, "event.dev_heal")
+    elif tool == "item":
+        if item not in ITEMS:
+            raise GameError("error.item_not_found")
+        db.execute("INSERT INTO inventory (user_id, item) VALUES (?, ?)", (uid, item))
+        dev_note(db, uid, now, messages, "event.dev_item", item=item)
+    elif tool == "time":
+        minutes = dev_minutes(now, step)
+        db.execute("UPDATE accounts SET time_offset = time_offset + ? WHERE id = ?", (minutes, uid))
+        dev_note(db, uid, now, messages, "event.dev_time", minutes=minutes)
+        # The days in between are settled by the next request (settle), as after a server pause.
+    elif tool == "reset":
+        # Everything of this game goes, the account (name, password, language, TEST) stays.
+        # The clock goes back to the real time: with no settled days left, nothing can break.
+        real_now = now - timedelta(minutes=time_offset(db, uid))
+        delete_game(db, uid)
+        db.execute("UPDATE accounts SET time_offset = 0 WHERE id = ?", (uid,))
+        create_if_new(db, uid, real_now)
+        dev_note(db, uid, real_now, messages, "event.dev_reset")
+    else:
+        raise GameError("error.bad_dev_tool")
+    db.commit()
+    return messages
+
+
+def dev_view(db, uid, now):
+    """What the dev card needs. None for normal accounts, so the app shows no card."""
+    if not is_test_account(db, uid):
+        return None
+    return {"now": now.isoformat(timespec="minutes"), "time_offset": time_offset(db, uid), "items": list(ITEMS)}

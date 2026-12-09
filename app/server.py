@@ -191,6 +191,15 @@ def api_account_new(db, uid, now, data, g):
     return {"id": new_id}
 
 
+def api_dev_enable(db, uid, now, data, g):
+    game.dev_enable(db, uid, now)
+    return {}
+
+
+def api_dev_tool(db, uid, now, data, g):
+    return {"messages": game.dev_tool(db, uid, now, g[0], data.get("item"), data.get("step"))}
+
+
 def api_ha_status(db, uid, now, data, g):
     return game.ha_status(db, uid, now)
 
@@ -205,12 +214,15 @@ def api_ha_complete(db, uid, now, data, g):
 
 # (method, address as a regular expression, function, who may call it)
 #   "app"    any logged-in account
+#   "tester" logged-in accounts with the role tester or admin (dev mode)
 #   "admin"  logged-in accounts with the role admin
 #   "ha"     Home Assistant with its token (plays the game of KW_HA_USER)
 ROUTES = [
     ("POST", r"/api/settings", api_settings, "app"),
     ("GET", r"/api/accounts", api_accounts, "admin"),
     ("POST", r"/api/accounts", api_account_new, "admin"),
+    ("POST", r"/api/dev/enable", api_dev_enable, "tester"),
+    ("POST", r"/api/dev/(\w+)", api_dev_tool, "tester"),
     ("GET", r"/api/state", api_state, "app"),
     ("GET", r"/api/battle", api_battle, "app"),
     ("POST", r"/api/battle/turn", api_battle_turn, "app"),
@@ -337,8 +349,10 @@ class Handler(BaseHTTPRequestHandler):
                         return self.error(401, "error.login_required")
                     if who == "admin" and not accounts.may(account, "admin"):
                         return self.error(403, "error.admin_only")
+                    if who == "tester" and not accounts.may(account, "tester"):
+                        return self.error(403, "error.tester_only")
                 data = self.read_json() if method == "POST" else {}
-                now = datetime.now()
+                now = accounts.now(account)                  # with the dev mode's time travel
                 game.settle(DB, account["id"], now)          # settle past days first
                 result = function(DB, account["id"], now, data, match.groups())
             return self.respond(200, {"ok": True, **result})
@@ -377,7 +391,7 @@ def main():
     with LOCK:
         uids = accounts.all_ids(DB)
         for uid in uids:   # catch up on the days the server was off, for every account
-            game.settle(DB, uid, datetime.now())
+            game.settle(DB, uid, accounts.now(accounts.get(DB, uid)))
     if not uids:
         print("WARNING: no account yet and KW_PASSWORD is not set, nobody can log in.", flush=True)
     if not HA_TOKEN:

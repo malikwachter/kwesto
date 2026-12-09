@@ -92,7 +92,7 @@ class TestDailyRoutine(Basics):
         self.later(days=1)              # Wednesday: battle for Tuesday
         hp_before = self.p()["hp"]
         self.click_through_battle()
-        boss = game.active_boss(self.db, UID, "2026-12-09")
+        boss = game.active_boss(self.db, UID, "2026-12-09", self.now)
         loss = hp_before - self.p()["hp"]
         kept = 1 - game.protection_percent(self.db, UID) / 100
         self.assertAlmostEqual(loss, 60 * boss["strength"] * kept, delta=2)
@@ -165,7 +165,7 @@ class TestBattle(Basics):
 
     def test_boss_victory_brings_egg(self):
         q = game.add_quest(self.db, UID, self.now, "A", "daily", 3)
-        game.active_boss(self.db, UID, game.game_day(self.now).isoformat())
+        game.active_boss(self.db, UID, game.game_day(self.now).isoformat(), self.now)
         self.db.execute("UPDATE bosses SET hp = 1")
         game.check_quest(self.db, UID, self.now, q)
         self.later(hours=20)            # Tuesday 8:00, battle for Monday is open
@@ -228,9 +228,9 @@ class TestTurns(Basics):
     def test_nothing_done_no_damage_to_boss(self):
         game.add_quest(self.db, UID, self.now, "A", "daily", 2)
         self.later(days=1)
-        boss_before = game.active_boss(self.db, UID, "2026-12-07")["hp"]
+        boss_before = game.active_boss(self.db, UID, "2026-12-07", self.now)["hp"]
         game.battle_turn(self.db, UID, self.now, "attack", 1.0)
-        self.assertEqual(game.active_boss(self.db, UID, "2026-12-07")["hp"], boss_before)
+        self.assertEqual(game.active_boss(self.db, UID, "2026-12-07", self.now)["hp"], boss_before)
 
 
 class TestTwoPlayers(Basics):
@@ -294,6 +294,66 @@ class TestRhythm(unittest.TestCase):
         self.assertEqual(rhythm.describe("* * 1,3,5"), {"days": [], "weekdays": [1, 3, 5], "months": []})
         self.assertEqual(rhythm.describe("1,15 * *"), {"days": [1, 15], "weekdays": [], "months": []})
         self.assertIsNone(rhythm.describe("nonsense"))
+
+
+class TestDevMode(Basics):
+    def setUp(self):
+        super().setUp()
+        self.db.execute("INSERT INTO accounts (id, name, password, role) VALUES (?, 'tina', 'x', 'tester')", (UID,))
+
+    def dev(self, tool, **data):
+        return game.dev_tool(self.db, UID, self.now, tool, **data)
+
+    def keys(self):
+        return [e["key"] for e in self.db.execute("SELECT key FROM events WHERE user_id = ?", (UID,))]
+
+    def test_tools_only_after_switching_on(self):
+        with self.assertRaises(game.GameError) as e:
+            self.dev("gold")
+        self.assertEqual(e.exception.key, "error.dev_off")
+        game.dev_enable(self.db, UID, self.now)
+        self.assertTrue(game.is_test_account(self.db, UID))
+
+    def test_tools_change_the_game_and_the_chronicle(self):
+        game.dev_enable(self.db, UID, self.now)
+        gold = self.p()["gold"]
+        self.dev("gold")
+        self.assertEqual(self.p()["gold"], gold + game.DEV_GOLD)
+        self.dev("level")
+        self.assertEqual(self.p()["level"], 2)
+        game.set_player(self.db, UID, hp=10)
+        self.dev("heal")
+        self.assertEqual(self.p()["hp"], game.HP_MAX)
+        self.dev("item", item="joker")
+        self.assertTrue(self.db.execute("SELECT 1 FROM inventory WHERE item = 'joker'").fetchone())
+        with self.assertRaises(game.GameError):
+            self.dev("item", item="nonsense")
+        for key in ["event.dev_enabled", "event.dev_gold", "event.dev_level", "event.dev_heal", "event.dev_item"]:
+            self.assertIn(key, self.keys())
+
+    def test_time_travel_only_forward_and_settles_the_day(self):
+        game.dev_enable(self.db, UID, self.now)
+        game.add_quest(self.db, UID, self.now, "Brush teeth", "daily", 2)
+        self.dev("time", step="day_change")           # Monday 8:00 -> Tuesday 4:00
+        self.assertEqual(game.time_offset(self.db, UID), 20 * 60)
+        self.later(minutes=game.time_offset(self.db, UID))
+        self.assertEqual(game.game_day(self.now).isoformat(), TOMORROW)
+        self.assertIsNotNone(game.open_battle(self.db, UID))   # the missed Monday is settled
+        with self.assertRaises(game.GameError):
+            self.dev("time", step="back")
+
+    def test_reset_keeps_the_test_badge(self):
+        game.dev_enable(self.db, UID, self.now)
+        game.add_quest(self.db, UID, self.now, "Brush teeth", "daily", 2)
+        self.dev("level")
+        self.dev("time", step="day")
+        self.now += timedelta(days=1)                 # the time the server would pass in now
+        self.dev("reset")
+        self.assertEqual(self.p()["level"], 1)
+        self.assertEqual(self.db.execute("SELECT COUNT(*) FROM quests").fetchone()[0], 0)
+        self.assertEqual(game.time_offset(self.db, UID), 0)
+        self.assertTrue(game.is_test_account(self.db, UID))
+        self.assertEqual(self.keys(), ["event.welcome", "event.dev_reset"])
 
 
 if __name__ == "__main__":
