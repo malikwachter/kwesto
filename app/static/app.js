@@ -543,6 +543,7 @@ function openQuestForm(q, habit = null) {
   f.querySelectorAll("[name=kind], [name=bad]").forEach((r) => (r.disabled = !!q || planMode));   // kind and good/bad stay
   f.querySelectorAll("[name=weight]").forEach((r) => (r.disabled = planMode));
   f.title.disabled = planMode;
+  $("#kind-choice").hidden = !!q || planMode;   // kind (and good/bad) stay fixed: no need to show them
   $("#plan-hint").hidden = !planMode;
   $("#quest-plan").hidden = !(q && q.kind === "habit" && !q.bad && !q.has_plan);
   if (habit) {
@@ -577,7 +578,7 @@ function updateForm() {
   const daily = f.kind.value === "daily", habit = f.kind.value === "habit";
   $("#daily-fields").hidden = !daily;
   $("#due-field").hidden = daily || habit;
-  $("#habit-fields").hidden = !habit;
+  $("#habit-fields").hidden = !habit || !!editId;
   $("#checklist-fields").hidden = habit || planMode;   // a habit is a single tap, no steps
   const mode = f.rmode.value;
   // Switching to "advanced": take over the rhythm chosen so far as text

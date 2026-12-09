@@ -70,7 +70,8 @@
       <!-- Only for a habit's plan: title, weight and streak come from the habit (game.with_habit). -->
       <p class="muted" id="plan-hint" data-i18n="plan.hint" hidden></p>
       <input name="title" data-i18n-placeholder="new.what" required maxlength="80">
-      <div class="choice">
+      <!-- Hidden when editing (and for a habit's plan): the kind cannot change there. -->
+      <div class="choice" id="kind-choice">
         <label><input type="radio" name="kind" value="daily" checked><span data-i18n="kind.daily"></span></label>
         <label><input type="radio" name="kind" value="todo"><span data-i18n="kind.todo"></span></label>
         <label><input type="radio" name="kind" value="habit"><span data-i18n="kind.habit"></span></label>
