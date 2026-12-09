@@ -205,7 +205,7 @@ const STRINGS = {
     "event.joker_saved": "🃏 Joker used: streak of {days} days saved.",
     "error.joker_passive": "Equip the joker instead: it saves your streak by itself.",
     "quest.streak": "🔥 {days}",
-    "streak.hint": "Your streak grows on every day with at least {needed} quest(s) done (10 %) or a beaten boss. An equipped joker saves it once if you survive the battle.",
+    "streak.hint": "Your streak grows on every day with at least {needed} quest(s) done ({percent} % of the due ones) or a beaten boss. An equipped joker saves it once if you survive the battle.",
     "battle.good_day": "Good day: +{hp} HP.",
 
     // Chronicle entries
@@ -286,7 +286,7 @@ const STRINGS = {
     "item.half_shield.name": "Half shield",
     "item.half_shield.text": "Battle only: the next boss attack deals only half damage.",
     "item.joker.name": "Joker",
-    "item.joker.text": "Equip it: after a day with less than 10 % done it saves your streak once, if you survive the battle.",
+    "item.joker.text": "Equip it: after a day below your streak goal (🔥) it saves your streak once, if you survive the battle.",
     "item.wooden_sword.name": "Wooden sword",
     "item.iron_sword.name": "Iron sword",
     "item.crystal_blade.name": "Crystal blade",
@@ -512,7 +512,7 @@ const STRINGS = {
     "event.joker_saved": "🃏 Joker verbraucht: Serie von {days} Tagen gerettet.",
     "error.joker_passive": "Rüste den Joker lieber aus: Er rettet deine Serie von selbst.",
     "quest.streak": "🔥 {days}",
-    "streak.hint": "Deine Serie wächst an jedem Tag mit mindestens {needed} erledigten Quest(s) (10 %) oder besiegtem Boss. Ein ausgerüsteter Joker rettet sie einmal, wenn du den Kampf überlebst.",
+    "streak.hint": "Deine Serie wächst an jedem Tag mit mindestens {needed} erledigten Quest(s) ({percent} % der fälligen) oder besiegtem Boss. Ein ausgerüsteter Joker rettet sie einmal, wenn du den Kampf überlebst.",
     "battle.good_day": "Guter Tag: +{hp} HP.",
 
     "event.welcome": "Willkommen bei Kwesto! Leg deine ersten Quests an.",
@@ -590,7 +590,7 @@ const STRINGS = {
     "item.half_shield.name": "Halbschild",
     "item.half_shield.text": "Nur im Kampf: Der nächste Bossangriff macht nur halben Schaden.",
     "item.joker.name": "Joker",
-    "item.joker.text": "Ausrüsten: Nach einem Tag mit weniger als 10 % erledigt rettet er einmal deine Serie, wenn du den Kampf überlebst.",
+    "item.joker.text": "Ausrüsten: Nach einem Tag unter deinem Serien-Ziel (🔥) rettet er einmal deine Serie, wenn du den Kampf überlebst.",
     "item.wooden_sword.name": "Holzschwert",
     "item.iron_sword.name": "Eisenschwert",
     "item.crystal_blade.name": "Kristallklinge",

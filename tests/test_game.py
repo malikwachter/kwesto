@@ -299,12 +299,14 @@ class TestStreaks(Basics):
     def quest(self, qid):
         return self.db.execute("SELECT * FROM quests WHERE id = ?", (qid,)).fetchone()
 
-    def test_ten_percent_by_count(self):
+    def test_share_by_count(self):
         status = lambda n_due, n_done: game.streak_status([None] * (n_due - n_done), [None] * n_done)
-        self.assertEqual(status(5, 0)["needed"], 1)       # at least 1
-        self.assertEqual(status(30, 3), {"done": 3, "needed": 3, "met": True})   # not 4 (rounding)
-        self.assertEqual(status(31, 3)["met"], False)    # 3.1 rounds up to 4
-        self.assertEqual(status(0, 0), {"done": 0, "needed": 0, "met": False})   # nothing due: neutral
+        self.assertEqual(status(1, 0)["needed"], 1)       # at least 1
+        self.assertEqual(status(3, 1)["needed"], 2)       # 35 % of 3 = 1.05, rounded up
+        self.assertEqual(status(20, 7)["met"], True)      # 7, not 8: 20 * 0.35 is 7.000000000000001
+        self.assertEqual(status(21, 7)["met"], False)     # 7.35 rounds up to 8
+        self.assertEqual(status(0, 0)["needed"], 0)       # nothing due: neutral
+        self.assertEqual(status(0, 0)["met"], False)
 
     def joker(self, equip=True):
         self.db.execute("INSERT INTO inventory (user_id, item) VALUES (?, 'joker')", (UID,))
@@ -316,13 +318,15 @@ class TestStreaks(Basics):
     def has_joker(self):
         return self.db.execute("SELECT 1 FROM inventory WHERE item = 'joker'").fetchone() is not None
 
-    def test_one_of_ten_keeps_the_streak(self):
-        ids = self.dailies(10)
-        self.later(days=1)
-        game.check_quest(self.db, UID, self.now, ids[0])
-        self.later(days=1)
-        self.click_through_battle()                       # decided at the end of the battle
-        self.assertEqual(self.p()["streak"], 1)
+    def test_four_of_ten_keep_the_streak_three_do_not(self):
+        ids = self.dailies(10)                            # 35 % of 10 = 3.5, so 4 needed
+        self.later(days=1)                                # Tuesday: the quests start
+        for done, streak in ((4, 1), (3, 0)):             # Tuesday 4 done, Wednesday 3 done
+            for q in ids[:done]:
+                game.check_quest(self.db, UID, self.now, q)
+            self.later(days=1)                            # next morning: yesterday is settled
+            self.assertNotEqual(self.click_through_battle()["result"], "death")   # dying would reset it too
+            self.assertEqual(self.p()["streak"], streak)
 
     def test_nothing_done_breaks_it_unless_a_joker_is_equipped(self):
         self.dailies(2)
@@ -354,8 +358,8 @@ class TestStreaks(Basics):
         self.assertEqual(self.p()["streak"], 0)
         self.assertTrue(self.has_joker())                 # the streak is gone anyway, the joker is kept
 
-    def test_beating_the_boss_counts_even_below_ten_percent(self):
-        ids = self.dailies(20)                            # 10 % = 2 needed
+    def test_beating_the_boss_counts_even_below_the_share(self):
+        ids = self.dailies(20)                            # 35 % = 7 needed
         self.later(days=1)
         game.check_quest(self.db, UID, self.now, ids[0])  # only 1 done (with 0 done you deal no damage)
         game.close_day(self.db, UID, self.now)            # fight right away

@@ -45,7 +45,7 @@ BOSS_WIN_GOLD = 40
 PAUSE_MAX_DAYS_AHEAD = 30
 DEV_GOLD = 100                  # dev mode: gold per click
 TURNS_PERFECT_DAY = 0.1         # perfect day: 10 % of the quests as turns, rounded up
-STREAK_MIN_SHARE = 0.1          # streak: a day counts with 10 % of the due quests done (by count, at least 1)
+STREAK_MIN_SHARE = 0.35         # streak: a day counts with 35 % of the due quests done (by count, rounded up, at least 1)
 QUEST_STREAK_BONUS = 0.05       # a daily's own streak: +5 % XP and gold per day …
 QUEST_STREAK_BONUS_MAX = 0.5    # … up to +50 %
 
@@ -383,7 +383,8 @@ def streak_status(attacks, hits):
     due = len(attacks) + len(hits)
     # round(…, 6) first: 30 * 0.1 is 3.0000000000000004 in floating point and would round up to 4
     needed = max(1, math.ceil(round(due * STREAK_MIN_SHARE, 6))) if due else 0
-    return {"done": len(hits), "needed": needed, "met": needed > 0 and len(hits) >= needed}
+    return {"done": len(hits), "needed": needed, "met": needed > 0 and len(hits) >= needed,
+            "percent": round(STREAK_MIN_SHARE * 100)}   # for the app's hint, so the number lives only here
 
 
 def equipped_joker(db, uid):
@@ -406,7 +407,7 @@ def settle_quest_streaks(db, attacks, hits):
 def settle_profile_streak(db, uid, now, plan, result, messages):
     """At the end of the battle (not at the day change), because only then we know
     whether you died (streak gone anyway, so the joker stays) or beat the boss
-    (counts like a fulfilled day, even below 10 %)."""
+    (counts like a fulfilled day, even below STREAK_MIN_SHARE)."""
     status = plan["streak"]
     if status is None or result == "death":   # death() already set the streak to 0
         return
@@ -457,7 +458,7 @@ def prepare_day(db, uid, day, now):
         "attacks": [{"title": q["title"], "weight": q["weight"], "share": q["weight"] / planned,
                      "quest_id": q["id"], "streak": q["streak"]} for q in attacks],
         "done": [q["title"] for q in hits],
-        "streak": streak_status(attacks, hits),   # 10 % reached? The profile streak is decided after the battle
+        "streak": streak_status(attacks, hits),   # share reached? The profile streak is decided after the battle
     }
     state = {"attack_i": 0, "turn_i": 0, "shield": None, "blocked": 0,
              "was_hit": False, "log": [], "result": None}
@@ -530,7 +531,7 @@ def pet_damage(db, uid, day):
 def read_plan(battle):
     """Reads the stored plan. If the format ever changes, older battles get converted here."""
     plan = json.loads(battle["plan"])
-    plan.setdefault("streak", None)   # battles from before the 10 % rule: no streak change
+    plan.setdefault("streak", None)   # battles from before this streak rule: no streak change
     return plan
 
 

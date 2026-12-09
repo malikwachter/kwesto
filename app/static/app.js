@@ -152,7 +152,7 @@ function streakBadge(p) {
   const st = S.streak_today;
   const today = st.needed ? (st.met ? "✓" : `${st.done}/${st.needed}`) : "";
   const extra = [today, st.joker ? "🃏" : ""].filter(Boolean).join(" ");
-  return `<span class="streak ${st.met ? "met" : ""}" title="${t("streak.hint", { needed: st.needed })}">🔥 ${p.streak}${extra ? ` <small>${extra}</small>` : ""}</span>`;
+  return `<span class="streak ${st.met ? "met" : ""}" title="${t("streak.hint", { needed: st.needed, percent: st.percent })}">🔥 ${p.streak}${extra ? ` <small>${extra}</small>` : ""}</span>`;
 }
 
 function drawQuests() {

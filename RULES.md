@@ -101,10 +101,10 @@ The joker is not used in battle any more: you equip it (see "Streaks").
 
 ## Streak, levels, finds
 
-- **Streak (🔥, your profile):** +1 for every day on which you did at least **10 % of the due quests** (counted, rounded up, at least 1). Below that it breaks, and dying resets it too. Pause days and days with nothing due and nothing done do not count. The header shows today's progress (e.g. `🔥 5 · 0/1`, ✓ once it counts).
-  - **When:** whether the 10 % were reached is fixed once per day, when the day is settled ("Close day" or 4:00, whichever comes first; a closed day is never checked again). The streak itself changes at the **end of that day's battle**.
-  - **Beating the boss** in that battle counts like a fulfilled day, even below 10 %.
-- **Joker:** equip it. After a battle below 10 % that you survive, it is used up automatically and the streak holds. If you die, the streak is gone anyway and the joker stays. With a streak of 0 it is never used. Only one joker is at the ready.
+- **Streak (🔥, your profile):** +1 for every day on which you did at least **35 % of the due quests** (counted, rounded up, at least 1; e.g. 1 of 1, 2 of 3, 4 of 10). Below that it breaks, and dying resets it too. Pause days and days with nothing due and nothing done do not count. The header shows today's progress (e.g. `🔥 5 · 0/1`, ✓ once it counts).
+  - **When:** whether the 35 % were reached is fixed once per day, when the day is settled ("Close day" or 4:00, whichever comes first; a closed day is never checked again). The streak itself changes at the **end of that day's battle**.
+  - **Beating the boss** in that battle counts like a fulfilled day, even below 35 %.
+- **Joker:** equip it. After a battle below 35 % that you survive, it is used up automatically and the streak holds. If you die, the streak is gone anyway and the joker stays. With a streak of 0 it is never used. Only one joker is at the ready.
 - **Quest streak (per daily):** +1 for every scheduled day it was done, 0 when missed. Days it is not scheduled don't count. Dying does not touch it. It is decided at the day change, so it stays fixed during the day.
 - **Streak bonus:** every day of a quest streak gives +5 % XP and gold for that quest, at most +50 % (10 days). It is shown as its own message. Unchecking takes back exactly what you got.
 - **Level up:** full HP. Only a **new highest level** gives a find, so dying and re-leveling does not pay off.
