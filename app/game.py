@@ -45,6 +45,9 @@ BOSS_WIN_GOLD = 40
 PAUSE_MAX_DAYS_AHEAD = 30
 DEV_GOLD = 100                  # dev mode: gold per click
 TURNS_PERFECT_DAY = 0.1         # perfect day: 10 % of the quests as turns, rounded up
+STREAK_MIN_SHARE = 0.1          # streak: a day counts with 10 % of the due quests done (by count, at least 1)
+QUEST_STREAK_BONUS = 0.05       # a daily's own streak: +5 % XP and gold per day …
+QUEST_STREAK_BONUS_MAX = 0.5    # … up to +50 %
 
 rng = random.Random()           # seeded in the tests so everything is repeatable
 
@@ -143,10 +146,16 @@ def equip(db, uid, now, inventory_id):
     if not row:
         raise GameError("error.item_not_found")
     item = ITEMS[row["item"]]
-    if item["type"] not in ("weapon", "armor"):
+    joker = item.get("effect") == "joker"
+    if item["type"] not in ("weapon", "armor") and not joker:
         raise GameError("error.cannot_equip")
     if row["equipped"]:
         db.execute("UPDATE inventory SET equipped = 0 WHERE id = ?", (inventory_id,))
+    elif joker:   # one joker at the ready is enough: it is used up when it saves the streak
+        other = equipped_joker(db, uid)
+        if other:
+            db.execute("UPDATE inventory SET equipped = 0 WHERE id = ?", (other["id"],))
+        db.execute("UPDATE inventory SET equipped = 1 WHERE id = ?", (inventory_id,))
     else:
         # Only one piece per slot (head, body, …) may be equipped.
         for other in db.execute("SELECT * FROM inventory WHERE equipped = 1 AND user_id = ?", (uid,)).fetchall():
@@ -260,24 +269,40 @@ def check_quest(db, uid, now, quest_id, done=None):
     messages = []
     if target == was:
         return messages
+    bonus_xp = bonus_gold = 0
     if q["kind"] == "daily":
         if player(db, uid)["settled_until"] >= today:
             raise GameError("error.day_closed", hour=DAY_CHANGE_HOUR)
         if not scheduled_on(q, today):
             raise GameError("error.not_due_today")
         if target:
-            db.execute("INSERT INTO completions (quest_id, day) VALUES (?, ?)", (q["id"], today))
+            bonus_xp, bonus_gold = streak_bonus(q)
+            db.execute("INSERT INTO completions (quest_id, day, bonus_xp, bonus_gold) VALUES (?, ?, ?, ?)",
+                       (q["id"], today, bonus_xp, bonus_gold))
         else:
+            # Take back exactly the bonus that was given, even if the streak changed since.
+            row = db.execute("SELECT * FROM completions WHERE quest_id = ? AND day = ?", (q["id"], today)).fetchone()
+            bonus_xp, bonus_gold = row["bonus_xp"], row["bonus_gold"]
             db.execute("DELETE FROM completions WHERE quest_id = ? AND day = ?", (q["id"], today))
     else:
         db.execute("UPDATE quests SET done_day = ? WHERE id = ?", (today if target else None, q["id"]))
 
     sign = 1 if target else -1
-    gold = max(0, player(db, uid)["gold"] + sign * GOLD_PER_WEIGHT * q["weight"])
-    set_player(db, uid, gold=gold)
-    give_xp(db, uid, now, sign * XP_PER_WEIGHT * q["weight"], messages)
+    xp, gold = XP_PER_WEIGHT * q["weight"], GOLD_PER_WEIGHT * q["weight"]
+    if target:   # base and streak bonus as two messages, so you see what the streak brings
+        messages.append(msg("msg.quest_done", xp=xp, gold=gold))
+        if bonus_xp or bonus_gold:
+            messages.append(msg("msg.streak_bonus", xp=bonus_xp, gold=bonus_gold, days=q["streak"]))
+    set_player(db, uid, gold=max(0, player(db, uid)["gold"] + sign * (gold + bonus_gold)))
+    give_xp(db, uid, now, sign * (xp + bonus_xp), messages)
     db.commit()
     return messages
+
+
+def streak_bonus(q):
+    """Extra XP and gold for a daily with a streak: +5 % per day, at most +50 %."""
+    share = min(q["streak"] * QUEST_STREAK_BONUS, QUEST_STREAK_BONUS_MAX)
+    return round(XP_PER_WEIGHT * q["weight"] * share), round(GOLD_PER_WEIGHT * q["weight"] * share)
 
 
 def delete_quest(db, uid, now, quest_id):
@@ -301,7 +326,7 @@ def settle(db, uid, now):
     today = game_day(now)
     day = date.fromisoformat(player(db, uid)["settled_until"]) + timedelta(days=1)
     while day < today:
-        prepare_day(db, uid, day.isoformat())
+        prepare_day(db, uid, day.isoformat(), now)
         set_player(db, uid, settled_until=day.isoformat())
         day += timedelta(days=1)
     db.commit()
@@ -313,7 +338,7 @@ def close_day(db, uid, now):
     today = game_day(now).isoformat()
     if player(db, uid)["settled_until"] >= today:
         raise GameError("error.already_closed")
-    prepare_day(db, uid, today)
+    prepare_day(db, uid, today, now)
     set_player(db, uid, settled_until=today)
     db.commit()
 
@@ -322,12 +347,10 @@ def counts_on(quest, day):
     return quest["created_day"] <= day and (quest["deleted_from"] is None or quest["deleted_from"] > day)
 
 
-def prepare_day(db, uid, day):
-    """Looks at what was done and missed on `day` and sets up the battle from it."""
-    if db.execute("SELECT 1 FROM pauses WHERE user_id = ? AND day = ?", (uid, day)).fetchone():
-        db.execute("INSERT OR REPLACE INTO days (user_id, day, planned, done, pause) VALUES (?, ?, 0, 0, 1)", (uid, day))
-        return
-
+def day_balance(db, uid, day):
+    """What was due on `day` and what got done. Used for the settlement and for the
+    streak status in the app (then for today, while it is still running).
+    attacks = due but not done, hits = done; planned/done = sum of weights."""
     attacks, hits, planned, done = [], [], 0, 0
     for q in db.execute("SELECT * FROM quests WHERE user_id = ?", (uid,)).fetchall():
         if not counts_on(q, day):
@@ -351,13 +374,75 @@ def prepare_day(db, uid, day):
             elif due and (q["done_day"] is None or q["done_day"] > day):
                 attacks.append(q)   # overdue to-dos attack again every day
                 planned += w
+    return attacks, hits, planned, done
 
+
+def streak_status(attacks, hits):
+    """Profile streak: how many quests are needed for the day to count, and how many are done.
+    needed = 0 means nothing was due and nothing done: the day does not count either way."""
+    due = len(attacks) + len(hits)
+    # round(…, 6) first: 30 * 0.1 is 3.0000000000000004 in floating point and would round up to 4
+    needed = max(1, math.ceil(round(due * STREAK_MIN_SHARE, 6))) if due else 0
+    return {"done": len(hits), "needed": needed, "met": needed > 0 and len(hits) >= needed}
+
+
+def equipped_joker(db, uid):
+    rows = db.execute("SELECT * FROM inventory WHERE user_id = ? AND equipped = 1", (uid,)).fetchall()
+    return next((r for r in rows if ITEMS[r["item"]].get("effect") == "joker"), None)
+
+
+def settle_quest_streaks(db, attacks, hits):
+    """At the day change: every daily's own streak, +1 if done, 0 if missed.
+    Days a quest is not scheduled are not in attacks/hits, so they change nothing."""
+    for q in hits:
+        if q["kind"] == "daily":
+            db.execute("UPDATE quests SET streak = streak + 1, best_streak = MAX(best_streak, streak + 1)"
+                       " WHERE id = ?", (q["id"],))
+    for q in attacks:
+        if q["kind"] == "daily":
+            db.execute("UPDATE quests SET streak = 0 WHERE id = ?", (q["id"],))
+
+
+def settle_profile_streak(db, uid, now, plan, result, messages):
+    """At the end of the battle (not at the day change), because only then we know
+    whether you died (streak gone anyway, so the joker stays) or beat the boss
+    (counts like a fulfilled day, even below 10 %)."""
+    status = plan["streak"]
+    if status is None or result == "death":   # death() already set the streak to 0
+        return
+    p = player(db, uid)
+    if status["met"] or result == "victory":
+        days = p["streak"] + 1
+        set_player(db, uid, streak=days, best_streak=max(days, p["best_streak"]))
+        extra = [msg("battle.streak", days=days)]
+        if days in STREAK_MILESTONES:
+            drop(db, uid, now, "streak", extra)
+        messages.extend({"who": "info", "damage": 0, **m} for m in extra)
+    elif status["needed"] and p["streak"] > 0:
+        joker = equipped_joker(db, uid)
+        if joker:   # an equipped joker saves the streak once, automatically
+            db.execute("DELETE FROM inventory WHERE id = ?", (joker["id"],))
+            event(db, uid, now, "event.joker_saved", days=p["streak"])
+            messages.append(info("battle.joker_saved", days=p["streak"]))
+        else:
+            set_player(db, uid, streak=0)
+            messages.append(info("battle.streak_broken", days=p["streak"]))
+
+
+def prepare_day(db, uid, day, now):
+    """Looks at what was done and missed on `day` and sets up the battle from it."""
+    if db.execute("SELECT 1 FROM pauses WHERE user_id = ? AND day = ?", (uid, day)).fetchone():
+        db.execute("INSERT OR REPLACE INTO days (user_id, day, planned, done, pause) VALUES (?, ?, 0, 0, 1)", (uid, day))
+        return
+
+    attacks, hits, planned, done = day_balance(db, uid, day)
     db.execute("INSERT OR REPLACE INTO days (user_id, day, planned, done, pause) VALUES (?, ?, ?, ?, 0)",
                (uid, day, planned, done))
     if not attacks and not hits:
         return
 
     rng.shuffle(attacks)
+    settle_quest_streaks(db, attacks, hits)
     # Turns: one before every boss attack. Without a miss, 10 % of the quests (rounded up).
     turns = len(attacks) or math.ceil((len(attacks) + len(hits)) * TURNS_PERFECT_DAY)
     plan = {
@@ -368,9 +453,11 @@ def prepare_day(db, uid, day):
         "budget": sum(q["weight"] for q in hits),
         # share: how much of a "fully missed day" this attack is worth.
         # That way a missed day always hurts the same, no matter how many quests you have.
-        "attacks": [{"title": q["title"], "weight": q["weight"], "share": q["weight"] / planned}
-                    for q in attacks],
+        # quest_id and streak (before it was reset): so a later item can give a quest its streak back.
+        "attacks": [{"title": q["title"], "weight": q["weight"], "share": q["weight"] / planned,
+                     "quest_id": q["id"], "streak": q["streak"]} for q in attacks],
         "done": [q["title"] for q in hits],
+        "streak": streak_status(attacks, hits),   # 10 % reached? The profile streak is decided after the battle
     }
     state = {"attack_i": 0, "turn_i": 0, "shield": None, "blocked": 0,
              "was_hit": False, "log": [], "result": None}
@@ -442,7 +529,9 @@ def pet_damage(db, uid, day):
 # ---------------------------------------------------------------------------
 def read_plan(battle):
     """Reads the stored plan. If the format ever changes, older battles get converted here."""
-    return json.loads(battle["plan"])
+    plan = json.loads(battle["plan"])
+    plan.setdefault("streak", None)   # battles from before the 10 % rule: no streak change
+    return plan
 
 
 def max_damage(db, uid, level, plan):
@@ -597,20 +686,8 @@ def death(db, uid, now, battle_day, messages):
 def end_battle(db, uid, now, b, plan, st, result, messages):
     if result == "death":
         death(db, uid, now, b["day"], messages)
-    else:
-        p = player(db, uid)
-        # The streak only holds if not a single attack got through (jokers count as blocked).
-        if plan["planned"] > 0:
-            if st["blocked"] == len(plan["attacks"]):
-                streak = p["streak"] + 1
-                set_player(db, uid, streak=streak, best_streak=max(streak, p["best_streak"]))
-                extra = [msg("battle.streak", days=streak)]
-                if streak in STREAK_MILESTONES:
-                    drop(db, uid, now, "streak", extra)
-                messages.extend({"who": "info", "damage": 0, **m} for m in extra)
-            elif p["streak"] > 0:
-                set_player(db, uid, streak=0)
-                messages.append(info("battle.streak_broken", days=p["streak"]))
+    settle_profile_streak(db, uid, now, plan, result, messages)
+    if result != "death":
         if not plan["attacks"]:
             set_player(db, uid, hp=min(HP_MAX, player(db, uid)["hp"] + HEAL_GOOD_DAY))
             messages.append(info("battle.good_day", hp=HEAL_GOOD_DAY))
@@ -643,7 +720,7 @@ def auto_battles(db, uid, now):
 # Using items, shop, pause
 # ---------------------------------------------------------------------------
 def use_item(db, uid, now, inventory_id, battle_state=None):
-    """Uses a consumable. Joker and half shield only work in battle."""
+    """Uses a consumable. The half shield only works in battle, the joker is equipped instead."""
     row = db.execute("SELECT * FROM inventory WHERE id = ? AND user_id = ?", (inventory_id, uid)).fetchone()
     if not row:
         raise GameError("error.item_not_found")
@@ -662,7 +739,9 @@ def use_item(db, uid, now, inventory_id, battle_state=None):
         new = min(100, pieces[0]["durability"] + item["value"])
         db.execute("UPDATE inventory SET durability = ? WHERE id = ?", (new, pieces[0]["id"]))
         result = msg("msg.repaired", item=pieces[0]["item"], durability=new)
-    elif effect in ("joker", "half"):
+    elif effect == "joker":
+        raise GameError("error.joker_passive")   # since 2026-12-09: equip it, it works by itself
+    elif effect == "half":
         if battle_state is None:
             raise GameError("error.only_in_battle", item=row["item"])
         if battle_state["shield"]:
@@ -775,6 +854,7 @@ def state(db, uid, now):
     return {
         "today": today,
         "day_change_hour": DAY_CHANGE_HOUR,
+        "streak_today": streak_status(*day_balance(db, uid, today)[:2]) | {"joker": equipped_joker(db, uid) is not None},
         "closed": p["settled_until"] >= today,
         "player": p,
         "pet": pt,
@@ -816,7 +896,7 @@ def battle_view(db, uid, now):
         "boss": {k: v for k, v in boss_view(boss).items() if k in ("key", "image", "hp", "hp_max")},
         "pet": ({"name": pt["name"], "species": pt["species"], "sad": is_sad(pt, b["day"])} if pt else None),
         "items": [i for i in inventory_view(db.execute("SELECT * FROM inventory WHERE user_id = ?", (uid,)))
-                  if i["info"]["type"] == "consumable"],
+                  if i["info"]["type"] == "consumable" and i["info"]["effect"] != "joker"],
     }
 
 

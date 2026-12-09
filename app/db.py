@@ -47,13 +47,17 @@ CREATE TABLE IF NOT EXISTS quests (
     done_day     TEXT,                               -- to-dos only: game day it was completed
     created_day  TEXT NOT NULL,
     deleted_from TEXT,                               -- from this game day on the quest no longer counts
-    source       TEXT NOT NULL DEFAULT 'app'         -- 'app' or 'ha'
+    source       TEXT NOT NULL DEFAULT 'app',        -- 'app' or 'ha'
+    streak       INTEGER NOT NULL DEFAULT 0,         -- dailies only: scheduled days done in a row
+    best_streak  INTEGER NOT NULL DEFAULT 0
 );
 
 -- Which daily was completed on which game day.
 CREATE TABLE IF NOT EXISTS completions (
     quest_id INTEGER NOT NULL REFERENCES quests(id),
     day      TEXT NOT NULL,
+    bonus_xp   INTEGER NOT NULL DEFAULT 0,   -- streak bonus given, so unchecking takes back exactly that
+    bonus_gold INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (quest_id, day)
 );
 
@@ -177,10 +181,13 @@ def upgrade(db):
         copy = ", ".join(c for c in old if c != "id")   # player/pet had "id = 1", now user_id is the key
         db.execute(f"INSERT INTO {table} (user_id, {copy}) SELECT 1, {copy} FROM old_{table}")
         db.execute(f"DROP TABLE old_{table}")
-    # 2026-12: dev mode
-    for column in ("test_account", "time_offset"):
-        if column not in columns(db, "accounts"):
-            db.execute(f"ALTER TABLE accounts ADD COLUMN {column} INTEGER NOT NULL DEFAULT 0")
+    # 2026-12: dev mode, then streaks per quest. All new columns are numbers starting at 0.
+    new_columns = {"accounts": ["test_account", "time_offset"], "quests": ["streak", "best_streak"],
+                   "completions": ["bonus_xp", "bonus_gold"]}
+    for table, names in new_columns.items():
+        for column in names:
+            if column not in columns(db, table):
+                db.execute(f"ALTER TABLE {table} ADD COLUMN {column} INTEGER NOT NULL DEFAULT 0")
     db.commit()
 
 

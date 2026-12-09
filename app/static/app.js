@@ -135,9 +135,16 @@ function drawHeader() {
   $("#header").innerHTML = `
     <div class="brand">Kwesto</div>
     <div class="avatar">${sprite("hero", 3)}</div>
-    <div class="stats">${S.account.test_account ? `<span class="badge-test">${t("badge.test")}</span>` : ""}<span>LV ${p.level}</span><span class="gold">🪙 ${p.gold}</span><span>🔥 ${p.streak}</span></div>
+    <div class="stats">${S.account.test_account ? `<span class="badge-test">${t("badge.test")}</span>` : ""}<span>LV ${p.level}</span><span class="gold">🪙 ${p.gold}</span>${streakBadge(p)}</div>
     ${bar(p.hp, p.hp_max, "hp", `HP ${p.hp}/${p.hp_max}`)}
     ${bar(p.xp, p.xp_needed, "", `XP ${p.xp}/${p.xp_needed}`)}`;
+}
+
+// The flame: the streak, plus how far today is (done/needed), ✓ once it counts, 🃏 if a joker is ready.
+function streakBadge(p) {
+  const st = S.streak_today;
+  const today = st.needed ? (st.met ? " ✓" : ` · ${st.done}/${st.needed}`) : "";
+  return `<span class="streak ${st.met ? "met" : ""}" title="${t("streak.hint", { needed: st.needed })}">🔥 ${p.streak}${today}${st.joker ? " 🃏" : ""}</span>`;
 }
 
 function drawQuests() {
@@ -176,6 +183,7 @@ function questRow(q) {
     ? (q.starts_later ? t("quest.from", { date: fmtDate(q.start_day) }) + " · " : "") + rhythmText(q.rhythm_parts)
     : (q.due ? t(q.overdue ? "quest.overdue_since" : "quest.due", { date: fmtDate(q.due) }) : t("quest.no_date"));
   if (q.source === "ha") meta += " · HA";
+  if (q.kind === "daily" && q.streak > 0) meta += " · " + t("quest.streak", { days: q.streak });
   const locked = !q.due_today || (q.kind === "daily" && S.closed);
   return `<div class="${classes}">
     <button class="check" data-action="check" data-id="${q.id}" ${locked ? "disabled" : ""}>${q.done ? "✓" : ""}</button>
@@ -221,7 +229,7 @@ function itemSlot(i) {
 function itemInfo(i) {
   const type = i.info.type;
   let button = "";
-  if (type === "weapon" || type === "armor") {
+  if (type === "weapon" || type === "armor" || i.info.effect === "joker") {
     button = `<button class="btn small" data-action="equip" data-id="${i.id}">${t(i.equipped ? "item.unequip" : "item.equip")}</button>`;
   }
   if (type === "consumable" && !["joker", "half"].includes(i.info.effect)) {

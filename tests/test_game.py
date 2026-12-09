@@ -128,18 +128,14 @@ class TestDailyRoutine(Basics):
 
 
 class TestBattle(Basics):
-    def test_joker_saves_streak(self):
-        a = game.add_quest(self.db, UID, self.now, "A", "daily", 2, start=TOMORROW)
-        game.add_quest(self.db, UID, self.now, "B", "daily", 2, start=TOMORROW)
-        self.later(days=1)
-        game.check_quest(self.db, UID, self.now, a)
-        self.db.execute("INSERT INTO inventory (item) VALUES ('joker')")
-        self.later(days=1)
+    def test_joker_only_works_equipped_not_in_battle(self):
+        game.add_quest(self.db, UID, self.now, "A", "daily", 2, start=TOMORROW)
+        self.db.execute("INSERT INTO inventory (user_id, item) VALUES (?, 'joker')", (UID,))
+        self.later(days=2)
         joker = self.db.execute("SELECT id FROM inventory WHERE item = 'joker'").fetchone()["id"]
-        hp = self.p()["hp"]
-        game.battle_turn(self.db, UID, self.now, "item", inventory_id=joker)   # costs the single turn
-        self.assertEqual(self.p()["hp"], hp)                               # attack blocked
-        self.assertEqual(self.p()["streak"], 1)
+        with self.assertRaises(game.GameError) as e:
+            game.battle_turn(self.db, UID, self.now, "item", inventory_id=joker)
+        self.assertEqual(e.exception.key, "error.joker_passive")
 
     def test_death_costs_level_and_gold(self):
         game.add_quest(self.db, UID, self.now, "A", "daily", 2, start=TOMORROW)
@@ -294,6 +290,135 @@ class TestRhythm(unittest.TestCase):
         self.assertEqual(rhythm.describe("* * 1,3,5"), {"days": [], "weekdays": [1, 3, 5], "months": []})
         self.assertEqual(rhythm.describe("1,15 * *"), {"days": [1, 15], "weekdays": [], "months": []})
         self.assertIsNone(rhythm.describe("nonsense"))
+
+
+class TestStreaks(Basics):
+    def dailies(self, count):
+        return [game.add_quest(self.db, UID, self.now, f"Q{i}", "daily", 2, start=TOMORROW) for i in range(count)]
+
+    def quest(self, qid):
+        return self.db.execute("SELECT * FROM quests WHERE id = ?", (qid,)).fetchone()
+
+    def test_ten_percent_by_count(self):
+        status = lambda n_due, n_done: game.streak_status([None] * (n_due - n_done), [None] * n_done)
+        self.assertEqual(status(5, 0)["needed"], 1)       # at least 1
+        self.assertEqual(status(30, 3), {"done": 3, "needed": 3, "met": True})   # not 4 (rounding)
+        self.assertEqual(status(31, 3)["met"], False)    # 3.1 rounds up to 4
+        self.assertEqual(status(0, 0), {"done": 0, "needed": 0, "met": False})   # nothing due: neutral
+
+    def joker(self, equip=True):
+        self.db.execute("INSERT INTO inventory (user_id, item) VALUES (?, 'joker')", (UID,))
+        jid = self.db.execute("SELECT id FROM inventory WHERE item = 'joker'").fetchone()["id"]
+        if equip:
+            game.equip(self.db, UID, self.now, jid)
+        return jid
+
+    def has_joker(self):
+        return self.db.execute("SELECT 1 FROM inventory WHERE item = 'joker'").fetchone() is not None
+
+    def test_one_of_ten_keeps_the_streak(self):
+        ids = self.dailies(10)
+        self.later(days=1)
+        game.check_quest(self.db, UID, self.now, ids[0])
+        self.later(days=1)
+        self.click_through_battle()                       # decided at the end of the battle
+        self.assertEqual(self.p()["streak"], 1)
+
+    def test_nothing_done_breaks_it_unless_a_joker_is_equipped(self):
+        self.dailies(2)
+        game.set_player(self.db, UID, streak=3)
+        self.joker(equip=False)
+        self.later(days=2)
+        self.click_through_battle()                       # not equipped: does not help
+        self.assertEqual(self.p()["streak"], 0)
+        self.assertTrue(self.has_joker())
+
+    def test_equipped_joker_saves_it_after_surviving(self):
+        self.dailies(2)
+        game.set_player(self.db, UID, streak=3)
+        self.joker()
+        self.later(days=2)
+        self.assertTrue(self.has_joker())                 # not yet at the day change …
+        self.click_through_battle()
+        self.assertEqual(self.p()["streak"], 3)           # … but after the battle: saved
+        self.assertFalse(self.has_joker())                # and used up
+
+    def test_joker_stays_when_you_die(self):
+        game.DEATH_ITEM_LOSS_CHANCE, old = 0, game.DEATH_ITEM_LOSS_CHANCE   # no random item loss here
+        self.addCleanup(setattr, game, "DEATH_ITEM_LOSS_CHANCE", old)
+        self.dailies(2)
+        game.set_player(self.db, UID, streak=3, hp=5)
+        self.joker()
+        self.later(days=2)
+        self.assertEqual(self.click_through_battle()["result"], "death")
+        self.assertEqual(self.p()["streak"], 0)
+        self.assertTrue(self.has_joker())                 # the streak is gone anyway, the joker is kept
+
+    def test_beating_the_boss_counts_even_below_ten_percent(self):
+        ids = self.dailies(20)                            # 10 % = 2 needed
+        self.later(days=1)
+        game.check_quest(self.db, UID, self.now, ids[0])  # only 1 done (with 0 done you deal no damage)
+        game.close_day(self.db, UID, self.now)            # fight right away
+        game.active_boss(self.db, UID, game.game_day(self.now).isoformat(), self.now)   # the boss appears on first use
+        self.db.execute("UPDATE bosses SET hp = 1 WHERE user_id = ?", (UID,))
+        self.assertEqual(self.click_through_battle()["result"], "victory")
+        self.assertEqual(self.p()["streak"], 1)
+
+    def test_closing_early_is_final_for_that_day(self):
+        game.DEATH_ITEM_LOSS_CHANCE, old = 0, game.DEATH_ITEM_LOSS_CHANCE
+        self.addCleanup(setattr, game, "DEATH_ITEM_LOSS_CHANCE", old)
+        self.dailies(2)
+        game.set_player(self.db, UID, streak=3)
+        self.joker()
+        self.later(days=1)                                # Tuesday 8:00
+        game.close_day(self.db, UID, self.now)            # Tuesday, nothing done
+        game.set_player(self.db, UID, hp=5)
+        self.click_through_battle()                       # died: streak 0, joker kept
+        self.later(hours=20)                              # Wednesday 4:00: Tuesday is not checked again
+        self.assertEqual(self.p()["streak"], 0)
+        self.assertTrue(self.has_joker())
+        self.later(days=1)                                # Wednesday missed, streak is 0: joker not wasted
+        self.click_through_battle()
+        self.assertTrue(self.has_joker())
+
+    def test_quest_streak_counts_scheduled_days_and_resets(self):
+        a, b = self.dailies(2)
+        self.later(days=1)
+        game.check_quest(self.db, UID, self.now, a)
+        self.later(days=1)
+        self.assertEqual((self.quest(a)["streak"], self.quest(b)["streak"]), (1, 0))
+        plan = game.read_plan(game.open_battle(self.db, UID))
+        self.assertEqual(plan["attacks"][0]["quest_id"], b)   # so a later item can give it back
+
+    def test_quest_streak_counts_occurrences_not_time(self):
+        # Only on Mondays: the days in between neither raise nor break the streak.
+        q = game.add_quest(self.db, UID, self.now, "Weekly", "daily", 2, "* * 1", start=TOMORROW)
+        for week in (1, 2):
+            self.later(days=7 if week == 1 else 6)        # to the next Monday
+            game.check_quest(self.db, UID, self.now, q)
+            self.later(days=1)                            # Monday is settled on Tuesday
+            self.assertEqual(self.quest(q)["streak"], week)
+            self.click_through_battle()
+        self.later(days=6)                                # Tuesday to Sunday: not scheduled
+        self.assertEqual(self.quest(q)["streak"], 2)
+        self.later(days=1)                                # this Monday missed: settled on Tuesday
+        self.assertEqual(self.quest(q)["streak"], 0)
+
+    def test_streak_bonus_is_shown_apart_and_taken_back_exactly(self):
+        (a,) = self.dailies(1)
+        self.later(days=1)
+        self.db.execute("UPDATE quests SET streak = 4 WHERE id = ?", (a,))   # +20 %
+        xp, gold = self.p()["xp"], self.p()["gold"]
+        messages = game.check_quest(self.db, UID, self.now, a)
+        self.assertEqual([m["key"] for m in messages], ["msg.quest_done", "msg.streak_bonus"])
+        self.assertEqual(messages[1]["params"], {"xp": 4, "gold": 2, "days": 4})
+        self.assertEqual((self.p()["xp"], self.p()["gold"]), (xp + 24, gold + 10))
+        self.db.execute("UPDATE quests SET streak = 9 WHERE id = ?", (a,))   # changed meanwhile
+        game.check_quest(self.db, UID, self.now, a)                          # take it back
+        self.assertEqual((self.p()["xp"], self.p()["gold"]), (xp, gold))
+
+    def test_bonus_is_capped(self):
+        self.assertEqual(game.streak_bonus({"streak": 30, "weight": 2}), (10, 4))   # +50 % of 20 XP / 8 gold
 
 
 class TestDevMode(Basics):
