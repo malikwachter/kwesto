@@ -1,0 +1,24 @@
+# Game data: real data, never goes into the repo
+data/
+
+# Python cache files (created automatically when running)
+__pycache__/
+*.pyc
+
+# Secrets: passwords/tokens only as environment variables
+.env
+*.env
+
+# Private: AI assistant settings, working notes, own planning
+.claude/
+CLAUDE.md
+STARTPROMPT.md
+IDEEN.md
+planung/
+
+# Editor and system files
+.idea/
+.vscode/
+*.swp
+*~
+.DS_Store

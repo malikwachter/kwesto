@@ -1,0 +1,170 @@
+// The daily battle. The server decides everything (damage, boss attacks),
+// this file only handles the slider and the animation.
+//
+// Slider: a pointer moves back and forth. Tap while it is in the green zone
+// and you hit well; in the golden middle with 100 %. Outside you only graze.
+
+const Battle = {
+  data: null,
+  pos: 0, direction: 1, speed: 0.9,   // pointer position 0..1, speed in widths per second
+  zone: { middle: 0.5, width: 0.24 },
+  running: false, busy: false, lastTime: 0, hitNo: 0,
+
+  async open() {
+    try {
+      const r = await api("/api/battle");
+      if (!r.battle) { toast(t("error.no_battle")); return load(); }
+      this.data = r.battle;
+      this.hitNo = 0;
+      this.newZone(0);
+      $("#battle").hidden = false;
+      this.draw();
+      this.start();
+    } catch (e) { toast(e.message, "error"); }
+  },
+
+  close() {
+    this.running = false;
+    $("#battle").hidden = true;
+    load();
+  },
+
+  // A new zone after every hit: different place, a bit narrower, pointer a bit faster.
+  newZone(hitNo) {
+    const width = Math.max(0.08, 0.24 - 0.025 * hitNo);
+    this.zone = { middle: width / 2 + 0.05 + Math.random() * (0.9 - width), width };
+    this.speed = Math.min(1.8, 0.9 + 0.1 * hitNo);
+  },
+
+  // How good was the hit? 1.0 in the middle, 0.6 at the edge of the zone, 0.15 outside.
+  quality() {
+    const distance = Math.abs(this.pos - this.zone.middle);
+    const half = this.zone.width / 2;
+    if (distance > half) return 0.15;
+    if (distance <= half * 0.2) return 1.0;
+    return 1 - 0.4 * ((distance - half * 0.2) / (half * 0.8));
+  },
+
+  start() {
+    if (this.running) return;   // already running
+    this.running = true;
+    this.lastTime = performance.now();
+    const step = (time) => {
+      if (!this.running) return;
+      const dt = (time - this.lastTime) / 1000;
+      this.lastTime = time;
+      if (!this.busy) {
+        this.pos += this.direction * this.speed * dt;
+        if (this.pos > 1) { this.pos = 2 - this.pos; this.direction = -1; }
+        if (this.pos < 0) { this.pos = -this.pos; this.direction = 1; }
+        const pointer = document.querySelector("#battle .pointer");
+        if (pointer) pointer.style.left = this.pos * 100 + "%";
+      }
+      requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  },
+
+  draw() {
+    const b = this.data;
+    const z = this.zone;
+    const hasTurns = b.turns_left > 0;
+    const items = b.items.map((i) => `<button class="btn small grey" data-battle="item" data-id="${i.id}">
+        ${sprite(i.info.image, 2)}${esc(itemName(i.item))}</button>`).join("");
+    const shieldItem = { joker: "joker", half: "half_shield" }[b.shield];
+    $("#battle").innerHTML = `
+      <div>
+        <h2>${t("battle.title", { date: fmtDate(b.day) })}</h2>
+        <div class="arena">
+          <div class="fighter" id="f-hero">
+            <div class="team">${sprite("hero", 6)}${b.pet ? sprite(b.pet.species, 4, b.pet.sad ? "sad-image" : "") : ""}</div>
+            <span class="name">${t("battle.you")} ${b.player.fatigue < 0.9 ? t("battle.tired") : ""}</span>
+            ${bar(b.player.hp, b.player.hp_max, "hp", `${b.player.hp}/${b.player.hp_max}`)}
+          </div>
+          <div class="fighter" id="f-boss">
+            ${sprite(b.boss.image, 8)}
+            <span class="name">${esc(t("boss." + b.boss.key))}</span>
+            ${bar(b.boss.hp, b.boss.hp_max, "boss", `${b.boss.hp}/${b.boss.hp_max}`)}
+          </div>
+        </div>
+      </div>
+      <div class="battle-log" id="b-log">${b.log.slice(-4).map((m) => `<p>${esc(tm(m))}</p>`).join("")
+        || `<p>${t(b.perfect ? "battle.perfect" : "battle.intro", { turns: b.turns })}${b.budget ? "" : t("battle.no_budget")}</p>`}</div>
+      <div class="battle-buttons">
+        ${shieldItem ? `<p class="muted">${t("battle.shield", { item: shieldItem })}</p>` : ""}
+        ${hasTurns ? `
+          <div class="slider" data-battle="strike">
+            <div class="zone" style="left:${(z.middle - z.width / 2) * 100}%;width:${z.width * 100}%"></div>
+            <div class="core" style="left:${(z.middle - z.width * 0.1) * 100}%;width:${z.width * 20}%"></div>
+            <div class="pointer" style="left:${this.pos * 100}%"></div>
+          </div>
+          <button class="btn big" data-battle="strike">${t("battle.strike")} <small>${t("battle.strike_info", { left: b.turns_left, max: b.max_damage })}</small></button>`
+        : `<button class="btn big gold" data-battle="continue">${t("battle.continue")}</button>`}
+        ${items ? `<div class="muted">${t("battle.use_item")}</div><div class="battle-items">${items}</div>` : ""}
+        <button class="btn grey small" data-battle="close">${t("battle.later")}</button>
+      </div>`;
+  },
+
+  async turn(action, extra = {}) {
+    if (this.busy) return;
+    this.busy = true;
+    const quality = action === "attack" ? this.quality() : 0;
+    try {
+      const r = await api("/api/battle/turn", { action, quality, ...extra });
+      await this.play(r.messages);
+      if (r.over) return this.end(r);
+      const fresh = await api("/api/battle");
+      if (action === "attack") this.hitNo += 1;
+      this.data = fresh.battle;
+      this.newZone(this.hitNo);
+      this.draw();
+    } catch (e) {
+      toast(e.message, "error");
+    } finally {
+      this.busy = false;
+    }
+  },
+
+  // Show the messages one after another, with shaking and damage numbers.
+  async play(messages) {
+    const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
+    for (const m of messages) {
+      const log = document.querySelector("#b-log");
+      if (log) log.insertAdjacentHTML("beforeend", `<p>${esc(tm(m))}</p>`);
+      const target = m.who === "boss" ? "#f-hero" : m.who === "info" ? null : "#f-boss";
+      const el = target && document.querySelector(target);
+      if (el && m.damage > 0) {
+        el.classList.remove("shake", "flash");
+        void el.offsetWidth;   // restart the animation
+        el.classList.add(m.who === "boss" ? "flash" : "shake");
+        const exact = m.quality === 1 ? t("battle.exact") : "";
+        el.insertAdjacentHTML("beforeend", `<span class="number ${m.who === "boss" ? "red" : ""}">-${m.damage}${exact}</span>`);
+        if (navigator.vibrate && m.who === "boss") navigator.vibrate(120);
+      }
+      await wait(m.who === "info" ? 900 : 650);
+    }
+  },
+
+  async end(r) {
+    this.running = false;
+    const another = (await api("/api/battle")).battle;
+    $("#battle").innerHTML = `<div class="result card" style="align-self:center">
+        <h1>${t("result." + r.result)}</h1>
+        ${r.messages.filter((m) => m.who === "info").map((m) => `<p>${esc(tm(m))}</p>`).join("")}
+        <button class="btn big" data-battle="${another ? "next" : "close"}">${t(another ? "battle.next" : "battle.back")}</button>
+      </div>`;
+  },
+};
+
+// Clicks in battle. "pointerdown" instead of "click", so the hit counts exactly at the moment of the tap.
+document.addEventListener("pointerdown", (e) => {
+  const el = e.target.closest("[data-battle]");
+  if (!el || $("#battle").hidden) return;
+  e.preventDefault();
+  const a = el.dataset.battle;
+  if (a === "strike") Battle.turn("attack");
+  if (a === "continue") Battle.turn("continue");
+  if (a === "item") Battle.turn("item", { item: Number(el.dataset.id) });
+  if (a === "close") Battle.close();
+  if (a === "next") Battle.open();
+});

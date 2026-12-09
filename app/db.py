@@ -1,0 +1,127 @@
+"""Database: a single SQLite file. Tables are created on startup.
+
+You can look inside the file with e.g. `sqlite3 data/kwesto.db` or the
+program "DB Browser for SQLite".
+"""
+import sqlite3
+
+SCHEMA = """
+-- There is exactly one player (id = 1).
+CREATE TABLE IF NOT EXISTS player (
+    id            INTEGER PRIMARY KEY CHECK (id = 1),
+    level         INTEGER NOT NULL DEFAULT 1,
+    xp            INTEGER NOT NULL DEFAULT 0,
+    gold          INTEGER NOT NULL DEFAULT 0,
+    hp            INTEGER NOT NULL DEFAULT 100,
+    streak        INTEGER NOT NULL DEFAULT 0,
+    best_streak   INTEGER NOT NULL DEFAULT 0,
+    best_level    INTEGER NOT NULL DEFAULT 1,
+    settled_until TEXT NOT NULL,       -- last game day a battle was prepared for
+    died_on       TEXT                 -- game day of the last death (for Home Assistant)
+);
+
+CREATE TABLE IF NOT EXISTS quests (
+    id           INTEGER PRIMARY KEY,
+    title        TEXT NOT NULL,
+    kind         TEXT NOT NULL CHECK (kind IN ('daily', 'todo')),
+    weight       INTEGER NOT NULL DEFAULT 2 CHECK (weight BETWEEN 1 AND 3),
+    rhythm       TEXT NOT NULL DEFAULT '* * *',     -- dailies only: "day month weekday" like cron (rhythm.py)
+    start_day    TEXT,                               -- dailies only: counts (and punishes) from this game day
+    due          TEXT,                               -- to-dos only: game day YYYY-MM-DD or empty
+    done_day     TEXT,                               -- to-dos only: game day it was completed
+    created_day  TEXT NOT NULL,
+    deleted_from TEXT,                               -- from this game day on the quest no longer counts
+    source       TEXT NOT NULL DEFAULT 'app'         -- 'app' or 'ha'
+);
+
+-- Which daily was completed on which game day.
+CREATE TABLE IF NOT EXISTS completions (
+    quest_id INTEGER NOT NULL REFERENCES quests(id),
+    day      TEXT NOT NULL,
+    PRIMARY KEY (quest_id, day)
+);
+
+-- Balance of every settled day (used for the pet's care).
+CREATE TABLE IF NOT EXISTS days (
+    day     TEXT PRIMARY KEY,
+    planned REAL NOT NULL,   -- sum of the weights that were due that day
+    done    REAL NOT NULL,   -- how much of that was completed
+    pause   INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS pauses (day TEXT PRIMARY KEY);
+
+CREATE TABLE IF NOT EXISTS battles (
+    day      TEXT PRIMARY KEY,
+    status   TEXT NOT NULL DEFAULT 'open',   -- 'open' or 'done'
+    deadline TEXT NOT NULL,                  -- auto battle after this (ISO time)
+    plan     TEXT NOT NULL,                  -- JSON: the boss's attacks, your turns
+    state    TEXT NOT NULL                   -- JSON: progress of the battle
+);
+
+CREATE TABLE IF NOT EXISTS bosses (
+    id        INTEGER PRIMARY KEY,
+    key       TEXT NOT NULL,                 -- key from BOSSES in items.py
+    strength  REAL NOT NULL,
+    hp_max    INTEGER NOT NULL,
+    hp        INTEGER NOT NULL,
+    start_day TEXT NOT NULL,
+    end_day   TEXT NOT NULL,
+    status    TEXT NOT NULL DEFAULT 'active' -- 'active', 'defeated', 'fled'
+);
+
+CREATE TABLE IF NOT EXISTS pet (
+    id        INTEGER PRIMARY KEY CHECK (id = 1),
+    name      TEXT,                          -- empty = the app shows the species name
+    species   TEXT NOT NULL,                 -- key from PETS in items.py
+    level     INTEGER NOT NULL DEFAULT 1,
+    xp        INTEGER NOT NULL DEFAULT 0,
+    sad_until TEXT                           -- sad up to and including this game day
+);
+
+CREATE TABLE IF NOT EXISTS inventory (
+    id         INTEGER PRIMARY KEY,
+    item       TEXT NOT NULL,                -- key from ITEMS in items.py
+    durability INTEGER NOT NULL DEFAULT 100,
+    equipped   INTEGER NOT NULL DEFAULT 0
+);
+
+-- Your own rewards for the shop ("one episode of a series", "order pizza").
+CREATE TABLE IF NOT EXISTS rewards (
+    id    INTEGER PRIMARY KEY,
+    title TEXT NOT NULL,
+    price INTEGER NOT NULL
+);
+
+-- The chronicle. The server stores a key plus values, not a finished sentence,
+-- so the app can show each entry in the language the player picked.
+CREATE TABLE IF NOT EXISTS events (
+    id     INTEGER PRIMARY KEY,
+    time   TEXT NOT NULL,
+    key    TEXT NOT NULL,
+    params TEXT NOT NULL DEFAULT '{}'        -- JSON
+);
+"""
+
+
+def connect(path):
+    """Opens the database and creates missing tables."""
+    db = sqlite3.connect(path, check_same_thread=False)
+    db.row_factory = sqlite3.Row          # rows behave like dictionaries: row["title"]
+    db.execute("PRAGMA foreign_keys = ON")
+    db.execute("PRAGMA journal_mode = WAL")
+    db.executescript(SCHEMA)
+    upgrade(db)
+    return db
+
+
+def upgrade(db):
+    """Brings older databases up to date. Add new columns here, for example:
+
+        columns = {row["name"] for row in db.execute("PRAGMA table_info(quests)")}
+        if "note" not in columns:
+            db.execute("ALTER TABLE quests ADD COLUMN note TEXT")
+
+    New databases get the column from SCHEMA, existing ones from here.
+    """
+    db.commit()

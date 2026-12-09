@@ -1,0 +1,123 @@
+# Kwesto – Game rules
+
+Core idea: **a good average counts more than any single day.** A bad day hurts, a good week makes up for it.
+All numbers are tuning knobs at the top of `app/game.py` or in `app/items.py`.
+
+## Quests
+
+| Kind | When due | If missed |
+|---|---|---|
+| **Daily** | according to its rhythm, from its "Starts" day | one boss attack at the end of the day |
+| **To-do with a date** | from the due date on | **one boss attack every day** until done |
+| **To-do without a date** | never | no attack, but completing it gives a hit |
+
+- Weight: easy ★ (1), medium ★★ (2), important ★★★ (3).
+- Checking off: +10 XP and +4 gold per weight level. Unchecking takes both back.
+- **Starts:** when creating a daily you choose today, tomorrow or a date. From then on it counts and punishes when left open.
+
+### Rhythm of dailies
+
+Buttons for the usual cases, behind them is an expression like for cron jobs (only about days):
+
+| Button | Expression |
+|---|---|
+| Daily | `* * *` |
+| Weekdays (e.g. Mon, Wed, Fri) | `* * 1,3,5` |
+| Monthly (e.g. on the 1st and 15th, only in winter) | `1,15 1,2,12 *` |
+| ⚙ Advanced | type it yourself: `DAY MONTH WEEKDAY` |
+
+Allowed in every field: `*` every, `5` exactly this one, `1,15` list, `1-5` range, `*/2` every second, `10-20/3` every third within the range.
+Weekday 1 = Monday … 7 = Sunday (0 works too). If day **and** weekday are both restricted, one of them is enough, like with cron:
+`1 * 1` = every 1st of the month and every Monday. The form shows the next dates as a preview.
+Not possible (like cron): "every 3 days across month boundaries". `*/3` starts counting again from the 1st in every month.
+- Deleted quests still count on the day they are deleted, so you cannot quickly click away everything open in the evening.
+
+## Game day and daily battle
+
+- The game day ends at **4:00**. With "Close day" you can fight earlier in the evening; after that the day's dailies are locked.
+- The battle for a day goes like this:
+  - **The boss** attacks once per missed quest. How hard depends on the quest's weight and stays secret until the hit.
+  - **Before every boss hit it's your turn once:** attack (slider) or use an item. After your attack your pet strikes.
+  - **Perfect day (nothing missed):** the boss does not attack. You get 10 % of the day's quests as free hits, always rounded up (1–10 quests = 1 hit, 11–20 = 2, …).
+  - Order: you, pet, boss, you, pet, boss, …
+- You can fight yourself until **12:00 the next day**. After that an **auto battle** runs with weak hits (15 %).
+- Settling happens on the next request from the app or from Home Assistant.
+
+### Boss damage
+
+- A **completely missed day costs 60 % HP**, no matter how many quests you have. Each missed quest gets its share of that by weight.
+  Example: 3 quests (★, ★★, ★★★) → if you only miss the ★★★, it costs 30 % HP.
+- Bosses differ in strength (factor 0.9 to 1.15).
+- Armor reduces the damage by its protection value in percent.
+
+### Your damage: the slider
+
+- A pointer moves back and forth. Tap while it is in the green zone.
+- Golden middle = **100 %**, edge of the zone = 60 %, outside = 15 % graze.
+- After every hit the zone jumps somewhere else, gets narrower and the pointer gets faster.
+- **Daily budget:** all quests completed that day fill a budget (sum of their weights). It is spread evenly over your turns.
+  That way a bad day with many turns does not deal more damage to the boss than a good one: a perfect day gives a few very hard hits,
+  a bad day many weak ones. Without a completed quest you deal no damage and can only use items.
+- Highest damage per turn = (10 + 3 per level above 1 + weapon) × budget ÷ turns.
+- **Fatigue:** with little HP you hit weaker, at most 30 % less.
+
+### Items in battle
+
+Instead of striking you can use an item. That costs your turn. If you have no turns left, it is free.
+
+| Item | Effect | Streak |
+|---|---|---|
+| Healing potion | +35 HP (also outside of battle) | – |
+| Joker | the next boss attack misses | holds |
+| Half shield | the next boss attack is only half as strong | still breaks |
+| Repair kit | most damaged equipped armor piece +50 (also outside of battle) | – |
+
+## Boss
+
+- Every boss stays for **7 days**. Its HP depends on your dailies and your level: with about 75 % completion you beat it.
+- **Victory:** +60 XP, +40 gold, one find (rather rare/epic). Remaining attacks that day are dropped. The next boss comes the next day. Good weeks therefore bring more loot.
+- Not defeated after 7 days: it **flees without loot**.
+
+## Pet
+
+- The first defeated boss drops an **egg**. Your pet hatches from it.
+- It gets half your XP and levels up along with you.
+- **Care** = your completion rate over the last 7 days. It decides how hard it strikes.
+- The boss never attacks the pet.
+- If you die, it is **sad** and only deals 20 % damage: 1 day with 100 % care, up to 4 days with bad care. After that it helps with full strength again.
+
+## Armor and wear
+
+- Three slots: head, body, feet. Plus a weapon.
+- Every boss hit strikes a random equipped armor piece. It loses half as much durability as you lose HP.
+- At 0 % it is **broken**: no protection until you repair it.
+
+## Death (HP at 0)
+
+- Level −1 (not below 1), XP to 0, half your gold gone, streak gone, pet sad.
+- With a 30 % chance a random item in your inventory breaks.
+- Afterwards full HP. The rest of the battle is dropped.
+
+## Streak, levels, finds
+
+- **Streak:** +1 for every day on which no boss attack got through (jokers count as blocked). A hit resets it to 0. Pause days and days without due quests do not count.
+- **Level up:** full HP. Only a **new highest level** gives a find, so dying and re-leveling does not pay off.
+- **Finds** at streaks of 3, 7, 14, 21, 30, 50, 75, 100, 150, 200 and 365 days.
+- A day without a missed quest heals 10 HP.
+- Jokers and half shields are **only found**, never sold in the shop.
+
+## Pause (sick, holiday)
+
+- Can only be set **from tomorrow on**, never for today or in hindsight, at most 30 days in advance.
+- There is no battle on pause days. The streak stays where it is.
+
+## Shop
+
+- Healing potion (30 gold), repair kit (40 gold).
+- Your own rewards with your own price: "an episode of a series", "pizza" … Buying takes the gold and is written into the chronicle.
+
+## Known limits
+
+- Whoever has access to the database can cheat. It's your own game.
+- The browser reports the slider hit quality to the server. The server only checks that it lies between 0 and 1.
+- No push notifications from the app itself. Reminders run via Home Assistant (see `docs/home-assistant.md`).

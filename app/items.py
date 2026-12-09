@@ -1,0 +1,75 @@
+"""All items, bosses and pets of Kwesto.
+
+Safe to play around with: add new items, change values.
+Every item needs a unique key (e.g. "healing_potion"). Names and descriptions
+are not stored here but in static/i18n.js (one entry per language), so the app
+can show them in every language.
+
+Fields:
+  type        "consumable" (single use), "weapon", "armor" or "decor"
+  rarity      "common", "rare" or "epic" (decides the drop chance)
+  effect      consumables only: heal, joker, half, repair
+  value       strength of the effect (HP when healing, durability when repairing)
+  price       if set, the shop sells the item for this much gold
+  slot        weapons/armor only: weapon, head, body, feet
+  attack      bonus damage (weapon)
+  protection  percent less boss damage (armor, as long as it is not broken)
+  image       name of the pixel image in static/sprites.js
+"""
+
+ITEMS = {
+    # --- Consumables ---
+    "healing_potion": dict(type="consumable", rarity="common", effect="heal", value=35, price=30,
+                           image="potion"),
+    "repair_kit": dict(type="consumable", rarity="common", effect="repair", value=50, price=40,
+                       image="hammer"),
+    "half_shield": dict(type="consumable", rarity="rare", effect="half", image="half_shield"),
+    "joker": dict(type="consumable", rarity="rare", effect="joker", image="joker"),
+
+    # --- Weapons ---
+    "wooden_sword": dict(type="weapon", slot="weapon", attack=2, rarity="common", image="sword"),
+    "iron_sword": dict(type="weapon", slot="weapon", attack=5, rarity="rare", image="sword"),
+    "crystal_blade": dict(type="weapon", slot="weapon", attack=9, rarity="epic", image="sword"),
+
+    # --- Armor (wears down when you get hit) ---
+    "leather_cap": dict(type="armor", slot="head", protection=3, rarity="common", image="helmet"),
+    "iron_helmet": dict(type="armor", slot="head", protection=6, rarity="rare", image="helmet"),
+    "dragon_helmet": dict(type="armor", slot="head", protection=10, rarity="epic", image="helmet"),
+    "leather_vest": dict(type="armor", slot="body", protection=4, rarity="common", image="armor"),
+    "chainmail": dict(type="armor", slot="body", protection=8, rarity="rare", image="armor"),
+    "mithril_armor": dict(type="armor", slot="body", protection=12, rarity="epic", image="armor"),
+    "cloth_shoes": dict(type="armor", slot="feet", protection=2, rarity="common", image="boots"),
+    "iron_boots": dict(type="armor", slot="feet", protection=4, rarity="rare", image="boots"),
+    "wind_boots": dict(type="armor", slot="feet", protection=7, rarity="epic", image="boots"),
+
+    # --- Decor (only for collecting and showing off) ---
+    "rubber_duck": dict(type="decor", rarity="common", image="duck"),
+    "potted_plant": dict(type="decor", rarity="common", image="plant"),
+    "cat_statue": dict(type="decor", rarity="rare", image="cat"),
+    "pixel_crown": dict(type="decor", rarity="epic", image="crown"),
+}
+
+# How likely each rarity is, depending on where the drop comes from (weights, no percentages needed).
+DROP_TABLES = {
+    "level": {"common": 55, "rare": 35, "epic": 10},
+    "streak": {"common": 45, "rare": 40, "epic": 15},
+    "boss": {"common": 30, "rare": 50, "epic": 20},
+}
+
+# A drop at these streak lengths.
+STREAK_MILESTONES = [3, 7, 14, 21, 30, 50, 75, 100, 150, 200, 365]
+
+# Starting equipment for new players: (item, equipped?)
+START_ITEMS = [("wooden_sword", True), ("leather_vest", True), ("healing_potion", False)]
+
+# Bosses: key, pixel image, strength (factor on the damage).
+BOSSES = {
+    "shuffle_slime": dict(image="slime", strength=0.9),
+    "laundry_golem": dict(image="golem", strength=1.0),
+    "dust_dragon": dict(image="dragon", strength=1.1),
+    "sock_hydra": dict(image="hydra", strength=1.0),
+    "grumble_ghost": dict(image="ghost", strength=1.15),
+}
+
+# Pets that can hatch from the egg. The key is also the name of the pixel image.
+PETS = ["fox", "owl", "baby_dragon", "blob"]

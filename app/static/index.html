@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#1b1f3a">
+  <title>Kwesto</title>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/icons/icon-192.png">
+  <link rel="apple-touch-icon" href="/icons/icon-192.png">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <!-- Texts come from i18n.js: data-i18n="key" is replaced by the text in the chosen language. -->
+
+  <!-- Login -->
+  <div id="login" class="center" hidden>
+    <form id="login-form" class="card">
+      <h1>Kwesto</h1>
+      <p class="muted" data-i18n="app.tagline"></p>
+      <input type="password" name="password" data-i18n-placeholder="login.password" autocomplete="current-password" required>
+      <button class="btn big" data-i18n="login.go"></button>
+    </form>
+  </div>
+
+  <!-- The app -->
+  <div id="app" hidden>
+    <!-- Phone: header at the top, tabs at the bottom. Desktop: both as a sidebar on the left (see style.css). -->
+    <aside id="sidebar">
+      <header id="header"></header>
+      <nav id="tabs">
+        <button data-page="quests" class="active">⚔<span data-i18n="tab.quests"></span></button>
+        <button data-page="hero">🛡<span data-i18n="tab.hero"></span></button>
+        <button data-page="shop">🪙<span data-i18n="tab.shop"></span></button>
+        <button data-page="chronicle">📜<span data-i18n="tab.chronicle"></span></button>
+      </nav>
+    </aside>
+    <main>
+      <section id="page-quests" class="page"></section>
+      <section id="page-hero" class="page" hidden></section>
+      <section id="page-shop" class="page" hidden></section>
+      <section id="page-chronicle" class="page" hidden></section>
+    </main>
+  </div>
+
+  <!-- Battle (full screen on top) -->
+  <div id="battle" hidden></div>
+
+  <!-- New quest -->
+  <dialog id="new-quest">
+    <form id="quest-form" method="dialog" class="card">
+      <h2 data-i18n="new.title"></h2>
+      <input name="title" data-i18n-placeholder="new.what" required maxlength="80">
+      <div class="choice">
+        <label><input type="radio" name="kind" value="daily" checked><span data-i18n="kind.daily"></span></label>
+        <label><input type="radio" name="kind" value="todo"><span data-i18n="kind.todo"></span></label>
+      </div>
+      <div class="choice">
+        <label><input type="radio" name="weight" value="1"><span data-i18n="weight.1"></span></label>
+        <label><input type="radio" name="weight" value="2" checked><span data-i18n="weight.2"></span></label>
+        <label><input type="radio" name="weight" value="3"><span data-i18n="weight.3"></span></label>
+      </div>
+      <div id="daily-fields">
+        <h3 data-i18n="new.rhythm"></h3>
+        <div class="choice" id="rhythm-mode">
+          <label><input type="radio" name="rmode" value="daily" checked><span data-i18n="mode.daily"></span></label>
+          <label><input type="radio" name="rmode" value="week"><span data-i18n="mode.week"></span></label>
+          <label><input type="radio" name="rmode" value="month"><span data-i18n="mode.month"></span></label>
+          <label><input type="radio" name="rmode" value="advanced"><span data-i18n="mode.advanced"></span></label>
+        </div>
+        <!-- Weekday, day and month buttons are created in app.js (names in the chosen language). -->
+        <div class="choice small" id="weekdays" hidden></div>
+        <div id="monthly" hidden>
+          <p class="muted" data-i18n="new.which_days"></p>
+          <div class="choice small day-grid" id="month-days"></div>
+          <p class="muted" data-i18n="new.which_months"></p>
+          <div class="choice small day-grid" id="months"></div>
+        </div>
+        <div id="advanced" hidden>
+          <input name="expression" data-i18n-placeholder="new.expression" autocomplete="off" spellcheck="false">
+          <p class="muted" data-i18n-html="new.cron_help"></p>
+        </div>
+        <p class="muted" id="rhythm-preview"></p>
+        <h3 data-i18n="new.starts"></h3>
+        <div class="choice" id="start-choice">
+          <label><input type="radio" name="startmode" value="today" checked><span data-i18n="start.today"></span></label>
+          <label><input type="radio" name="startmode" value="tomorrow"><span data-i18n="start.tomorrow"></span></label>
+          <label><input type="radio" name="startmode" value="date"><span data-i18n="start.date"></span></label>
+        </div>
+        <input type="date" name="start" hidden>
+        <p class="muted" data-i18n="new.starts_hint"></p>
+      </div>
+      <label id="due-field" hidden><span data-i18n="new.due"></span> <input type="date" name="due"></label>
+      <div class="row">
+        <button type="button" class="btn grey" data-action="close-dialog" data-i18n="cancel"></button>
+        <button class="btn" value="ok" data-i18n="create"></button>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="toasts"></div>
+
+  <script src="/i18n.js"></script>
+  <script src="/sprites.js"></script>
+  <script src="/battle.js"></script>
+  <script src="/app.js"></script>
+</body>
+</html>

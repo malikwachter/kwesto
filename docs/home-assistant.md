@@ -1,0 +1,101 @@
+# Kwesto and Home Assistant
+
+Home Assistant talks to Kwesto via three addresses. Authentication uses the token from the environment variable `KW_HA_TOKEN` (if it is empty, the HA interface is off):
+header `Authorization: Bearer <token>`.
+
+| Address | Method | Purpose |
+|---|---|---|
+| `/api/ha/status` | GET | all values for sensors |
+| `/api/ha/quest` | POST | create a quest: `{"title": "…", "kind": "todo" or "daily", "weight": 1–3, "due": "YYYY-MM-DD"}`; dailies additionally `"rhythm": "* * 1-5"` and `"start": "YYYY-MM-DD"` (default: today) |
+| `/api/ha/complete` | POST | check off a quest: `{"title": "…"}` or `{"id": 5}`. Checking it off twice does no harm |
+
+Values of `/api/ha/status`:
+
+| Field | Meaning |
+|---|---|
+| `level`, `xp`, `xp_needed`, `gold`, `hp`, `hp_max` | hero values |
+| `streak`, `best_streak` | days in a row without a hit |
+| `open_today`, `open_titles` | dailies and due to-dos still open today (count, list) |
+| `overdue` | number of overdue to-dos |
+| `day_closed`, `battle_open` | day already settled, battle waiting |
+| `died_today` | fell in battle today (for "hard" consequences) |
+| `pause_today` | today is a pause day |
+| `boss`, `boss_hp`, `boss_hp_max` | current boss (`boss` is its key, e.g. `dust_dragon`) |
+| `pet`, `pet_sad`, `care` | pet (care in %) |
+
+Every call to `/api/ha/status` also settles past days and starts due auto battles. If HA asks every 5 minutes, the auto battle happens shortly after 12:00 even if the app is closed.
+
+## Configuration (example)
+
+`secrets.yaml` in HA (the token only lives there and in `KW_HA_TOKEN` on the server):
+
+```yaml
+kwesto_auth: "Bearer YOUR_TOKEN_HERE"
+```
+
+`configuration.yaml`:
+
+```yaml
+rest:
+  - resource: https://YOUR-ADDRESS/api/ha/status
+    headers:
+      Authorization: !secret kwesto_auth
+    scan_interval: 300
+    sensor:
+      - name: Kwesto HP
+        value_template: "{{ value_json.hp }}"
+        unit_of_measurement: HP
+      - name: Kwesto Level
+        value_template: "{{ value_json.level }}"
+      - name: Kwesto Gold
+        value_template: "{{ value_json.gold }}"
+      - name: Kwesto Streak
+        value_template: "{{ value_json.streak }}"
+        unit_of_measurement: days
+      - name: Kwesto open today
+        value_template: "{{ value_json.open_today }}"
+        json_attributes:
+          - open_titles
+      - name: Kwesto overdue
+        value_template: "{{ value_json.overdue }}"
+      - name: Kwesto care
+        value_template: "{{ value_json.care }}"
+        unit_of_measurement: "%"
+    binary_sensor:
+      - name: Kwesto battle open
+        value_template: "{{ value_json.battle_open }}"
+      - name: Kwesto died today
+        value_template: "{{ value_json.died_today }}"
+      - name: Kwesto pause
+        value_template: "{{ value_json.pause_today }}"
+
+rest_command:
+  kwesto_quest:
+    url: https://YOUR-ADDRESS/api/ha/quest
+    method: POST
+    headers:
+      Authorization: !secret kwesto_auth
+    content_type: application/json
+    payload: '{"title": "{{ title }}", "kind": "{{ kind | default(''todo'') }}", "weight": {{ weight | default(2) }}}'
+  kwesto_complete:
+    url: https://YOUR-ADDRESS/api/ha/complete
+    method: POST
+    headers:
+      Authorization: !secret kwesto_auth
+    content_type: application/json
+    payload: '{"title": "{{ title }}"}'
+```
+
+## Ideas for automations
+
+| Trigger | Action |
+|---|---|
+| Washing machine done (power measurement) | `rest_command.kwesto_quest` with `title: Hang up laundry`, `weight: 2` |
+| NFC tag scanned | `rest_command.kwesto_complete` with `title: Get up` |
+| Dishwasher finished | `rest_command.kwesto_complete` with `title: Dishwasher` |
+| 20:00, `open_today` > 0, at home | push to the phone with the open titles, repeat every 30 min |
+| `battle_open` turns on, in the morning | push "Today's battle is waiting!" with a link to the app |
+| `died_today` on | a hard consequence, e.g. no streaming today |
+| Light for overdue to-dos | living room light briefly red when `overdue` > 0 |
+
+Tip: the titles must match the quest in the app exactly (upper and lower case don't matter).

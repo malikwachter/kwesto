@@ -1,0 +1,365 @@
+// Kwesto – the interface. Fetches the state from the server (/api/state) and draws it.
+// Every button has data-action="…"; at the very bottom is what happens for which action.
+// All visible texts come from i18n.js via t("key").
+
+const $ = (sel) => document.querySelector(sel);
+let S = null;          // last state from the server
+let selectedItem = null;
+
+// ------------------------------------------------------------------ Server
+async function api(path, data) {
+  const options = data === undefined ? {} : {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data),
+  };
+  const response = await fetch(path, options);
+  const json = await response.json().catch(() => ({}));
+  if (response.status === 401 && !path.startsWith("/api/login")) { showLogin(); throw new Error(t("error.login_required")); }
+  if (!response.ok) throw new Error(json.error ? t(json.error, json.params) : t("error.http", { status: response.status }));
+  return json;
+}
+
+// Runs an action, shows the messages and reloads afterwards.
+async function run(path, data = {}) {
+  try {
+    const r = await api(path, data);
+    (r.messages || []).forEach((m) => toast(tm(m)));
+    await load();
+    return r;
+  } catch (e) { toast(e.message, "error"); }
+}
+
+async function load() {
+  S = await api("/api/state");
+  draw();
+}
+
+// ------------------------------------------------------------------ Helpers
+function esc(text) {
+  return String(text ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+function toast(text, kind = "") {
+  const el = document.createElement("div");
+  el.className = "toast " + kind;
+  el.textContent = text;
+  $("#toasts").append(el);
+  setTimeout(() => el.remove(), 3500);
+}
+function bar(value, max, kind = "", text = "") {
+  const p = Math.max(0, Math.min(100, (value / max) * 100));
+  return `<div class="bar ${kind}"><i style="width:${p}%"></i><b>${esc(text)}</b></div>`;
+}
+const stars = (w) => `<span class="stars">${"★".repeat(w)}</span>`;
+const petName = (p) => p.name || t("pet." + p.species);
+
+// ------------------------------------------------------------------ Drawing
+function draw() {
+  $("#login").hidden = true;
+  $("#app").hidden = false;
+  drawHeader();
+  drawQuests();
+  drawHero();
+  drawShop();
+  drawChronicle();
+}
+
+function drawHeader() {
+  const p = S.player;
+  $("#header").innerHTML = `
+    <div class="brand">Kwesto</div>
+    <div class="avatar">${sprite("hero", 3)}</div>
+    <div class="stats"><span>LV ${p.level}</span><span class="gold">🪙 ${p.gold}</span><span>🔥 ${p.streak}</span></div>
+    ${bar(p.hp, p.hp_max, "hp", `HP ${p.hp}/${p.hp_max}`)}
+    ${bar(p.xp, p.xp_needed, "", `XP ${p.xp}/${p.xp_needed}`)}`;
+}
+
+function drawQuests() {
+  const b = S.boss;
+  const daysLeft = Math.round((new Date(b.end_day) - new Date(S.today)) / 864e5) + 1;
+  const dailies = S.quests.filter((q) => q.kind === "daily");
+  const todos = S.quests.filter((q) => q.kind === "todo");
+  $("#page-quests").innerHTML = `
+    ${S.battle_open ? `<div class="battle-call wide"><strong>${t("quests.battle_waiting")}</strong>
+        <div class="muted" style="color:inherit">${t("quests.battle_deadline", { date: fmtDate(S.battle_deadline), time: fmtTime(S.battle_deadline) })}</div>
+        <button class="btn" data-action="battle">${t("quests.to_battle")}</button></div>` : ""}
+    <div class="card boss-card wide">
+      ${sprite(b.image, 4)}
+      <h2>${esc(t("boss." + b.key))}</h2>
+      ${bar(b.hp, b.hp_max, "boss", `${b.hp}/${b.hp_max}`)}
+      <span class="muted">${t("boss.flees_in", { days: daysLeft })}</span>
+    </div>
+    <div class="card">
+      <h2>${t("quests.dailies")}</h2>
+      ${dailies.map(questRow).join("") || `<p class="muted">${t("quests.no_dailies")}</p>`}
+    </div>
+    <div class="card">
+      <h2>${t("quests.todos")}</h2>
+      ${todos.map(questRow).join("") || `<p class="muted">${t("quests.nothing_open")}</p>`}
+    </div>
+    <div class="row wide">
+      <button class="btn gold big" data-action="new">${t("quests.add")}</button>
+      ${S.closed ? `<span class="muted">${t("quests.day_closed", { hour: S.day_change_hour })}</span>`
+                 : `<button class="btn grey" data-action="close-day">${t("quests.close_day")}</button>`}
+    </div>`;
+}
+
+function questRow(q) {
+  const classes = ["quest", q.done && "done", !q.due_today && "not-today", q.overdue && "overdue"].filter(Boolean).join(" ");
+  let meta = q.kind === "daily"
+    ? (q.starts_later ? t("quest.from", { date: fmtDate(q.start_day) }) + " · " : "") + rhythmText(q.rhythm_parts)
+    : (q.due ? t(q.overdue ? "quest.overdue_since" : "quest.due", { date: fmtDate(q.due) }) : t("quest.no_date"));
+  if (q.source === "ha") meta += " · HA";
+  const locked = !q.due_today || (q.kind === "daily" && S.closed);
+  return `<div class="${classes}">
+    <button class="check" data-action="check" data-id="${q.id}" ${locked ? "disabled" : ""}>${q.done ? "✓" : ""}</button>
+    <div class="title">${esc(q.title)}<div class="meta">${stars(q.weight)} ${esc(meta)}</div></div>
+    <button class="x" data-action="delete" data-id="${q.id}" title="${t("quest.delete")}">✕</button>
+  </div>`;
+}
+
+function drawHero() {
+  const p = S.player, pt = S.pet;
+  const item = S.inventory.find((i) => i.id === selectedItem);
+  $("#page-hero").innerHTML = `
+    <div class="card">
+      <h2>${t("hero.title", { level: p.level })}</h2>
+      <p>${t("hero.stats", { attack: p.attack, protection: p.protection, best: p.best_streak })}</p>
+    </div>
+    <div class="card">
+      <h2>${t("pet.title")}</h2>
+      ${pt ? `<div class="pet">
+          ${sprite(pt.species, 5)}
+          <strong>${esc(petName(pt))} <span class="muted">${t("pet.info", { species: pt.species, level: pt.level })}</span></strong>
+          ${bar(pt.care, 100, "", t("pet.care", { care: pt.care }))}
+          <span class="${pt.sad ? "sad" : "muted"}">${pt.sad ? t("pet.sad_until", { date: fmtDate(pt.sad_until) }) : t("pet.ready")}</span>
+          <button class="btn small grey" data-action="pet-name">${t("pet.rename")}</button>
+        </div>`
+      : `<div class="pet">${sprite("egg", 5)}<span class="muted">${t("pet.egg_hint")}</span></div>`}
+    </div>
+    <div class="card wide">
+      <h2>${t("inventory.title")}</h2>
+      <div class="grid">${S.inventory.map(itemSlot).join("")}</div>
+      ${item ? itemInfo(item) : `<p class="muted">${t("inventory.tap")}</p>`}
+    </div>`;
+}
+
+function itemSlot(i) {
+  const broken = i.info.type === "armor" && i.durability === 0;
+  return `<div class="slot ${i.info.rarity} ${i.equipped ? "equipped" : ""} ${broken ? "broken" : ""}" data-action="select-item" data-id="${i.id}">
+    ${sprite(i.info.image, 4)}<span>${esc(itemName(i.item))}</span>
+    ${i.info.type === "armor" ? `<div class="durability ${i.durability < 30 ? "low" : ""}"><i style="width:${i.durability}%"></i></div>` : ""}
+  </div>`;
+}
+
+function itemInfo(i) {
+  const type = i.info.type;
+  let button = "";
+  if (type === "weapon" || type === "armor") {
+    button = `<button class="btn small" data-action="equip" data-id="${i.id}">${t(i.equipped ? "item.unequip" : "item.equip")}</button>`;
+  }
+  if (type === "consumable" && !["joker", "half"].includes(i.info.effect)) {
+    button = `<button class="btn small" data-action="use" data-id="${i.id}">${t("item.use")}</button>`;
+  }
+  return `<div class="item-info"><strong>${esc(itemName(i.item))}</strong> <span class="muted">${t("rarity." + i.info.rarity)}</span>
+    <p>${esc(itemText(i.item, i.info))}${type === "armor" ? " " + t("item.durability", { durability: i.durability }) : ""}</p>${button}</div>`;
+}
+
+function drawShop() {
+  $("#page-shop").innerHTML = `
+    <div class="card">
+      <h2>${t("shop.rewards")}</h2>
+      ${S.rewards.map((r) => `<div class="shop-row"><span class="title">${esc(r.title)}</span>
+          <button class="btn small gold" data-action="reward-buy" data-id="${r.id}" ${S.player.gold < r.price ? "disabled" : ""}>🪙 ${r.price}</button>
+          <button class="x" data-action="reward-delete" data-id="${r.id}">✕</button></div>`).join("")
+        || `<p class="muted">${t("shop.rewards_empty")}</p>`}
+      <form id="reward-form" class="row" style="margin-top:.8rem">
+        <input name="title" placeholder="${t("shop.reward_placeholder")}" required style="flex:2">
+        <input name="price" type="number" min="1" placeholder="${t("shop.gold_placeholder")}" required style="flex:1">
+        <button class="btn small">+</button>
+      </form>
+    </div>
+    <div class="card">
+      <h2>${t("shop.merchant")}</h2>
+      ${S.shop.map((w) => `<div class="shop-row">${sprite(w.image, 3)}<span class="title">${esc(itemName(w.key))}<br><span class="muted">${esc(itemText(w.key, w))}</span></span>
+          <button class="btn small gold" data-action="shop-buy" data-id="${w.key}" ${S.player.gold < w.price ? "disabled" : ""}>🪙 ${w.price}</button></div>`).join("")}
+      <p class="muted">${t("shop.not_for_sale")}</p>
+    </div>`;
+}
+
+function drawChronicle() {
+  $("#page-chronicle").innerHTML = `
+    <div class="card">
+      <h2>${t("pause.title")}</h2>
+      <p class="muted">${t("pause.hint")}</p>
+      <form id="pause-form" class="row"><input type="date" name="day" required style="flex:2"><button class="btn small">${t("pause.add")}</button></form>
+      ${S.pauses.map((d) => `<div class="shop-row"><span class="title">${fmtDate(d)}</span><button class="x" data-action="pause-remove" data-id="${d}">✕</button></div>`).join("")}
+    </div>
+    <div class="card">
+      <h2>${t("chronicle.title")}</h2>
+      <ul class="chronicle">${S.events.map((e) => `<li><time>${fmtDate(e.time)} ${fmtTime(e.time)}</time>${esc(tm(e))}</li>`).join("")}</ul>
+    </div>
+    <div class="wide"><button class="btn grey" data-action="logout">${t("logout")}</button></div>`;
+}
+
+// ------------------------------------------------------------------ Login
+function showLogin() {
+  $("#app").hidden = true;
+  $("#battle").hidden = true;
+  $("#login").hidden = false;
+}
+
+$("#login-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  try {
+    await api("/api/login", { password: e.target.password.value });
+    e.target.reset();
+    await load();
+  } catch (err) { toast(err.message, "error"); }
+});
+
+// ------------------------------------------------------------------ New quest
+const dialog = $("#new-quest");
+const questForm = $("#quest-form");
+
+// Create the buttons for weekdays, days of the month and months, with names in the current language.
+function buildRhythmButtons() {
+  const box = (value, label, checked) =>
+    `<label><input type="checkbox" value="${value}" ${checked ? "checked" : ""}><span>${label}</span></label>`;
+  $("#weekdays").innerHTML = [1, 2, 3, 4, 5, 6, 7].map((n) => box(n, weekdayName(n), n <= 5)).join("");
+  $("#month-days").innerHTML = Array.from({ length: 31 }, (_, i) => box(i + 1, i + 1, i === 0)).join("");
+  $("#months").innerHTML = Array.from({ length: 12 }, (_, i) => box(i + 1, monthName(i + 1), true)).join("");
+}
+
+const checked = (sel) => [...document.querySelectorAll(sel + " input:checked")].map((c) => c.value);
+
+// Builds a cron-style rhythm from the buttons: "day month weekday" (see app/rhythm.py).
+function expressionFromButtons(mode = questForm.rmode.value) {
+  if (mode === "week") {
+    const days = checked("#weekdays");
+    return "* * " + (days.length === 7 || !days.length ? "*" : days.join(","));
+  }
+  if (mode === "month") {
+    const days = checked("#month-days"), months = checked("#months");
+    return `${days.join(",") || "1"} ${months.length === 12 || !months.length ? "*" : months.join(",")} *`;
+  }
+  if (mode === "advanced") return questForm.expression.value.trim();
+  return "* * *";
+}
+
+function tomorrow() {
+  const d = new Date(S.today + "T12:00:00");
+  d.setDate(d.getDate() + 1);
+  return d.toISOString().slice(0, 10);
+}
+function startValue() {
+  const m = questForm.startmode.value;
+  return m === "tomorrow" ? tomorrow() : m === "date" ? questForm.start.value || S.today : S.today;
+}
+
+let lastMode = "daily", previewTimer = null;
+function updateForm() {
+  const f = questForm;
+  const daily = f.kind.value === "daily";
+  $("#daily-fields").hidden = !daily;
+  $("#due-field").hidden = daily;
+  const mode = f.rmode.value;
+  // Switching to "advanced": take over the rhythm chosen so far as text
+  if (mode === "advanced" && lastMode !== "advanced") f.expression.value = expressionFromButtons(lastMode);
+  lastMode = mode;
+  $("#weekdays").hidden = mode !== "week";
+  $("#monthly").hidden = mode !== "month";
+  $("#advanced").hidden = mode !== "advanced";
+  f.start.hidden = f.startmode.value !== "date";
+  if (daily) {
+    clearTimeout(previewTimer);
+    previewTimer = setTimeout(preview, 250);
+  }
+}
+
+// Asks the server when the daily is due the next few times.
+async function preview() {
+  const el = $("#rhythm-preview");
+  try {
+    const r = await api("/api/rhythm", { expression: expressionFromButtons(), start: startValue() });
+    el.classList.toggle("error", !r.valid);
+    el.textContent = r.valid
+      ? `${rhythmText(r.parts)} · ${t("preview.next", { dates: r.upcoming.map(fmtDate).join(", ") || t("preview.none") })}`
+      : t(r.error, r.params);
+  } catch { el.textContent = ""; }
+}
+
+questForm.addEventListener("change", updateForm);
+questForm.addEventListener("input", (e) => { if (e.target.name === "expression") updateForm(); });
+questForm.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const f = questForm;
+  const daily = f.kind.value === "daily";
+  const r = await run("/api/quests", {
+    title: f.title.value, kind: f.kind.value, weight: Number(f.weight.value),
+    rhythm: daily ? expressionFromButtons() : null,
+    start: daily ? startValue() : null,
+    due: daily ? null : f.due.value || null,
+  });
+  if (r) { dialog.close(); f.title.value = ""; f.due.value = ""; }
+});
+
+// ------------------------------------------------------------------ Forms in shop and chronicle
+document.addEventListener("submit", async (e) => {
+  if (e.target.id === "reward-form") {
+    e.preventDefault();
+    await run("/api/rewards", { title: e.target.title.value, price: Number(e.target.price.value) });
+  }
+  if (e.target.id === "pause-form") {
+    e.preventDefault();
+    await run("/api/pauses", { day: e.target.day.value, on: true });
+  }
+});
+
+// ------------------------------------------------------------------ Clicks
+document.addEventListener("click", async (e) => {
+  const tab = e.target.closest("#tabs button");
+  if (tab) {
+    document.querySelectorAll("#tabs button").forEach((b) => b.classList.toggle("active", b === tab));
+    document.querySelectorAll(".page").forEach((p) => (p.hidden = p.id !== "page-" + tab.dataset.page));
+    window.scrollTo(0, 0);
+    return;
+  }
+  const el = e.target.closest("[data-action]");
+  if (!el || el.disabled) return;
+  const id = el.dataset.id;
+  switch (el.dataset.action) {
+    case "new": updateForm(); dialog.showModal(); questForm.title.focus(); break;
+    case "close-dialog": dialog.close(); break;
+    case "check": await run(`/api/quests/${id}/check`); break;
+    case "delete":
+      if (confirm(t("confirm.delete"))) await run(`/api/quests/${id}/delete`);
+      break;
+    case "close-day":
+      if (confirm(t("confirm.close_day"))) {
+        await run("/api/close-day");
+        Battle.open();
+      }
+      break;
+    case "battle": Battle.open(); break;
+    case "select-item": selectedItem = Number(id); drawHero(); break;
+    case "equip": await run(`/api/items/${id}/equip`); break;
+    case "use": selectedItem = null; await run(`/api/items/${id}/use`); break;
+    case "shop-buy": if (await run(`/api/shop/${id}/buy`)) toast(t("shop.bought")); break;
+    case "reward-buy": if (await run(`/api/rewards/${id}/buy`)) toast(t("shop.treat")); break;
+    case "reward-delete": await run(`/api/rewards/${id}/delete`); break;
+    case "pause-remove": await run("/api/pauses", { day: id, on: false }); break;
+    case "pet-name": {
+      const name = prompt(t("prompt.pet_name"), petName(S.pet));
+      if (name) await run("/api/pet/name", { name });
+      break;
+    }
+    case "logout": await api("/api/logout", {}); showLogin(); break;
+  }
+});
+
+// ------------------------------------------------------------------ Start
+translatePage();
+buildRhythmButtons();
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js");
+document.addEventListener("visibilitychange", () => { if (!document.hidden && S) load().catch(() => {}); });
+
+api("/api/logged-in").then((r) => (r.logged_in ? load() : showLogin())).catch(() => toast(t("error.server_unreachable"), "error"));
