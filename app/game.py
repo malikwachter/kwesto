@@ -38,6 +38,9 @@ DEATH_ITEM_LOSS_CHANCE = 0.3    # 30 % chance to lose an item when you die
 WEAR_SHARE = 0.5                # armor loses half as much durability as you lose HP
 HEAL_GOOD_DAY = 10              # a day without missed quests heals 10 HP
 SAD_FACTOR = 0.2                # a sad pet only deals 20 % damage
+PET_BITE_BASE = 5               # one full pet bite = (5 + 2.5 × pet level) × care
+PET_BITE_PER_LEVEL = 2.5
+PET_BITES_PER_BATTLE = 3        # the pet's budget: 3 full bites per battle, spread over the turns
 XP_PER_WEIGHT = 10
 GOLD_PER_WEIGHT = 4
 BOSS_WIN_XP = 60
@@ -529,12 +532,16 @@ def is_sad(p, day):
     return p["sad_until"] is not None and day <= p["sad_until"]
 
 
-def pet_damage(db, uid, day):
+def pet_damage(db, uid, day, turns):
+    """The pet's bite after one of your hits. Like your own damage it comes from a budget
+    (3 full bites per battle) spread over the turns: more missed quests = more but smaller
+    bites, so missing never brings more pet damage."""
     p = pet(db, uid)
     factor = max(0.1, care(db, uid, day))
     if is_sad(p, day):
         factor *= SAD_FACTOR
-    return max(1, round((4 + 2 * p["level"]) * factor))
+    bite = (PET_BITE_BASE + PET_BITE_PER_LEVEL * p["level"]) * factor
+    return max(1, round(bite * PET_BITES_PER_BATTLE / max(1, turns)))
 
 
 # ---------------------------------------------------------------------------
@@ -595,7 +602,7 @@ def battle_turn(db, uid, now, action, quality=0.0, inventory_id=None):
         key = "battle.you_hit" if plan["budget"] else "battle.no_strength"
         messages.append({"who": "you", "damage": damage, "quality": q, **msg(key, damage=damage)})
         if pet(db, uid) and boss_hp > 0:
-            pd = pet_damage(db, uid, day)
+            pd = pet_damage(db, uid, day, plan["turns"])
             boss_hp -= pd
             messages.append({"who": "pet", "damage": pd, **msg("battle.pet_bites", damage=pd, **pet_params(pet(db, uid)))})
     elif action == "item":

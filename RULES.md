@@ -100,6 +100,7 @@ With the **x-ray glasses** on your pet, it predicts before **every** boss attack
 - The first defeated boss drops an **egg**. Your pet hatches from it.
 - It gets half your XP and levels up along with you.
 - **Care** = your completion rate over the last 7 days. It decides how hard it strikes.
+- **Its damage:** one full bite = (5 + 2.5 × pet level) × care. Like your own damage it comes from a budget: **3 full bites per battle**, spread over your turns. One turn = one triple bite, six turns = six half bites. So missing more quests never brings more pet damage. It bites after each of your hits (not after an item), at least 1.
 - The boss never attacks the pet.
 - It can wear **x-ray glasses** (one pair, equip in the inventory), see "Hints".
 - If you die, it is **sad** and only deals 20 % damage: 1 day with 100 % care, up to 4 days with bad care. After that it helps with full strength again.

@@ -522,6 +522,16 @@ class TestJesterAndHints(Basics):
         self.assertEqual(on, [b])                         # only one pair at a time
 
 
+
+class TestPet(Basics):
+    def test_pet_damage_is_spread_over_the_turns(self):
+        self.db.execute("INSERT INTO pet (user_id, species, level) VALUES (?, 'fox', 4)", (UID,))
+        bite = lambda turns: game.pet_damage(self.db, UID, "2026-12-09", turns)
+        self.assertEqual(bite(1), 22)                     # (5 + 2.5 × 4) × 50 % care × 3 bites = 22.5
+        self.assertEqual(bite(6) * 6, 24)                 # six small bites: about the same in total, not 6× more
+        self.db.execute("UPDATE pet SET sad_until = '2026-12-31'")
+        self.assertEqual(bite(1), 4)                      # sad: only 20 %
+
 class TestDevMode(Basics):
     def setUp(self):
         super().setUp()
