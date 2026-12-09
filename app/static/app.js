@@ -542,6 +542,7 @@ function openQuestForm(q, habit = null) {
   $("#quest-delete").hidden = !q;   // deleting only makes sense for an existing quest
   f.querySelectorAll("[name=kind], [name=bad]").forEach((r) => (r.disabled = !!q || planMode));   // kind and good/bad stay
   f.querySelectorAll("[name=weight]").forEach((r) => (r.disabled = planMode));
+  $("#weight-choice").hidden = planMode;   // the plan's weight is the habit's
   f.title.disabled = planMode;
   $("#kind-choice").hidden = !!q || planMode;   // kind (and good/bad) stay fixed: no need to show them
   $("#plan-hint").hidden = !planMode;
