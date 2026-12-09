@@ -67,23 +67,26 @@ mimetypes.add_type("text/javascript", ".js")
 # ---------------------------------------------------------------------------
 # Login
 # ---------------------------------------------------------------------------
-# The cookie is "account id.expiry time.signature". The signature (HMAC) is made with the
-# secret KEY, so nobody can change the id to log in as someone else.
+# The cookie is "account id.session key.expiry time.signature". The signature (HMAC) is made with the
+# secret KEY, so nobody can change the id to log in as someone else. The session key comes from
+# the account (accounts.new_session_key): a new password gives a new key, and old cookies stop working.
 def sign(text):
     return hmac.new(KEY, text.encode(), hashlib.sha256).hexdigest()
 
 
-def create_session(uid):
-    content = f"{uid}.{int(time.time()) + SESSION_SECONDS}"
+def create_session(account):
+    content = f"{account['id']}.{account['session_key']}.{int(time.time()) + SESSION_SECONDS}"
     return f"{content}.{sign(content)}"
 
 
-def session_uid(value):
-    """The account id from a valid cookie, otherwise None (also for old cookies from before accounts)."""
+def session_account(db, value):
+    """The account from a valid cookie, otherwise None (also for old cookies without a session key)."""
     try:
-        uid, expires, signature = value.split(".")
-        if hmac.compare_digest(signature, sign(f"{uid}.{expires}")) and int(expires) > time.time():
-            return int(uid)
+        uid, key, expires, signature = value.split(".")
+        if hmac.compare_digest(signature, sign(f"{uid}.{key}.{expires}")) and int(expires) > time.time():
+            account = accounts.get(db, int(uid))
+            if accounts.session_ok(account, key):
+                return account
     except (ValueError, AttributeError):
         pass
     return None
@@ -191,6 +194,29 @@ def api_account_new(db, uid, now, data, g):
     return {"id": new_id}
 
 
+def api_account_role(db, uid, now, data, g):
+    accounts.set_role(db, int(g[0]), data.get("role"))
+    return {}
+
+
+def api_account_password(db, uid, now, data, g):
+    accounts.set_password(db, int(g[0]), data.get("password"))
+    if int(g[0]) == uid:   # the admin's own account: keep this device logged in
+        return {"_session": create_session(accounts.get(db, uid))}
+    return {}
+
+
+def api_account_delete(db, uid, now, data, g):
+    accounts.delete(db, int(g[0]))
+    return {}
+
+
+def api_password(db, uid, now, data, g):
+    """Change your own password. All other devices are logged out, this one gets a new cookie."""
+    accounts.change_own_password(db, uid, data.get("old"), data.get("new"))
+    return {"_session": create_session(accounts.get(db, uid))}
+
+
 def api_dev_enable(db, uid, now, data, g):
     game.dev_enable(db, uid, now)
     return {}
@@ -221,6 +247,10 @@ ROUTES = [
     ("POST", r"/api/settings", api_settings, "app"),
     ("GET", r"/api/accounts", api_accounts, "admin"),
     ("POST", r"/api/accounts", api_account_new, "admin"),
+    ("POST", r"/api/accounts/(\d+)/role", api_account_role, "admin"),
+    ("POST", r"/api/accounts/(\d+)/password", api_account_password, "admin"),
+    ("POST", r"/api/accounts/(\d+)/delete", api_account_delete, "admin"),
+    ("POST", r"/api/password", api_password, "app"),
     ("POST", r"/api/dev/enable", api_dev_enable, "tester"),
     ("POST", r"/api/dev/(\w+)", api_dev_tool, "tester"),
     ("GET", r"/api/state", api_state, "app"),
@@ -288,11 +318,11 @@ class Handler(BaseHTTPRequestHandler):
         return data if isinstance(data, dict) else {}
 
     def logged_in(self):
-        """The id of the logged-in account, or None."""
+        """The logged-in account, or None. Call it inside the LOCK (it reads the database)."""
         for part in (self.headers.get("Cookie") or "").split(";"):
             name, _, value = part.strip().partition("=")
             if name == "kw_session":
-                return session_uid(value)
+                return session_account(DB, value)
         return None
 
     def ha_allowed(self):
@@ -327,8 +357,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.respond(200, {}, headers={"Set-Cookie": self.cookie("", 0)})
         if path == "/api/logged-in":
             with LOCK:
-                uid = self.logged_in()
-                return self.respond(200, {"logged_in": bool(uid and accounts.get(DB, uid))})
+                return self.respond(200, {"logged_in": bool(self.logged_in())})
 
         for r_method, pattern, function, who in ROUTES:
             match = re.fullmatch(pattern, path)
@@ -343,8 +372,7 @@ class Handler(BaseHTTPRequestHandler):
                     if not account:
                         return self.error(400, "error.ha_user_missing", name=HA_USER)
                 else:
-                    uid = self.logged_in()
-                    account = uid and accounts.get(DB, uid)   # None if the account no longer exists
+                    account = self.logged_in()   # None if the account no longer exists or the key changed
                     if not account:
                         return self.error(401, "error.login_required")
                     if who == "admin" and not accounts.may(account, "admin"):
@@ -355,7 +383,10 @@ class Handler(BaseHTTPRequestHandler):
                 now = accounts.now(account)                  # with the dev mode's time travel
                 game.settle(DB, account["id"], now)          # settle past days first
                 result = function(DB, account["id"], now, data, match.groups())
-            return self.respond(200, {"ok": True, **result})
+            # A function may hand out a new login cookie (after a password change).
+            session = result.pop("_session", None)
+            headers = {"Set-Cookie": self.cookie(session, SESSION_SECONDS)} if session else {}
+            return self.respond(200, {"ok": True, **result}, headers=headers)
         self.error(404, "error.not_found")
 
     def cookie(self, value, max_age):
@@ -366,9 +397,10 @@ class Handler(BaseHTTPRequestHandler):
         data = self.read_json()
         with LOCK:
             uid = accounts.log_in(DB, data.get("name"), data.get("password"))
-        if uid:
+            session = uid and create_session(accounts.get(DB, uid))
+        if session:
             return self.respond(200, {"ok": True},
-                                headers={"Set-Cookie": self.cookie(create_session(uid), SESSION_SECONDS)})
+                                headers={"Set-Cookie": self.cookie(session, SESSION_SECONDS)})
         time.sleep(1.5)   # slows down password guessing (outside the LOCK, so others don't wait)
         self.error(401, "error.wrong_password")
 

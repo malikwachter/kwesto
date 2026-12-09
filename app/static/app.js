@@ -297,6 +297,13 @@ function drawSettings() {
       <h2>${t("settings.account")}</h2>
       <p>${esc(t("settings.logged_in_as", { name: S.account.name, role: t("role." + S.account.role) }))}</p>
       <button class="btn grey" data-action="logout">${t("logout")}</button>
+      <form id="password-form">
+        <h3>${t("settings.change_password")}</h3>
+        <input name="old" type="password" placeholder="${t("settings.old_password")}" required autocomplete="current-password">
+        <input name="new" type="password" placeholder="${t("settings.password_hint")}" required minlength="8" autocomplete="new-password">
+        <p class="muted">${t("settings.password_logout_hint")}</p>
+        <button class="btn">${t("save")}</button>
+      </form>
     </div>
     ${S.account.role !== "user" ? drawDev() : ""}
     ${S.account.role === "admin" ? drawAccounts() : ""}`;
@@ -328,7 +335,20 @@ function drawDev() {
     </div>`;
 }
 
-// Only for admins: all accounts and a form for a new one. Editing and deleting come later.
+// Only for admins: all accounts (role, new password, delete) and a form for a new one.
+// The server refuses what is not allowed (e.g. the last admin), the app only shows its message.
+function accountRow(a) {
+  const roles = ["user", "tester", "admin"].map((r) =>
+    `<option value="${r}" ${r === a.role ? "selected" : ""}>${t("role." + r)}</option>`).join("");
+  const test = a.test_account ? `<span class="badge test">TEST</span>` : "";
+  return `<div class="shop-row">
+      <span class="title">${esc(a.name)} ${test}</span>
+      <select data-role="${a.id}" aria-label="${t("settings.role")}">${roles}</select>
+      <button class="btn small" data-action="account-password" data-id="${a.id}" title="${t("settings.reset_password")}">🔑</button>
+      <button class="btn small red" data-action="account-delete" data-id="${a.id}" title="${t("settings.delete_account")}">🗑</button>
+    </div>`;
+}
+
 function drawAccounts() {
   const roles = ["user", "tester", "admin"].map((r) =>
     `<label><input type="radio" name="role" value="${r}" ${r === "user" ? "checked" : ""}><span>${t("role." + r)}</span></label>`).join("");
@@ -336,7 +356,7 @@ function drawAccounts() {
     <div class="card">
       <h2>${t("settings.accounts")}</h2>
       <p class="muted">${t("settings.admin_hint")}</p>
-      ${(S.accounts || []).map((a) => `<div class="shop-row"><span class="title">${esc(a.name)}</span><span class="muted">${t("role." + a.role)}</span></div>`).join("")}
+      ${(S.accounts || []).map(accountRow).join("")}
       <h3>${t("settings.new_account")}</h3>
       <form id="account-form">
         <input name="username" placeholder="${t("login.name")}" required maxlength="30" autocomplete="off">
@@ -466,6 +486,18 @@ document.addEventListener("submit", async (e) => {
       toast(t("settings.account_created"));
     }
   }
+  if (e.target.id === "password-form") {
+    e.preventDefault();
+    if (await run("/api/password", { old: e.target.old.value, new: e.target.new.value })) {
+      toast(t("settings.password_changed"));
+    }
+  }
+});
+
+// Role dropdown in the account list: sent as soon as it changes.
+document.addEventListener("change", async (e) => {
+  const id = e.target.dataset.role;
+  if (id && !(await run(`/api/accounts/${id}/role`, { role: e.target.value }))) draw();   // refused: show the old role again
 });
 
 // ------------------------------------------------------------------ Clicks
@@ -510,6 +542,17 @@ document.addEventListener("click", async (e) => {
       if (await ask(t("confirm.dev_enable"), { level: "danger" })) await run("/api/dev/enable");
       break;
     case "dev": await run(`/api/dev/${id}`, { step: el.dataset.step, item: $("#dev-item").value }); break;
+    case "account-password": {
+      const name = S.accounts.find((a) => a.id === Number(id)).name;
+      const password = await ask(t("prompt.new_password", { name }), { level: "info", value: "" });
+      if (password && await run(`/api/accounts/${id}/password`, { password })) toast(t("settings.password_changed"));
+      break;
+    }
+    case "account-delete": {
+      const name = S.accounts.find((a) => a.id === Number(id)).name;
+      if (await ask(t("confirm.delete_account", { name }), { level: "danger" })) await run(`/api/accounts/${id}/delete`);
+      break;
+    }
     case "dev-reset":
       if (await ask(t("confirm.dev_reset"), { level: "danger" })) await run("/api/dev/reset");
       break;

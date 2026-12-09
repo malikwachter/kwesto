@@ -18,7 +18,8 @@ CREATE TABLE IF NOT EXISTS accounts (
     role     TEXT NOT NULL DEFAULT 'user' CHECK (role IN ('user', 'tester', 'admin')),
     language TEXT,                                 -- empty = the app follows the browser
     test_account INTEGER NOT NULL DEFAULT 0,       -- 1 = dev mode was switched on (for good)
-    time_offset  INTEGER NOT NULL DEFAULT 0        -- dev mode: minutes this account's clock runs ahead
+    time_offset  INTEGER NOT NULL DEFAULT 0,       -- dev mode: minutes this account's clock runs ahead
+    session_key  TEXT NOT NULL DEFAULT ''          -- random, part of every login cookie; new key = old cookies die
 );
 
 -- One row per account: the hero.
@@ -188,11 +189,16 @@ def upgrade(db):
         for column in names:
             if column not in columns(db, table):
                 db.execute(f"ALTER TABLE {table} ADD COLUMN {column} INTEGER NOT NULL DEFAULT 0")
+    # 2026-12: user management. Every account gets a random session key (16 hex characters).
+    # Old cookies don't contain it, so everybody logs in once after this update.
+    if "session_key" not in columns(db, "accounts"):
+        db.execute("ALTER TABLE accounts ADD COLUMN session_key TEXT NOT NULL DEFAULT ''")
+    db.execute("UPDATE accounts SET session_key = lower(hex(randomblob(8))) WHERE session_key = ''")
     db.commit()
 
 
 def delete_game(db, uid):
-    """Deletes one account's whole game (for the dev mode's reset). The account itself stays.
+    """Deletes one account's whole game (dev mode reset, deleting an account). The account itself stays.
     completions first: they point at quests, so they must go before the quests do."""
     db.execute("DELETE FROM completions WHERE quest_id IN (SELECT id FROM quests WHERE user_id = ?)", (uid,))
     for table in GAINED_USER_ID + REBUILT_WITH_USER_ID:

@@ -3,7 +3,7 @@
 Roles (each one may do everything the one before it may):
   user    plays the game
   tester  may also switch on the dev mode to try things out (makes it a test account for good)
-  admin   may also create accounts
+  admin   may also manage accounts (create, change role, reset password, delete)
 
 Passwords are never stored, only a hash made with scrypt (Python standard library).
 A hash cannot be turned back into the password; at login the typed password is
@@ -15,6 +15,7 @@ import re
 import secrets
 from datetime import datetime, timedelta
 
+from db import delete_game
 from game import GameError
 
 # ---------------------------------------------------------------------------
@@ -51,14 +52,14 @@ def create(db, name, password, role="user", check_password=True):
     name = (name or "").strip()
     if not re.fullmatch(NAME_PATTERN, name):
         raise GameError("error.bad_account_name")
-    if check_password and len(password or "") < PASSWORD_MIN:
-        raise GameError("error.password_too_short", min=PASSWORD_MIN)
+    if check_password:
+        check_new_password(password)
     if role not in ROLES:
         raise GameError("error.bad_role")
     if find(db, name):
         raise GameError("error.account_exists")
-    cur = db.execute("INSERT INTO accounts (name, password, role) VALUES (?, ?, ?)",
-                     (name, hash_password(password), role))
+    cur = db.execute("INSERT INTO accounts (name, password, role, session_key) VALUES (?, ?, ?, ?)",
+                     (name, hash_password(password), role, new_session_key()))
     db.commit()
     return cur.lastrowid
 
@@ -71,6 +72,23 @@ def ensure_first_admin(db, password):
         return None
     # The short local test password ("test") must work too, so no length check here.
     return create(db, "admin", password, "admin", check_password=False)
+
+
+def check_new_password(password):
+    if len(password or "") < PASSWORD_MIN:
+        raise GameError("error.password_too_short", min=PASSWORD_MIN)
+
+
+def new_session_key():
+    """A random value that every login cookie of the account carries (see server.py).
+    A new key makes all old cookies worthless: that is how "log out everywhere" works.
+    It also protects against reused ids: SQLite may give a deleted account's id to a new one,
+    but the new account gets a different key, so the old cookie doesn't fit."""
+    return secrets.token_hex(8)
+
+
+def session_ok(account, key):
+    return bool(account) and hmac.compare_digest(account["session_key"], str(key))
 
 
 def find(db, name):
@@ -95,13 +113,65 @@ def may(account, role):
     return ROLES.index(account["role"]) >= ROLES.index(role)
 
 
+def get_or_fail(db, uid):
+    account = get(db, uid)
+    if not account:
+        raise GameError("error.account_missing")
+    return account
+
+
+def is_last_admin(db, account):
+    """Without an admin nobody could manage accounts any more, so the last one must stay."""
+    if account["role"] != "admin":
+        return False
+    return db.execute("SELECT COUNT(*) FROM accounts WHERE role = 'admin'").fetchone()[0] <= 1
+
+
+def set_password(db, uid, password):
+    """New password (own change or admin reset). Also a new session key: every device
+    that was logged in into this account has to log in again."""
+    get_or_fail(db, uid)
+    check_new_password(password)
+    db.execute("UPDATE accounts SET password = ?, session_key = ? WHERE id = ?",
+               (hash_password(password), new_session_key(), uid))
+    db.commit()
+
+
+def change_own_password(db, uid, old, new):
+    """The old password is asked for, so someone at an unlocked phone can't take over the account."""
+    if not password_ok(str(old or ""), get_or_fail(db, uid)["password"]):
+        raise GameError("error.wrong_old_password")
+    set_password(db, uid, new)
+
+
+def set_role(db, uid, role):
+    account = get_or_fail(db, uid)
+    if role not in ROLES:
+        raise GameError("error.bad_role")
+    if role != "admin" and is_last_admin(db, account):
+        raise GameError("error.last_admin")
+    # test_account stays as it is: once a test account, always a test account (even as "user").
+    db.execute("UPDATE accounts SET role = ? WHERE id = ?", (role, uid))
+    db.commit()
+
+
+def delete(db, uid):
+    """Deletes the account together with its whole game. Cannot be undone."""
+    account = get_or_fail(db, uid)
+    if is_last_admin(db, account):
+        raise GameError("error.last_admin")
+    delete_game(db, uid)
+    db.execute("DELETE FROM accounts WHERE id = ?", (uid,))
+    db.commit()
+
+
 def all_ids(db):
     return [row["id"] for row in db.execute("SELECT id FROM accounts ORDER BY id")]
 
 
 def overview(db):
     """The list for the admin. Without password hashes, of course."""
-    return [dict(r) for r in db.execute("SELECT id, name, role FROM accounts ORDER BY name")]
+    return [dict(r) for r in db.execute("SELECT id, name, role, test_account FROM accounts ORDER BY name")]
 
 
 def view(account):

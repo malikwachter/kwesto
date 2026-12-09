@@ -65,6 +65,59 @@ class TestAccounts(unittest.TestCase):
         with self.assertRaises(game.GameError):
             accounts.set_language(self.db, uid, "xx")
 
+    def error(self, function, *args):
+        """Runs the function, expects a GameError and returns its key."""
+        with self.assertRaises(game.GameError) as e:
+            function(self.db, *args)
+        return e.exception.key
+
+    def test_password_change_needs_old_password_and_logs_out(self):
+        uid = accounts.create(self.db, "Anna", "secret123")
+        key = accounts.get(self.db, uid)["session_key"]
+        self.assertEqual(self.error(accounts.change_own_password, uid, "wrong", "newsecret1"), "error.wrong_old_password")
+        self.assertEqual(self.error(accounts.change_own_password, uid, "secret123", "short"),
+                         "error.password_too_short")
+        accounts.change_own_password(self.db, uid, "secret123", "newsecret1")
+        self.assertEqual(accounts.log_in(self.db, "Anna", "newsecret1"), uid)
+        self.assertIsNone(accounts.log_in(self.db, "Anna", "secret123"))
+        self.assertFalse(accounts.session_ok(accounts.get(self.db, uid), key))   # old cookies are dead
+
+    def test_admin_reset_also_logs_out(self):
+        uid = accounts.create(self.db, "Anna", "secret123")
+        key = accounts.get(self.db, uid)["session_key"]
+        self.assertTrue(accounts.session_ok(accounts.get(self.db, uid), key))
+        accounts.set_password(self.db, uid, "fresh-start")
+        self.assertFalse(accounts.session_ok(accounts.get(self.db, uid), key))
+
+    def test_last_admin_stays(self):
+        admin = accounts.ensure_first_admin(self.db, "test")
+        self.assertEqual(self.error(accounts.set_role, admin, "user"), "error.last_admin")
+        self.assertEqual(self.error(accounts.delete, admin), "error.last_admin")
+        self.assertEqual(self.error(accounts.set_role, admin, "king"), "error.bad_role")
+        second = accounts.create(self.db, "Boss", "secret123", "admin")
+        accounts.set_role(self.db, admin, "user")              # allowed: another admin is left
+        self.assertEqual(self.error(accounts.delete, second), "error.last_admin")
+
+    def test_delete_removes_the_game(self):
+        accounts.ensure_first_admin(self.db, "test")
+        uid = accounts.create(self.db, "Anna", "secret123")
+        now = game.datetime(2026, 12, 9, 12)
+        game.settle(self.db, uid, now)
+        self.assertIsNotNone(self.db.execute("SELECT 1 FROM player WHERE user_id = ?", (uid,)).fetchone())
+        accounts.delete(self.db, uid)
+        self.assertIsNone(accounts.get(self.db, uid))
+        self.assertIsNone(self.db.execute("SELECT 1 FROM player WHERE user_id = ?", (uid,)).fetchone())
+        self.assertEqual(self.error(accounts.delete, uid), "error.account_missing")
+
+    def test_reused_id_gets_a_new_key(self):
+        accounts.ensure_first_admin(self.db, "test")
+        uid = accounts.create(self.db, "Anna", "secret123")
+        key = accounts.get(self.db, uid)["session_key"]
+        accounts.delete(self.db, uid)
+        again = accounts.create(self.db, "Bert", "secret123")
+        self.assertEqual(again, uid)                           # SQLite really reuses the id ...
+        self.assertFalse(accounts.session_ok(accounts.get(self.db, again), key))   # ... but not the key
+
 
 class TestUpgrade(unittest.TestCase):
     """A database from the time before accounts: one player, keys without user_id."""
@@ -93,6 +146,19 @@ class TestUpgrade(unittest.TestCase):
         self.assertNotIn("old_player", [r[0] for r in db.execute("SELECT name FROM sqlite_master")])
         db.close()
         database.connect(path).close()   # a second start changes nothing and does not fail
+
+    def test_accounts_get_a_session_key(self):
+        path = Path(tempfile.mkdtemp()) / "before-keys.db"
+        old = sqlite3.connect(path)
+        old.executescript("""
+            CREATE TABLE accounts (id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+                password TEXT NOT NULL, role TEXT NOT NULL DEFAULT 'user', language TEXT);
+            INSERT INTO accounts (name, password, role) VALUES ('admin', 'x$y', 'admin');
+        """)
+        old.close()
+        db = database.connect(path)
+        self.assertEqual(len(accounts.get(db, 1)["session_key"]), 16)
+        db.close()
 
 
 if __name__ == "__main__":

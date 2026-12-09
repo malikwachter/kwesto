@@ -131,6 +131,39 @@ class TestServer(unittest.TestCase):
         self.assertTrue(state["account"]["test_account"])
         self.assertEqual(state["dev"]["time_offset"], 24 * 60)
 
+    def test_9_user_management(self):
+        def as_cookie(cookie, path, data=None):   # one request with a given cookie, returns the status
+            type(self).cookie = cookie
+            return self.request(path, data)[0]
+
+        self.log_in()
+        admin = self.cookie
+        self.request("/api/accounts", {"name": "bert", "password": "secret123", "role": "user"})
+        bert_id = next(a["id"] for a in json.loads(self.request("/api/accounts")[1])["accounts"] if a["name"] == "bert")
+        self.log_in("bert", "secret123")
+        bert = self.cookie
+
+        # Admin resets the password: bert's old cookie stops working.
+        self.assertEqual(as_cookie(admin, f"/api/accounts/{bert_id}/password", {"password": "reset-1234"}), 200)
+        self.assertEqual(as_cookie(bert, "/api/state"), 401)
+
+        # bert changes it himself: wrong old password fails, the right one gives this device a new cookie.
+        self.log_in("bert", "reset-1234")
+        status, body, _ = self.request("/api/password", {"old": "wrong", "new": "mine-1234"})
+        self.assertEqual((status, json.loads(body)["error"]), (400, "error.wrong_old_password"))
+        status, _, headers = self.request("/api/password", {"old": "reset-1234", "new": "mine-1234"})
+        self.assertEqual(status, 200)
+        new_cookie = headers["Set-Cookie"].split(";")[0]
+        self.assertEqual(as_cookie(new_cookie, "/api/state"), 200)
+        self.assertEqual(as_cookie(new_cookie, f"/api/accounts/{bert_id}/delete", {}), 403)   # not an admin
+
+        # Role, last admin, delete.
+        self.assertEqual(as_cookie(admin, f"/api/accounts/{bert_id}/role", {"role": "tester"}), 200)
+        status, body, _ = self.request("/api/accounts/1/role", {"role": "user"})
+        self.assertEqual(json.loads(body)["error"], "error.last_admin")
+        self.assertEqual(self.request(f"/api/accounts/{bert_id}/delete", {})[0], 200)
+        self.assertEqual(as_cookie(new_cookie, "/api/state"), 401)
+
     def test_8_wrong_login_and_forged_cookie(self):
         type(self).cookie = None
         status, body, _ = self.request("/api/login", {"name": "admin", "password": "wrong"})
