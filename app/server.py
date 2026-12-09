@@ -23,17 +23,21 @@ Errors are sent as {"error": key, "params": {...}}. The app translates the key
 """
 import hashlib
 import hmac
+import ipaddress
 import json
+import logging
 import mimetypes
 import os
 import re
 import secrets
+import sys
 import threading
 import time
 from contextlib import contextmanager
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import accounts
 import db as database
@@ -46,6 +50,13 @@ HA_TOKEN = os.environ.get("KW_HA_TOKEN", "")
 HA_USER = os.environ.get("KW_HA_USER", "admin")
 PORT = int(os.environ.get("KW_PORT", "8080"))
 COOKIE_SECURE = os.environ.get("KW_COOKIE_SECURE", "1") == "1"
+TRUST_PROXY = os.environ.get("KW_TRUST_PROXY", "0") == "1"
+HA_TOKEN_MIN = 32                  # shorter tokens get a warning at the start
+
+# One log line per event, with time and level. Podman/journald collect it from the terminal output.
+# Never into the log: passwords, tokens, cookies, quest titles. Typed input like a login name is
+# written with %r (in quotes, a line break shows as \n), so nobody can forge extra log lines.
+log = logging.getLogger("kwesto")
 STATIC = (Path(__file__).parent / "static").resolve()
 SESSION_SECONDS = 90 * 24 * 3600   # stay logged in for 90 days
 LOGIN_DELAY_SECONDS = 1.5          # wait after every wrong password
@@ -90,6 +101,8 @@ SECURITY_HEADERS = {
     "X-Content-Type-Options": "nosniff",  # take Content-Type as it is, don't guess
     "Referrer-Policy": "no-referrer",
 }
+if COOKIE_SECURE:   # runs behind HTTPS: the browser shall never again open it over plain HTTP (HSTS)
+    SECURITY_HEADERS["Strict-Transport-Security"] = "max-age=31536000"
 
 mimetypes.add_type("application/manifest+json", ".webmanifest")
 mimetypes.add_type("text/javascript", ".js")
@@ -127,6 +140,12 @@ def session_account(db, value):
 # API: every function gets (db, now, data, groups) and returns a dictionary.
 # data = JSON from the request, groups = parts of the address (e.g. the quest id)
 # ---------------------------------------------------------------------------
+def name_of(db, uid):
+    """The account name for the log (the id, if the account is gone)."""
+    account = accounts.get(db, uid)
+    return account["name"] if account else uid
+
+
 def api_state(db, uid, now, data, g):
     return game.state(db, uid, now) | {"account": accounts.view(accounts.get(db, uid))}
 
@@ -227,34 +246,43 @@ def api_accounts(db, uid, now, data, g):
 def api_account_new(db, uid, now, data, g):
     new_id = accounts.create(db, data.get("name"), data.get("password"), data.get("role", "user"))
     game.settle(db, new_id, now)   # creates the hero right away
+    log.info("account created: %r (%s) by %r", name_of(db, new_id), accounts.get(db, new_id)["role"], name_of(db, uid))
     return {"id": new_id}
 
 
 def api_account_role(db, uid, now, data, g):
     accounts.set_role(db, int(g[0]), data.get("role"))
+    log.info("role changed: %r is now %s, by %r", name_of(db, int(g[0])), accounts.get(db, int(g[0]))["role"],
+             name_of(db, uid))
 
 
 def api_account_password(db, uid, now, data, g):
     accounts.set_password(db, int(g[0]), data.get("password"))
+    log.info("password reset: %r by %r", name_of(db, int(g[0])), name_of(db, uid))
     if int(g[0]) == uid:   # the admin's own account: keep this device logged in
         return {"_session": create_session(accounts.get(db, uid))}
 
 
 def api_account_delete(db, uid, now, data, g):
+    name = name_of(db, int(g[0]))   # before deleting, afterwards it is gone
     accounts.delete(db, int(g[0]))
+    log.warning("account deleted: %r by %r", name, name_of(db, uid))
 
 
 def api_password(db, uid, now, data, g):
     """Change your own password. All other devices are logged out, this one gets a new cookie."""
     accounts.change_own_password(db, uid, data.get("old"), data.get("new"))
+    log.info("password changed: %r", name_of(db, uid))
     return {"_session": create_session(accounts.get(db, uid))}
 
 
 def api_dev_enable(db, uid, now, data, g):
     game.dev_enable(db, uid, now)
+    log.info("dev mode switched on: %r", name_of(db, uid))
 
 
 def api_dev_tool(db, uid, now, data, g):
+    log.info("dev tool %r used by %r", g[0], name_of(db, uid))
     return {"messages": game.dev_tool(db, uid, now, g[0], data.get("item"), data.get("step"))}
 
 
@@ -279,9 +307,9 @@ ROUTES = [
     ("POST", r"/api/settings", api_settings, "app"),
     ("GET", r"/api/accounts", api_accounts, "admin"),
     ("POST", r"/api/accounts", api_account_new, "admin"),
-    ("POST", r"/api/accounts/(\d+)/role", api_account_role, "admin"),
-    ("POST", r"/api/accounts/(\d+)/password", api_account_password, "admin"),
-    ("POST", r"/api/accounts/(\d+)/delete", api_account_delete, "admin"),
+    ("POST", r"/api/accounts/(\d{1,18})/role", api_account_role, "admin"),
+    ("POST", r"/api/accounts/(\d{1,18})/password", api_account_password, "admin"),
+    ("POST", r"/api/accounts/(\d{1,18})/delete", api_account_delete, "admin"),
     ("POST", r"/api/password", api_password, "app"),
     ("POST", r"/api/dev/enable", api_dev_enable, "tester"),
     ("POST", r"/api/dev/(\w+)", api_dev_tool, "tester"),
@@ -290,18 +318,18 @@ ROUTES = [
     ("POST", r"/api/battle/turn", api_battle_turn, "app"),
     ("POST", r"/api/quests", api_quest_new, "app"),
     ("POST", r"/api/rhythm", api_rhythm, "app"),
-    ("POST", r"/api/quests/(\d+)/check", api_check, "app"),
-    ("POST", r"/api/quests/(\d+)/tap", api_tap, "app"),
-    ("POST", r"/api/quests/(\d+)/edit", api_edit, "app"),
-    ("POST", r"/api/quests/(\d+)/delete", api_delete, "app"),
-    ("POST", r"/api/checklist/(\d+)/check", api_check_item, "app"),
+    ("POST", r"/api/quests/(\d{1,18})/check", api_check, "app"),
+    ("POST", r"/api/quests/(\d{1,18})/tap", api_tap, "app"),
+    ("POST", r"/api/quests/(\d{1,18})/edit", api_edit, "app"),
+    ("POST", r"/api/quests/(\d{1,18})/delete", api_delete, "app"),
+    ("POST", r"/api/checklist/(\d{1,18})/check", api_check_item, "app"),
     ("POST", r"/api/close-day", api_close_day, "app"),
-    ("POST", r"/api/items/(\d+)/use", api_item_use, "app"),
-    ("POST", r"/api/items/(\d+)/equip", api_item_equip, "app"),
+    ("POST", r"/api/items/(\d{1,18})/use", api_item_use, "app"),
+    ("POST", r"/api/items/(\d{1,18})/equip", api_item_equip, "app"),
     ("POST", r"/api/shop/(\w+)/buy", api_shop_buy, "app"),
     ("POST", r"/api/rewards", api_reward_new, "app"),
-    ("POST", r"/api/rewards/(\d+)/buy", api_reward_buy, "app"),
-    ("POST", r"/api/rewards/(\d+)/delete", api_reward_delete, "app"),
+    ("POST", r"/api/rewards/(\d{1,18})/buy", api_reward_buy, "app"),
+    ("POST", r"/api/rewards/(\d{1,18})/delete", api_reward_delete, "app"),
     ("POST", r"/api/pauses", api_pause, "app"),
     ("POST", r"/api/pet/name", api_pet_name, "app"),
     ("GET", r"/api/ha/status", api_ha_status, "ha"),
@@ -313,6 +341,11 @@ ROUTES = [
 # ---------------------------------------------------------------------------
 # HTTP
 # ---------------------------------------------------------------------------
+def reject_constant(name):
+    """json.loads would otherwise accept NaN and Infinity, which no browser sends: refuse them."""
+    raise ValueError(f"{name} is not allowed in JSON")
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "Kwesto"
     timeout = 30   # seconds: a connection that sends nothing for this long is closed
@@ -323,15 +356,45 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         self.handle_request("POST")
 
-    def log_message(self, format, *args):   # shorter log, without query parameters
-        if self.path.startswith("/api/rhythm"):
-            return   # the form preview asks on every click, that would flood the log
-        print(f"{self.command} {self.path.split('?')[0]} -> {args[1] if len(args) > 1 else ''}", flush=True)
+    def log_request(self, code="-", size="-"):
+        """http.server calls this once per answer. Only API calls and errors are written:
+        a line for every app.js or every /health check would hide what matters."""
+        path = self.path.split("?")[0]   # without query parameters
+        status = int(code) if str(code).isdigit() or isinstance(code, int) else 0
+        if status < 400 and (not path.startswith("/api/") or path == "/api/rhythm"):
+            return   # (/api/rhythm: the form preview asks on every click)
+        log.info("%s %r -> %s ip=%s", self.command, path[:200], status or code, self.client_ip())
+
+    def log_error(self, format, *args):
+        """Broken requests that http.server answers itself (bad request line, timeout)."""
+        log.warning("bad request from %s: %r", self.client_ip(), (format % args)[:200])
+
+    def client_ip(self):
+        """Who sent the request. Behind a reverse proxy every request seems to come from the proxy;
+        the proxy writes the real address into X-Forwarded-For. That header is only trusted with
+        KW_TRUST_PROXY=1: without a proxy anybody could write anything into it. The last entry is
+        the one our own proxy added (earlier ones come from the client and may be made up)."""
+        headers = getattr(self, "headers", None)   # missing if the request line itself was broken
+        forwarded = (headers.get("X-Forwarded-For") or "") if TRUST_PROXY and headers else ""
+        candidate = forwarded.split(",")[-1].strip()
+        try:
+            return str(ipaddress.ip_address(candidate))
+        except ValueError:
+            return self.client_address[0]
+
+    def foreign_origin(self):
+        """Browsers send "Origin" with every POST: the page the request comes from. If that is not
+        this server, a foreign page tries to act in the user's name with their cookie (CSRF).
+        Requests without Origin (Home Assistant, scripts) carry no borrowed browser cookie, they pass."""
+        origin = self.headers.get("Origin")
+        return origin is not None and urlsplit(origin).netloc != self.headers.get("Host")
 
     # --- Responses ---
     def respond(self, status, body, content_type="application/json; charset=utf-8", headers=None):
         if isinstance(body, (dict, list)):
             body = json.dumps(body, ensure_ascii=False).encode()
+        if content_type.startswith("application/json"):   # game data: never keep a copy in a cache
+            headers = {"Cache-Control": "no-store"} | (headers or {})
         self.send_response(status)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(body)))
@@ -349,7 +412,7 @@ class Handler(BaseHTTPRequestHandler):
             return {}
         if length < 0 or length > 100_000:
             raise game.GameError("error.too_large")
-        data = json.loads(self.rfile.read(length))
+        data = json.loads(self.rfile.read(length), parse_constant=reject_constant)
         return data if isinstance(data, dict) else {}
 
     def logged_in(self):
@@ -378,18 +441,27 @@ class Handler(BaseHTTPRequestHandler):
         except game.GameError as e:
             self.error(400, e.key, **e.params)
         except (ValueError, KeyError, TypeError, json.JSONDecodeError) as e:
-            print("Invalid input:", repr(e), flush=True)   # details into the log, not to the outside
+            # Details into the log, not to the outside (they could show how the server is built).
+            log.warning("invalid input on %s %r: %r ip=%s", method, path[:200], str(e)[:200], self.client_ip())
             self.error(400, "error.invalid_input")
-        except Exception as e:   # unexpected error: into the log, but no details to the outside
-            print("ERROR:", repr(e), flush=True)
+        except Exception:   # unexpected error = a bug: the whole traceback into the log, nothing to the outside
+            log.exception("internal error on %s %r", method, path[:200])
             self.error(500, "error.internal")
 
     def api(self, method, path):
         if method == "POST" and "application/json" not in (self.headers.get("Content-Type") or ""):
             return self.error(415, "error.json_only")   # also protects against foreign forms
+        if method == "POST" and self.foreign_origin():
+            log.warning("foreign page refused: origin=%r path=%r ip=%s",
+                        self.headers.get("Origin")[:100], path[:200], self.client_ip())
+            return self.error(403, "error.foreign_origin")
         if path == "/api/login" and method == "POST":
             return self.login()
         if path == "/api/logout" and method == "POST":
+            with database_turn():
+                account = self.logged_in()
+            if account:
+                log.info("logout: %r ip=%s", account["name"], self.client_ip())
             return self.respond(200, {}, headers={"Set-Cookie": self.cookie("", 0)})
         if path == "/api/logged-in":
             with database_turn():
@@ -406,18 +478,20 @@ class Handler(BaseHTTPRequestHandler):
                 # Whose game is it? For the app: the account from the cookie. For HA: KW_HA_USER.
                 if who == "ha":
                     if not self.ha_allowed():
+                        log.warning("home assistant: wrong or missing token, path=%r ip=%s", path[:200], self.client_ip())
                         return self.error(401, "error.bad_token")
                     account = accounts.find(DB, HA_USER)
                     if not account:
+                        log.error("home assistant: account %r from KW_HA_USER does not exist", HA_USER)
                         return self.error(400, "error.ha_user_missing", name=HA_USER)
                 else:
                     account = self.logged_in()   # None if the account no longer exists or the key changed
                     if not account:
                         return self.error(401, "error.login_required")
-                    if who == "admin" and not accounts.may(account, "admin"):
-                        return self.error(403, "error.admin_only")
-                    if who == "tester" and not accounts.may(account, "tester"):
-                        return self.error(403, "error.tester_only")
+                    if who in ("admin", "tester") and not accounts.may(account, who):
+                        log.warning("forbidden: %r (%s) tried %r ip=%s", account["name"], account["role"],
+                                    path[:200], self.client_ip())
+                        return self.error(403, f"error.{who}_only")
                 now = accounts.now(account)                  # with the dev mode's time travel
                 game.settle(DB, account["id"], now)          # settle past days first
                 # A function that only does something returns nothing: then the answer is just {"ok": true}.
@@ -444,11 +518,18 @@ class Handler(BaseHTTPRequestHandler):
             locked = locked_until > now
             uid = None if locked else accounts.log_in(DB, data.get("name"), data.get("password"))
             session = uid and create_session(accounts.get(DB, uid))
+            ip, shown = self.client_ip(), name[:60]
             if session:
                 FAILED_LOGINS.pop(name, None)
-            elif not locked:
+                log.info("login: %r ip=%s", shown, ip)
+            elif locked:
+                log.warning("login refused, name is locked: %r ip=%s", shown, ip)
+            else:
                 fails += 1
                 FAILED_LOGINS[name] = (fails, now + LOGIN_LOCK_SECONDS if fails >= LOGIN_MAX_FAILS else 0)
+                log.warning("login failed: %r ip=%s (%d in a row)", shown, ip, fails)
+                if fails == LOGIN_MAX_FAILS:
+                    log.warning("login locked for %d min: %r", LOGIN_LOCK_SECONDS // 60, shown)
                 if len(FAILED_LOGINS) > 1000:   # many made-up names: forget those that are not locked
                     for old in [n for n, (_, until) in FAILED_LOGINS.items() if until < now]:
                         del FAILED_LOGINS[old]
@@ -476,24 +557,33 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def main():
+    logging.basicConfig(level=logging.INFO, stream=sys.stdout,
+                        format="%(asctime)s %(levelname)-7s %(message)s", datefmt="%Y-%m-%d %H:%M:%S")
     with database_turn():
         uids = accounts.all_ids(DB)
         for uid in uids:   # catch up on the days the server was off, for every account
             game.settle(DB, uid, accounts.now(accounts.get(DB, uid)))
     if not uids:
-        print("WARNING: no account yet and KW_PASSWORD is not set, nobody can log in.", flush=True)
+        log.warning("no account yet and KW_PASSWORD is not set, nobody can log in")
     if not HA_TOKEN:
-        print("Note: KW_HA_TOKEN is not set, the Home Assistant API is off.", flush=True)
+        log.info("KW_HA_TOKEN is not set, the Home Assistant API is off")
+    elif len(HA_TOKEN) < HA_TOKEN_MIN:
+        log.warning("KW_HA_TOKEN is shorter than %d characters: easy to guess, better use a long random one",
+                    HA_TOKEN_MIN)
+    if not COOKIE_SECURE:
+        log.warning("KW_COOKIE_SECURE=0: the login cookie also travels over plain HTTP. Only for local tests!")
+    if TRUST_PROXY:
+        log.info("KW_TRUST_PROXY=1: client addresses are taken from X-Forwarded-For")
     try:
         # Creating the server takes the port; only then is it really running.
         server = ThreadingHTTPServer(("0.0.0.0", PORT), Handler)
-        print(f"Kwesto is running on port {PORT}.", flush=True)
+        log.info("Kwesto is running on port %d", PORT)
         server.serve_forever()
     except KeyboardInterrupt:
-        print("\nKwesto stopped. See you soon!", flush=True)
+        log.info("Kwesto stopped. See you soon!")
     except OSError as e:
         if e.errno == 98:
-            print(f"Port {PORT} is already in use. Is Kwesto still running in another terminal?", flush=True)
+            log.error("port %d is already in use. Is Kwesto still running in another terminal?", PORT)
         else:
             raise
 

@@ -63,7 +63,8 @@ const byId = (list, id) => list.find((x) => x.id === Number(id));
 // level: "info" (a plain question), "warn" (think twice), "danger" (cannot be undone).
 // Returns a Promise: true/false, or, when `value` is given, the typed text (null = cancelled).
 // Use it with await: if (await ask(t("confirm.delete"))) { … }
-function ask(text, { level = "warn", value = null } = {}) {
+// maxLength: as long as the server allows for that field (it checks again anyway).
+function ask(text, { level = "warn", value = null, maxLength = 30 } = {}) {
   const box = $("#ask");
   const input = $("#ask-input");
   box.className = level;
@@ -73,6 +74,7 @@ function ask(text, { level = "warn", value = null } = {}) {
   $("#ask-ok").className = "btn" + (level === "danger" ? " red" : "");
   input.hidden = value === null;
   input.value = value ?? "";
+  input.maxLength = maxLength;
   box.returnValue = "";
   box.showModal();
   // Danger: the cursor starts on "Cancel", so a quick Enter never does the irreversible thing.
@@ -356,8 +358,8 @@ function drawShop() {
           <button class="x" data-action="reward-delete" data-id="${r.id}">✕</button></div>`).join("")
         || `<p class="muted">${t("shop.rewards_empty")}</p>`}
       <form id="reward-form" class="row" style="margin-top:.8rem">
-        <input name="title" placeholder="${t("shop.reward_placeholder")}" required style="flex:2">
-        <input name="price" type="number" min="1" placeholder="${t("shop.gold_placeholder")}" required style="flex:1">
+        <input name="title" placeholder="${t("shop.reward_placeholder")}" required maxlength="60" style="flex:2">
+        <input name="price" type="number" min="1" max="100000" placeholder="${t("shop.gold_placeholder")}" required style="flex:1">
         <button class="btn small">+</button>
       </form>
     </div>
@@ -399,8 +401,8 @@ function drawSettings() {
       <button class="btn grey" data-action="logout">${t("logout")}</button>
       <form id="password-form">
         <h3>${t("settings.change_password")}</h3>
-        <input name="old" type="password" placeholder="${t("settings.old_password")}" required autocomplete="current-password">
-        <input name="new" type="password" placeholder="${t("settings.password_hint")}" required minlength="8" autocomplete="new-password">
+        <input name="old" type="password" placeholder="${t("settings.old_password")}" required maxlength="256" autocomplete="current-password">
+        <input name="new" type="password" placeholder="${t("settings.password_hint")}" required minlength="8" maxlength="256" autocomplete="new-password">
         <p class="muted">${t("settings.password_logout_hint")}</p>
         <button class="btn">${t("save")}</button>
       </form>
@@ -459,8 +461,8 @@ function drawAccounts() {
       ${(S.accounts || []).map(accountRow).join("")}
       <h3>${t("settings.new_account")}</h3>
       <form id="account-form">
-        <input name="username" placeholder="${t("login.name")}" required maxlength="30" autocomplete="off">
-        <input name="password" type="password" placeholder="${t("settings.password_hint")}" required minlength="8" autocomplete="new-password">
+        <input name="username" placeholder="${t("login.name")}" required maxlength="30" pattern="[A-Za-z0-9_.\\-]+" autocomplete="off">
+        <input name="password" type="password" placeholder="${t("settings.password_hint")}" required minlength="8" maxlength="256" autocomplete="new-password">
         <div class="choice">${roles}</div>
         <button class="btn">${t("create")}</button>
       </form>
@@ -720,7 +722,7 @@ document.addEventListener("click", async (e) => {
     case "dev": await run(`/api/dev/${id}`, { step: el.dataset.step, item: $("#dev-item").value }); break;
     case "account-password": {
       const name = byId(S.accounts, id).name;
-      const password = await ask(t("prompt.new_password", { name }), { level: "info", value: "" });
+      const password = await ask(t("prompt.new_password", { name }), { level: "info", value: "", maxLength: 256 });
       if (password && await run(`/api/accounts/${id}/password`, { password })) toast(t("settings.password_changed"));
       break;
     }

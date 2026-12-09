@@ -2,6 +2,7 @@
 Run with:  python3 -m unittest discover tests
 """
 import json
+import logging
 import os
 import socket
 import sys
@@ -18,6 +19,8 @@ os.environ.update(KW_DATA=FOLDER, KW_PASSWORD="test", KW_HA_TOKEN="haTest", KW_C
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "app"))
 
 import server  # noqa: E402
+
+server.log.setLevel(logging.CRITICAL)   # quiet test output; assertLogs switches it on where needed
 
 
 class TestServer(unittest.TestCase):
@@ -221,6 +224,53 @@ class TestServer(unittest.TestCase):
         finally:
             server.LOGIN_DELAY_SECONDS = old_delay
             server.FAILED_LOGINS.clear()
+
+    def test_9_communication_guards(self):
+        self.log_in()
+        # A foreign page may not send requests with the user's cookie (CSRF) ...
+        status, body, _ = self.request("/api/quests", {"title": "x", "kind": "todo"},
+                                       {"Origin": "https://evil.example"})
+        self.assertEqual((status, json.loads(body)["error"]), (403, "error.foreign_origin"))
+        # ... the app's own page may.
+        self.assertEqual(self.request("/api/quests", {"title": "Own", "kind": "todo"},
+                                      {"Origin": self.url})[0], 200)
+        # Game data is never cached, NaN/Infinity and endless ids are refused.
+        self.assertEqual(self.request("/api/state")[2]["Cache-Control"], "no-store")
+        req = urllib.request.Request(self.url + "/api/rewards", data=b'{"title": "a", "price": Infinity}',
+                                     headers={"Content-Type": "application/json", "Cookie": self.cookie})
+        with self.assertRaises(urllib.error.HTTPError) as e:
+            urllib.request.urlopen(req)
+        self.assertEqual(e.exception.code, 400)
+        e.exception.close()
+        self.assertEqual(self.request("/api/quests/" + "9" * 30 + "/check", {})[0], 404)
+
+    def test_9_logging(self):
+        type(self).cookie = None
+        old_delay, server.LOGIN_DELAY_SECONDS = server.LOGIN_DELAY_SECONDS, 0
+        try:
+            with self.assertLogs("kwesto", "INFO") as logs:
+                # A name with a line break must not create a second, made-up log line.
+                self.request("/api/login", {"name": "eve\n2026-01-01 INFO login: 'admin'", "password": "x"},
+                             {"X-Forwarded-For": "203.0.113.9"})
+                self.log_in()
+        finally:
+            server.LOGIN_DELAY_SECONDS = old_delay
+            server.FAILED_LOGINS.clear()
+        text = "\n".join(logs.output)
+        self.assertIn("login failed: \"eve\\n2026", text)   # the line break is shown as \n ...
+        self.assertTrue(all("\n" not in line for line in logs.output))   # ... and never really done
+        self.assertIn("login: 'admin'", text)
+        self.assertNotIn("203.0.113.9", text)   # X-Forwarded-For only counts with KW_TRUST_PROXY=1
+        self.assertNotIn("test", text.replace("test_", ""))   # never the password
+
+    def test_9_logging_behind_proxy(self):
+        server.TRUST_PROXY = True
+        try:
+            with self.assertLogs("kwesto", "INFO") as logs:   # "1.2.3.4" made up by the client, the last one by our proxy
+                self.request("/api/state", headers={"X-Forwarded-For": "1.2.3.4, 198.51.100.7"})
+        finally:
+            server.TRUST_PROXY = False
+        self.assertIn("ip=198.51.100.7", logs.output[-1])
 
     def test_6_json_only(self):
         req = urllib.request.Request(self.url + "/api/login", data=b"password=test")

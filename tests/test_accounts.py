@@ -2,6 +2,7 @@
 import sqlite3
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -33,6 +34,19 @@ class TestAccounts(unittest.TestCase):
         self.assertIsNone(accounts.log_in(self.db, "Anna", "wrong"))
         self.assertIsNone(accounts.log_in(self.db, "nobody", "secret123"))
 
+    def test_log_in_odd_input_and_timing(self):
+        uid = accounts.create(self.db, "Anna", "secret123")
+        for name, password in [(42, "secret123"), ("Anna", None), ("Anna", "secret123" + "x" * 300),
+                               ("Anna", "\ud800")]:   # \ud800: a broken Unicode character
+            self.assertIsNone(accounts.log_in(self.db, name, password))
+        self.assertEqual(accounts.log_in(self.db, "Anna", "secret123"), uid)
+        # An unknown name must take about as long as a wrong password, or the time gives it away.
+        def duration(name):
+            start = time.perf_counter()
+            accounts.log_in(self.db, name, "wrong")
+            return time.perf_counter() - start
+        self.assertGreater(duration("nobody"), duration("Anna") / 3)
+
     def test_password_is_not_stored(self):
         accounts.create(self.db, "Anna", "secret123")
         self.assertNotIn("secret123", accounts.find(self.db, "Anna")["password"])
@@ -43,6 +57,10 @@ class TestAccounts(unittest.TestCase):
             ("with space", "secret123", "user", "error.bad_account_name"),
             ("Anna", "short", "user", "error.password_too_short"),
             ("Anna", "secret123", "king", "error.bad_role"),
+            ("\u0430dmin", "secret123", "user", "error.bad_account_name"),   # Cyrillic а: looks like admin
+            (42, "secret123", "user", "error.bad_account_name"),
+            ("Anna", ["secret123"], "user", "error.password_too_short"),
+            ("Anna", "p" * (accounts.PASSWORD_MAX + 1), "user", "error.password_too_long"),
         ]:
             with self.assertRaises(game.GameError) as e:
                 accounts.create(self.db, name, password, role)

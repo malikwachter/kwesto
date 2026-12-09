@@ -18,8 +18,8 @@
     <form id="login-form" class="card">
       <h1>Kwesto</h1>
       <p class="muted" data-i18n="app.tagline"></p>
-      <input name="username" data-i18n-placeholder="login.name" autocomplete="username" autocapitalize="none" required>
-      <input type="password" name="password" data-i18n-placeholder="login.password" autocomplete="current-password" required>
+      <input name="username" data-i18n-placeholder="login.name" autocomplete="username" autocapitalize="none" required maxlength="30">
+      <input type="password" name="password" data-i18n-placeholder="login.password" autocomplete="current-password" required maxlength="256">
       <button class="btn big" data-i18n="login.go"></button>
     </form>
   </div>
@@ -69,7 +69,7 @@
       <p class="muted" id="edit-hint" data-i18n="edit.hint" hidden></p>
       <!-- Only for a habit's plan: title, weight and streak come from the habit (game.with_habit). -->
       <p class="muted" id="plan-hint" data-i18n="plan.hint" hidden></p>
-      <input name="title" data-i18n-placeholder="new.what" required maxlength="80">
+      <input name="title" data-i18n-placeholder="new.what" required maxlength="100">
       <!-- Hidden when editing (and for a habit's plan): the kind cannot change there. -->
       <div class="choice" id="kind-choice">
         <label><input type="radio" name="kind" value="daily" checked><span data-i18n="kind.daily"></span></label>
@@ -104,7 +104,7 @@
           <div class="choice small day-grid" id="months"></div>
         </div>
         <div id="advanced" hidden>
-          <input name="expression" data-i18n-placeholder="new.expression" autocomplete="off" spellcheck="false">
+          <input name="expression" data-i18n-placeholder="new.expression" maxlength="100" autocomplete="off" spellcheck="false">
           <p class="muted" data-i18n-html="new.cron_help"></p>
         </div>
         <p class="muted" id="rhythm-preview"></p>

@@ -717,6 +717,44 @@ class TestChecklist(Basics):
             game.check_item(self.db, UID, self.now, a)
 
 
+class TestInput(Basics):
+    """Whatever arrives from outside: wrong types, odd characters, too long, absurd numbers."""
+
+    def error(self, function, *args, **kwargs):
+        with self.assertRaises(game.GameError) as e:
+            function(self.db, UID, self.now, *args, **kwargs)
+        return e.exception.key
+
+    def test_wrong_types_get_a_message_not_a_crash(self):
+        self.assertEqual(self.error(game.add_quest, ["a"], "todo"), "error.invalid_input")
+        self.assertEqual(self.error(game.add_quest, "Ok", "todo", weight=True), "error.bad_weight")
+        self.assertEqual(self.error(game.check_quest, {"id": 1}), "error.quest_not_found")
+        self.assertEqual(self.error(game.equip, 10**30), "error.item_not_found")
+
+    def test_invisible_characters_are_removed(self):
+        qid = game.add_quest(self.db, UID, self.now, "  Read\n\tbook‮\x00 👨‍👩‍👧 ", "todo")
+        title = self.db.execute("SELECT title FROM quests WHERE id = ?", (qid,)).fetchone()[0]
+        self.assertEqual(title, "Read book 👨‍👩‍👧")   # the emoji keeps its joiners
+        self.assertEqual(self.error(game.add_quest, "‮​", "todo"), "error.title_missing")
+
+    def test_too_long_is_refused_not_cut(self):
+        game.add_quest(self.db, UID, self.now, "x" * game.TITLE_MAX, "todo")
+        with self.assertRaises(game.GameError) as e:
+            game.add_quest(self.db, UID, self.now, "x" * (game.TITLE_MAX + 1), "todo")
+        self.assertEqual((e.exception.key, e.exception.params), ("error.text_too_long", {"max": game.TITLE_MAX}))
+        with self.assertRaises(game.GameError):
+            game.add_quest(self.db, UID, self.now, "List", "todo",
+                           checklist=[{"text": "y" * (game.CHECKLIST_TEXT_MAX + 1)}])
+        with self.assertRaises(game.GameError):
+            game.rename_pet(self.db, UID, "z" * (game.PET_NAME_MAX + 1))
+
+    def test_reward_numbers_within_limits(self):
+        for price in (0, -5, 10**30, float("inf"), float("nan"), "abc", None):
+            with self.assertRaises(game.GameError, msg=price):
+                game.add_reward(self.db, UID, "Cake", price)
+        game.add_reward(self.db, UID, "Cake", "25")   # a number as text is fine
+
+
 if __name__ == "__main__":
     unittest.main()
 

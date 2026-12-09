@@ -19,6 +19,7 @@ The rules in words are in RULES.md.
 import json
 import math
 import random
+import unicodedata
 from datetime import date, datetime, time, timedelta
 
 import rhythm
@@ -48,6 +49,12 @@ BOSS_WIN_GOLD = 40
 PAUSE_MAX_DAYS_AHEAD = 30
 CHECKLIST_MAX_ITEMS = 30        # a quest's checklist: at most 30 items …
 CHECKLIST_TEXT_MAX = 80         # … of at most 80 characters
+TITLE_MAX = 100                 # longest quest title (the form stops typing there too)
+REWARD_TITLE_MAX = 60
+REWARD_PRICE_MAX = 100_000
+PET_NAME_MAX = 30
+RHYTHM_MAX = 100                # a rhythm expression is short ("1-5 * *"); more is never needed
+ID_MAX = 2**63 - 1              # biggest number SQLite can store; a bigger "id" cannot exist
 DEV_GOLD = 100                  # dev mode: gold per click
 TURNS_PERFECT_DAY = 0.1         # perfect day: 10 % of the quests as turns, rounded up
 STREAK_MIN_SHARE = 0.35         # streak: a day counts with 35 % of the due quests done (by count, rounded up, at least 1)
@@ -121,6 +128,7 @@ def set_player(db, uid, **values):
 # quest or item just by guessing its number. One place for that check instead of a copy per action.
 def own_quest(db, uid, quest_id, kind=None, error="error.quest_not_found"):
     """A quest of this account that is not deleted (and of the given kind), else GameError."""
+    quest_id = clean_int(quest_id, 1, ID_MAX, error)
     q = db.execute("SELECT * FROM quests WHERE id = ? AND user_id = ? AND deleted_from IS NULL",
                    (quest_id, uid)).fetchone()
     if not q or (kind and q["kind"] != kind):
@@ -130,6 +138,7 @@ def own_quest(db, uid, quest_id, kind=None, error="error.quest_not_found"):
 
 def own_item(db, uid, inventory_id):
     """An inventory entry of this account, else GameError."""
+    inventory_id = clean_int(inventory_id, 1, ID_MAX, "error.item_not_found")
     row = db.execute("SELECT * FROM inventory WHERE id = ? AND user_id = ?", (inventory_id, uid)).fetchone()
     if not row:
         raise GameError("error.item_not_found")
@@ -241,22 +250,60 @@ def drop(db, uid, now, source, messages):
 # Quests
 # ---------------------------------------------------------------------------
 # Small checks shared by add_quest and edit_quest, so both accept exactly the same values.
+# ---------------------------------------------------------------------------
+# Checking input from outside. Everything a person (or Home Assistant) types or sends
+# passes one of these before it is stored. The browser checks too, but a request can be
+# made without the browser, so only the server's check really counts.
+# ---------------------------------------------------------------------------
+KEEP_FORMAT = {"\u200c", "\u200d"}   # zero-width (non-)joiner: needed for emoji like 👨‍👩‍👧 and some scripts
+
+
+def clean_text(value, max_len, missing="error.title_missing"):
+    """A free text, cleaned up. missing=None allows an empty text (it returns "").
+    - Only real text: a list or a number from a broken request gets a message, not a crash.
+    - One Unicode form (NFC): "é" typed in two different ways becomes the same text.
+    - Line breaks and tabs become one space, other invisible characters are removed.
+      Among them the direction markers (U+202E turns text around on screen) and null bytes.
+    - Too long is refused with a message instead of being cut without a word."""
+    if value is None:
+        value = ""
+    if not isinstance(value, str):
+        raise GameError("error.invalid_input")
+    value = " ".join(unicodedata.normalize("NFC", value).split())   # split() also splits at \n, \t …
+    value = "".join(c for c in value
+                    if c in KEEP_FORMAT or unicodedata.category(c) not in ("Cc", "Cf", "Cs"))
+    value = value.strip()
+    if not value and missing:
+        raise GameError(missing)
+    if len(value) > max_len:
+        raise GameError("error.text_too_long", max=max_len)
+    return value
+
+
+def clean_int(value, smallest, largest, error):
+    """A whole number within limits, else GameError(error).
+    True/False are refused: in Python True counts as the number 1."""
+    if isinstance(value, bool) or not isinstance(value, (int, float, str)):
+        raise GameError(error)
+    try:
+        number = int(value)
+    except (ValueError, OverflowError):   # "abc", NaN, infinity
+        raise GameError(error) from None
+    if not smallest <= number <= largest:
+        raise GameError(error)
+    return number
+
+
 def clean_title(title):
-    title = (title or "").strip()
-    if not title:
-        raise GameError("error.title_missing")
-    return title
+    return clean_text(title, TITLE_MAX)
 
 
 def clean_weight(weight):
-    weight = int(weight)
-    if weight not in (1, 2, 3):
-        raise GameError("error.bad_weight")
-    return weight
+    return clean_int(weight, 1, 3, "error.bad_weight")
 
 
 def clean_rhythm(rhythm_expr):
-    rhythm_expr = (rhythm_expr or "* * *").strip()
+    rhythm_expr = clean_text(rhythm_expr, RHYTHM_MAX, missing=None) or "* * *"
     try:
         rhythm.parse(rhythm_expr)
     except rhythm.RhythmError as e:
@@ -499,7 +546,7 @@ def set_checklist(db, quest_id, items):
     existing = {r["id"] for r in checklist_rows(db, quest_id)}
     keep = set()
     for position, item in enumerate(items):
-        text = str(item.get("text") or "").strip()[:CHECKLIST_TEXT_MAX] if isinstance(item, dict) else ""
+        text = clean_text(item.get("text"), CHECKLIST_TEXT_MAX, missing=None) if isinstance(item, dict) else ""
         if not text:
             continue   # empty lines in the form are simply skipped
         if item.get("id") in existing:   # only ids of this quest: nobody can change someone else's items
@@ -1111,9 +1158,8 @@ def buy(db, uid, now, item_key):
 
 
 def add_reward(db, uid, title, price):
-    title, price = (title or "").strip(), int(price or 0)
-    if not title or price < 1:
-        raise GameError("error.reward_invalid")
+    title = clean_text(title, REWARD_TITLE_MAX, "error.reward_invalid")
+    price = clean_int(price, 1, REWARD_PRICE_MAX, "error.reward_invalid")
     db.execute("INSERT INTO rewards (user_id, title, price) VALUES (?, ?, ?)", (uid, title, price))
     db.commit()
 
@@ -1136,9 +1182,7 @@ def delete_reward(db, uid, reward_id):
 
 
 def rename_pet(db, uid, name):
-    name = (name or "").strip()[:30]
-    if not name:
-        raise GameError("error.name_missing")
+    name = clean_text(name, PET_NAME_MAX, "error.name_missing")
     db.execute("UPDATE pet SET name = ? WHERE user_id = ?", (name, uid))
     db.commit()
 
@@ -1292,7 +1336,7 @@ def ha_complete(db, uid, now, quest_id=None, title=None):
     if quest_id is None:
         today = game_day(now).isoformat()
         found = [q for q in visible_quests(db, uid, today)
-                 if q["title"].casefold() == (title or "").strip().casefold() and not q["done"]
+                 if q["title"].casefold() == clean_title(title).casefold() and not q["done"]
                  and q["kind"] != "habit"]
         if not found:
             raise GameError("error.no_open_quest", title=title)

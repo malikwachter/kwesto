@@ -23,8 +23,9 @@ from game import GameError
 # ---------------------------------------------------------------------------
 ROLES = ["user", "tester", "admin"]        # in order: every role may do what the ones before it may
 LANGUAGES = ["de", "en"]                  # must match the blocks in static/i18n.js
-NAME_PATTERN = r"[\w.-]{1,30}"            # letters, digits, _ . -  (1 to 30 characters)
+NAME_PATTERN = r"[A-Za-z0-9_.-]{1,30}"    # only plain letters: "аdmin" with a Cyrillic а would look like "admin"
 PASSWORD_MIN = 8
+PASSWORD_MAX = 256                        # long passphrases are welcome, endless ones are not
 SCRYPT = {"n": 2**14, "r": 8, "p": 1}     # how much work one hash costs: slows down guessing
 
 
@@ -34,13 +35,16 @@ SCRYPT = {"n": 2**14, "r": 8, "p": 1}     # how much work one hash costs: slows 
 def hash_password(password):
     """Returns "salt$hash". The random salt makes the same password look different every time."""
     salt = secrets.token_bytes(16)
-    digest = hashlib.scrypt(password.encode(), salt=salt, **SCRYPT)
+    digest = hashlib.scrypt(password.encode(errors="surrogatepass"), salt=salt, **SCRYPT)
     return f"{salt.hex()}${digest.hex()}"
+
+
+DUMMY_HASH = hash_password(secrets.token_hex(16))   # for log_in() with an unknown name, see there
 
 
 def password_ok(password, stored):
     salt, _, digest = stored.partition("$")
-    test = hashlib.scrypt(password.encode(), salt=bytes.fromhex(salt), **SCRYPT)
+    test = hashlib.scrypt(password.encode(errors="surrogatepass"), salt=bytes.fromhex(salt), **SCRYPT)
     return hmac.compare_digest(test.hex(), digest)   # compare_digest: takes the same time either way
 
 
@@ -49,7 +53,7 @@ def password_ok(password, stored):
 # ---------------------------------------------------------------------------
 def create(db, name, password, role="user", check_password=True):
     """Creates an account and returns its id. The game itself starts on the first request (game.settle)."""
-    name = (name or "").strip()
+    name = name.strip() if isinstance(name, str) else ""
     if not re.fullmatch(NAME_PATTERN, name):
         raise GameError("error.bad_account_name")
     if check_password:
@@ -75,8 +79,10 @@ def ensure_first_admin(db, password):
 
 
 def check_new_password(password):
-    if len(password or "") < PASSWORD_MIN:
+    if not isinstance(password, str) or len(password) < PASSWORD_MIN:
         raise GameError("error.password_too_short", min=PASSWORD_MIN)
+    if len(password) > PASSWORD_MAX:
+        raise GameError("error.password_too_long", max=PASSWORD_MAX)
 
 
 def new_session_key():
@@ -92,7 +98,9 @@ def session_ok(account, key):
 
 
 def find(db, name):
-    return db.execute("SELECT * FROM accounts WHERE name = ?", ((name or "").strip(),)).fetchone()
+    if not isinstance(name, str):
+        return None
+    return db.execute("SELECT * FROM accounts WHERE name = ?", (name.strip(),)).fetchone()
 
 
 def get(db, uid):
@@ -101,11 +109,14 @@ def get(db, uid):
 
 def log_in(db, name, password):
     """Returns the account id, or None. Unknown name and wrong password look the same from outside,
-    so nobody can find out which names exist."""
+    so nobody can find out which names exist. That includes the time: checking a password takes
+    a moment (scrypt), so for an unknown name a made-up hash is checked as well. Otherwise a fast
+    "no" would give away that the name does not exist."""
     account = find(db, name)
-    if account and password_ok(str(password or ""), account["password"]):
-        return account["id"]
-    return None
+    if not isinstance(password, str) or len(password) > PASSWORD_MAX:
+        account, password = None, ""   # can never be right, but takes the same time
+    ok = password_ok(password, account["password"] if account else DUMMY_HASH)
+    return account["id"] if account and ok else None
 
 
 def may(account, role):

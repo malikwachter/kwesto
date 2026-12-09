@@ -65,7 +65,15 @@ Tip for trying things out: press "Close day" in the app and a battle starts righ
 | `KW_HA_USER` | whose game Home Assistant sees and changes (account name, default `admin`) |
 | `KW_DATA` | folder for the database (default `data`) |
 | `KW_PORT` | port (default `8080`) |
-| `KW_COOKIE_SECURE` | `1` = login cookie only over HTTPS (default), `0` for local tests |
+| `KW_COOKIE_SECURE` | `1` = login cookie only over HTTPS (default, also sends HSTS), `0` for local tests |
+| `KW_TRUST_PROXY` | `1` = behind a reverse proxy: take the client address for the log from `X-Forwarded-For` (default `0`). Only set it when a proxy really is in front, otherwise anyone can fake the address |
+
+## Security and log
+
+- Every answer carries a Content-Security-Policy (only scripts from this server, no embedding in foreign pages). Game data is sent with `Cache-Control: no-store`.
+- POST requests from a browser must come from the app itself (`Origin` = `Host`). A reverse proxy therefore has to pass the original `Host` header on (nginx: `proxy_set_header Host $host;`, most proxies do it by default).
+- After 5 wrong passwords in a row a name is locked for 5 minutes.
+- The log (terminal or `journalctl --user -u kwesto`) has one line per event: logins, failed and locked logins, account changes, refused requests, API errors with the client address, and a full traceback for internal errors. Passwords, tokens, cookies and quest titles never go into the log.
 
 ## Running it on a server (Podman, example)
 

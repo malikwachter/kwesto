@@ -19,6 +19,8 @@ Volume=%h/.local/share/kwesto/data:/data:Z
 Volume=/etc/localtime:/etc/localtime:ro
 Secret=kwesto_password,type=env,target=KW_PASSWORD
 Secret=kwesto_ha_token,type=env,target=KW_HA_TOKEN
+# Behind a reverse proxy: take the client address for the log from X-Forwarded-For
+Environment=KW_TRUST_PROXY=1
 HealthCmd=python3 -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health')"
 HealthInterval=5m
 # No AutoUpdate: the image is built locally from the source code.
