@@ -87,13 +87,18 @@ input, select { accent-color: var(--green); }
 .btn.grey { background: var(--panel-light); color: var(--text); }
 .btn.small { font-size: .75rem; padding: .3rem .5rem; box-shadow: 2px 2px 0 var(--border); }
 /* Dev mode: TEST badge in the header, rows of small tool buttons */
-/* TEST: a small sign at the bottom of the hero picture, so the stats row stays free */
+/* ADMIN / TEST: small signs at the bottom of the hero picture, so the stats row stays free */
 #header .avatar { position: relative; }
-.badge-test {
+.badges {   /* phone: the picture is small, so the signs stack up; the sidebar puts them side by side */
   position: absolute; left: 50%; bottom: -8px; transform: translateX(-50%);
-  background: var(--gold); color: var(--border); font-size: .6rem; font-weight: 900; line-height: 1.3;
-  padding: 0 .3rem; border: 2px solid var(--border); letter-spacing: .08em;
+  display: flex; flex-direction: column; align-items: center; gap: 1px; white-space: nowrap;
 }
+.badge {
+  font-size: .6rem; font-weight: 900; line-height: 1.3; letter-spacing: .08em;
+  padding: 0 .3rem; border: 2px solid var(--border);
+}
+.badge.test { background: var(--gold); color: var(--border); }
+.badge.admin { background: var(--red); color: var(--text); }
 .dev-tools { display: flex; gap: .4rem; flex-wrap: wrap; margin-bottom: .5rem; }
 .dev-tools select { flex: 1; min-width: 8rem; }
 .btn:disabled { opacity: .45; cursor: default; }
@@ -289,6 +294,7 @@ dialog .card { display: grid; gap: .8rem; margin: 0; }
 
 /* --- Desktop: sidebar on the left with hero, stats and navigation --- */
 @media (min-width: 1000px) {
+  .badges { flex-direction: row; gap: 2px; }
   #app { display: grid; grid-template-columns: 280px 1fr; min-height: 100dvh; }
   #sidebar {
     display: flex; flex-direction: column; position: sticky; top: 0; height: 100dvh;

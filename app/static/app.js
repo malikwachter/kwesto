@@ -134,10 +134,17 @@ function drawHeader() {
   const p = S.player;
   $("#header").innerHTML = `
     <div class="brand">Kwesto</div>
-    <div class="avatar">${sprite("hero", 3)}${S.account.test_account ? `<span class="badge-test">${t("badge.test")}</span>` : ""}</div>
+    <div class="avatar">${sprite("hero", 3)}${badges()}</div>
     <div class="stats"><span>LV ${p.level}</span><span class="gold">🪙 ${p.gold}</span>${streakBadge(p)}</div>
     ${bar(p.hp, p.hp_max, "hp", `HP ${p.hp}/${p.hp_max}`)}
     ${bar(p.xp, p.xp_needed, "", `XP ${p.xp}/${p.xp_needed}`)}`;
+}
+
+// Small signs on the hero picture: ADMIN (red) and TEST (gold), side by side if both apply.
+function badges() {
+  const list = [S.account.role === "admin" && "admin", S.account.test_account && "test"].filter(Boolean);
+  if (!list.length) return "";
+  return `<div class="badges">${list.map((b) => `<span class="badge ${b}">${t("badge." + b)}</span>`).join("")}</div>`;
 }
 
 // The flame: the streak, plus how far today is (done/needed), ✓ once it counts, 🃏 if a joker is ready.
