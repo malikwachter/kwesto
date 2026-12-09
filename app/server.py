@@ -333,9 +333,11 @@ def main():
         print("Note: KW_HA_TOKEN is not set, the Home Assistant API is off.", flush=True)
     with LOCK:
         game.settle(DB, datetime.now())
-    print(f"Kwesto is running on port {PORT}.", flush=True)
     try:
-        ThreadingHTTPServer(("0.0.0.0", PORT), Handler).serve_forever()
+        # Creating the server takes the port; only then is it really running.
+        server = ThreadingHTTPServer(("0.0.0.0", PORT), Handler)
+        print(f"Kwesto is running on port {PORT}.", flush=True)
+        server.serve_forever()
     except KeyboardInterrupt:
         print("\nKwesto stopped. See you soon!", flush=True)
     except OSError as e:
