@@ -187,19 +187,25 @@ function drawQuests() {
 
 function questRow(q) {
   const classes = ["quest", q.done && "done", !q.due_today && "not-today", q.overdue && "overdue"].filter(Boolean).join(" ");
-  let meta = q.kind === "daily"
-    ? (q.starts_later ? t("quest.from", { date: fmtDate(q.start_day) }) + " · " : "") + rhythmText(q.rhythm_parts)
-    : (q.due ? t(q.overdue ? "quest.overdue_since" : "quest.due", { date: fmtDate(q.due) }) : t("quest.no_date"));
-  if (q.source === "ha") meta += " · HA";
-  if (q.kind === "daily" && q.streak > 0) meta += " · " + t("quest.streak", { days: q.streak });
-  if (q.pending) meta += " · " + t("quest.pending", { changes: pendingText(q.pending) });
+  // The info as separate pieces: each one stays together, a line only breaks between them (CSS .meta > span).
+  const parts = [];
+  if (q.kind === "daily") {
+    if (q.starts_later) parts.push(t("quest.from", { date: fmtDate(q.start_day) }));
+    parts.push(rhythmText(q.rhythm_parts));
+  } else {
+    parts.push(q.due ? t(q.overdue ? "quest.overdue_since" : "quest.due", { date: fmtDate(q.due) }) : t("quest.no_date"));
+  }
+  if (q.source === "ha") parts.push("HA");
+  if (q.kind === "daily" && q.streak > 0) parts.push(t("quest.streak", { days: q.streak }));
+  if (q.pending) parts.push(t("quest.pending", { changes: pendingText(q.pending) }));
+  const meta = stars(q.weight) + " " + parts.map((p) => `<span>${esc(p)}</span>`).join(" · ");
   const locked = !q.due_today || (q.kind === "daily" && S.closed);
   // Title on its own line across the full width, so long titles don't get squeezed by the buttons.
   return `<div class="${classes} stacked">
     <div class="title">${esc(q.title)}</div>
     <div class="quest-line">
       <button class="check" data-action="check" data-id="${q.id}" ${locked ? "disabled" : ""}>${q.done ? "✓" : ""}</button>
-      <div class="meta">${stars(q.weight)} ${esc(meta)}</div>
+      <div class="meta">${meta}</div>
       ${q.checklist.length ? checklistButton(q) : ""}
       <button class="x" data-action="edit" data-id="${q.id}" title="${t("quest.edit")}">✎</button>
       <button class="x" data-action="delete" data-id="${q.id}" title="${t("quest.delete")}">✕</button>
@@ -258,7 +264,7 @@ $("#checklist-new").addEventListener("keydown", (e) => {
 // What changes tomorrow (see edit_quest in game.py), e.g. "★★★ · Mon–Fri".
 function pendingText(p) {
   const parts = [];
-  if ("weight" in p) parts.push(stars(p.weight));
+  if ("weight" in p) parts.push("★".repeat(p.weight));   // plain text: the result gets escaped with esc()
   if ("rhythm" in p) parts.push(rhythmText(p.rhythm_parts));
   if ("due" in p) parts.push(p.due ? t("quest.due", { date: fmtDate(p.due) }) : t("quest.no_date"));
   return parts.join(" · ");
