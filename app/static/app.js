@@ -30,6 +30,12 @@ async function run(path, data = {}) {
 
 async function load() {
   S = await api("/api/state");
+  // The language saved in the account wins over the browser's, so it follows you to every device.
+  if (S.account.language && S.account.language !== LANG) {
+    setLanguage(S.account.language);
+    buildRhythmButtons();
+  }
+  if (S.account.role === "admin") S.accounts = (await api("/api/accounts")).accounts;
   draw();
 }
 
@@ -212,7 +218,28 @@ function drawSettings() {
     </div>
     <div class="card">
       <h2>${t("settings.account")}</h2>
+      <p>${esc(t("settings.logged_in_as", { name: S.account.name, role: t("role." + S.account.role) }))}</p>
       <button class="btn grey" data-action="logout">${t("logout")}</button>
+    </div>
+    ${S.account.role === "admin" ? drawAccounts() : ""}`;
+}
+
+// Only for admins: all accounts and a form for a new one. Editing and deleting come later.
+function drawAccounts() {
+  const roles = ["user", "tester", "admin"].map((r) =>
+    `<label><input type="radio" name="role" value="${r}" ${r === "user" ? "checked" : ""}><span>${t("role." + r)}</span></label>`).join("");
+  return `
+    <div class="card">
+      <h2>${t("settings.accounts")}</h2>
+      <p class="muted">${t("settings.admin_hint")}</p>
+      ${(S.accounts || []).map((a) => `<div class="shop-row"><span class="title">${esc(a.name)}</span><span class="muted">${t("role." + a.role)}</span></div>`).join("")}
+      <h3>${t("settings.new_account")}</h3>
+      <form id="account-form">
+        <input name="username" placeholder="${t("login.name")}" required maxlength="30" autocomplete="off">
+        <input name="password" type="password" placeholder="${t("settings.password_hint")}" required minlength="8" autocomplete="new-password">
+        <div class="choice">${roles}</div>
+        <button class="btn">${t("create")}</button>
+      </form>
     </div>`;
 }
 
@@ -226,7 +253,7 @@ function showLogin() {
 $("#login-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   try {
-    await api("/api/login", { password: e.target.password.value });
+    await api("/api/login", { name: e.target.username.value, password: e.target.password.value });
     e.target.reset();
     await load();
   } catch (err) { toast(err.message, "error"); }
@@ -328,6 +355,13 @@ document.addEventListener("submit", async (e) => {
     e.preventDefault();
     await run("/api/pauses", { day: e.target.day.value, on: true });
   }
+  if (e.target.id === "account-form") {
+    e.preventDefault();
+    const f = e.target;
+    if (await run("/api/accounts", { name: f.username.value, password: f.password.value, role: f.role.value })) {
+      toast(t("settings.account_created"));
+    }
+  }
 });
 
 // ------------------------------------------------------------------ Clicks
@@ -374,6 +408,8 @@ document.addEventListener("click", async (e) => {
       setLanguage(el.value);
       buildRhythmButtons();
       draw();
+      // Also save it in the account. No reload needed, the page already shows the new language.
+      api("/api/settings", { language: el.value }).catch((err) => toast(err.message, "error"));
       break;
   }
 });

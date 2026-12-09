@@ -116,9 +116,16 @@ Instead of striking you can use an item. That costs your turn. If you have no tu
 - Healing potion (30 gold), repair kit (40 gold).
 - Your own rewards with your own price: "an episode of a series", "pizza" … Buying takes the gold and is written into the chronicle.
 
+## Accounts
+
+- Every account has its own game: hero, quests, boss, pet, items, chronicle.
+- Roles: **user** plays, **tester** may also use the dev mode (planned), **admin** may also create accounts.
+- On the very first start there is one account, `admin`, with the password from `KW_PASSWORD`. A game from before accounts existed belongs to it.
+- Recommendation: use the admin account only to manage and test. Play with your own user account, so the dev tools never tempt you. The app is meant for people who struggle with discipline, so don't rely on it.
+
 ## Settings
 
-- Language: German or English. At first the app follows the browser language (English if it has no translation). Your choice is saved in this browser only, so another phone or browser asks again.
+- Language: German or English. At first the app follows the browser language (English if it has no translation). Your choice is saved in your account and follows you to every device. Before logging in, the login page uses the browser language.
 - The language changes only texts, never game values.
 
 ## Known limits

@@ -4,8 +4,11 @@ Everything that is "game" lives here: checking off quests, XP and levels, the da
 settlement, boss battles, the pet, items. The web server (server.py) only calls
 these functions.
 
-Every function gets `db` (the database) and `now` (the current time) passed in.
-That way the tests (tests/test_game.py) can simply use a different time.
+Every function gets `db` (the database), `uid` (whose game: the account id) and
+`now` (the current time) passed in. That way the tests (tests/test_game.py) can
+simply use a different time, and every query only touches that account's rows.
+Important: a query by id (quest, item, reward) always checks `user_id` too, otherwise
+one player could use another player's items.
 
 The server never sends finished sentences. Messages and errors are a key plus
 values, e.g. {"key": "msg.level_up", "params": {"level": 3}}. The app looks the key
@@ -79,23 +82,23 @@ def base_damage(level):
     return 10 + 3 * (level - 1)
 
 
-def event(db, now, key, **params):
+def event(db, uid, now, key, **params):
     """Writes an entry into the chronicle."""
-    db.execute("INSERT INTO events (time, key, params) VALUES (?, ?, ?)",
-               (now.isoformat(timespec="minutes"), key, json.dumps(params)))
+    db.execute("INSERT INTO events (user_id, time, key, params) VALUES (?, ?, ?, ?)",
+               (uid, now.isoformat(timespec="minutes"), key, json.dumps(params)))
 
 
-def player(db):
-    return db.execute("SELECT * FROM player WHERE id = 1").fetchone()
+def player(db, uid):
+    return db.execute("SELECT * FROM player WHERE user_id = ?", (uid,)).fetchone()
 
 
-def set_player(db, **values):
+def set_player(db, uid, **values):
     columns = ", ".join(f"{k} = ?" for k in values)
-    db.execute(f"UPDATE player SET {columns} WHERE id = 1", list(values.values()))
+    db.execute(f"UPDATE player SET {columns} WHERE user_id = ?", [*values.values(), uid])
 
 
-def pet(db):
-    return db.execute("SELECT * FROM pet WHERE id = 1").fetchone()
+def pet(db, uid):
+    return db.execute("SELECT * FROM pet WHERE user_id = ?", (uid,)).fetchone()
 
 
 def pet_params(p):
@@ -103,38 +106,38 @@ def pet_params(p):
     return {"pet_name": p["name"], "species": p["species"]}
 
 
-def create_if_new(db, now):
+def create_if_new(db, uid, now):
     """On the very first start: create the player and the starting equipment."""
-    if player(db):
+    if player(db, uid):
         return
     yesterday = (game_day(now) - timedelta(days=1)).isoformat()
-    db.execute("INSERT INTO player (id, settled_until) VALUES (1, ?)", (yesterday,))
+    db.execute("INSERT INTO player (user_id, settled_until) VALUES (?, ?)", (uid, yesterday))
     for item, equipped in START_ITEMS:
-        db.execute("INSERT INTO inventory (item, equipped) VALUES (?, ?)", (item, int(equipped)))
-    event(db, now, "event.welcome")
+        db.execute("INSERT INTO inventory (user_id, item, equipped) VALUES (?, ?, ?)", (uid, item, int(equipped)))
+    event(db, uid, now, "event.welcome")
     db.commit()
 
 
 # ---------------------------------------------------------------------------
 # Equipment
 # ---------------------------------------------------------------------------
-def equipped(db, item_type):
-    rows = db.execute("SELECT * FROM inventory WHERE equipped = 1").fetchall()
+def equipped(db, uid, item_type):
+    rows = db.execute("SELECT * FROM inventory WHERE equipped = 1 AND user_id = ?", (uid,)).fetchall()
     return [r for r in rows if ITEMS[r["item"]]["type"] == item_type]
 
 
-def weapon_bonus(db):
-    return sum(ITEMS[r["item"]].get("attack", 0) for r in equipped(db, "weapon"))
+def weapon_bonus(db, uid):
+    return sum(ITEMS[r["item"]].get("attack", 0) for r in equipped(db, uid, "weapon"))
 
 
-def protection_percent(db):
+def protection_percent(db, uid):
     """Protection of all equipped armor pieces that are not broken yet."""
-    return sum(ITEMS[r["item"]]["protection"] for r in equipped(db, "armor") if r["durability"] > 0)
+    return sum(ITEMS[r["item"]]["protection"] for r in equipped(db, uid, "armor") if r["durability"] > 0)
 
 
-def equip(db, now, inventory_id):
+def equip(db, uid, now, inventory_id):
     """Puts an item on, or takes it off if it is already equipped."""
-    row = db.execute("SELECT * FROM inventory WHERE id = ?", (inventory_id,)).fetchone()
+    row = db.execute("SELECT * FROM inventory WHERE id = ? AND user_id = ?", (inventory_id, uid)).fetchone()
     if not row:
         raise GameError("error.item_not_found")
     item = ITEMS[row["item"]]
@@ -144,7 +147,7 @@ def equip(db, now, inventory_id):
         db.execute("UPDATE inventory SET equipped = 0 WHERE id = ?", (inventory_id,))
     else:
         # Only one piece per slot (head, body, …) may be equipped.
-        for other in db.execute("SELECT * FROM inventory WHERE equipped = 1").fetchall():
+        for other in db.execute("SELECT * FROM inventory WHERE equipped = 1 AND user_id = ?", (uid,)).fetchall():
             if ITEMS[other["item"]].get("slot") == item["slot"]:
                 db.execute("UPDATE inventory SET equipped = 0 WHERE id = ?", (other["id"],))
         db.execute("UPDATE inventory SET equipped = 1 WHERE id = ?", (inventory_id,))
@@ -154,47 +157,47 @@ def equip(db, now, inventory_id):
 # ---------------------------------------------------------------------------
 # XP, levels, drops
 # ---------------------------------------------------------------------------
-def give_xp(db, now, amount, messages):
-    p = player(db)
+def give_xp(db, uid, now, amount, messages):
+    p = player(db, uid)
     xp, level, hp, best = p["xp"] + amount, p["level"], p["hp"], p["best_level"]
     if amount < 0:
-        set_player(db, xp=max(0, xp))   # unchecking a quest: XP is gone, but you never lose a level
+        set_player(db, uid, xp=max(0, xp))   # unchecking a quest: XP is gone, but you never lose a level
         return
     while xp >= xp_needed(level):
         xp -= xp_needed(level)
         level += 1
         hp = HP_MAX
         messages.append(msg("msg.level_up", level=level))
-        event(db, now, "event.level_up", level=level)
+        event(db, uid, now, "event.level_up", level=level)
         if level > best:   # drops only for a new highest level, otherwise dying and re-leveling would pay off
             best = level
-            drop(db, now, "level", messages)
-    set_player(db, xp=xp, level=level, hp=hp, best_level=best)
+            drop(db, uid, now, "level", messages)
+    set_player(db, uid, xp=xp, level=level, hp=hp, best_level=best)
 
-    pt = pet(db)
+    pt = pet(db, uid)
     if pt:  # the pet learns along: half the XP
         pet_xp, pet_level = pt["xp"] + amount // 2, pt["level"]
         while pet_xp >= 100 * pet_level:
             pet_xp -= 100 * pet_level
             pet_level += 1
             messages.append(msg("msg.pet_level_up", level=pet_level, **pet_params(pt)))
-        db.execute("UPDATE pet SET xp = ?, level = ? WHERE id = 1", (pet_xp, pet_level))
+        db.execute("UPDATE pet SET xp = ?, level = ? WHERE user_id = ?", (pet_xp, pet_level, uid))
 
 
-def drop(db, now, source, messages):
+def drop(db, uid, now, source, messages):
     """A random item, rarity according to DROP_TABLES[source]."""
     table = DROP_TABLES[source]
     rarity = rng.choices(list(table), weights=list(table.values()))[0]
     key = rng.choice([k for k, v in ITEMS.items() if v["rarity"] == rarity])
-    db.execute("INSERT INTO inventory (item) VALUES (?)", (key,))
+    db.execute("INSERT INTO inventory (user_id, item) VALUES (?, ?)", (uid, key))
     messages.append(msg("msg.found", item=key, rarity=rarity))
-    event(db, now, "event.found", item=key)
+    event(db, uid, now, "event.found", item=key)
 
 
 # ---------------------------------------------------------------------------
 # Quests
 # ---------------------------------------------------------------------------
-def add_quest(db, now, title, kind, weight=2, rhythm_expr="* * *", due=None, source="app", start=None):
+def add_quest(db, uid, now, title, kind, weight=2, rhythm_expr="* * *", due=None, source="app", start=None):
     """Creates a quest. Dailies get a rhythm (see rhythm.py) and a date from which
     they count and cause damage when missed."""
     title = (title or "").strip()
@@ -222,9 +225,9 @@ def add_quest(db, now, title, kind, weight=2, rhythm_expr="* * *", due=None, sou
         if due:
             date.fromisoformat(due)
     cur = db.execute(
-        "INSERT INTO quests (title, kind, weight, rhythm, start_day, due, created_day, source)"
-        " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-        (title, kind, weight, rhythm_expr, start, due or None, today, source))
+        "INSERT INTO quests (user_id, title, kind, weight, rhythm, start_day, due, created_day, source)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (uid, title, kind, weight, rhythm_expr, start, due or None, today, source))
     db.commit()
     return cur.lastrowid
 
@@ -243,11 +246,11 @@ def is_done(db, quest, day):
                       (quest["id"], day)).fetchone() is not None
 
 
-def check_quest(db, now, quest_id, done=None):
+def check_quest(db, uid, now, quest_id, done=None):
     """Checks a quest off or takes the check mark back. done=True/False forces a state
     (for Home Assistant, so calling it twice does no harm)."""
     today = game_day(now).isoformat()
-    q = db.execute("SELECT * FROM quests WHERE id = ? AND deleted_from IS NULL", (quest_id,)).fetchone()
+    q = db.execute("SELECT * FROM quests WHERE id = ? AND user_id = ? AND deleted_from IS NULL", (quest_id, uid)).fetchone()
     if not q:
         raise GameError("error.quest_not_found")
     was = is_done(db, q, today)
@@ -256,7 +259,7 @@ def check_quest(db, now, quest_id, done=None):
     if target == was:
         return messages
     if q["kind"] == "daily":
-        if player(db)["settled_until"] >= today:
+        if player(db, uid)["settled_until"] >= today:
             raise GameError("error.day_closed", hour=DAY_CHANGE_HOUR)
         if not scheduled_on(q, today):
             raise GameError("error.not_due_today")
@@ -268,48 +271,48 @@ def check_quest(db, now, quest_id, done=None):
         db.execute("UPDATE quests SET done_day = ? WHERE id = ?", (today if target else None, q["id"]))
 
     sign = 1 if target else -1
-    gold = max(0, player(db)["gold"] + sign * GOLD_PER_WEIGHT * q["weight"])
-    set_player(db, gold=gold)
-    give_xp(db, now, sign * XP_PER_WEIGHT * q["weight"], messages)
+    gold = max(0, player(db, uid)["gold"] + sign * GOLD_PER_WEIGHT * q["weight"])
+    set_player(db, uid, gold=gold)
+    give_xp(db, uid, now, sign * XP_PER_WEIGHT * q["weight"], messages)
     db.commit()
     return messages
 
 
-def delete_quest(db, now, quest_id):
+def delete_quest(db, uid, now, quest_id):
     # A quest deleted today still counts today. Otherwise you could quickly delete
     # everything unfinished in the evening and escape the boss.
     tomorrow = (game_day(now) + timedelta(days=1)).isoformat()
-    db.execute("UPDATE quests SET deleted_from = ? WHERE id = ? AND deleted_from IS NULL",
-               (tomorrow, quest_id))
+    db.execute("UPDATE quests SET deleted_from = ? WHERE id = ? AND user_id = ? AND deleted_from IS NULL",
+               (tomorrow, quest_id, uid))
     db.commit()
 
 
 # ---------------------------------------------------------------------------
 # Daily settlement
 # ---------------------------------------------------------------------------
-def settle(db, now):
+def settle(db, uid, now):
     """Prepares the battle for every past game day and starts expired auto battles.
     Runs on every request to the app. No scheduler is needed, so it does not matter
     if the server was off for a while (restart, update): missed days are caught up
     on the next request."""
-    create_if_new(db, now)
+    create_if_new(db, uid, now)
     today = game_day(now)
-    day = date.fromisoformat(player(db)["settled_until"]) + timedelta(days=1)
+    day = date.fromisoformat(player(db, uid)["settled_until"]) + timedelta(days=1)
     while day < today:
-        prepare_day(db, day.isoformat())
-        set_player(db, settled_until=day.isoformat())
+        prepare_day(db, uid, day.isoformat())
+        set_player(db, uid, settled_until=day.isoformat())
         day += timedelta(days=1)
     db.commit()
-    auto_battles(db, now)
+    auto_battles(db, uid, now)
 
 
-def close_day(db, now):
+def close_day(db, uid, now):
     """Fight earlier in the evening: today is settled right away."""
     today = game_day(now).isoformat()
-    if player(db)["settled_until"] >= today:
+    if player(db, uid)["settled_until"] >= today:
         raise GameError("error.already_closed")
-    prepare_day(db, today)
-    set_player(db, settled_until=today)
+    prepare_day(db, uid, today)
+    set_player(db, uid, settled_until=today)
     db.commit()
 
 
@@ -317,14 +320,14 @@ def counts_on(quest, day):
     return quest["created_day"] <= day and (quest["deleted_from"] is None or quest["deleted_from"] > day)
 
 
-def prepare_day(db, day):
+def prepare_day(db, uid, day):
     """Looks at what was done and missed on `day` and sets up the battle from it."""
-    if db.execute("SELECT 1 FROM pauses WHERE day = ?", (day,)).fetchone():
-        db.execute("INSERT OR REPLACE INTO days (day, planned, done, pause) VALUES (?, 0, 0, 1)", (day,))
+    if db.execute("SELECT 1 FROM pauses WHERE user_id = ? AND day = ?", (uid, day)).fetchone():
+        db.execute("INSERT OR REPLACE INTO days (user_id, day, planned, done, pause) VALUES (?, ?, 0, 0, 1)", (uid, day))
         return
 
     attacks, hits, planned, done = [], [], 0, 0
-    for q in db.execute("SELECT * FROM quests").fetchall():
+    for q in db.execute("SELECT * FROM quests WHERE user_id = ?", (uid,)).fetchall():
         if not counts_on(q, day):
             continue
         w = q["weight"]
@@ -347,8 +350,8 @@ def prepare_day(db, day):
                 attacks.append(q)   # overdue to-dos attack again every day
                 planned += w
 
-    db.execute("INSERT OR REPLACE INTO days (day, planned, done, pause) VALUES (?, ?, ?, 0)",
-               (day, planned, done))
+    db.execute("INSERT OR REPLACE INTO days (user_id, day, planned, done, pause) VALUES (?, ?, ?, ?, 0)",
+               (uid, day, planned, done))
     if not attacks and not hits:
         return
 
@@ -370,35 +373,37 @@ def prepare_day(db, day):
     state = {"attack_i": 0, "turn_i": 0, "shield": None, "blocked": 0,
              "was_hit": False, "log": [], "result": None}
     deadline = datetime.combine(date.fromisoformat(day) + timedelta(days=1), time(BATTLE_DEADLINE_HOUR))
-    db.execute("INSERT OR REPLACE INTO battles (day, status, deadline, plan, state) VALUES (?, 'open', ?, ?, ?)",
-               (day, deadline.isoformat(), json.dumps(plan), json.dumps(state)))
+    db.execute("INSERT OR REPLACE INTO battles (user_id, day, status, deadline, plan, state) VALUES (?, ?, 'open', ?, ?, ?)",
+               (uid, day, deadline.isoformat(), json.dumps(plan), json.dumps(state)))
 
 
 # ---------------------------------------------------------------------------
 # Boss and pet
 # ---------------------------------------------------------------------------
-def boss_hp_for(db, level):
+def boss_hp_for(db, uid, level):
     """Boss HP so that it falls within a week at about 75 % completed quests."""
     per_day = sum(q["weight"] * rhythm.frequency(q["rhythm"], date.today())
-                  for q in db.execute("SELECT * FROM quests WHERE kind = 'daily' AND deleted_from IS NULL"))
+                  for q in db.execute("SELECT * FROM quests WHERE kind = 'daily' AND deleted_from IS NULL AND user_id = ?", (uid,)))
     per_day = max(3, per_day + 1)   # +1 for to-dos
     return max(60, round(7 * per_day * (base_damage(level) + 2) * 0.55))
 
 
-def active_boss(db, day):
+def active_boss(db, uid, day):
     """The boss you fight on game day `day`. Creates a new one if needed."""
-    b = db.execute("SELECT * FROM bosses WHERE status = 'active' ORDER BY id DESC LIMIT 1").fetchone()
+    b = db.execute("SELECT * FROM bosses WHERE user_id = ? AND status = 'active' ORDER BY id DESC LIMIT 1",
+                       (uid,)).fetchone()
     if b and b["end_day"] < day:
         db.execute("UPDATE bosses SET status = 'fled' WHERE id = ?", (b["id"],))
-        event(db, datetime.now(), "event.boss_fled", boss=b["key"])
+        event(db, uid, datetime.now(), "event.boss_fled", boss=b["key"])
         b = None
     if not b:
         key = rng.choice(list(BOSSES))
-        hp = boss_hp_for(db, player(db)["level"])
-        db.execute("INSERT INTO bosses (key, strength, hp_max, hp, start_day, end_day)"
-                   " VALUES (?, ?, ?, ?, ?, ?)",
-                   (key, BOSSES[key]["strength"], hp, hp, day, day_plus(day, 6)))
-        b = db.execute("SELECT * FROM bosses WHERE status = 'active' ORDER BY id DESC LIMIT 1").fetchone()
+        hp = boss_hp_for(db, uid, player(db, uid)["level"])
+        db.execute("INSERT INTO bosses (user_id, key, strength, hp_max, hp, start_day, end_day)"
+                   " VALUES (?, ?, ?, ?, ?, ?, ?)",
+                   (uid, key, BOSSES[key]["strength"], hp, hp, day, day_plus(day, 6)))
+        b = db.execute("SELECT * FROM bosses WHERE user_id = ? AND status = 'active' ORDER BY id DESC LIMIT 1",
+                       (uid,)).fetchone()
     return b
 
 
@@ -407,11 +412,11 @@ def boss_view(b):
     return dict(b) | {"image": BOSSES[b["key"]]["image"]}
 
 
-def care(db, day):
+def care(db, uid, day):
     """The pet's care = completion rate of the 7 days before `day` (0 to 1)."""
     row = db.execute("SELECT SUM(done) AS done, SUM(planned) AS planned FROM days"
-                     " WHERE day < ? AND day >= ? AND planned > 0",
-                     (day, day_plus(day, -7))).fetchone()
+                     " WHERE user_id = ? AND day < ? AND day >= ? AND planned > 0",
+                     (uid, day, day_plus(day, -7))).fetchone()
     if not row["planned"]:
         return 0.5
     return row["done"] / row["planned"]
@@ -421,9 +426,9 @@ def is_sad(p, day):
     return p["sad_until"] is not None and day <= p["sad_until"]
 
 
-def pet_damage(db, day):
-    p = pet(db)
-    factor = max(0.1, care(db, day))
+def pet_damage(db, uid, day):
+    p = pet(db, uid)
+    factor = max(0.1, care(db, uid, day))
     if is_sad(p, day):
         factor *= SAD_FACTOR
     return max(1, round((4 + 2 * p["level"]) * factor))
@@ -437,15 +442,16 @@ def read_plan(battle):
     return json.loads(battle["plan"])
 
 
-def max_damage(db, level, plan):
+def max_damage(db, uid, level, plan):
     """Highest damage of one turn (slider exactly in the middle, full HP)."""
     if not plan["turns"]:
         return 0
-    return (base_damage(level) + weapon_bonus(db)) * plan["budget"] / plan["turns"]
+    return (base_damage(level) + weapon_bonus(db, uid)) * plan["budget"] / plan["turns"]
 
 
-def open_battle(db):
-    return db.execute("SELECT * FROM battles WHERE status = 'open' ORDER BY day LIMIT 1").fetchone()
+def open_battle(db, uid):
+    return db.execute("SELECT * FROM battles WHERE user_id = ? AND status = 'open' ORDER BY day LIMIT 1",
+                      (uid,)).fetchone()
 
 
 def fatigue(hp):
@@ -458,18 +464,18 @@ def info(key, **params):
     return {"who": "info", "damage": 0, **msg(key, **params)}
 
 
-def battle_turn(db, now, action, quality=0.0, inventory_id=None):
+def battle_turn(db, uid, now, action, quality=0.0, inventory_id=None):
     """One turn: you (attack, item or continue), then your pet, then the boss.
     `quality` comes from the slider: 1.0 = exactly in the middle, 0.15 = missed."""
-    b = open_battle(db)
+    b = open_battle(db, uid)
     if not b:
         raise GameError("error.no_battle")
     plan, st = read_plan(b), json.loads(b["state"])
     messages = []
     day = b["day"]
-    boss = active_boss(db, day)
+    boss = active_boss(db, uid, day)
     boss_hp = boss["hp"]
-    p = player(db)
+    p = player(db, uid)
     hp = p["hp"]
     turns_left = plan["turns"] - st["turn_i"]
 
@@ -479,20 +485,20 @@ def battle_turn(db, now, action, quality=0.0, inventory_id=None):
             raise GameError("error.no_turns_left")
         st["turn_i"] += 1
         q = min(1.0, max(0.0, float(quality)))
-        damage = round(max_damage(db, p["level"], plan) * q * fatigue(hp))
+        damage = round(max_damage(db, uid, p["level"], plan) * q * fatigue(hp))
         boss_hp -= damage
         key = "battle.you_hit" if plan["budget"] else "battle.no_strength"
         messages.append({"who": "you", "damage": damage, "quality": q, **msg(key, damage=damage)})
-        if pet(db) and boss_hp > 0:
-            pd = pet_damage(db, day)
+        if pet(db, uid) and boss_hp > 0:
+            pd = pet_damage(db, uid, day)
             boss_hp -= pd
-            messages.append({"who": "pet", "damage": pd, **msg("battle.pet_bites", damage=pd, **pet_params(pet(db)))})
+            messages.append({"who": "pet", "damage": pd, **msg("battle.pet_bites", damage=pd, **pet_params(pet(db, uid)))})
     elif action == "item":
-        m = use_item(db, now, inventory_id, st)
+        m = use_item(db, uid, now, inventory_id, st)
         if turns_left > 0:
             st["turn_i"] += 1   # an item costs your turn
         messages.append({"who": "you", "damage": 0, **m})
-        hp = player(db)["hp"]
+        hp = player(db, uid)["hp"]
     elif action == "continue":
         if turns_left > 0:
             raise GameError("error.turns_left")
@@ -501,8 +507,8 @@ def battle_turn(db, now, action, quality=0.0, inventory_id=None):
 
     db.execute("UPDATE bosses SET hp = ? WHERE id = ?", (max(0, boss_hp), boss["id"]))
     if boss_hp <= 0:
-        boss_defeated(db, now, boss, messages)
-        return end_battle(db, now, b, plan, st, "victory", messages)
+        boss_defeated(db, uid, now, boss, messages)
+        return end_battle(db, uid, now, b, plan, st, "victory", messages)
 
     # --- 2. The boss's turn ---
     if st["attack_i"] < len(plan["attacks"]):
@@ -514,7 +520,7 @@ def battle_turn(db, now, action, quality=0.0, inventory_id=None):
             messages.append({"who": "boss", "damage": 0,
                              **msg("battle.joker_blocks", boss=boss["key"], quest=attack["title"])})
         else:
-            damage = raw * (1 - protection_percent(db) / 100)
+            damage = raw * (1 - protection_percent(db, uid) / 100)
             if st["shield"] == "half":
                 damage /= 2
             damage = max(1, round(damage))
@@ -522,24 +528,24 @@ def battle_turn(db, now, action, quality=0.0, inventory_id=None):
             st["was_hit"] = True
             messages.append({"who": "boss", "damage": damage,
                              **msg("battle.boss_hits", boss=boss["key"], quest=attack["title"], damage=damage)})
-            wear(db, now, damage, messages)
+            wear(db, uid, now, damage, messages)
         st["shield"] = None
-        set_player(db, hp=max(0, hp))
+        set_player(db, uid, hp=max(0, hp))
         if hp <= 0:
-            return end_battle(db, now, b, plan, st, "death", messages)
+            return end_battle(db, uid, now, b, plan, st, "death", messages)
 
     finished = st["attack_i"] >= len(plan["attacks"]) and st["turn_i"] >= plan["turns"]
     if finished:
-        return end_battle(db, now, b, plan, st, "normal", messages)
+        return end_battle(db, uid, now, b, plan, st, "normal", messages)
     st["log"] = (st["log"] + [msg(m["key"], **m["params"]) for m in messages])[-30:]
-    db.execute("UPDATE battles SET state = ? WHERE day = ?", (json.dumps(st), day))
+    db.execute("UPDATE battles SET state = ? WHERE user_id = ? AND day = ?", (json.dumps(st), uid, day))
     db.commit()
     return {"messages": messages, "over": False}
 
 
-def wear(db, now, damage, messages):
+def wear(db, uid, now, damage, messages):
     """A random equipped armor piece takes part of the hit."""
-    pieces = [r for r in equipped(db, "armor") if r["durability"] > 0]
+    pieces = [r for r in equipped(db, uid, "armor") if r["durability"] > 0]
     if not pieces:
         return
     piece = rng.choice(pieces)
@@ -547,94 +553,95 @@ def wear(db, now, damage, messages):
     db.execute("UPDATE inventory SET durability = ? WHERE id = ?", (new, piece["id"]))
     if new == 0:
         messages.append(info("battle.broken", item=piece["item"]))
-        event(db, now, "event.broken", item=piece["item"])
+        event(db, uid, now, "event.broken", item=piece["item"])
 
 
-def boss_defeated(db, now, boss, messages):
+def boss_defeated(db, uid, now, boss, messages):
     db.execute("UPDATE bosses SET status = 'defeated', hp = 0 WHERE id = ?", (boss["id"],))
     found = [msg("battle.boss_defeated", boss=boss["key"], xp=BOSS_WIN_XP, gold=BOSS_WIN_GOLD)]
-    event(db, now, "event.boss_defeated", boss=boss["key"])
-    set_player(db, gold=player(db)["gold"] + BOSS_WIN_GOLD)
-    give_xp(db, now, BOSS_WIN_XP, found)
-    drop(db, now, "boss", found)
-    if not pet(db):
+    event(db, uid, now, "event.boss_defeated", boss=boss["key"])
+    set_player(db, uid, gold=player(db, uid)["gold"] + BOSS_WIN_GOLD)
+    give_xp(db, uid, now, BOSS_WIN_XP, found)
+    drop(db, uid, now, "boss", found)
+    if not pet(db, uid):
         species = rng.choice(PETS)
-        db.execute("INSERT INTO pet (id, species) VALUES (1, ?)", (species,))
+        db.execute("INSERT INTO pet (user_id, species) VALUES (?, ?)", (uid, species))
         found.append(msg("battle.egg_hatched", species=species))
-        event(db, now, "event.pet_hatched", species=species)
+        event(db, uid, now, "event.pet_hatched", species=species)
     messages.extend({"who": "info", "damage": 0, **m} for m in found)
 
 
-def death(db, now, battle_day, messages):
-    p = player(db)
+def death(db, uid, now, battle_day, messages):
+    p = player(db, uid)
     new_level = max(1, p["level"] - 1)
     lost = [msg("battle.you_died", level=new_level)]
-    set_player(db, level=new_level, xp=0, gold=p["gold"] // 2, streak=0, hp=HP_MAX,
+    set_player(db, uid, level=new_level, xp=0, gold=p["gold"] // 2, streak=0, hp=HP_MAX,
                died_on=game_day(now).isoformat())
-    pt = pet(db)
+    pt = pet(db, uid)
     if pt:
-        days = 1 + round(3 * (1 - care(db, battle_day)))   # 1 day with the best care, 4 with bad care
-        db.execute("UPDATE pet SET sad_until = ? WHERE id = 1", (day_plus(battle_day, days),))
+        days = 1 + round(3 * (1 - care(db, uid, battle_day)))   # 1 day with the best care, 4 with bad care
+        db.execute("UPDATE pet SET sad_until = ? WHERE user_id = ?", (day_plus(battle_day, days), uid))
         lost.append(msg("battle.pet_sad", days=days, **pet_params(pt)))
-    items = db.execute("SELECT * FROM inventory").fetchall()
+    items = db.execute("SELECT * FROM inventory WHERE user_id = ?", (uid,)).fetchall()
     if items and rng.random() < DEATH_ITEM_LOSS_CHANCE:
         gone = rng.choice(items)
         db.execute("DELETE FROM inventory WHERE id = ?", (gone["id"],))
         lost.append(msg("battle.item_lost", item=gone["item"]))
-    event(db, now, "event.died")
+    event(db, uid, now, "event.died")
     messages.extend({"who": "info", "damage": 0, **m} for m in lost)
 
 
-def end_battle(db, now, b, plan, st, result, messages):
+def end_battle(db, uid, now, b, plan, st, result, messages):
     if result == "death":
-        death(db, now, b["day"], messages)
+        death(db, uid, now, b["day"], messages)
     else:
-        p = player(db)
+        p = player(db, uid)
         # The streak only holds if not a single attack got through (jokers count as blocked).
         if plan["planned"] > 0:
             if st["blocked"] == len(plan["attacks"]):
                 streak = p["streak"] + 1
-                set_player(db, streak=streak, best_streak=max(streak, p["best_streak"]))
+                set_player(db, uid, streak=streak, best_streak=max(streak, p["best_streak"]))
                 extra = [msg("battle.streak", days=streak)]
                 if streak in STREAK_MILESTONES:
-                    drop(db, now, "streak", extra)
+                    drop(db, uid, now, "streak", extra)
                 messages.extend({"who": "info", "damage": 0, **m} for m in extra)
             elif p["streak"] > 0:
-                set_player(db, streak=0)
+                set_player(db, uid, streak=0)
                 messages.append(info("battle.streak_broken", days=p["streak"]))
         if not plan["attacks"]:
-            set_player(db, hp=min(HP_MAX, player(db)["hp"] + HEAL_GOOD_DAY))
+            set_player(db, uid, hp=min(HP_MAX, player(db, uid)["hp"] + HEAL_GOOD_DAY))
             messages.append(info("battle.good_day", hp=HEAL_GOOD_DAY))
     st["result"] = result
     st["log"] = (st["log"] + [msg(m["key"], **m["params"]) for m in messages])[-30:]
-    db.execute("UPDATE battles SET status = 'done', state = ? WHERE day = ?", (json.dumps(st), b["day"]))
-    event(db, now, "event.battle_over", day=b["day"], result=result)
+    db.execute("UPDATE battles SET status = 'done', state = ? WHERE user_id = ? AND day = ?",
+               (json.dumps(st), uid, b["day"]))
+    event(db, uid, now, "event.battle_over", day=b["day"], result=result)
     db.commit()
     return {"messages": messages, "over": True, "result": result}
 
 
-def auto_battles(db, now):
+def auto_battles(db, uid, now):
     """Battles whose deadline has passed run on their own with weak hits."""
     while True:
-        b = open_battle(db)
+        b = open_battle(db, uid)
         if not b or now.isoformat() < b["deadline"]:
             return
         result = {"over": False}
         while not result["over"]:
             st, plan = json.loads(b["state"]), read_plan(b)
             action = "attack" if st["turn_i"] < plan["turns"] else "continue"
-            result = battle_turn(db, now, action, AUTO_BATTLE_HIT)
-            b = db.execute("SELECT * FROM battles WHERE day = ?", (b["day"],)).fetchone()
-        event(db, now, "event.auto_battle", day=b["day"])
+            result = battle_turn(db, uid, now, action, AUTO_BATTLE_HIT)
+            b = db.execute("SELECT * FROM battles WHERE user_id = ? AND day = ?", (uid, b["day"])).fetchone()
+        event(db, uid, now, "event.auto_battle", day=b["day"])
         db.commit()
 
 
 # ---------------------------------------------------------------------------
 # Using items, shop, pause
 # ---------------------------------------------------------------------------
-def use_item(db, now, inventory_id, battle_state=None):
+def use_item(db, uid, now, inventory_id, battle_state=None):
     """Uses a consumable. Joker and half shield only work in battle."""
-    row = db.execute("SELECT * FROM inventory WHERE id = ?", (inventory_id,)).fetchone()
+    row = db.execute("SELECT * FROM inventory WHERE id = ? AND user_id = ?", (inventory_id, uid)).fetchone()
     if not row:
         raise GameError("error.item_not_found")
     item = ITEMS[row["item"]]
@@ -642,11 +649,11 @@ def use_item(db, now, inventory_id, battle_state=None):
         raise GameError("error.cannot_use")
     effect = item["effect"]
     if effect == "heal":
-        hp = min(HP_MAX, player(db)["hp"] + item["value"])
-        set_player(db, hp=hp)
+        hp = min(HP_MAX, player(db, uid)["hp"] + item["value"])
+        set_player(db, uid, hp=hp)
         result = msg("msg.healed", item=row["item"], hp=hp)
     elif effect == "repair":
-        pieces = sorted(equipped(db, "armor"), key=lambda r: r["durability"])
+        pieces = sorted(equipped(db, uid, "armor"), key=lambda r: r["durability"])
         if not pieces or pieces[0]["durability"] >= 100:
             raise GameError("error.nothing_to_repair")
         new = min(100, pieces[0]["durability"] + item["value"])
@@ -666,47 +673,52 @@ def use_item(db, now, inventory_id, battle_state=None):
     return result
 
 
-def buy(db, now, item_key):
+def buy(db, uid, now, item_key):
     item = ITEMS.get(item_key)
     if not item or "price" not in item:
         raise GameError("error.not_in_shop")
-    p = player(db)
+    p = player(db, uid)
     if p["gold"] < item["price"]:
         raise GameError("error.not_enough_gold")
-    set_player(db, gold=p["gold"] - item["price"])
-    db.execute("INSERT INTO inventory (item) VALUES (?)", (item_key,))
+    set_player(db, uid, gold=p["gold"] - item["price"])
+    db.execute("INSERT INTO inventory (user_id, item) VALUES (?, ?)", (uid, item_key))
     db.commit()
 
 
-def add_reward(db, title, price):
+def add_reward(db, uid, title, price):
     title, price = (title or "").strip(), int(price or 0)
     if not title or price < 1:
         raise GameError("error.reward_invalid")
-    db.execute("INSERT INTO rewards (title, price) VALUES (?, ?)", (title, price))
+    db.execute("INSERT INTO rewards (user_id, title, price) VALUES (?, ?, ?)", (uid, title, price))
     db.commit()
 
 
-def buy_reward(db, now, reward_id):
-    r = db.execute("SELECT * FROM rewards WHERE id = ?", (reward_id,)).fetchone()
+def buy_reward(db, uid, now, reward_id):
+    r = db.execute("SELECT * FROM rewards WHERE id = ? AND user_id = ?", (reward_id, uid)).fetchone()
     if not r:
         raise GameError("error.reward_not_found")
-    p = player(db)
+    p = player(db, uid)
     if p["gold"] < r["price"]:
         raise GameError("error.not_enough_gold")
-    set_player(db, gold=p["gold"] - r["price"])
-    event(db, now, "event.reward_bought", title=r["title"], price=r["price"])
+    set_player(db, uid, gold=p["gold"] - r["price"])
+    event(db, uid, now, "event.reward_bought", title=r["title"], price=r["price"])
     db.commit()
 
 
-def rename_pet(db, name):
+def delete_reward(db, uid, reward_id):
+    db.execute("DELETE FROM rewards WHERE id = ? AND user_id = ?", (reward_id, uid))
+    db.commit()
+
+
+def rename_pet(db, uid, name):
     name = (name or "").strip()[:30]
     if not name:
         raise GameError("error.name_missing")
-    db.execute("UPDATE pet SET name = ? WHERE id = 1", (name,))
+    db.execute("UPDATE pet SET name = ? WHERE user_id = ?", (name, uid))
     db.commit()
 
 
-def set_pause(db, now, day, on=True):
+def set_pause(db, uid, now, day, on=True):
     """Sick or on holiday: only for coming days, never in hindsight."""
     date.fromisoformat(day)
     today = game_day(now)
@@ -715,18 +727,19 @@ def set_pause(db, now, day, on=True):
     if day > (today + timedelta(days=PAUSE_MAX_DAYS_AHEAD)).isoformat():
         raise GameError("error.pause_too_far", days=PAUSE_MAX_DAYS_AHEAD)
     if on:
-        db.execute("INSERT OR IGNORE INTO pauses (day) VALUES (?)", (day,))
+        db.execute("INSERT OR IGNORE INTO pauses (user_id, day) VALUES (?, ?)", (uid, day))
     else:
-        db.execute("DELETE FROM pauses WHERE day = ?", (day,))
+        db.execute("DELETE FROM pauses WHERE user_id = ? AND day = ?", (uid, day))
     db.commit()
 
 
 # ---------------------------------------------------------------------------
 # Overviews for the app and Home Assistant
 # ---------------------------------------------------------------------------
-def visible_quests(db, today):
+def visible_quests(db, uid, today):
     result = []
-    for q in db.execute("SELECT * FROM quests WHERE deleted_from IS NULL ORDER BY kind, weight DESC, id"):
+    for q in db.execute("SELECT * FROM quests WHERE user_id = ? AND deleted_from IS NULL"
+                         " ORDER BY kind, weight DESC, id", (uid,)):
         if q["kind"] == "todo" and q["done_day"] and q["done_day"] < today:
             continue   # hide old completed to-dos
         d = dict(q)
@@ -743,19 +756,19 @@ def inventory_view(rows):
     return [dict(r) | {"info": ITEMS[r["item"]]} for r in rows]
 
 
-def state(db, now):
+def state(db, uid, now):
     """Everything the app needs for its screens."""
     today = game_day(now).isoformat()
-    p = dict(player(db))
+    p = dict(player(db, uid))
     p.update(hp_max=HP_MAX, xp_needed=xp_needed(p["level"]),
-             attack=base_damage(p["level"]) + weapon_bonus(db), protection=protection_percent(db))
-    pt = pet(db)
+             attack=base_damage(p["level"]) + weapon_bonus(db, uid), protection=protection_percent(db, uid))
+    pt = pet(db, uid)
     if pt:
         pt = dict(pt)
-        pt.update(care=round(care(db, today) * 100), sad=is_sad(pt, today))
-    boss = active_boss(db, today)
+        pt.update(care=round(care(db, uid, today) * 100), sad=is_sad(pt, today))
+    boss = active_boss(db, uid, today)
     db.commit()
-    b = open_battle(db)
+    b = open_battle(db, uid)
     return {
         "today": today,
         "day_change_hour": DAY_CHANGE_HOUR,
@@ -765,25 +778,26 @@ def state(db, now):
         "boss": boss_view(boss),
         "battle_open": b is not None,
         "battle_deadline": b["deadline"] if b else None,
-        "quests": visible_quests(db, today),
-        "inventory": inventory_view(db.execute("SELECT * FROM inventory ORDER BY item")),
+        "quests": visible_quests(db, uid, today),
+        "inventory": inventory_view(db.execute("SELECT * FROM inventory WHERE user_id = ? ORDER BY item", (uid,))),
         "shop": [{"key": k, **v} for k, v in ITEMS.items() if "price" in v],
-        "rewards": [dict(r) for r in db.execute("SELECT * FROM rewards ORDER BY price")],
-        "pauses": [r["day"] for r in db.execute("SELECT day FROM pauses WHERE day > ? ORDER BY day", (today,))],
+        "rewards": [dict(r) for r in db.execute("SELECT * FROM rewards WHERE user_id = ? ORDER BY price", (uid,))],
+        "pauses": [r["day"] for r in db.execute("SELECT day FROM pauses WHERE user_id = ? AND day > ? ORDER BY day",
+                                                 (uid, today))],
         "events": [{"time": e["time"], "key": e["key"], "params": json.loads(e["params"])}
-                   for e in db.execute("SELECT * FROM events ORDER BY id DESC LIMIT 30")],
+                   for e in db.execute("SELECT * FROM events WHERE user_id = ? ORDER BY id DESC LIMIT 30", (uid,))],
     }
 
 
-def battle_view(db, now):
-    b = open_battle(db)
+def battle_view(db, uid, now):
+    b = open_battle(db, uid)
     if not b:
         return None
     plan, st = read_plan(b), json.loads(b["state"])
-    p = player(db)
-    boss = active_boss(db, b["day"])
+    p = player(db, uid)
+    boss = active_boss(db, uid, b["day"])
     db.commit()
-    pt = pet(db)
+    pt = pet(db, uid)
     return {
         "day": b["day"],
         "deadline": b["deadline"],
@@ -792,26 +806,26 @@ def battle_view(db, now):
         "turns": plan["turns"],
         "perfect": not plan["attacks"],
         "budget": plan["budget"],
-        "max_damage": round(max_damage(db, p["level"], plan)),
+        "max_damage": round(max_damage(db, uid, p["level"], plan)),
         "shield": st["shield"],
         "log": st["log"],
         "player": {"hp": p["hp"], "hp_max": HP_MAX, "level": p["level"], "fatigue": round(fatigue(p["hp"]), 2)},
         "boss": {k: v for k, v in boss_view(boss).items() if k in ("key", "image", "hp", "hp_max")},
         "pet": ({"name": pt["name"], "species": pt["species"], "sad": is_sad(pt, b["day"])} if pt else None),
-        "items": [i for i in inventory_view(db.execute("SELECT * FROM inventory"))
+        "items": [i for i in inventory_view(db.execute("SELECT * FROM inventory WHERE user_id = ?", (uid,)))
                   if i["info"]["type"] == "consumable"],
     }
 
 
-def ha_status(db, now):
+def ha_status(db, uid, now):
     """Compact values for Home Assistant sensors."""
     today = game_day(now).isoformat()
-    p = player(db)
-    quests = visible_quests(db, today)
+    p = player(db, uid)
+    quests = visible_quests(db, uid, today)
     open_quests = [q for q in quests if q["due_today"] and not q["done"]
                    and (q["kind"] == "daily" or (q["due"] and q["due"] <= today))]
-    pt = pet(db)
-    boss = active_boss(db, today)
+    pt = pet(db, uid)
+    boss = active_boss(db, uid, today)
     db.commit()
     return {
         "level": p["level"], "xp": p["xp"], "xp_needed": xp_needed(p["level"]),
@@ -821,23 +835,23 @@ def ha_status(db, now):
         "open_titles": [q["title"] for q in open_quests],
         "overdue": sum(1 for q in quests if q["overdue"]),
         "day_closed": p["settled_until"] >= today,
-        "battle_open": open_battle(db) is not None,
+        "battle_open": open_battle(db, uid) is not None,
         "died_today": p["died_on"] == today,
-        "pause_today": db.execute("SELECT 1 FROM pauses WHERE day = ?", (today,)).fetchone() is not None,
+        "pause_today": db.execute("SELECT 1 FROM pauses WHERE user_id = ? AND day = ?", (uid, today)).fetchone() is not None,
         "boss": boss["key"], "boss_hp": boss["hp"], "boss_hp_max": boss["hp_max"],
         "pet": (pt["name"] or pt["species"]) if pt else None,
         "pet_sad": bool(pt and is_sad(pt, today)),
-        "care": round(care(db, today) * 100),
+        "care": round(care(db, uid, today) * 100),
     }
 
 
-def ha_complete(db, now, quest_id=None, title=None):
+def ha_complete(db, uid, now, quest_id=None, title=None):
     """For Home Assistant: check off by id or title. Doing it twice does no harm."""
     if quest_id is None:
         today = game_day(now).isoformat()
-        found = [q for q in visible_quests(db, today)
+        found = [q for q in visible_quests(db, uid, today)
                  if q["title"].casefold() == (title or "").strip().casefold() and not q["done"]]
         if not found:
             raise GameError("error.no_open_quest", title=title)
         quest_id = found[0]["id"]
-    return check_quest(db, now, quest_id, done=True)
+    return check_quest(db, uid, now, quest_id, done=True)

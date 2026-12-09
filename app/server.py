@@ -7,12 +7,13 @@ Then in the browser: http://localhost:8080
 What this file does:
   1. Serve the files from static/ (the app in the browser)
   2. Provide the API under /api/... (JSON in, JSON out)
-  3. Check the login (password cookie for the app, token for Home Assistant)
-The game rules live in game.py.
+  3. Check the login (name + password for the app, token for Home Assistant)
+The game rules live in game.py, accounts in accounts.py.
 
 Settings via environment variables:
-  KW_PASSWORD       password for the app (required)
+  KW_PASSWORD       password of the first account "admin", only used while no account exists yet
   KW_HA_TOKEN       token for Home Assistant (empty = HA API off)
+  KW_HA_USER        whose game Home Assistant sees and changes (account name, default: admin)
   KW_DATA           folder for the database (default: data)
   KW_PORT           port (default: 8080)
   KW_COOKIE_SECURE  1 = cookie only over HTTPS (default), 0 for local tests
@@ -33,6 +34,7 @@ from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+import accounts
 import db as database
 import game
 import rhythm
@@ -40,6 +42,7 @@ import rhythm
 DATA = Path(os.environ.get("KW_DATA", "data"))
 PASSWORD = os.environ.get("KW_PASSWORD", "")
 HA_TOKEN = os.environ.get("KW_HA_TOKEN", "")
+HA_USER = os.environ.get("KW_HA_USER", "admin")
 PORT = int(os.environ.get("KW_PORT", "8080"))
 COOKIE_SECURE = os.environ.get("KW_COOKIE_SECURE", "1") == "1"
 STATIC = (Path(__file__).parent / "static").resolve()
@@ -48,6 +51,7 @@ SESSION_SECONDS = 90 * 24 * 3600   # stay logged in for 90 days
 DATA.mkdir(parents=True, exist_ok=True)
 DB = database.connect(DATA / "kwesto.db")
 LOCK = threading.Lock()            # only one request at a time touches the database
+accounts.ensure_first_admin(DB, PASSWORD)   # very first start: account "admin" (does nothing later)
 
 # Secret key for signing the login cookies. Created once and stored.
 _key_file = DATA / "session_key"
@@ -63,44 +67,51 @@ mimetypes.add_type("text/javascript", ".js")
 # ---------------------------------------------------------------------------
 # Login
 # ---------------------------------------------------------------------------
-def create_session():
-    expires = str(int(time.time()) + SESSION_SECONDS)
-    signature = hmac.new(KEY, expires.encode(), hashlib.sha256).hexdigest()
-    return f"{expires}.{signature}"
+# The cookie is "account id.expiry time.signature". The signature (HMAC) is made with the
+# secret KEY, so nobody can change the id to log in as someone else.
+def sign(text):
+    return hmac.new(KEY, text.encode(), hashlib.sha256).hexdigest()
 
 
-def session_valid(value):
+def create_session(uid):
+    content = f"{uid}.{int(time.time()) + SESSION_SECONDS}"
+    return f"{content}.{sign(content)}"
+
+
+def session_uid(value):
+    """The account id from a valid cookie, otherwise None (also for old cookies from before accounts)."""
     try:
-        expires, signature = value.split(".", 1)
-        correct = hmac.new(KEY, expires.encode(), hashlib.sha256).hexdigest()
-        return hmac.compare_digest(signature, correct) and int(expires) > time.time()
+        uid, expires, signature = value.split(".")
+        if hmac.compare_digest(signature, sign(f"{uid}.{expires}")) and int(expires) > time.time():
+            return int(uid)
     except (ValueError, AttributeError):
-        return False
+        pass
+    return None
 
 
 # ---------------------------------------------------------------------------
 # API: every function gets (db, now, data, groups) and returns a dictionary.
 # data = JSON from the request, groups = parts of the address (e.g. the quest id)
 # ---------------------------------------------------------------------------
-def api_state(db, now, data, g):
-    return game.state(db, now)
+def api_state(db, uid, now, data, g):
+    return game.state(db, uid, now) | {"account": accounts.view(accounts.get(db, uid))}
 
 
-def api_battle(db, now, data, g):
-    return {"battle": game.battle_view(db, now)}
+def api_battle(db, uid, now, data, g):
+    return {"battle": game.battle_view(db, uid, now)}
 
 
-def api_battle_turn(db, now, data, g):
-    return game.battle_turn(db, now, data.get("action"), data.get("quality", 0), data.get("item"))
+def api_battle_turn(db, uid, now, data, g):
+    return game.battle_turn(db, uid, now, data.get("action"), data.get("quality", 0), data.get("item"))
 
 
-def api_quest_new(db, now, data, g, source="app"):
-    new_id = game.add_quest(db, now, data.get("title"), data.get("kind", "todo"), data.get("weight", 2),
+def api_quest_new(db, uid, now, data, g, source="app"):
+    new_id = game.add_quest(db, uid, now, data.get("title"), data.get("kind", "todo"), data.get("weight", 2),
                             data.get("rhythm") or "* * *", data.get("due"), source, data.get("start"))
     return {"id": new_id}
 
 
-def api_rhythm(db, now, data, g):
+def api_rhythm(db, uid, now, data, g):
     """Preview for the form: is the expression valid, when are the next dates?"""
     start = data.get("start") or game.game_day(now).isoformat()
     try:
@@ -111,74 +122,95 @@ def api_rhythm(db, now, data, g):
             "upcoming": [d.isoformat() for d in dates]}
 
 
-def api_check(db, now, data, g):
-    return {"messages": game.check_quest(db, now, int(g[0]))}
+def api_check(db, uid, now, data, g):
+    return {"messages": game.check_quest(db, uid, now, int(g[0]))}
 
 
-def api_delete(db, now, data, g):
-    game.delete_quest(db, now, int(g[0]))
+def api_delete(db, uid, now, data, g):
+    game.delete_quest(db, uid, now, int(g[0]))
     return {}
 
 
-def api_close_day(db, now, data, g):
-    game.close_day(db, now)
+def api_close_day(db, uid, now, data, g):
+    game.close_day(db, uid, now)
     return {}
 
 
-def api_item_use(db, now, data, g):
-    return {"messages": [game.use_item(db, now, int(g[0]))]}
+def api_item_use(db, uid, now, data, g):
+    return {"messages": [game.use_item(db, uid, now, int(g[0]))]}
 
 
-def api_item_equip(db, now, data, g):
-    game.equip(db, now, int(g[0]))
+def api_item_equip(db, uid, now, data, g):
+    game.equip(db, uid, now, int(g[0]))
     return {}
 
 
-def api_shop_buy(db, now, data, g):
-    game.buy(db, now, g[0])
+def api_shop_buy(db, uid, now, data, g):
+    game.buy(db, uid, now, g[0])
     return {}
 
 
-def api_reward_new(db, now, data, g):
-    game.add_reward(db, data.get("title"), data.get("price"))
+def api_reward_new(db, uid, now, data, g):
+    game.add_reward(db, uid, data.get("title"), data.get("price"))
     return {}
 
 
-def api_reward_buy(db, now, data, g):
-    game.buy_reward(db, now, int(g[0]))
+def api_reward_buy(db, uid, now, data, g):
+    game.buy_reward(db, uid, now, int(g[0]))
     return {}
 
 
-def api_reward_delete(db, now, data, g):
-    db.execute("DELETE FROM rewards WHERE id = ?", (int(g[0]),))
-    db.commit()
+def api_reward_delete(db, uid, now, data, g):
+    game.delete_reward(db, uid, int(g[0]))
     return {}
 
 
-def api_pause(db, now, data, g):
-    game.set_pause(db, now, data.get("day", ""), bool(data.get("on", True)))
+def api_pause(db, uid, now, data, g):
+    game.set_pause(db, uid, now, data.get("day", ""), bool(data.get("on", True)))
     return {}
 
 
-def api_pet_name(db, now, data, g):
-    game.rename_pet(db, data.get("name"))
+def api_pet_name(db, uid, now, data, g):
+    game.rename_pet(db, uid, data.get("name"))
     return {}
 
 
-def api_ha_status(db, now, data, g):
-    return game.ha_status(db, now)
+def api_settings(db, uid, now, data, g):
+    if "language" in data:
+        accounts.set_language(db, uid, data["language"])
+    return {}
 
 
-def api_ha_quest(db, now, data, g):
-    return api_quest_new(db, now, data, g, source="ha")
+def api_accounts(db, uid, now, data, g):
+    return {"accounts": accounts.overview(db)}
 
 
-def api_ha_complete(db, now, data, g):
-    return {"messages": game.ha_complete(db, now, data.get("id"), data.get("title"))}
+def api_account_new(db, uid, now, data, g):
+    new_id = accounts.create(db, data.get("name"), data.get("password"), data.get("role", "user"))
+    game.settle(db, new_id, now)   # creates the hero right away
+    return {"id": new_id}
 
 
-# (method, address as a regular expression, function, who may call it: "app" or "ha")
+def api_ha_status(db, uid, now, data, g):
+    return game.ha_status(db, uid, now)
+
+
+def api_ha_quest(db, uid, now, data, g):
+    return api_quest_new(db, uid, now, data, g, source="ha")
+
+
+def api_ha_complete(db, uid, now, data, g):
+    return {"messages": game.ha_complete(db, uid, now, data.get("id"), data.get("title"))}
+
+
+# (method, address as a regular expression, function, who may call it)
+#   "app"    any logged-in account
+#   "admin"  logged-in accounts with the role admin
+#   "ha"     Home Assistant with its token (plays the game of KW_HA_USER)
 ROUTES = [
+    ("POST", r"/api/settings", api_settings, "app"),
+    ("GET", r"/api/accounts", api_accounts, "admin"),
+    ("POST", r"/api/accounts", api_account_new, "admin"),
     ("GET", r"/api/state", api_state, "app"),
     ("GET", r"/api/battle", api_battle, "app"),
     ("POST", r"/api/battle/turn", api_battle_turn, "app"),
@@ -244,11 +276,12 @@ class Handler(BaseHTTPRequestHandler):
         return data if isinstance(data, dict) else {}
 
     def logged_in(self):
+        """The id of the logged-in account, or None."""
         for part in (self.headers.get("Cookie") or "").split(";"):
             name, _, value = part.strip().partition("=")
-            if name == "kw_session" and session_valid(value):
-                return True
-        return False
+            if name == "kw_session":
+                return session_uid(value)
+        return None
 
     def ha_allowed(self):
         header = self.headers.get("Authorization") or ""
@@ -281,21 +314,33 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/logout" and method == "POST":
             return self.respond(200, {}, headers={"Set-Cookie": self.cookie("", 0)})
         if path == "/api/logged-in":
-            return self.respond(200, {"logged_in": self.logged_in()})
+            with LOCK:
+                uid = self.logged_in()
+                return self.respond(200, {"logged_in": bool(uid and accounts.get(DB, uid))})
 
         for r_method, pattern, function, who in ROUTES:
             match = re.fullmatch(pattern, path)
             if r_method != method or not match:
                 continue
-            if who == "app" and not self.logged_in():
-                return self.error(401, "error.login_required")
-            if who == "ha" and not self.ha_allowed():
-                return self.error(401, "error.bad_token")
-            data = self.read_json() if method == "POST" else {}
             with LOCK:
+                # Whose game is it? For the app: the account from the cookie. For HA: KW_HA_USER.
+                if who == "ha":
+                    if not self.ha_allowed():
+                        return self.error(401, "error.bad_token")
+                    account = accounts.find(DB, HA_USER)
+                    if not account:
+                        return self.error(400, "error.ha_user_missing", name=HA_USER)
+                else:
+                    uid = self.logged_in()
+                    account = uid and accounts.get(DB, uid)   # None if the account no longer exists
+                    if not account:
+                        return self.error(401, "error.login_required")
+                    if who == "admin" and not accounts.may(account, "admin"):
+                        return self.error(403, "error.admin_only")
+                data = self.read_json() if method == "POST" else {}
                 now = datetime.now()
-                game.settle(DB, now)          # settle past days first
-                result = function(DB, now, data, match.groups())
+                game.settle(DB, account["id"], now)          # settle past days first
+                result = function(DB, account["id"], now, data, match.groups())
             return self.respond(200, {"ok": True, **result})
         self.error(404, "error.not_found")
 
@@ -305,10 +350,12 @@ class Handler(BaseHTTPRequestHandler):
 
     def login(self):
         data = self.read_json()
-        if PASSWORD and hmac.compare_digest(str(data.get("password", "")).encode(), PASSWORD.encode()):
+        with LOCK:
+            uid = accounts.log_in(DB, data.get("name"), data.get("password"))
+        if uid:
             return self.respond(200, {"ok": True},
-                                headers={"Set-Cookie": self.cookie(create_session(), SESSION_SECONDS)})
-        time.sleep(1.5)   # slows down password guessing
+                                headers={"Set-Cookie": self.cookie(create_session(uid), SESSION_SECONDS)})
+        time.sleep(1.5)   # slows down password guessing (outside the LOCK, so others don't wait)
         self.error(401, "error.wrong_password")
 
     def file(self, path):
@@ -327,12 +374,14 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def main():
-    if not PASSWORD:
-        print("WARNING: KW_PASSWORD is not set, nobody can log in.", flush=True)
+    with LOCK:
+        uids = accounts.all_ids(DB)
+        for uid in uids:   # catch up on the days the server was off, for every account
+            game.settle(DB, uid, datetime.now())
+    if not uids:
+        print("WARNING: no account yet and KW_PASSWORD is not set, nobody can log in.", flush=True)
     if not HA_TOKEN:
         print("Note: KW_HA_TOKEN is not set, the Home Assistant API is off.", flush=True)
-    with LOCK:
-        game.settle(DB, datetime.now())
     try:
         # Creating the server takes the port; only then is it really running.
         server = ThreadingHTTPServer(("0.0.0.0", PORT), Handler)

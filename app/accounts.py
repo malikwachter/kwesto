@@ -1,0 +1,118 @@
+"""Accounts: who may log in, with which role, and their settings.
+
+Roles (each one may do everything the one before it may):
+  user    plays the game
+  tester  may also switch on the dev mode (planned) to try things out
+  admin   may also create accounts
+
+Passwords are never stored, only a hash made with scrypt (Python standard library).
+A hash cannot be turned back into the password; at login the typed password is
+hashed again and the two hashes are compared.
+"""
+import hashlib
+import hmac
+import re
+import secrets
+
+from game import GameError
+
+# ---------------------------------------------------------------------------
+# Tuning knobs
+# ---------------------------------------------------------------------------
+ROLES = ["user", "tester", "admin"]        # in order: every role may do what the ones before it may
+LANGUAGES = ["de", "en"]                  # must match the blocks in static/i18n.js
+NAME_PATTERN = r"[\w.-]{1,30}"            # letters, digits, _ . -  (1 to 30 characters)
+PASSWORD_MIN = 8
+SCRYPT = {"n": 2**14, "r": 8, "p": 1}     # how much work one hash costs: slows down guessing
+
+
+# ---------------------------------------------------------------------------
+# Passwords
+# ---------------------------------------------------------------------------
+def hash_password(password):
+    """Returns "salt$hash". The random salt makes the same password look different every time."""
+    salt = secrets.token_bytes(16)
+    digest = hashlib.scrypt(password.encode(), salt=salt, **SCRYPT)
+    return f"{salt.hex()}${digest.hex()}"
+
+
+def password_ok(password, stored):
+    salt, _, digest = stored.partition("$")
+    test = hashlib.scrypt(password.encode(), salt=bytes.fromhex(salt), **SCRYPT)
+    return hmac.compare_digest(test.hex(), digest)   # compare_digest: takes the same time either way
+
+
+# ---------------------------------------------------------------------------
+# Accounts
+# ---------------------------------------------------------------------------
+def create(db, name, password, role="user", check_password=True):
+    """Creates an account and returns its id. The game itself starts on the first request (game.settle)."""
+    name = (name or "").strip()
+    if not re.fullmatch(NAME_PATTERN, name):
+        raise GameError("error.bad_account_name")
+    if check_password and len(password or "") < PASSWORD_MIN:
+        raise GameError("error.password_too_short", min=PASSWORD_MIN)
+    if role not in ROLES:
+        raise GameError("error.bad_role")
+    if find(db, name):
+        raise GameError("error.account_exists")
+    cur = db.execute("INSERT INTO accounts (name, password, role) VALUES (?, ?, ?)",
+                     (name, hash_password(password), role))
+    db.commit()
+    return cur.lastrowid
+
+
+def ensure_first_admin(db, password):
+    """Without any account nobody could log in. So on the very first start an account
+    "admin" is created with the password from KW_PASSWORD. It gets id 1, which means
+    a game from the time before accounts becomes its game. Later starts change nothing."""
+    if db.execute("SELECT 1 FROM accounts").fetchone() or not password:
+        return None
+    # The short local test password ("test") must work too, so no length check here.
+    return create(db, "admin", password, "admin", check_password=False)
+
+
+def find(db, name):
+    return db.execute("SELECT * FROM accounts WHERE name = ?", ((name or "").strip(),)).fetchone()
+
+
+def get(db, uid):
+    return db.execute("SELECT * FROM accounts WHERE id = ?", (uid,)).fetchone()
+
+
+def log_in(db, name, password):
+    """Returns the account id, or None. Unknown name and wrong password look the same from outside,
+    so nobody can find out which names exist."""
+    account = find(db, name)
+    if account and password_ok(str(password or ""), account["password"]):
+        return account["id"]
+    return None
+
+
+def may(account, role):
+    """Does the account have at least this role? may(a, "tester") is true for testers and admins."""
+    return ROLES.index(account["role"]) >= ROLES.index(role)
+
+
+def all_ids(db):
+    return [row["id"] for row in db.execute("SELECT id FROM accounts ORDER BY id")]
+
+
+def overview(db):
+    """The list for the admin. Without password hashes, of course."""
+    return [dict(r) for r in db.execute("SELECT id, name, role FROM accounts ORDER BY name")]
+
+
+def view(account):
+    """What the app may know about the logged-in account."""
+    return {"name": account["name"], "role": account["role"], "language": account["language"]}
+
+
+# ---------------------------------------------------------------------------
+# Settings
+# ---------------------------------------------------------------------------
+def set_language(db, uid, language):
+    if language not in LANGUAGES:
+        raise GameError("error.bad_language")
+    db.execute("UPDATE accounts SET language = ? WHERE id = ?", (language, uid))
+    db.commit()

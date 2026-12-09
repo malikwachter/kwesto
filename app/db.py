@@ -2,13 +2,26 @@
 
 You can look inside the file with e.g. `sqlite3 data/kwesto.db` or the
 program "DB Browser for SQLite".
+
+Every account has its own game. That's why almost every table has a `user_id` column
+(the id from `accounts`). `completions` doesn't need one: it belongs to a quest,
+and the quest belongs to an account.
 """
 import sqlite3
 
 SCHEMA = """
--- There is exactly one player (id = 1).
+-- Who may log in. The password is stored only as a hash (see accounts.py).
+CREATE TABLE IF NOT EXISTS accounts (
+    id       INTEGER PRIMARY KEY,
+    name     TEXT NOT NULL UNIQUE COLLATE NOCASE,   -- "Anna" and "anna" are the same account
+    password TEXT NOT NULL,
+    role     TEXT NOT NULL DEFAULT 'user' CHECK (role IN ('user', 'tester', 'admin')),
+    language TEXT                                  -- empty = the app follows the browser
+);
+
+-- One row per account: the hero.
 CREATE TABLE IF NOT EXISTS player (
-    id            INTEGER PRIMARY KEY CHECK (id = 1),
+    user_id       INTEGER PRIMARY KEY,
     level         INTEGER NOT NULL DEFAULT 1,
     xp            INTEGER NOT NULL DEFAULT 0,
     gold          INTEGER NOT NULL DEFAULT 0,
@@ -22,6 +35,7 @@ CREATE TABLE IF NOT EXISTS player (
 
 CREATE TABLE IF NOT EXISTS quests (
     id           INTEGER PRIMARY KEY,
+    user_id      INTEGER NOT NULL DEFAULT 1,
     title        TEXT NOT NULL,
     kind         TEXT NOT NULL CHECK (kind IN ('daily', 'todo')),
     weight       INTEGER NOT NULL DEFAULT 2 CHECK (weight BETWEEN 1 AND 3),
@@ -43,24 +57,33 @@ CREATE TABLE IF NOT EXISTS completions (
 
 -- Balance of every settled day (used for the pet's care).
 CREATE TABLE IF NOT EXISTS days (
-    day     TEXT PRIMARY KEY,
+    user_id INTEGER NOT NULL,
+    day     TEXT NOT NULL,
     planned REAL NOT NULL,   -- sum of the weights that were due that day
     done    REAL NOT NULL,   -- how much of that was completed
-    pause   INTEGER NOT NULL DEFAULT 0
+    pause   INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (user_id, day)
 );
 
-CREATE TABLE IF NOT EXISTS pauses (day TEXT PRIMARY KEY);
+CREATE TABLE IF NOT EXISTS pauses (
+    user_id INTEGER NOT NULL,
+    day     TEXT NOT NULL,
+    PRIMARY KEY (user_id, day)
+);
 
 CREATE TABLE IF NOT EXISTS battles (
-    day      TEXT PRIMARY KEY,
+    user_id  INTEGER NOT NULL,
+    day      TEXT NOT NULL,
     status   TEXT NOT NULL DEFAULT 'open',   -- 'open' or 'done'
     deadline TEXT NOT NULL,                  -- auto battle after this (ISO time)
     plan     TEXT NOT NULL,                  -- JSON: the boss's attacks, your turns
-    state    TEXT NOT NULL                   -- JSON: progress of the battle
+    state    TEXT NOT NULL,                  -- JSON: progress of the battle
+    PRIMARY KEY (user_id, day)
 );
 
 CREATE TABLE IF NOT EXISTS bosses (
     id        INTEGER PRIMARY KEY,
+    user_id   INTEGER NOT NULL DEFAULT 1,
     key       TEXT NOT NULL,                 -- key from BOSSES in items.py
     strength  REAL NOT NULL,
     hp_max    INTEGER NOT NULL,
@@ -70,8 +93,9 @@ CREATE TABLE IF NOT EXISTS bosses (
     status    TEXT NOT NULL DEFAULT 'active' -- 'active', 'defeated', 'fled'
 );
 
+-- At most one pet per account.
 CREATE TABLE IF NOT EXISTS pet (
-    id        INTEGER PRIMARY KEY CHECK (id = 1),
+    user_id   INTEGER PRIMARY KEY,
     name      TEXT,                          -- empty = the app shows the species name
     species   TEXT NOT NULL,                 -- key from PETS in items.py
     level     INTEGER NOT NULL DEFAULT 1,
@@ -81,6 +105,7 @@ CREATE TABLE IF NOT EXISTS pet (
 
 CREATE TABLE IF NOT EXISTS inventory (
     id         INTEGER PRIMARY KEY,
+    user_id    INTEGER NOT NULL DEFAULT 1,
     item       TEXT NOT NULL,                -- key from ITEMS in items.py
     durability INTEGER NOT NULL DEFAULT 100,
     equipped   INTEGER NOT NULL DEFAULT 0
@@ -88,20 +113,28 @@ CREATE TABLE IF NOT EXISTS inventory (
 
 -- Your own rewards for the shop ("one episode of a series", "order pizza").
 CREATE TABLE IF NOT EXISTS rewards (
-    id    INTEGER PRIMARY KEY,
-    title TEXT NOT NULL,
-    price INTEGER NOT NULL
+    id      INTEGER PRIMARY KEY,
+    user_id INTEGER NOT NULL DEFAULT 1,
+    title   TEXT NOT NULL,
+    price   INTEGER NOT NULL
 );
 
 -- The chronicle. The server stores a key plus values, not a finished sentence,
 -- so the app can show each entry in the language the player picked.
 CREATE TABLE IF NOT EXISTS events (
-    id     INTEGER PRIMARY KEY,
-    time   TEXT NOT NULL,
-    key    TEXT NOT NULL,
-    params TEXT NOT NULL DEFAULT '{}'        -- JSON
+    id      INTEGER PRIMARY KEY,
+    user_id INTEGER NOT NULL DEFAULT 1,
+    time    TEXT NOT NULL,
+    key     TEXT NOT NULL,
+    params  TEXT NOT NULL DEFAULT '{}'       -- JSON
 );
 """
+
+# Before accounts existed there was only one player. Their data now belongs to account 1.
+# These tables only need the new column:
+GAINED_USER_ID = ["quests", "bosses", "inventory", "rewards", "events"]
+# These had "id = 1" or "day" as their key; the key now includes the account, so they are rebuilt:
+REBUILT_WITH_USER_ID = ["player", "pet", "days", "pauses", "battles"]
 
 
 def connect(path):
@@ -115,13 +148,31 @@ def connect(path):
     return db
 
 
+def columns(db, table):
+    return [row["name"] for row in db.execute(f"PRAGMA table_info({table})")]
+
+
 def upgrade(db):
     """Brings older databases up to date. Add new columns here, for example:
 
-        columns = {row["name"] for row in db.execute("PRAGMA table_info(quests)")}
-        if "note" not in columns:
+        if "note" not in columns(db, "quests"):
             db.execute("ALTER TABLE quests ADD COLUMN note TEXT")
 
     New databases get the column from SCHEMA, existing ones from here.
     """
+    # 2026-12: accounts. Old rows get user_id 1 (the first account, created by accounts.py).
+    for table in GAINED_USER_ID:
+        if "user_id" not in columns(db, table):
+            db.execute(f"ALTER TABLE {table} ADD COLUMN user_id INTEGER NOT NULL DEFAULT 1")
+    for table in REBUILT_WITH_USER_ID:
+        old = columns(db, table)
+        if "user_id" in old:
+            continue
+        # SQLite cannot change a table's key, so: rename the old table, create the new one
+        # from SCHEMA, copy the rows over, drop the old one.
+        db.execute(f"ALTER TABLE {table} RENAME TO old_{table}")
+        db.executescript(SCHEMA)
+        copy = ", ".join(c for c in old if c != "id")   # player/pet had "id = 1", now user_id is the key
+        db.execute(f"INSERT INTO {table} (user_id, {copy}) SELECT 1, {copy} FROM old_{table}")
+        db.execute(f"DROP TABLE old_{table}")
     db.commit()

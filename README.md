@@ -14,9 +14,10 @@ No packages, no build step. Python standard library on the server, plain HTML/CS
 |---|---|---|
 | `app/items.py` | all items, bosses, pets, drop chances | new items, bosses, values |
 | `app/game.py` | **all game rules**; tuning knobs at the top | difficulty, new mechanics |
-| `app/db.py` | database tables (SQLite) | new columns/tables |
+| `app/db.py` | database tables (SQLite), upgrades of older databases | new columns/tables |
+| `app/accounts.py` | accounts, roles, password hashes, settings | roles, account rules |
 | `app/rhythm.py` | cron-style rhythm of dailies | new kinds of rhythm |
-| `app/server.py` | web server, login, list of all API addresses (`ROUTES`) | new API addresses |
+| `app/server.py` | web server, login, list of all API addresses (`ROUTES`, with who may call them) | new API addresses |
 | `app/static/i18n.js` | **all visible texts**, one block per language | wording, new languages |
 | `app/static/app.js` | interface: quests, hero, shop, chronicle, settings | look and controls |
 | `app/static/battle.js` | battle screen and slider | battle feel, animations |
@@ -45,7 +46,7 @@ In the project folder:
 KW_PASSWORD=test KW_COOKIE_SECURE=0 python3 app/server.py
 ```
 
-Then open http://localhost:8080, password `test`. Stop with Ctrl+C. The data ends up in `data/` (delete it to start over).
+Then open http://localhost:8080, name `admin`, password `test`. Stop with Ctrl+C. The data ends up in `data/` (delete it to start over).
 
 Run the tests:
 
@@ -59,8 +60,9 @@ Tip for trying things out: press "Close day" in the app and a battle starts righ
 
 | Environment variable | Meaning |
 |---|---|
-| `KW_PASSWORD` | password for the app (required) |
+| `KW_PASSWORD` | password of the first account `admin`. Only used on the very first start, while there is no account yet |
 | `KW_HA_TOKEN` | token for Home Assistant (empty = HA API off) |
+| `KW_HA_USER` | whose game Home Assistant sees and changes (account name, default `admin`) |
 | `KW_DATA` | folder for the database (default `data`) |
 | `KW_PORT` | port (default `8080`) |
 | `KW_COOKIE_SECURE` | `1` = login cookie only over HTTPS (default), `0` for local tests |

@@ -48,8 +48,9 @@ class TestServer(unittest.TestCase):
             with e:
                 return e.code, e.read(), e.headers
 
-    def log_in(self):
-        status, _, headers = self.request("/api/login", {"password": "test"})
+    def log_in(self, name="admin", password="test"):   # "admin"/"test": the first account from KW_PASSWORD
+        type(self).cookie = None
+        status, _, headers = self.request("/api/login", {"name": name, "password": password})
         self.assertEqual(status, 200)
         type(self).cookie = headers["Set-Cookie"].split(";")[0]
 
@@ -98,6 +99,30 @@ class TestServer(unittest.TestCase):
             self.assertIn(content_type, headers["Content-Type"], path)
         _, body, _ = self.request("/../server.py")
         self.assertNotIn(b"import", body)   # no access outside of static/
+
+    def test_7_accounts_and_roles(self):
+        self.log_in()
+        status, body, _ = self.request("/api/accounts", {"name": "anna", "password": "secret123", "role": "user"})
+        self.assertEqual(status, 200, body)
+        names = [a["name"] for a in json.loads(self.request("/api/accounts")[1])["accounts"]]
+        self.assertEqual(sorted(names), ["admin", "anna"])
+
+        self.log_in("anna", "secret123")
+        state = json.loads(self.request("/api/state")[1])
+        self.assertEqual(state["account"], {"name": "anna", "role": "user", "language": None})
+        self.assertEqual(state["quests"], [])          # anna does not see the admin's quests
+        status, body, _ = self.request("/api/accounts")
+        self.assertEqual((status, json.loads(body)["error"]), (403, "error.admin_only"))
+
+        self.assertEqual(self.request("/api/settings", {"language": "de"})[0], 200)
+        self.assertEqual(json.loads(self.request("/api/state")[1])["account"]["language"], "de")
+
+    def test_8_wrong_login_and_forged_cookie(self):
+        type(self).cookie = None
+        status, body, _ = self.request("/api/login", {"name": "admin", "password": "wrong"})
+        self.assertEqual((status, json.loads(body)["error"]), (401, "error.wrong_password"))
+        type(self).cookie = "kw_session=1.9999999999.forged"
+        self.assertEqual(self.request("/api/state")[0], 401)
 
     def test_6_json_only(self):
         req = urllib.request.Request(self.url + "/api/login", data=b"password=test")

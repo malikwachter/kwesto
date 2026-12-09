@@ -1,6 +1,6 @@
 # Kwesto and Home Assistant
 
-Home Assistant talks to Kwesto via three addresses. Authentication uses the token from the environment variable `KW_HA_TOKEN` (if it is empty, the HA interface is off):
+Home Assistant talks to Kwesto via three addresses. Authentication uses the token from the environment variable `KW_HA_TOKEN` (if it is empty, the HA interface is off). Home Assistant plays the game of the account named in `KW_HA_USER` (default `admin`):
 header `Authorization: Bearer <token>`.
 
 | Address | Method | Purpose |
