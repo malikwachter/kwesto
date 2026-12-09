@@ -72,16 +72,20 @@ const Battle = {
     const items = b.items.map((i) => `<button class="btn small grey" data-battle="item" data-id="${i.id}">
         ${sprite(i.info.image, 2)}${esc(itemName(i.item))}</button>`).join("");
     const shieldItem = { joker: "joker", half: "half_shield", jester: "jester" }[b.shield];
-    // Hint from the pet with x-ray glasses: possible attackers plus facts about the real one.
-    const hint = b.hint ? `<div class="hint"><span>${t("battle.hint")}</span>
-        <div>${b.hint.candidates.map((c) => `<span class="candidate">${esc(c)}</span>`).join(" ")}</div>
-        ${b.hint.cards.map((c) => `<span class="muted">${t("hint." + c.kind, { stars: "★".repeat(c.value), value: c.value })}</span>`).join(" · ")}
+    // Hint from the pet with x-ray glasses, as a speech bubble above it:
+    // possible attackers plus facts (cards) about the real one.
+    const h = b.hint;
+    const hint = h && b.pet ? `<div class="pet-hint">
+        <span>${esc(t(h.candidates.length === 1 ? "battle.hint_one" : "battle.hint_many", { pet: petName(b.pet) }))}</span>
+        <div>${h.candidates.map((c) => `<span class="candidate">${esc(c)}</span>`).join(" ")}</div>
+        ${h.cards.map((c) => `<small>${t("battle.hint_" + c.kind, { stars: "★".repeat(c.value), value: c.value })}</small>`).join("")}
       </div>` : "";
     $("#battle").innerHTML = `
       <div>
         <h2>${t("battle.title", { date: fmtDate(b.day) })}</h2>
         <div class="arena">
           <div class="fighter" id="f-hero">
+            ${hint}
             <div class="team">${sprite("hero", 6)}${b.pet ? sprite(b.pet.species, 4, b.pet.sad ? "sad-image" : "") : ""}</div>
             <span class="name">${t("battle.you")} ${b.player.fatigue < 0.9 ? t("battle.tired") : ""}</span>
             ${bar(b.player.hp, b.player.hp_max, "hp", `${b.player.hp}/${b.player.hp_max}`)}
@@ -96,7 +100,6 @@ const Battle = {
       <div class="battle-log" id="b-log">${b.log.slice(-4).map((m) => `<p>${esc(tm(m))}</p>`).join("")
         || `<p>${t(b.perfect ? "battle.perfect" : "battle.intro", { turns: b.turns })}${b.budget ? "" : t("battle.no_budget")}</p>`}</div>
       <div class="battle-buttons">
-        ${hint}
         ${shieldItem ? `<p class="muted">${t("battle.shield", { item: shieldItem })}</p>` : ""}
         ${hasTurns ? `
           <div class="slider" data-battle="strike">
