@@ -395,6 +395,15 @@ dialog .card { display: grid; gap: .8rem; margin: 0; }
   #page-quests .boss-card .bar { width: 100%; }
 }
 
+/* --- Even wider: dailies, to-dos and habits side by side, the boss on the right.
+   Only from 1700px, below that three quest columns would get too narrow. --- */
+@media (min-width: 1700px) {
+  main { max-width: 1500px; }
+  #page-quests { grid-template-columns: 1fr 1fr 1fr 340px; }
+  #page-quests .row { grid-column: 1 / 4; }
+  #page-quests .boss-card { grid-column: 4; }
+}
+
 /* Quest form: rhythm */
 dialog .card { max-height: 92dvh; overflow-y: auto; }
 #daily-fields { display: grid; gap: .6rem; }
