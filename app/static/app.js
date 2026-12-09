@@ -134,8 +134,8 @@ function drawHeader() {
   const p = S.player;
   $("#header").innerHTML = `
     <div class="brand">Kwesto</div>
-    <div class="avatar">${sprite("hero", 3)}</div>
-    <div class="stats">${S.account.test_account ? `<span class="badge-test">${t("badge.test")}</span>` : ""}<span>LV ${p.level}</span><span class="gold">🪙 ${p.gold}</span>${streakBadge(p)}</div>
+    <div class="avatar">${sprite("hero", 3)}${S.account.test_account ? `<span class="badge-test">${t("badge.test")}</span>` : ""}</div>
+    <div class="stats"><span>LV ${p.level}</span><span class="gold">🪙 ${p.gold}</span>${streakBadge(p)}</div>
     ${bar(p.hp, p.hp_max, "hp", `HP ${p.hp}/${p.hp_max}`)}
     ${bar(p.xp, p.xp_needed, "", `XP ${p.xp}/${p.xp_needed}`)}`;
 }
@@ -143,8 +143,9 @@ function drawHeader() {
 // The flame: the streak, plus how far today is (done/needed), ✓ once it counts, 🃏 if a joker is ready.
 function streakBadge(p) {
   const st = S.streak_today;
-  const today = st.needed ? (st.met ? " ✓" : ` · ${st.done}/${st.needed}`) : "";
-  return `<span class="streak ${st.met ? "met" : ""}" title="${t("streak.hint", { needed: st.needed })}">🔥 ${p.streak}${today}${st.joker ? " 🃏" : ""}</span>`;
+  const today = st.needed ? (st.met ? "✓" : `${st.done}/${st.needed}`) : "";
+  const extra = [today, st.joker ? "🃏" : ""].filter(Boolean).join(" ");
+  return `<span class="streak ${st.met ? "met" : ""}" title="${t("streak.hint", { needed: st.needed })}">🔥 ${p.streak}${extra ? ` <small>${extra}</small>` : ""}</span>`;
 }
 
 function drawQuests() {

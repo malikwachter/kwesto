@@ -87,7 +87,13 @@ input, select { accent-color: var(--green); }
 .btn.grey { background: var(--panel-light); color: var(--text); }
 .btn.small { font-size: .75rem; padding: .3rem .5rem; box-shadow: 2px 2px 0 var(--border); }
 /* Dev mode: TEST badge in the header, rows of small tool buttons */
-.badge-test { background: var(--gold); color: var(--border); font-weight: 900; padding: 0 .35rem; border: 2px solid var(--border); }
+/* TEST: a small sign at the bottom of the hero picture, so the stats row stays free */
+#header .avatar { position: relative; }
+.badge-test {
+  position: absolute; left: 50%; bottom: -8px; transform: translateX(-50%);
+  background: var(--gold); color: var(--border); font-size: .6rem; font-weight: 900; line-height: 1.3;
+  padding: 0 .3rem; border: 2px solid var(--border); letter-spacing: .08em;
+}
 .dev-tools { display: flex; gap: .4rem; flex-wrap: wrap; margin-bottom: .5rem; }
 .dev-tools select { flex: 1; min-width: 8rem; }
 .btn:disabled { opacity: .45; cursor: default; }
@@ -107,7 +113,9 @@ input, select { accent-color: var(--green); }
 .bar.hp > i { background: var(--red); }
 .bar.boss > i { background: var(--purple); }
 .bar > b { position: absolute; inset: 0; font-size: 10px; line-height: 10px; text-align: center; color: var(--text); text-shadow: 1px 1px 0 var(--border); }
-.stats { display: flex; gap: .9rem; font-size: .85rem; font-weight: 700; }
+.stats { display: flex; flex-wrap: wrap; gap: .2rem .9rem; font-size: .85rem; font-weight: 700; }
+.stats > span { white-space: nowrap; }          /* "🪙 222" stays together, only whole stats wrap */
+.stats small { font-size: .75em; opacity: .85; }
 .stats .gold { color: var(--gold); }
 .stats .streak.met { color: var(--green); }   /* today already counts for the streak */
 
