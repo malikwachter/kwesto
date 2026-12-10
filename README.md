@@ -24,7 +24,7 @@ No packages, no build step. Python standard library on the server, plain HTML/CS
 | `app/static/battle.js` | battle screen and slider | battle feel, animations |
 | `app/static/sprites.js` | pixel images as text | draw your own monsters |
 | `app/static/style.css` | colors (at the top in `:root`, one block per color scheme) and layout | look, new color schemes |
-| `app/static/theme.js` | puts on colors and text size before the page is drawn (no flash) | – |
+| `app/static/theme.js` | puts on colors, text size and the own CSS before the page is drawn (no flash) | – |
 | `app/static/sw.js` | service worker (offline, installable) | bump `VERSION` after changes |
 | `tests/` | automated tests (`test_i18n.py` checks that every language has every text) | new tests for new rules |
 | `tools/icons.py` | creates the app icons | change the icon |

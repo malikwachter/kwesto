@@ -35,7 +35,7 @@ async function load() {
   const language = S.account.language && S.account.language !== LANG;
   if (language) setLanguage(S.account.language);
   if (language || S.week_start !== rhythmWeekStart) buildRhythmButtons();
-  takePrefs(S.account.prefs);
+  takePrefs(S.account.prefs, S.account.custom_css);
   if (S.account.role === "admin") S.accounts = (await api("/api/accounts")).accounts;
   draw();
 }
@@ -140,18 +140,22 @@ let doneOpen = false;         // the folded done quests stay open while you work
 function loadPrefs() {
   let saved = {};
   try { saved = JSON.parse(localStorage.getItem(PREFS_STORAGE)) || {}; } catch { /* blocked or broken: defaults */ }
-  return { start: "quests", font: "normal", calm: false, rail: false, done: "fold", confirm_delete: true, weight: 2, sort: "weight", theme: "dark", ...saved };
+  return { start: "quests", font: "normal", calm: false, rail: false, done: "fold", confirm_delete: true, weight: 2, sort: "weight", theme: "dark", css: true, ...saved };
 }
 
 function cachePrefs() {
-  try { localStorage.setItem(PREFS_STORAGE, JSON.stringify(prefs)); } catch { /* see loadPrefs */ }
+  try {
+    localStorage.setItem(PREFS_STORAGE, JSON.stringify(prefs));
+    localStorage.setItem(CSS_STORAGE, ownCss.text);   // CSS_STORAGE, ownCss and applyOwnCss(): theme.js
+  } catch { /* see loadPrefs */ }
 }
 
 // After every load(): the account's settings win. An account that never saved any gets the ones
 // this browser remembered from before they lived in the account (once, then the account has them).
-function takePrefs(saved) {
+function takePrefs(saved, css) {
   if (saved) Object.assign(prefs, saved);
   else api("/api/settings", { prefs }).catch(() => {});
+  ownCss.text = css;
   cachePrefs();
   applyPrefs();
 }
@@ -166,6 +170,7 @@ function savePref(key, value) {
 
 function applyPrefs() {
   applyLook(prefs);
+  applyOwnCss(ownCss.text, prefs.css);
 }
 deviceLight.addEventListener("change", applyPrefs);   // "auto" follows when the device switches (e.g. at sunset)
 
@@ -672,6 +677,7 @@ function drawSettings() {
       <div class="choice">${langButtons}</div>
     </div>`)}
     ${drawDisplay()}
+    ${drawOwnCss()}
     ${group("account", `<div class="card">
       <h2>${t("settings.account")}</h2>
       <p>${esc(t("settings.logged_in_as", { name: S.account.name, role: t("role." + S.account.role) }))}</p>
@@ -718,6 +724,20 @@ function drawDisplay() {
       <label class="check-line"><input type="checkbox" data-pref="confirm_delete" ${prefs.confirm_delete ? "checked" : ""}> ${t("settings.confirm_delete")}</label>
       <h3>${t("settings.weight")}</h3>
       <div class="choice">${weights}</div>
+    </div>`;
+}
+
+// Own CSS: saved with a button, not while typing, so a half-written rule can't hide the box you type in.
+// The switch (prefs.css) turns it off without losing the text. 20000 = accounts.CUSTOM_CSS_MAX.
+function drawOwnCss() {
+  return `
+    <div class="card">
+      <h2>${t("settings.custom_css")}</h2>
+      <label class="check-line"><input type="checkbox" data-pref="css" ${prefs.css ? "checked" : ""}> ${t("settings.css_on")}</label>
+      <textarea id="custom-css" class="code" rows="6" maxlength="20000" spellcheck="false" autocapitalize="none"
+        placeholder=".card { border-radius: 8px; }">${esc(ownCss.text)}</textarea>
+      <p class="muted">${t("settings.css_hint")}</p>
+      <button class="btn" data-action="save-css">${t("settings.css_save")}</button>
     </div>`;
 }
 
@@ -905,6 +925,9 @@ function showLogin() {
   $("#app").hidden = true;
   $("#battle").hidden = true;
   $("#login").hidden = false;
+  // The login page always stays usable, and the next person on this browser doesn't get your CSS.
+  applyOwnCss("", false);
+  try { localStorage.removeItem(CSS_STORAGE); } catch { /* blocked: nothing kept anyway */ }
 }
 
 $("#login-form").addEventListener("submit", async (e) => {
@@ -1140,6 +1163,9 @@ document.addEventListener("click", async (e) => {
   switch (el.dataset.action) {
     case "new": openQuestForm(null); break;
     case "export": await exportFile(id === "all"); break;
+    case "save-css":   // load() afterwards puts the new CSS on (takePrefs)
+      if (await run("/api/settings", { custom_css: $("#custom-css").value })) toast(t("settings.css_saved"));
+      break;
     case "edit": openQuestForm(byId(S.quests, id)); break;
     case "plan-habit": openQuestForm(null, byId(S.quests, editId)); break;
     case "close-dialog": dialog.close(); break;

@@ -147,6 +147,7 @@ class TestBackup(unittest.TestCase):
         accounts.set_language(self.db, self.anna, "en")
         accounts.set_prefs(self.db, self.anna, {"font": "large"})
         game.set_battle_deadline(self.db, self.anna, 20)
+        accounts.set_custom_css(self.db, self.anna, "h1 { color: gold }")
         self.assertNotIn('"settings"', self.export())
         content = json.loads(self.export(settings=True))
         content["settings"]["timezone"] = "Mars/Base"   # unknown here: skipped and named
@@ -154,7 +155,12 @@ class TestBackup(unittest.TestCase):
         ben = accounts.get(self.db, self.ben)
         self.assertEqual((ben["language"], ben["battle_deadline_hour"]), ("en", 20))
         self.assertEqual(accounts.prefs(ben)["font"], "large")
+        self.assertEqual(ben["custom_css"], "h1 { color: gold }")
         self.assertEqual(ben["timezone"], "")
+        # Files from before the own CSS existed have no custom_css: Ben's stays as it is.
+        del content["settings"]["custom_css"]
+        self.import_(json.dumps(content), uid=self.ben, password="secret456")
+        self.assertEqual(accounts.get(self.db, self.ben)["custom_css"], "h1 { color: gold }")
 
 
 if __name__ == "__main__":

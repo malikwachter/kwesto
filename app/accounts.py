@@ -44,7 +44,9 @@ PREFS = {
     "weight": (2, 1, 3),               # weight a new quest starts with in the form
     "sort": ("weight", "created", "title"),   # quest lists: heavy first (server order) / oldest first / A-Z
     "theme": ("dark", "light", "contrast", "auto", "forest", "lava", "ocean"),   # color scheme; auto follows the device's light/dark setting
+    "css": (True, False),              # the own CSS (set_custom_css) is used; off keeps the text
 }
+CUSTOM_CSS_MAX = 20_000   # characters of own CSS: room for a whole color scheme, small enough for every answer
 
 
 # ---------------------------------------------------------------------------
@@ -251,6 +253,7 @@ def view(account):
             "ha_token": bool(account["ha_token"]), "ha_token_used": account["ha_token_used"],
             "day_change_hour": account["day_change_hour"], "timezone": account["timezone"],
             "battle_deadline_hour": account["battle_deadline_hour"], "prefs": prefs(account),
+            "custom_css": account["custom_css"] or "",
             "clock_next": json.loads(account["clock_next"]) if account["clock_next"] else None}
 
 
@@ -306,6 +309,16 @@ def set_prefs(db, uid, changes):
         raise GameError("error.invalid_input")
     saved = prefs(get(db, uid)) or {}
     db.execute("UPDATE accounts SET prefs = ? WHERE id = ?", (json.dumps(saved | changes), uid))
+    db.commit()
+
+
+def set_custom_css(db, uid, text):
+    """Saves the player's own CSS. The server does not check what it says: CSS cannot run code, the
+    Content-Security-Policy blocks url() to other servers, and it only ever reaches its own account.
+    Only the length is limited. Empty = none."""
+    if not isinstance(text, str) or len(text) > CUSTOM_CSS_MAX:
+        raise GameError("error.invalid_input")
+    db.execute("UPDATE accounts SET custom_css = ? WHERE id = ?", (text.strip() or None, uid))
     db.commit()
 
 

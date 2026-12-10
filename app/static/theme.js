@@ -20,4 +20,23 @@ function applyLook(p) {
   document.querySelector('meta[name="theme-color"]').content = getComputedStyle(root).getPropertyValue("--night").trim();
 }
 
-try { applyLook(JSON.parse(localStorage.getItem("kw-prefs")) || {}); } catch { /* blocked or broken: CSS defaults */ }
+// The player's own CSS (⚙ Display). A <style> after style.css, so its rules win over ours.
+// textContent takes the text as plain text: even "</style><script>" stays harmless CSS.
+// Emergency exit: CSS like body{display:none} hides the settings too, so opening the app
+// with #nocss at the end of the address skips it.
+const CSS_STORAGE = "kw-css";   // this browser's copy, key in localStorage
+const ownStyle = document.createElement("style");
+document.head.append(ownStyle);
+let ownCss = { text: "", on: true };
+
+function applyOwnCss(text = ownCss.text, on = ownCss.on) {
+  ownCss = { text, on };
+  ownStyle.textContent = on && location.hash !== "#nocss" ? text : "";
+}
+addEventListener("hashchange", () => applyOwnCss());   // typing #nocss into the address bar works without reloading
+
+try {
+  const p = JSON.parse(localStorage.getItem("kw-prefs")) || {};
+  applyLook(p);
+  applyOwnCss(localStorage.getItem(CSS_STORAGE) || "", p.css !== false);
+} catch { /* blocked or broken: CSS defaults */ }

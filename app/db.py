@@ -31,6 +31,7 @@ CREATE TABLE IF NOT EXISTS accounts (
     difficulty_from TEXT,                          -- … which is this game day
     week_starts     TEXT,                          -- JSON [[first day, weekday], …] of week-start changes, NULL = Monday
     prefs           TEXT,                          -- JSON {"font": "large", …} display settings (accounts.PREFS), NULL = never saved
+    custom_css      TEXT,                          -- the player's own CSS (accounts.set_custom_css), NULL = none
     clock_next      TEXT                           -- JSON {"day_change_hour": 5, "timezone": "…"} waiting for the next game day (accounts.set_clock)
 );
 
@@ -259,6 +260,9 @@ def upgrade(db):
     # 2026-12: a day change or time zone that would move today's game day waits for the next one. NULL = nothing waits.
     if "clock_next" not in columns(db, "accounts"):
         db.execute("ALTER TABLE accounts ADD COLUMN clock_next TEXT")
+    # 2026-12: the player's own CSS. Free text does not fit the fixed choices in prefs, so it has its own column.
+    if "custom_css" not in columns(db, "accounts"):
+        db.execute("ALTER TABLE accounts ADD COLUMN custom_css TEXT")
     # 2026-12: editing quests. Empty (NULL) = nothing planned, so old quests need nothing.
     if "pending" not in columns(db, "quests"):
         db.execute("ALTER TABLE quests ADD COLUMN pending TEXT")

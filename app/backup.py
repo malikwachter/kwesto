@@ -88,6 +88,7 @@ def settings_of(db, account):
     return {
         "language": account["language"],
         "prefs": accounts.prefs(account),
+        "custom_css": account["custom_css"] or "",
         "on_leaderboard": bool(account["on_leaderboard"]),
         "battle_deadline_hour": account["battle_deadline_hour"],
         "difficulty": account["difficulty_next"] or account["difficulty"],
@@ -237,6 +238,7 @@ def apply_settings(db, uid, now, settings):
     setters = {
         "language": ("language", lambda v: accounts.set_language(db, uid, v)),
         "prefs": ("display", lambda v: accounts.set_prefs(db, uid, v)),
+        "custom_css": ("custom_css", lambda v: accounts.set_custom_css(db, uid, v)),   # missing in older files
         "on_leaderboard": ("leaderboard", lambda v: accounts.set_leaderboard(db, uid, v)),
         "battle_deadline_hour": ("battle_deadline", lambda v: game.set_battle_deadline(db, uid, v)),
         "difficulty": ("difficulty", lambda v: game.set_difficulty(db, uid, now, v)),

@@ -205,11 +205,13 @@ img.px { image-rendering: pixelated; display: block; }
 .center { min-height: 100dvh; display: grid; place-items: center; padding: 1rem; }
 .center .card { width: min(360px, 100%); display: grid; gap: .8rem; text-align: center; }
 
-input, select {
+input, select, textarea {
   font: inherit; color: var(--text); background: var(--night);
   border: var(--pixel) solid var(--border); padding: .6rem; width: 100%; border-radius: 0;
 }
-input:focus, select:focus { outline: 2px solid var(--gold); }
+input:focus, select:focus, textarea:focus { outline: 2px solid var(--gold); }
+/* Own CSS (⚙): code reads better in a font where every letter is equally wide. */
+textarea.code { font-family: ui-monospace, monospace; font-size: .85rem; resize: vertical; margin: .5rem 0; }
 /* accent-color: the color the browser uses inside its own parts (calendar, checkboxes).
    The calendar popup itself cannot be styled further, only this color. */
 input, select { accent-color: var(--green); }

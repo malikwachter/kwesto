@@ -112,7 +112,7 @@ class TestAccounts(unittest.TestCase):
         accounts.set_prefs(self.db, uid, {"confirm_delete": False})   # a second change keeps the first
         self.assertEqual(prefs(), {"start": "quests", "font": "large", "calm": False, "rail": False,
                                    "done": "fold", "confirm_delete": False, "weight": 2, "sort": "weight",
-                                   "theme": "dark"})   # dark is the default: older accounts keep their look
+                                   "theme": "dark", "css": True})   # dark is the default: older accounts keep their look
         accounts.set_prefs(self.db, uid, {"weight": 3, "sort": "title", "theme": "contrast"})
         self.assertEqual((prefs()["weight"], prefs()["sort"], prefs()["theme"]), (3, "title", "contrast"))
         for theme in ("forest", "lava", "ocean"):   # the extra schemes are accepted like the first four
@@ -123,6 +123,23 @@ class TestAccounts(unittest.TestCase):
                     {"sort": "random"}, {"theme": "pink"}, {"font": "small", "start": "x"}, ["font"]):
             self.assertEqual(self.error(accounts.set_prefs, uid, bad), "error.invalid_input")
         self.assertEqual(prefs()["font"], "large")
+
+    def test_custom_css(self):
+        uid = accounts.create(self.db, "Anna", "secret123")
+        css = lambda: accounts.view(accounts.get(self.db, uid))["custom_css"]
+        self.assertEqual(css(), "")   # none yet
+        accounts.set_custom_css(self.db, uid, "  .card { border-radius: 0 }\n")
+        self.assertEqual(css(), ".card { border-radius: 0 }")   # spaces around are trimmed
+        accounts.set_prefs(self.db, uid, {"css": False})   # switched off: the text stays
+        self.assertEqual(css(), ".card { border-radius: 0 }")
+        # Too long or not text is refused, and the old CSS stays.
+        for bad in ("x" * (accounts.CUSTOM_CSS_MAX + 1), None, 5, ["a"]):
+            self.assertEqual(self.error(accounts.set_custom_css, uid, bad), "error.invalid_input")
+        self.assertEqual(css(), ".card { border-radius: 0 }")
+        accounts.set_custom_css(self.db, uid, "x" * accounts.CUSTOM_CSS_MAX)   # exactly the limit is fine
+        accounts.set_custom_css(self.db, uid, "   ")   # empty = none
+        self.assertEqual(css(), "")
+        self.assertIsNone(accounts.get(self.db, uid)["custom_css"])
 
     def error(self, function, *args):
         """Runs the function, expects a GameError and returns its key."""

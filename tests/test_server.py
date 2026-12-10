@@ -134,7 +134,7 @@ class TestServer(unittest.TestCase):
         self.assertEqual(state["account"], {"name": "anna", "role": "user", "language": None, "test_account": False,
                                             "on_leaderboard": True, "ha_token": False, "ha_token_used": None,
                                             "day_change_hour": 4, "timezone": "", "battle_deadline_hour": 12,
-                                            "prefs": None, "clock_next": None})
+                                            "prefs": None, "custom_css": "", "clock_next": None})
         self.assertIsNone(state["dev"])
         status, body, _ = self.request("/api/dev/enable", {})
         self.assertEqual((status, json.loads(body)["error"]), (403, "error.tester_only"))

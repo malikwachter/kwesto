@@ -248,6 +248,8 @@ def api_settings(db, uid, now, data, g):
         accounts.set_language(db, uid, data["language"])
     if "prefs" in data:
         accounts.set_prefs(db, uid, data["prefs"])
+    if "custom_css" in data:
+        accounts.set_custom_css(db, uid, data["custom_css"])
     if "leaderboard" in data:
         accounts.set_leaderboard(db, uid, data["leaderboard"])
     if "battle_deadline" in data:
