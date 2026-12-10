@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#1b1f3a">
+  <title>Kwesto – own CSS</title>
+  <link rel="icon" href="/icons/icon-192.png">
+  <link rel="stylesheet" href="/style.css">
+  <!-- The same as in the app: your color scheme and your own CSS (open with #nocss to leave it out).
+       So the color boxes below show the colors you see right now. -->
+  <script src="/theme.js"></script>
+</head>
+<body>
+<main class="guide">
+  <h1>Own CSS</h1>
+  <p class="muted">A guide for everyone who wants to restyle Kwesto by hand.
+    Rather let an AI do it? Use “Copy guide for AI” in ⚙ Settings, or hand it <a href="/custom-css.md">custom-css.md</a>.</p>
+
+  <section class="card">
+    <h2>Quick start</h2>
+    <ol>
+      <li>Open ⚙ Settings → <b>Own CSS</b>.</li>
+      <li>Type some CSS, e.g. <code>.card { border-radius: 12px; }</code></li>
+      <li>Tap <b>Save CSS</b>. It is saved in your account, so your phone gets it too.</li>
+    </ol>
+    <p>The switch <b>Use own CSS</b> turns it off without losing the text. At most 20 000 characters.</p>
+    <p><b>Page broken?</b> Add <code>#nocss</code> to the end of the address (e.g. <code>…/#nocss</code>):
+      your CSS is left out until you reload without it. Then fix it or switch it off.</p>
+  </section>
+
+  <section class="card">
+    <h2>Try before you save</h2>
+    <p>On a computer, press <b>F12</b> (or right-click → <i>Inspect</i>) to open the browser's developer tools.</p>
+    <ul>
+      <li>Pick an element with the arrow tool: the panel shows its classes and which rules style it.</li>
+      <li>Change values right there in the <i>Styles</i> panel: you see the result at once, nothing is saved.</li>
+      <li>Happy? Copy the rule into Own CSS and save.</li>
+    </ul>
+    <p>Check the phone too: the developer tools have a device mode (Ctrl+Shift+M), or make the window narrow.</p>
+  </section>
+
+  <section class="card">
+    <h2>How the styles work</h2>
+    <ul>
+      <li>Your CSS comes <b>after</b> the app's stylesheet: with the same specificity, your rule wins.</li>
+      <li>All colors are <b>CSS variables</b>: named values the whole app uses. Change one, and it changes everywhere.</li>
+      <li>The color scheme (⚙ Display) sets <code>html[data-theme="…"]</code>: <code>dark</code>, <code>light</code>,
+        <code>contrast</code>, <code>forest</code>, <code>lava</code>, <code>ocean</code> (“auto” becomes light or dark).
+        To change a variable in every scheme: <code>html[data-theme] { --gold: #ffd700; }</code>.
+        For one scheme only: <code>html[data-theme="light"] { … }</code>.</li>
+      <li>Text size: <code>html[data-font="small"]</code>, <code>"normal"</code>, <code>"large"</code>.
+        Fewer animations: <code>html.calm</code>.</li>
+      <li>The look: thick borders, hard shadows without blur, square corners, a monospace font, pixel images.</li>
+    </ul>
+  </section>
+
+  <section class="card">
+    <h2>Variables</h2>
+    <p class="muted">The boxes show the colors of your current scheme.</p>
+    <div class="board-scroll">
+    <table>
+      <tr><th></th><th>Variable</th><th>Used for</th></tr>
+      <tr><td><i class="swatch" style="background: var(--night)"></i></td><td><code>--night</code></td><td>page background, input fields</td></tr>
+      <tr><td><i class="swatch" style="background: var(--panel)"></i></td><td><code>--panel</code></td><td>cards</td></tr>
+      <tr><td><i class="swatch" style="background: var(--panel-light)"></i></td><td><code>--panel-light</code></td><td>quest rows, grey buttons</td></tr>
+      <tr><td><i class="swatch" style="background: var(--border)"></i></td><td><code>--border</code></td><td>borders and shadows</td></tr>
+      <tr><td><i class="swatch" style="background: var(--text)"></i></td><td><code>--text</code></td><td>normal text</td></tr>
+      <tr><td><i class="swatch" style="background: var(--muted)"></i></td><td><code>--muted</code></td><td>secondary text</td></tr>
+      <tr><td><i class="swatch" style="background: var(--green)"></i></td><td><code>--green</code></td><td>main color: buttons, XP, done, check marks</td></tr>
+      <tr><td><i class="swatch" style="background: var(--gold)"></i></td><td><code>--gold</code></td><td>accent: headings, gold, focus outline</td></tr>
+      <tr><td><i class="swatch" style="background: var(--red)"></i></td><td><code>--red</code></td><td>HP, danger, overdue</td></tr>
+      <tr><td><i class="swatch" style="background: var(--blue)"></i></td><td><code>--blue</code></td><td>extra color</td></tr>
+      <tr><td><i class="swatch" style="background: var(--purple)"></i></td><td><code>--purple</code></td><td>boss HP bar</td></tr>
+      <tr><td><i class="swatch" style="background: var(--ink)"></i></td><td><code>--ink</code></td><td>text on bright buttons (green, gold)</td></tr>
+      <tr><td><i class="swatch" style="background: var(--light)"></i></td><td><code>--light</code></td><td>text on red buttons and on bars</td></tr>
+      <tr><td><i class="swatch" style="background: var(--line)"></i></td><td><code>--line</code></td><td>thin dividers</td></tr>
+      <tr><td><i class="swatch" style="background: var(--dots)"></i></td><td><code>--dots</code></td><td>dotted page background pattern</td></tr>
+      <tr><td><i class="swatch" style="background: var(--rare)"></i></td><td><code>--rare</code></td><td>rare items</td></tr>
+      <tr><td><i class="swatch" style="background: var(--epic)"></i></td><td><code>--epic</code></td><td>epic items</td></tr>
+      <tr><td><i class="swatch" style="background: var(--scene)"></i></td><td><code>--scene</code></td><td>battle: around the arena</td></tr>
+      <tr><td><i class="swatch" style="background: var(--sky)"></i></td><td><code>--sky</code></td><td>battle: sky</td></tr>
+      <tr><td><i class="swatch" style="background: var(--ground)"></i></td><td><code>--ground</code></td><td>battle: ground</td></tr>
+      <tr><td><i class="swatch" style="background: var(--heat0)"></i></td><td><code>--heat0</code> … <code>--heat3</code></td><td>activity calendar, empty to busy (busiest is <code>--green</code>)</td></tr>
+      <tr><td></td><td><code>--scheme</code></td><td><code>dark</code> or <code>light</code>: how the browser draws scrollbars and form parts</td></tr>
+      <tr><td></td><td><code>--pixel</code></td><td>border width (3px)</td></tr>
+      <tr><td></td><td><code>--shadow</code></td><td>card shadow</td></tr>
+      <tr><td></td><td><code>--font</code></td><td>the font family</td></tr>
+    </table>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Page structure</h2>
+<pre>body
+├── #login                  login page (own CSS is never used here)
+├── #app
+│   ├── #sidebar            desktop: navigation on the left
+│   │   └── #tabs           page buttons (a bar at the bottom on a phone)
+│   └── #content
+│       ├── #header         hero, level, gold, HP and XP bars
+│       └── main
+│           ├── #page-quests      quests and the boss
+│           ├── #page-hero        hero, pet, inventory
+│           ├── #page-shop        shop and rewards
+│           ├── #page-chronicle   log of events
+│           ├── #page-stats       statistics
+│           └── #page-settings    settings
+└── #battle                 battle screen (full screen)</pre>
+    <p>Every page (<code>.page</code>) is a column of cards. From <b>720px</b> wide the cards stand in two columns,
+      from <b>1000px</b> the sidebar appears on the left.</p>
+  </section>
+
+  <section class="card">
+    <h2>Useful selectors</h2>
+    <p class="muted">These stay stable. Other class names may change in a later version.</p>
+    <div class="board-scroll">
+    <table>
+      <tr><th>Selector</th><th>What it is</th></tr>
+      <tr><td><code>body</code></td><td>the whole page</td></tr>
+      <tr><td><code>h1</code> <code>h2</code> <code>h3</code></td><td>headings</td></tr>
+      <tr><td><code>.card</code></td><td>every box on every page</td></tr>
+      <tr><td><code>.btn</code></td><td>buttons; also <code>.btn.gold</code> <code>.btn.red</code> <code>.btn.grey</code> <code>.btn.small</code> <code>.btn.big</code></td></tr>
+      <tr><td><code>.quest</code></td><td>a quest row; <code>.quest.done</code> <code>.quest.overdue</code> <code>.quest.not-today</code></td></tr>
+      <tr><td><code>.check</code></td><td>the tick box in a quest row</td></tr>
+      <tr><td><code>.bar</code></td><td>progress bars; <code>.bar.hp</code> <code>.bar.boss</code>, the fill is <code>.bar &gt; i</code></td></tr>
+      <tr><td><code>.boss-card</code></td><td>the boss on the quest page</td></tr>
+      <tr><td><code>.hero-stage</code></td><td>the big hero picture</td></tr>
+      <tr><td><code>.px</code></td><td>pixel images (keep <code>image-rendering: pixelated</code>)</td></tr>
+      <tr><td><code>.muted</code></td><td>secondary text</td></tr>
+      <tr><td><code>.toast</code></td><td>short messages at the bottom; <code>.toast.error</code></td></tr>
+      <tr><td><code>input</code> <code>select</code> <code>textarea</code></td><td>form fields</td></tr>
+    </table>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Limits</h2>
+    <ul>
+      <li>Only CSS: no JavaScript, no HTML.</li>
+      <li>Nothing from other servers: <code>@import</code> and <code>url()</code> to the internet are blocked by the
+        app's security policy (no web fonts, no images from elsewhere). <code>data:</code> images work.</li>
+      <li>Your CSS only changes how the app looks for you. It never changes the game.</li>
+    </ul>
+  </section>
+
+  <section class="card">
+    <h2>Examples</h2>
+<pre>/* Purple night instead of blue, in every color scheme */
+html[data-theme] { --night: #2a1b3a; --panel: #3a2752; }
+
+/* Round cards and soft shadows */
+.card { border-radius: 12px; box-shadow: 0 4px 12px rgba(0, 0, 0, .4); }
+
+/* Bigger tick boxes, easier to hit on a phone */
+.check { width: 44px; height: 44px; }</pre>
+  </section>
+</main>
+</body>
+</html>

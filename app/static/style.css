@@ -295,6 +295,8 @@ input[type="checkbox"]:disabled { cursor: default; }
 .badge.admin { background: var(--red); color: var(--light); }
 .dev-tools { display: flex; gap: .4rem; flex-wrap: wrap; margin-bottom: .5rem; }
 .dev-tools select { flex: 1; min-width: 8rem; }
+a.btn { display: inline-block; text-decoration: none; text-align: center; }   /* a link that looks like a button */
+.dev-tools.equal .btn { flex: 1 1 10rem; }   /* buttons of the same weight: equally wide, stacked on a narrow phone */
 .btn:disabled { opacity: .45; cursor: default; }
 .row { display: flex; gap: .6rem; flex-wrap: wrap; align-items: center; }
 .row > .btn { flex: 1; }
@@ -686,6 +688,14 @@ dialog .card { max-height: 92dvh; overflow-y: auto; }
 #rhythm-preview { min-height: 1.4em; color: var(--green); }
 #rhythm-preview.error { color: var(--red); }
 code { background: var(--night); padding: 0 .25em; color: var(--gold); }
+
+/* Guide page for own CSS (custom-css.html): one readable column with tables and code blocks. */
+.guide { max-width: 860px; padding-bottom: 2rem; }
+.guide li { margin-bottom: .3rem; }
+.guide table { width: 100%; border-collapse: collapse; font-size: .85rem; }
+.guide th, .guide td { padding: .35rem .4rem; text-align: left; vertical-align: top; border-bottom: 2px solid var(--border); }
+.guide pre { background: var(--night); border: 2px solid var(--border); padding: .7rem; overflow-x: auto; font-size: .8rem; }
+.swatch { display: inline-block; width: 1.4rem; height: 1.4rem; border: 2px solid var(--border); vertical-align: middle; }
 
 /* Look-back: period buttons like the form choices, change arrows in green (better) or red (worse). */
 .review-pick { display: flex; gap: .4rem; margin-bottom: .5rem; }

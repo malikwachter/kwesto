@@ -737,11 +737,12 @@ function drawOwnCss() {
       <textarea id="custom-css" class="code" rows="6" maxlength="20000" spellcheck="false" autocapitalize="none"
         placeholder=".card { border-radius: 8px; }">${esc(ownCss.text)}</textarea>
       <p class="muted">${t("settings.css_hint")}</p>
-      <div class="dev-tools">
-        <button class="btn" data-action="save-css">${t("settings.css_save")}</button>
+      <button class="btn" data-action="save-css">${t("settings.css_save")}</button>
+      <h3>${t("settings.css_guides")}</h3>
+      <div class="dev-tools equal">
         <button class="btn grey" data-action="copy-css-guide">${t("settings.css_ai")}</button>
+        <a class="btn grey" href="/custom-css.html" target="_blank">${t("settings.css_human")}</a>
       </div>
-      <p class="muted">${t("settings.css_ai_hint")} <a href="/custom-css.md" target="_blank">custom-css.md</a></p>
     </div>`;
 }
 

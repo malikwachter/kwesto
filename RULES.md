@@ -238,7 +238,7 @@ The page only shows, it changes nothing in the game.
 - **Ask before deleting a quest** can be switched off. Deleting an account always asks.
 - **Order** of the quest lists: important first (the default, then older first), oldest first, or A–Z. Only the display changes.
 - **New quests start as** light, normal (the default) or important. Only the form's first choice, every quest can still get any weight.
-- **Own CSS:** your own style rules (up to 20 000 characters), saved in your account and put on after a tap on "Save CSS". A switch turns them off without losing them. They only change how the app looks for you, never the game, and never the login page. Page broken by a rule? Open the address with **#nocss** at the end, then fix or switch off the CSS. Comes along in a backup with settings. "Copy guide for AI" copies a description of the page's styles with a ready prompt: paste it into an AI chat and add your wish.
+- **Own CSS:** your own style rules (up to 20 000 characters), saved in your account and put on after a tap on "Save CSS". A switch turns them off without losing them. They only change how the app looks for you, never the game, and never the login page. Page broken by a rule? Open the address with **#nocss** at the end, then fix or switch off the CSS. Comes along in a backup with settings. Two guides sit below it: "Copy for AI" copies a description of the page's styles with a ready prompt (paste it into an AI chat and add your wish), "Open guide" shows the same for people who write CSS themselves.
 - The settings page is sorted into groups: game, display, account, connections, testing & admin.
 
 ## Backup (export and import)
