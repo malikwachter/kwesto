@@ -233,8 +233,15 @@ function habitRow(q) {
   const parts = [t(q.bad ? "habit.bad" : "habit.good")];
   if (q.taps) parts.push(t("quest.taps", { n: q.taps }));
   if (q.has_plan) parts.push(t("habit.has_plan"));
-  if (q.streak > 0) parts.push(t(q.bad ? "quest.clean" : "quest.streak", { days: q.streak }));
-  if (q.pending) parts.push(t("quest.pending", { changes: pendingText(q.pending) }));
+  if (q.week_goal) parts.push(t("habit.week", { n: q.week_days, goal: q.week_goal }));
+  // With a weekly goal the streak counts weeks reached in a row, not days
+  if (q.streak > 0) parts.push(q.week_goal ? t("quest.streak_weeks", { weeks: q.streak })
+                                           : t(q.bad ? "quest.clean" : "quest.streak", { days: q.streak }));
+  const p = q.pending || {};
+  if ("weight" in p) parts.push(t("quest.pending", { changes: pendingText(p) }));
+  // A new weekly goal waits until next Monday (week_from), so it gets its own date
+  if ("week_goal" in p) parts.push(t(p.week_goal ? "habit.goal_from" : "habit.goal_off_from",
+                                     { date: fmtDate(p.week_from), goal: p.week_goal }));
   const meta = stars(q.weight) + " " + parts.map((p) => `<span>${esc(p)}</span>`).join(" · ");
   const locked = S.closed ? "disabled" : "";   // after "close day" today's taps are fixed (like dailies)
   return `<div class="${classes}" data-action="edit" data-id="${q.id}" title="${t("quest.edit")}">
@@ -451,7 +458,8 @@ function streakList(title, quests, icon) {
   if (!quests.length) return "";
   return `<h3>${t(title)}</h3>
     ${quests.map((q) => `<div class="shop-row"><span class="title">${esc(q.title)}</span>
-      <span>${icon} ${q.streak} <span class="muted">(${t("stats.best_short", { n: q.best_streak })})</span></span></div>`).join("")}`;
+      <span>${icon} ${q.streak}${q.week_goal ? " " + t("stats.weeks_unit") : ""}
+        <span class="muted">(${t("stats.best_short", { n: q.best_streak })})</span></span></div>`).join("")}`;
 }
 
 // Look-back over the last days (up to yesterday) with the change against the same span before.
@@ -767,12 +775,14 @@ function openQuestForm(q, habit = null) {
     f.bad.value = q.bad ? "1" : "0";
     f.weight.value = String(p.weight ?? q.weight);
     f.due.value = ("due" in p ? p.due : q.due) || "";
+    f.week_goal.value = String(("week_goal" in p ? p.week_goal : q.week_goal) || 0);
     // Plain "every day" goes back to its button, anything else is shown as text.
     f.rmode.value = lastMode = rhythm === "* * *" ? "daily" : "advanced";
     f.expression.value = rhythm;
   } else {
     f.title.value = "";
     f.due.value = "";
+    f.week_goal.value = "0";
   }
   formItems = q ? q.checklist.map(({ id, text }) => ({ id, text })) : [];
   $("#checklist-new").value = "";
@@ -787,6 +797,7 @@ function updateForm() {
   $("#daily-fields").hidden = !daily;
   $("#due-field").hidden = daily || habit;
   $("#habit-fields").hidden = !habit || !!editId;
+  $("#goal-field").hidden = !habit || f.bad.value === "1";   // only good habits have a weekly goal
   $("#checklist-fields").hidden = habit || planMode;   // a habit is a single tap, no steps
   const mode = f.rmode.value;
   // Switching to "advanced": take over the rhythm chosen so far as text
@@ -826,6 +837,7 @@ questForm.addEventListener("submit", async (e) => {
     title: f.title.value, weight: Number(f.weight.value),
     rhythm: daily ? expressionFromButtons() : null,
     due: todo ? f.due.value || null : null,
+    week_goal: f.kind.value === "habit" && f.bad.value === "0" ? Number(f.week_goal.value) : null,
   };
   const r = editId
     ? await run(`/api/quests/${editId}/edit`, values)

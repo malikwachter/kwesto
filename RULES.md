@@ -29,7 +29,20 @@ A habit is tapped instead of checked off, as often as it happens. When creating 
 - A good habit fills the budget but does not count as "planned", so it cannot water down tonight's attacks from missed quests.
 - Habits never count for the profile streak 🔥: one quick tap must not save a day.
 - The ↶ button takes one tap back, but only until the day is closed (like dailies). A deleted habit still counts on the day it is deleted. Pause days leave its streak alone.
-- Habits have no checklist and no rhythm. Only title and weight can be edited (weight from tomorrow).
+- Habits have no checklist and no rhythm. Only title, weight and weekly goal can be edited (weight from tomorrow, weekly goal from next Monday).
+
+#### Weekly goal
+
+A good habit can get a **weekly goal**: on how many days a week (1 to 6) it should be tapped, e.g. "read 3 days a week". Weeks run Monday to Sunday. For every day, plan it firmly instead (see below).
+
+- **Starts next Monday**, also when it is set or changed: a week that has already begun keeps its goal, so lowering it on Saturday takes nothing away.
+- **Only days count:** 5 taps on one day are still 1 day.
+- **Goal reached** (the first tap on the goal-th day): a bonus of half a tap's XP and gold for every goal day (3 days × ★★ = +30 XP, +12 gold), and the habit's streak grows by one **week** 🔥. Taking that tap back takes both back. More days in the week give no second bonus.
+- **Goal missed:** at the settlement of Sunday one boss attack for every missing day, at most **3**, worth as much as a missed quest of the habit's weight. The week streak goes back to 0.
+- **Pause days lower the goal:** with 4 days off only 3 days are left, so a goal of 5 needs just 3. A week that was short only because of pause days leaves the streak as it is (no bonus, no 0). If Sunday is a pause day, the last day before it settles the week, so a paused Sunday is no escape.
+- **Deleting the habit counts the missing days** in that day's battle, it is no escape either. To stop a goal without a cost, set it to 0: the week runs out, and from next Monday there is none. (A habit deleted on a pause day is not settled: that day has no battle.)
+- With a weekly goal the streak counts **weeks** in a row, not days. Switching between "no goal" and a goal starts the streak at 0. The best streak counts when the week is settled.
+- Bad habits have no weekly goal.
 
 #### Planning a habit firmly
 

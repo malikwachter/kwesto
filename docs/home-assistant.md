@@ -8,7 +8,7 @@ Home Assistant talks to Kwesto via three addresses, with the header `Authorizati
 | Address | Method | Purpose |
 |---|---|---|
 | `/api/ha/status` | GET | all values for sensors |
-| `/api/ha/quest` | POST | create a quest: `{"title": "…", "kind": "todo" or "daily", "weight": 1–3, "due": "YYYY-MM-DD"}`; dailies additionally `"rhythm": "* * 1-5"` and `"start": "YYYY-MM-DD"` (default: today) |
+| `/api/ha/quest` | POST | create a quest: `{"title": "…", "kind": "todo" or "daily", "weight": 1–3, "due": "YYYY-MM-DD"}`; dailies additionally `"rhythm": "* * 1-5"` and `"start": "YYYY-MM-DD"` (default: today); a good habit (`"kind": "habit"`) optionally `"week_goal": 1–6` (from next Monday) |
 | `/api/ha/complete` | POST | check off a quest: `{"title": "…"}` or `{"id": 5}`. Checking it off twice does no harm |
 
 Values of `/api/ha/status`:

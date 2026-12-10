@@ -1046,3 +1046,121 @@ class TestHabitPlans(Basics):
     def test_plan_weight_cannot_be_changed_on_its_own(self):
         game.edit_quest(self.db, UID, self.now, self.d, "Other", 3, "* * 1")
         self.assertEqual(json.loads(self.row(self.d)["pending"]), {"rhythm": "* * 1", "from": "2026-12-08"})
+
+
+class TestWeekGoal(Basics):
+    """A good habit with a weekly goal ("read 3 days a week"). The tests start on Monday 2026-12-07;
+    a goal set then counts from Monday 2026-12-14, whose Sunday is 2026-12-20."""
+    def setUp(self):
+        super().setUp()
+        self.h = game.add_quest(self.db, UID, self.now, "Read", "habit", 2, week_goal=3)
+
+    def row(self):
+        return self.db.execute("SELECT * FROM quests WHERE id = ?", (self.h,)).fetchone()
+
+    def tap(self, undo=False):
+        return game.tap_habit(self.db, UID, self.now, self.h, undo)
+
+    def keys(self, messages):
+        return [m["key"] for m in messages]
+
+    def next_week(self):
+        self.later(days=7)   # Monday 2026-12-14: the goal counts now
+
+    def attacks_on(self, day):
+        row = self.db.execute("SELECT plan FROM battles WHERE user_id = ? AND day = ?", (UID, day)).fetchone()
+        return [a["title"] for a in json.loads(row["plan"])["attacks"]] if row else []
+
+    def tap_days(self, days):
+        """Taps once on each of the next `days` days, starting today."""
+        for _ in range(days):
+            self.tap()
+            self.later(days=1)
+
+    def test_goal_starts_next_monday(self):
+        self.assertIsNone(self.row()["week_goal"])   # a begun week never gets a goal
+        self.assertEqual(json.loads(self.row()["pending"]), {"week_goal": 3, "week_from": "2026-12-14"})
+        self.tap_days(3)
+        self.assertEqual(self.row()["streak"], 3)    # without a goal yet: days in a row as before
+        self.later(days=4)
+        self.assertEqual(self.row()["week_goal"], 3)
+        self.assertEqual(self.row()["streak"], 0)    # days and weeks are different things: start at 0
+
+    def test_reaching_the_goal_pays_a_bonus_and_one_week(self):
+        self.next_week()
+        self.tap_days(2)
+        xp = self.p()["xp"]
+        messages = self.tap()   # Wednesday, third day: goal reached
+        self.assertIn("msg.week_goal_reached", self.keys(messages))
+        self.assertEqual(self.p()["xp"], xp + 20 + 30)   # the tap, plus 10 XP × weight 2 × 3 days × 0.5
+        self.assertEqual(self.row()["streak"], 1)
+        self.tap(undo=True)                              # taking the tap back takes the bonus back
+        self.assertEqual(self.p()["xp"], xp)
+        self.assertEqual(self.row()["streak"], 0)
+        self.tap()
+        self.assertNotIn("msg.week_goal_reached", self.keys(self.tap()))   # a second tap is still one day
+        self.later(days=1)
+        self.assertNotIn("msg.week_goal_reached", self.keys(self.tap()))   # day 4: only once a week
+
+    def test_missed_goal_attacks_on_sunday_capped(self):
+        game.edit_quest(self.db, UID, self.now, self.h, "Read", 2, week_goal=6)
+        self.next_week()
+        self.tap()   # 1 of 6: 5 missing, but at most 3 attacks
+        self.later(days=7)
+        self.assertEqual(self.attacks_on("2026-12-20"), ["Read"] * game.WEEK_GOAL_MAX_ATTACKS)
+        self.assertEqual(self.attacks_on("2026-12-14"), [])   # only Sunday settles the week
+
+    def test_missed_goal_ends_the_week_streak(self):
+        self.next_week()
+        self.tap_days(3)
+        self.assertEqual(self.row()["streak"], 1)
+        self.later(days=4)
+        self.assertEqual(self.row()["best_streak"], 1)       # raised when the week was settled
+        self.tap()    # second week: only 1 of 3
+        self.later(days=7)
+        self.assertEqual(self.attacks_on("2026-12-27"), ["Read", "Read"])
+        self.assertEqual(self.row()["streak"], 0)
+
+    def test_paused_sunday_settles_on_saturday(self):
+        self.next_week()
+        game.set_pause(self.db, UID, self.now, "2026-12-20")
+        self.later(days=7)
+        self.assertEqual(self.attacks_on("2026-12-19"), ["Read"] * 3)
+
+    def test_pause_days_lower_the_goal(self):
+        game.edit_quest(self.db, UID, self.now, self.h, "Read", 2, week_goal=5)
+        self.next_week()
+        for day in ("2026-12-16", "2026-12-17", "2026-12-18", "2026-12-19"):   # 4 days off: 3 days left
+            game.set_pause(self.db, UID, self.now, day)
+        self.tap_days(2)   # Monday and Tuesday: 1 of the 3 possible days missing
+        self.later(days=5)
+        self.assertEqual(self.attacks_on("2026-12-20"), ["Read"])
+
+    def test_deleting_counts_the_missing_days(self):
+        self.next_week()
+        self.tap()
+        game.delete_quest(self.db, UID, self.now, self.h)   # Monday: no escape from 2 missing days
+        self.later(days=1)
+        self.assertEqual(self.attacks_on("2026-12-14"), ["Read", "Read"])
+
+    def test_changing_the_goal_waits_for_next_monday(self):
+        self.next_week()
+        self.later(days=5)   # Saturday: lowering the goal now would take the sting out of this week
+        game.edit_quest(self.db, UID, self.now, self.h, "Read", 3, week_goal=1)
+        self.assertEqual(json.loads(self.row()["pending"]),
+                         {"weight": 3, "from": "2026-12-20", "week_goal": 1, "week_from": "2026-12-21"})
+        self.later(days=1)   # Sunday: the weight counts, the goal still waits
+        self.assertEqual((self.row()["weight"], self.row()["week_goal"]), (3, 3))
+        self.assertEqual(json.loads(self.row()["pending"]), {"week_goal": 1, "week_from": "2026-12-21"})
+        game.edit_quest(self.db, UID, self.now, self.h, "Read", 3)   # editing the title keeps the planned goal
+        self.assertEqual(json.loads(self.row()["pending"]), {"week_goal": 1, "week_from": "2026-12-21"})
+        self.later(days=1)
+        self.assertEqual(self.row()["week_goal"], 1)
+        self.assertIsNone(self.row()["pending"])
+
+    def test_bad_habits_and_wrong_goals(self):
+        bad = game.add_quest(self.db, UID, self.now, "Snack", "habit", 2, bad=True, week_goal=3)
+        self.assertIsNone(self.db.execute("SELECT pending FROM quests WHERE id = ?", (bad,)).fetchone()[0])
+        for goal in (7, -1, "x", True):
+            with self.assertRaises(game.GameError):
+                game.add_quest(self.db, UID, self.now, "Run", "habit", 2, week_goal=goal)

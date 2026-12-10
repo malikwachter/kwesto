@@ -89,6 +89,9 @@
         <label><input type="radio" name="weight" value="2" checked><span data-i18n="weight.2"></span></label>
         <label><input type="radio" name="weight" value="3"><span data-i18n="weight.3"></span></label>
       </div>
+      <!-- Good habits only: on how many days a week it should be tapped. Counts from next Monday. -->
+      <label id="goal-field" hidden><span data-i18n="new.week_goal"></span>
+        <input type="number" name="week_goal" min="0" max="6" value="0"></label>
       <div id="daily-fields">
         <h3 data-i18n="new.rhythm"></h3>
         <div class="choice" id="rhythm-mode">

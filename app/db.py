@@ -56,7 +56,9 @@ CREATE TABLE IF NOT EXISTS quests (
     best_streak  INTEGER NOT NULL DEFAULT 0,
     pending      TEXT,                               -- planned changes as JSON, count from "from" on (game.edit_quest)
     bad          INTEGER NOT NULL DEFAULT 0,         -- habits only: 1 = a bad habit (tapping it costs), 0 = a good one
-    habit_id     INTEGER REFERENCES quests(id)       -- dailies only: the firm plan of this good habit (game.add_quest)
+    habit_id     INTEGER REFERENCES quests(id),      -- dailies only: the firm plan of this good habit (game.add_quest)
+    week_goal    INTEGER,                            -- good habits only: days a week it should be tapped (empty = no goal)
+    goal_week    TEXT                                -- good habits only: Monday of the last week whose goal was settled
 );
 
 -- Checklist items of a quest (game.set_checklist). Only a help for the player: no XP of their own.
@@ -246,6 +248,10 @@ def upgrade(db):
         db.execute("ALTER TABLE accounts ADD COLUMN ha_token TEXT")
         db.execute("ALTER TABLE accounts ADD COLUMN ha_token_used TEXT")
         db.execute("CREATE UNIQUE INDEX IF NOT EXISTS accounts_ha_token ON accounts (ha_token)")
+    # 2026-12: weekly goal of a good habit. Empty (NULL) = no goal, so old habits need nothing.
+    if "week_goal" not in columns(db, "quests"):
+        db.execute("ALTER TABLE quests ADD COLUMN week_goal INTEGER")
+        db.execute("ALTER TABLE quests ADD COLUMN goal_week TEXT")
     if not db.execute("SELECT 1 FROM discoveries LIMIT 1").fetchone():
         backfill_discoveries(db)
     db.commit()
