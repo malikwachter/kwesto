@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#1b1f3a">
+  <title>Kwesto – eigenes CSS</title>
+  <link rel="icon" href="/icons/icon-192.png">
+  <link rel="stylesheet" href="/style.css">
+  <!-- German copy of custom-css.html: change both together (test_custom_css_doc.py compares them).
+       Same as in the app: your color scheme and your own CSS (open with #nocss to leave it out). -->
+  <script src="/theme.js"></script>
+</head>
+<body>
+<main class="guide">
+  <h1>Eigenes CSS</h1>
+  <p class="muted">Eine Anleitung für alle, die Kwesto von Hand umgestalten wollen.</p>
+
+  <section class="card">
+    <h2>Schnellstart</h2>
+    <ol>
+      <li>Öffne ⚙ Optionen → <b>Eigenes CSS</b>.</li>
+      <li>Schreib etwas CSS, z. B. <code>.card { border-radius: 12px; }</code></li>
+      <li>Tippe auf <b>CSS speichern</b>. Es wird in deinem Konto gespeichert, dein Handy bekommt es also auch.</li>
+    </ol>
+    <p>Der Schalter <b>Eigenes CSS benutzen</b> schaltet es aus, ohne den Text zu verlieren. Höchstens 20 000 Zeichen.</p>
+    <p><b>Seite kaputt?</b> Häng <code>#nocss</code> an das Ende der Adresse (z. B. <code>…/#nocss</code>):
+      Dein CSS bleibt weg, bis du ohne neu lädst. Dann reparieren oder ausschalten.</p>
+  </section>
+
+  <section class="card">
+    <h2>Erst ausprobieren, dann speichern</h2>
+    <p>Am Computer öffnet <b>F12</b> (oder Rechtsklick → <i>Untersuchen</i>) die Entwicklerwerkzeuge des Browsers.</p>
+    <ul>
+      <li>Wähle mit dem Pfeil-Werkzeug ein Element: Die Leiste zeigt seine Klassen und welche Regeln es gestalten.</li>
+      <li>Ändere Werte direkt in der Leiste <i>Styles</i>: Du siehst das Ergebnis sofort, gespeichert wird nichts.</li>
+      <li>Zufrieden? Kopier die Regel in „Eigenes CSS“ und speichere.</li>
+    </ul>
+    <p>Prüf auch das Handy: Die Entwicklerwerkzeuge haben eine Geräteansicht (Strg+Umschalt+M), oder mach das Fenster schmal.</p>
+  </section>
+
+  <section class="card">
+    <h2>So wirken die Stile</h2>
+    <ul>
+      <li>Dein CSS kommt <b>nach</b> dem Stylesheet der App: Bei gleicher Spezifität gewinnt deine Regel.</li>
+      <li>Alle Farben sind <b>CSS-Variablen</b>: benannte Werte, die die ganze App benutzt. Änderst du eine, ändert sie sich überall.</li>
+      <li>Das Farbschema (⚙ Anzeige → Farben) setzt <code>html[data-theme="…"]</code>: <code>dark</code>, <code>light</code>,
+        <code>contrast</code>, <code>forest</code>, <code>lava</code>, <code>ocean</code> („Auto“ wird zu hell oder dunkel).
+        Eine Variable in allen Schemata ändern: <code>html[data-theme] { --gold: #ffd700; }</code>.
+        Nur in einem Schema: <code>html[data-theme="light"] { … }</code>.</li>
+      <li>Schriftgröße: <code>html[data-font="small"]</code>, <code>"normal"</code>, <code>"large"</code>.
+        Animationen reduzieren: <code>html.calm</code>.</li>
+      <li>Der Look: dicke Ränder, harte Schatten ohne Unschärfe, eckige Ecken, eine Monospace-Schrift, Pixelbilder.</li>
+    </ul>
+  </section>
+
+  <section class="card">
+    <h2>Variablen</h2>
+    <p class="muted">Die Felder zeigen die Farben deines aktuellen Schemas.</p>
+    <div class="board-scroll">
+    <table>
+      <tr><th></th><th>Variable</th><th>Wofür</th></tr>
+      <tr><td><i class="swatch" style="background: var(--night)"></i></td><td><code>--night</code></td><td>Seitenhintergrund, Eingabefelder</td></tr>
+      <tr><td><i class="swatch" style="background: var(--panel)"></i></td><td><code>--panel</code></td><td>Karten</td></tr>
+      <tr><td><i class="swatch" style="background: var(--panel-light)"></i></td><td><code>--panel-light</code></td><td>Quest-Zeilen, graue Knöpfe</td></tr>
+      <tr><td><i class="swatch" style="background: var(--border)"></i></td><td><code>--border</code></td><td>Ränder und Schatten</td></tr>
+      <tr><td><i class="swatch" style="background: var(--text)"></i></td><td><code>--text</code></td><td>normaler Text</td></tr>
+      <tr><td><i class="swatch" style="background: var(--muted)"></i></td><td><code>--muted</code></td><td>Nebentext</td></tr>
+      <tr><td><i class="swatch" style="background: var(--green)"></i></td><td><code>--green</code></td><td>Hauptfarbe: Knöpfe, XP, erledigt, Haken</td></tr>
+      <tr><td><i class="swatch" style="background: var(--gold)"></i></td><td><code>--gold</code></td><td>Akzent: Überschriften, Gold, Fokus-Rahmen</td></tr>
+      <tr><td><i class="swatch" style="background: var(--red)"></i></td><td><code>--red</code></td><td>HP, Gefahr, überfällig</td></tr>
+      <tr><td><i class="swatch" style="background: var(--blue)"></i></td><td><code>--blue</code></td><td>Zusatzfarbe</td></tr>
+      <tr><td><i class="swatch" style="background: var(--purple)"></i></td><td><code>--purple</code></td><td>HP-Balken des Bosses</td></tr>
+      <tr><td><i class="swatch" style="background: var(--ink)"></i></td><td><code>--ink</code></td><td>Text auf hellen Knöpfen (grün, gold)</td></tr>
+      <tr><td><i class="swatch" style="background: var(--light)"></i></td><td><code>--light</code></td><td>Text auf roten Knöpfen und auf Balken</td></tr>
+      <tr><td><i class="swatch" style="background: var(--line)"></i></td><td><code>--line</code></td><td>dünne Trennlinien</td></tr>
+      <tr><td><i class="swatch" style="background: var(--dots)"></i></td><td><code>--dots</code></td><td>Punktmuster im Seitenhintergrund</td></tr>
+      <tr><td><i class="swatch" style="background: var(--rare)"></i></td><td><code>--rare</code></td><td>seltene Items</td></tr>
+      <tr><td><i class="swatch" style="background: var(--epic)"></i></td><td><code>--epic</code></td><td>epische Items</td></tr>
+      <tr><td><i class="swatch" style="background: var(--scene)"></i></td><td><code>--scene</code></td><td>Kampf: rund um die Arena</td></tr>
+      <tr><td><i class="swatch" style="background: var(--sky)"></i></td><td><code>--sky</code></td><td>Kampf: Himmel</td></tr>
+      <tr><td><i class="swatch" style="background: var(--ground)"></i></td><td><code>--ground</code></td><td>Kampf: Boden</td></tr>
+      <tr><td><i class="swatch" style="background: var(--heat0)"></i></td><td><code>--heat0</code> … <code>--heat3</code></td><td>Aktivitätskalender, leer bis viel (am meisten ist <code>--green</code>)</td></tr>
+      <tr><td></td><td><code>--scheme</code></td><td><code>dark</code> oder <code>light</code>: wie der Browser Scrollleisten und Formularteile zeichnet</td></tr>
+      <tr><td></td><td><code>--pixel</code></td><td>Randbreite (3px)</td></tr>
+      <tr><td></td><td><code>--shadow</code></td><td>Kartenschatten</td></tr>
+      <tr><td></td><td><code>--font</code></td><td>die Schriftart</td></tr>
+    </table>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Seitenaufbau</h2>
+<pre>body
+├── #login                  Anmeldeseite (eigenes CSS gilt hier nie)
+├── #app
+│   ├── #sidebar            Desktop: Navigation links
+│   │   └── #tabs           Seiten-Knöpfe (auf dem Handy eine Leiste unten)
+│   └── #content
+│       ├── #header         Held, Level, Gold, HP- und XP-Balken
+│       └── main
+│           ├── #page-quests      Quests und der Boss
+│           ├── #page-hero        Held, Haustier, Inventar
+│           ├── #page-shop        Laden und Belohnungen
+│           ├── #page-chronicle   Chronik der Ereignisse
+│           ├── #page-stats       Statistik
+│           └── #page-settings    Optionen
+└── #battle                 Kampfbildschirm (ganzer Bildschirm)</pre>
+    <p>Jede Seite (<code>.page</code>) ist eine Spalte aus Karten. Ab <b>720px</b> Breite stehen die Karten in zwei Spalten,
+      ab <b>1000px</b> erscheint links die Seitenleiste.</p>
+  </section>
+
+  <section class="card">
+    <h2>Nützliche Selektoren</h2>
+    <p class="muted">Diese bleiben stabil. Andere Klassennamen können sich in einer späteren Version ändern.</p>
+    <div class="board-scroll">
+    <table>
+      <tr><th>Selektor</th><th>Was es ist</th></tr>
+      <tr><td><code>body</code></td><td>die ganze Seite</td></tr>
+      <tr><td><code>h1</code> <code>h2</code> <code>h3</code></td><td>Überschriften</td></tr>
+      <tr><td><code>.card</code></td><td>jede Box auf jeder Seite</td></tr>
+      <tr><td><code>.btn</code></td><td>Knöpfe; auch <code>.btn.gold</code> <code>.btn.red</code> <code>.btn.grey</code> <code>.btn.small</code> <code>.btn.big</code></td></tr>
+      <tr><td><code>.quest</code></td><td>eine Quest-Zeile; <code>.quest.done</code> <code>.quest.overdue</code> <code>.quest.not-today</code></td></tr>
+      <tr><td><code>.check</code></td><td>das Kästchen zum Abhaken in einer Quest-Zeile</td></tr>
+      <tr><td><code>.bar</code></td><td>Fortschrittsbalken; <code>.bar.hp</code> <code>.bar.boss</code>, die Füllung ist <code>.bar &gt; i</code></td></tr>
+      <tr><td><code>.boss-card</code></td><td>der Boss auf der Quest-Seite</td></tr>
+      <tr><td><code>.hero-stage</code></td><td>das große Heldenbild</td></tr>
+      <tr><td><code>.px</code></td><td>Pixelbilder (<code>image-rendering: pixelated</code> behalten)</td></tr>
+      <tr><td><code>.muted</code></td><td>Nebentext</td></tr>
+      <tr><td><code>.toast</code></td><td>kurze Meldungen unten; <code>.toast.error</code></td></tr>
+      <tr><td><code>input</code> <code>select</code> <code>textarea</code></td><td>Formularfelder</td></tr>
+    </table>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Grenzen</h2>
+    <ul>
+      <li>Nur CSS: kein JavaScript, kein HTML.</li>
+      <li>Nichts von anderen Servern: <code>@import</code> und <code>url()</code> ins Internet blockiert die
+        Sicherheitsregel der App (keine Web-Schriften, keine Bilder von woanders). <code>data:</code>-Bilder gehen.</li>
+      <li>Dein CSS ändert nur, wie die App für dich aussieht. Das Spiel ändert es nie.</li>
+    </ul>
+  </section>
+
+  <section class="card">
+    <h2>Beispiele</h2>
+<pre>/* Lila Nacht statt Blau, in jedem Farbschema */
+html[data-theme] { --night: #2a1b3a; --panel: #3a2752; }
+
+/* Runde Karten und weiche Schatten */
+.card { border-radius: 12px; box-shadow: 0 4px 12px rgba(0, 0, 0, .4); }
+
+/* Größere Kästchen zum Abhaken, auf dem Handy leichter zu treffen */
+.check { width: 44px; height: 44px; }</pre>
+  </section>
+</main>
+</body>
+</html>

@@ -116,7 +116,7 @@ class TestServer(unittest.TestCase):
         for path, content_type in [("/", "text/html"), ("/app.js", "javascript"), ("/i18n.js", "javascript"),
                                    ("/manifest.webmanifest", "manifest"), ("/icons/icon-192.png", "image/png"),
                                    ("/health", "text/plain"), ("/custom-css.md", "text/markdown"),
-                                   ("/custom-css.html", "text/html")]:
+                                   ("/custom-css.html", "text/html"), ("/custom-css.de.html", "text/html")]:
             status, _, headers = self.request(path)
             self.assertEqual(status, 200, path)
             self.assertIn(content_type, headers["Content-Type"], path)

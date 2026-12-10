@@ -1,5 +1,6 @@
-"""Tests for the two guides to writing own CSS: app/static/custom-css.md (handed to an AI) and
-app/static/custom-css.html (for people). Run with:  python3 -m unittest discover tests
+"""Tests for the guides to writing own CSS: app/static/custom-css.md (handed to an AI) and
+app/static/custom-css.html / custom-css.de.html (for people, English / German).
+Run with:  python3 -m unittest discover tests
 
 The guides name variables, classes and ids. If one of them is renamed in style.css or index.html,
 a guide would quietly point to something that no longer exists. These tests notice.
@@ -29,9 +30,9 @@ def ai_guide():
     return " ".join(CODE.findall(" ".join(parts[0::2]))) + " " + " ".join(parts[1::2])
 
 
-def human_guide():
-    """The code parts of custom-css.html: everything in <code> and <pre>."""
-    html = (STATIC / "custom-css.html").read_text(encoding="utf-8")
+def human_guide(name):
+    """The code parts of a guide for people: everything in <code> and <pre>."""
+    html = (STATIC / name).read_text(encoding="utf-8")
     return " ".join(text for _, text in HTML_CODE.findall(html))
 
 
@@ -44,7 +45,8 @@ class TestCustomCssGuides(unittest.TestCase):
     def setUp(self):
         self.css = (STATIC / "style.css").read_text(encoding="utf-8")
         self.html = (STATIC / "index.html").read_text(encoding="utf-8")
-        self.guides = {"custom-css.md": ai_guide(), "custom-css.html": human_guide()}
+        self.guides = {"custom-css.md": ai_guide(), "custom-css.html": human_guide("custom-css.html"),
+                       "custom-css.de.html": human_guide("custom-css.de.html")}   # people's guide in German
 
     def test_variables_exist(self):
         for guide, text in self.guides.items():
@@ -63,10 +65,11 @@ class TestCustomCssGuides(unittest.TestCase):
                     self.assertIn(f'id="{name}"', self.html, f"#{name} is in {guide} but not in index.html")
 
     def test_both_guides_name_the_same(self):
-        # A new variable or class added to one guide only would leave the other one behind.
-        ai, human = self.guides.values()
-        for pattern in (VARIABLE, CLASS, ID):
-            self.assertEqual(named(ai, pattern), named(human, pattern))
+        # A new variable or class added to one guide only would leave the others behind.
+        ai = self.guides["custom-css.md"]
+        for guide, text in self.guides.items():
+            for pattern in (VARIABLE, CLASS, ID):
+                self.assertEqual(named(ai, pattern), named(text, pattern), f"{guide} differs from custom-css.md")
 
     def test_finds_something(self):
         # Guards the test itself: if the patterns broke, the tests above would pass with nothing checked.

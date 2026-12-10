@@ -1181,7 +1181,10 @@ document.addEventListener("click", async (e) => {
     case "save-css":   // load() afterwards puts the new CSS on (takePrefs)
       if (await run("/api/settings", { custom_css: $("#custom-css").value })) toast(t("settings.css_saved"));
       break;
-    case "css-guides": $("#css-guides").showModal(); break;   // popup: guide for people / prompt for an AI
+    case "css-guides":   // popup: guide for people (in German too) / prompt for an AI
+      $("#css-guides a").href = LANG === "de" ? "/custom-css.de.html" : "/custom-css.html";
+      $("#css-guides").showModal();
+      break;
     case "close-css-guides": $("#css-guides").close(); break;   // the guide link: it still opens its page
     case "copy-css-guide":   // the guide (static/custom-css.md) with a ready prompt, to paste into an AI chat
       $("#css-guides").close();

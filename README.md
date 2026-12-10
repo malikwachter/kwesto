@@ -5,7 +5,7 @@ Runs as a PWA on your phone, with an optional Home Assistant connection.
 
 - Game rules: [RULES.md](RULES.md)
 - Home Assistant: [docs/home-assistant.md](docs/home-assistant.md)
-- Own CSS: [app/static/custom-css.html](app/static/custom-css.html) (for people), [app/static/custom-css.md](app/static/custom-css.md) (prompt for an AI)
+- Own CSS: [app/static/custom-css.html](app/static/custom-css.html) (for people, German: [custom-css.de.html](app/static/custom-css.de.html)), [app/static/custom-css.md](app/static/custom-css.md) (prompt for an AI)
 
 ## Structure
 
@@ -26,7 +26,7 @@ No packages, no build step. Python standard library on the server, plain HTML/CS
 | `app/static/sprites.js` | pixel images as text | draw your own monsters |
 | `app/static/style.css` | colors (at the top in `:root`, one block per color scheme) and layout | look, new color schemes |
 | `app/static/theme.js` | puts on colors, text size and the own CSS before the page is drawn (no flash) | – |
-| `app/static/custom-css.md`, `custom-css.html` | guides to the page's CSS: with a ready AI prompt / as a page for people (color boxes show the current scheme) | after renaming classes or variables, in both (`test_custom_css_doc.py` notices) |
+| `app/static/custom-css.md`, `custom-css.html`, `custom-css.de.html` | guides to the page's CSS: with a ready AI prompt / as a page for people in English and German (color boxes show the current scheme) | after renaming classes or variables, in all three (`test_custom_css_doc.py` notices) |
 | `app/static/sw.js` | service worker (offline, installable) | bump `VERSION` after changes |
 | `tests/` | automated tests (`test_i18n.py` checks that every language has every text) | new tests for new rules |
 | `tools/icons.py` | creates the app icons | change the icon |
