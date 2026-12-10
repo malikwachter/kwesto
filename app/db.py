@@ -19,7 +19,8 @@ CREATE TABLE IF NOT EXISTS accounts (
     language TEXT,                                 -- empty = the app follows the browser
     test_account INTEGER NOT NULL DEFAULT 0,       -- 1 = dev mode was switched on (for good)
     time_offset  INTEGER NOT NULL DEFAULT 0,       -- dev mode: minutes this account's clock runs ahead
-    session_key  TEXT NOT NULL DEFAULT ''          -- random, part of every login cookie; new key = old cookies die
+    session_key  TEXT NOT NULL DEFAULT '',         -- random, part of every login cookie; new key = old cookies die
+    on_leaderboard INTEGER NOT NULL DEFAULT 1      -- 0 = hidden from the other players' leaderboard
 );
 
 -- One row per account: the hero.
@@ -147,6 +148,15 @@ CREATE TABLE IF NOT EXISTS rewards (
     price   INTEGER NOT NULL
 );
 
+-- The logbooks on the statistics page: the first time an item was found or a boss was met.
+-- Kept apart from the inventory, because used potions disappear from there.
+CREATE TABLE IF NOT EXISTS discoveries (
+    user_id INTEGER NOT NULL,
+    kind    TEXT NOT NULL CHECK (kind IN ('item', 'boss')),
+    key     TEXT NOT NULL,                   -- key from ITEMS or BOSSES in items.py
+    day     TEXT NOT NULL,                   -- game day of the first find
+    PRIMARY KEY (user_id, kind, key)
+);
 -- The chronicle. The server stores a key plus values, not a finished sentence,
 -- so the app can show each entry in the language the player picked.
 CREATE TABLE IF NOT EXISTS events (
@@ -225,7 +235,30 @@ def upgrade(db):
     # 2026-12: a daily can be the plan of a habit. Empty (NULL) = an ordinary daily, so old rows need nothing.
     if "habit_id" not in columns(db, "quests"):
         db.execute("ALTER TABLE quests ADD COLUMN habit_id INTEGER REFERENCES quests(id)")
+    # 2026-12: statistics page. Everybody starts visible on the leaderboard (they can hide in the settings).
+    if "on_leaderboard" not in columns(db, "accounts"):
+        db.execute("ALTER TABLE accounts ADD COLUMN on_leaderboard INTEGER NOT NULL DEFAULT 1")
+    if not db.execute("SELECT 1 FROM discoveries LIMIT 1").fetchone():
+        backfill_discoveries(db)
     db.commit()
+
+
+def backfill_discoveries(db):
+    """Games from before the logbooks: take what can still be seen. Finds from the chronicle
+    (with their real day) first, then bosses, then what is in the inventory now (its day is
+    unknown, so the game's first day is used). OR IGNORE: the earliest entry wins, nothing twice.
+    Potions bought and used up before this update left no trace, they are missing for good."""
+    db.execute("""INSERT OR IGNORE INTO discoveries (user_id, kind, key, day)
+                  SELECT user_id, 'item', json_extract(params, '$.item'), min(substr(time, 1, 10)) FROM events
+                  WHERE key IN ('event.found', 'event.dev_item') AND json_extract(params, '$.item') IS NOT NULL
+                  GROUP BY user_id, json_extract(params, '$.item')""")
+    db.execute("""INSERT OR IGNORE INTO discoveries (user_id, kind, key, day)
+                  SELECT user_id, 'boss', key, min(start_day) FROM bosses GROUP BY user_id, key""")
+    db.execute("""INSERT OR IGNORE INTO discoveries (user_id, kind, key, day)
+                  SELECT i.user_id, 'item', i.item,
+                         coalesce((SELECT min(substr(time, 1, 10)) FROM events e WHERE e.user_id = i.user_id),
+                                  date('now'))
+                  FROM inventory i""")
 
 
 def rebuild_quests(db):
@@ -250,5 +283,5 @@ def delete_game(db, uid):
     completions, checklist and habit_taps first: they point at quests, so they must go before the quests do."""
     for table in ("completions", "checklist", "habit_taps"):
         db.execute(f"DELETE FROM {table} WHERE quest_id IN (SELECT id FROM quests WHERE user_id = ?)", (uid,))
-    for table in GAINED_USER_ID + REBUILT_WITH_USER_ID:
+    for table in GAINED_USER_ID + REBUILT_WITH_USER_ID + ["discoveries"]:
         db.execute(f"DELETE FROM {table} WHERE user_id = ?", (uid,))

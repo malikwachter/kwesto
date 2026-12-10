@@ -150,6 +150,11 @@ def api_state(db, uid, now, data, g):
     return game.state(db, uid, now) | {"account": accounts.view(accounts.get(db, uid))}
 
 
+def api_stats(db, uid, now, data, g):
+    """The statistics page. Its own address, so the year of data is only read when the page is opened."""
+    return game.stats(db, uid, now)
+
+
 def api_battle(db, uid, now, data, g):
     return {"battle": game.battle_view(db, uid, now)}
 
@@ -237,6 +242,8 @@ def api_pet_name(db, uid, now, data, g):
 def api_settings(db, uid, now, data, g):
     if "language" in data:
         accounts.set_language(db, uid, data["language"])
+    if "leaderboard" in data:
+        accounts.set_leaderboard(db, uid, data["leaderboard"])
 
 
 def api_accounts(db, uid, now, data, g):
@@ -314,6 +321,7 @@ ROUTES = [
     ("POST", r"/api/dev/enable", api_dev_enable, "tester"),
     ("POST", r"/api/dev/(\w+)", api_dev_tool, "tester"),
     ("GET", r"/api/state", api_state, "app"),
+    ("GET", r"/api/stats", api_stats, "app"),
     ("GET", r"/api/battle", api_battle, "app"),
     ("POST", r"/api/battle/turn", api_battle_turn, "app"),
     ("POST", r"/api/quests", api_quest_new, "app"),

@@ -54,6 +54,9 @@ REWARD_TITLE_MAX = 60
 REWARD_PRICE_MAX = 100_000
 PET_NAME_MAX = 30
 RHYTHM_MAX = 100                # a rhythm expression is short ("1-5 * *"); more is never needed
+HEATMAP_WEEKS = 53              # statistics: the activity map shows the last 53 weeks (one year)
+STATS_TOP_STREAKS = 5           # statistics: the quests with the longest streaks
+LEADERBOARD_RATE_DAYS = 30      # leaderboard: completion rate over the last 30 days
 ID_MAX = 2**63 - 1              # biggest number SQLite can store; a bigger "id" cannot exist
 DEV_GOLD = 100                  # dev mode: gold per click
 TURNS_PERFECT_DAY = 0.1         # perfect day: 10 % of the quests as turns, rounded up
@@ -161,7 +164,7 @@ def create_if_new(db, uid, now):
     yesterday = (game_day(now) - timedelta(days=1)).isoformat()
     db.execute("INSERT INTO player (user_id, settled_until) VALUES (?, ?)", (uid, yesterday))
     for item, equipped in START_ITEMS:
-        db.execute("INSERT INTO inventory (user_id, item, equipped) VALUES (?, ?, ?)", (uid, item, int(equipped)))
+        add_item(db, uid, now, item, equipped)
     event(db, uid, now, "event.welcome")
     db.commit()
 
@@ -236,12 +239,24 @@ def give_xp(db, uid, now, amount, messages):
         db.execute("UPDATE pet SET xp = ?, level = ? WHERE user_id = ?", (pet_xp, pet_level, uid))
 
 
+def add_item(db, uid, now, key, equipped=False):
+    """Every item comes into the inventory through here (start, drop, shop, dev mode),
+    so the logbook never misses a first find."""
+    db.execute("INSERT INTO inventory (user_id, item, equipped) VALUES (?, ?, ?)", (uid, key, int(equipped)))
+    discover(db, uid, "item", key, game_day(now).isoformat())
+
+
+def discover(db, uid, kind, key, day):
+    """Notes the first find for the logbook. OR IGNORE: a second find changes nothing."""
+    db.execute("INSERT OR IGNORE INTO discoveries (user_id, kind, key, day) VALUES (?, ?, ?, ?)", (uid, kind, key, day))
+
+
 def drop(db, uid, now, source, messages):
     """A random item, rarity according to DROP_TABLES[source]."""
     table = DROP_TABLES[source]
     rarity = rng.choices(list(table), weights=list(table.values()))[0]
     key = rng.choice([k for k, v in ITEMS.items() if v["rarity"] == rarity])
-    db.execute("INSERT INTO inventory (user_id, item) VALUES (?, ?)", (uid, key))
+    add_item(db, uid, now, key)
     messages.append(msg("msg.found", item=key, rarity=rarity))
     event(db, uid, now, "event.found", item=key)
 
@@ -816,6 +831,7 @@ def active_boss(db, uid, day, now):
         db.execute("INSERT INTO bosses (user_id, key, strength, hp_max, hp, start_day, end_day)"
                    " VALUES (?, ?, ?, ?, ?, ?, ?)",
                    (uid, key, BOSSES[key]["strength"], hp, hp, day, day_plus(day, 6)))
+        discover(db, uid, "boss", key, day)
         b = db.execute("SELECT * FROM bosses WHERE user_id = ? AND status = 'active' ORDER BY id DESC LIMIT 1",
                        (uid,)).fetchone()
     return b
@@ -1153,7 +1169,7 @@ def buy(db, uid, now, item_key):
     if p["gold"] < item["price"]:
         raise GameError("error.not_enough_gold")
     set_player(db, uid, gold=p["gold"] - item["price"])
-    db.execute("INSERT INTO inventory (user_id, item) VALUES (?, ?)", (uid, item_key))
+    add_item(db, uid, now, item_key)
     db.commit()
 
 
@@ -1233,6 +1249,140 @@ def visible_quests(db, uid, today):
 
 def inventory_view(rows):
     return [dict(r) | {"info": ITEMS[r["item"]]} for r in rows]
+
+
+# ---------------------------------------------------------------------------
+# Statistics page and leaderboard. Only reads, never changes the game.
+# ---------------------------------------------------------------------------
+def stars_by_day(db, uid, first, last):
+    """Stars earned per game day, for the activity map: dailies and to-dos with their weight,
+    good habits for at most HABIT_REWARDED_TAPS taps a day (like their reward, so tapping 50 times
+    gives no darker square). Bad habits never count: the map only shows what went well.
+    A habit's plan counts once, as the tap it is (it has no completions row of its own)."""
+    rows = db.execute("""
+        SELECT c.day, q.weight FROM completions c JOIN quests q ON q.id = c.quest_id
+        WHERE q.user_id = ? AND c.day BETWEEN ? AND ?
+        UNION ALL
+        SELECT done_day, weight FROM quests WHERE user_id = ? AND kind = 'todo' AND done_day BETWEEN ? AND ?
+        UNION ALL
+        SELECT t.day, q.weight * min(t.taps, ?) FROM habit_taps t JOIN quests q ON q.id = t.quest_id
+        WHERE q.user_id = ? AND q.bad = 0 AND t.day BETWEEN ? AND ?""",
+        (uid, first, last, uid, first, last, HABIT_REWARDED_TAPS, uid, first, last))
+    stars = {}
+    for day, value in rows:
+        stars[day] = stars.get(day, 0) + value
+    return stars
+
+
+def heat_level(value, cuts):
+    """0 = nothing done, 1 to 4 = shades of green."""
+    return 0 if value <= 0 else 1 + sum(value > c for c in cuts)
+
+
+def heat_cuts(values):
+    """Like GitHub: the shades are cut at the quarters of your own active days.
+    So someone with 3 quests a day sees as much colour as someone with 20."""
+    filled = sorted(v for v in values if v > 0)
+    if not filled:
+        return []
+    # The last value of each quarter: with 1 to 8 that is 2, 4 and 6, so 1-2, 3-4, 5-6, 7-8 get one shade each.
+    return [filled[max(0, len(filled) * k // 4 - 1)] for k in (1, 2, 3)]
+
+
+def heatmap(db, uid, today):
+    """The last HEATMAP_WEEKS weeks, Monday to Sunday, up to today."""
+    first = today - timedelta(days=today.weekday(), weeks=HEATMAP_WEEKS - 1)
+    stars = stars_by_day(db, uid, first.isoformat(), today.isoformat())
+    paused = {r[0] for r in db.execute("SELECT day FROM days WHERE user_id = ? AND pause = 1 UNION "
+                                       "SELECT day FROM pauses WHERE user_id = ?", (uid, uid))}
+    cuts = heat_cuts(stars.values())
+    days = []
+    for i in range((today - first).days + 1):
+        day = (first + timedelta(days=i)).isoformat()
+        value = stars.get(day, 0)
+        days.append({"day": day, "stars": value, "level": heat_level(value, cuts), "pause": day in paused})
+    return {"first": first.isoformat(), "days": days, "active_days": sum(1 for d in days if d["stars"]),
+            "stars": sum(stars.values())}
+
+
+def life_stats(db, uid, today):
+    """Deaths come from the chronicle (event.died). A life runs from the start (first chronicle
+    entry) or a death up to the next death or today."""
+    deaths = [game_day(datetime.fromisoformat(r[0])) for r in
+              db.execute("SELECT time FROM events WHERE user_id = ? AND key = 'event.died' ORDER BY time", (uid,))]
+    first = db.execute("SELECT min(time) FROM events WHERE user_id = ?", (uid,)).fetchone()[0]
+    start = game_day(datetime.fromisoformat(first)) if first else today
+    marks = [start] + deaths + [today]
+    lives = [(b - a).days for a, b in zip(marks, marks[1:])]
+    return {"deaths": len(deaths), "started": start.isoformat(), "alive_since": marks[-2].isoformat(),
+            "alive_days": lives[-1], "longest_alive_days": max(lives)}
+
+
+def logbook(db, uid, kind, entries):
+    """All entries of a logbook in the order of items.py; found=None means not discovered yet."""
+    found = {r["key"]: r["day"] for r in
+             db.execute("SELECT key, day FROM discoveries WHERE user_id = ? AND kind = ?", (uid, kind))}
+    return [{"key": key, "image": info["image"], "rarity": info.get("rarity"), "type": info.get("type"),
+             "found": found.get(key)} for key, info in entries.items()]
+
+
+def stats(db, uid, now):
+    today = game_day(now)
+    p = player(db, uid)
+
+    def count(sql):   # one number from the database, for the totals below
+        return db.execute(sql, (uid,)).fetchone()[0]
+
+    done = {
+        "dailies": count("SELECT count(*) FROM completions c JOIN quests q ON q.id = c.quest_id WHERE q.user_id = ?"),
+        "todos": count("SELECT count(*) FROM quests WHERE user_id = ? AND kind = 'todo' AND done_day IS NOT NULL"),
+        "habit_taps": count("SELECT coalesce(sum(t.taps), 0) FROM habit_taps t JOIN quests q ON q.id = t.quest_id"
+                            " WHERE q.user_id = ? AND q.bad = 0"),
+    }
+    top = db.execute("SELECT title, kind, streak, best_streak FROM quests WHERE user_id = ? AND deleted_from IS NULL"
+                     " AND kind IN ('daily', 'habit') AND habit_id IS NULL AND best_streak > 0"
+                     " ORDER BY streak DESC, best_streak DESC LIMIT ?", (uid, STATS_TOP_STREAKS))
+    owned = {r[0]: r[1] for r in db.execute("SELECT item, count(*) FROM inventory WHERE user_id = ? GROUP BY item",
+                                            (uid,))}
+    items = logbook(db, uid, "item", ITEMS)
+    for entry in items:
+        entry["owned"] = owned.get(entry["key"], 0)
+    defeated = {r[0]: r[1] for r in db.execute("SELECT key, count(*) FROM bosses WHERE user_id = ?"
+                                               " AND status = 'defeated' GROUP BY key", (uid,))}
+    bosses = logbook(db, uid, "boss", BOSSES)
+    for entry in bosses:
+        entry["defeated"] = defeated.get(entry["key"], 0)
+    return {
+        "heatmap": heatmap(db, uid, today),
+        "totals": {"created": count("SELECT count(*) FROM quests WHERE user_id = ?"),
+                   "done": sum(done.values()), **done},
+        "streak": {"now": p["streak"], "best": p["best_streak"],
+                   "quests": [dict(r) for r in top],
+                   "best_quest": count("SELECT coalesce(max(best_streak), 0) FROM quests WHERE user_id = ?")},
+        "life": life_stats(db, uid, today),
+        "bosses": {"defeated": sum(defeated.values()),
+                   "fled": count("SELECT count(*) FROM bosses WHERE user_id = ? AND status = 'fled'"),
+                   "logbook": bosses},
+        "items": {"logbook": items},
+        "leaderboard": leaderboard(db, uid, today),
+    }
+
+
+def leaderboard(db, uid, today):
+    """Only names and numbers, never quest titles. Never test accounts (test_account stays 1 even
+    after the role changed back, their numbers come from time travel), and nobody who hid themselves.
+    The rate: of everything due in the last days, how much was done (pause days left out)."""
+    since = (today - timedelta(days=LEADERBOARD_RATE_DAYS)).isoformat()
+    rows = db.execute("""
+        SELECT a.id, a.name, p.level, p.streak, p.best_streak,
+               (SELECT count(*) FROM bosses b WHERE b.user_id = a.id AND b.status = 'defeated') AS bosses,
+               (SELECT sum(done) / sum(planned) FROM days d
+                WHERE d.user_id = a.id AND d.day > ? AND d.pause = 0 AND d.planned > 0) AS rate
+        FROM accounts a JOIN player p ON p.user_id = a.id
+        WHERE a.test_account = 0 AND a.on_leaderboard = 1 ORDER BY a.name COLLATE NOCASE""", (since,))
+    return [{"name": r["name"], "level": r["level"], "streak": r["streak"], "best_streak": r["best_streak"],
+             "bosses": r["bosses"], "rate": None if r["rate"] is None else round(r["rate"] * 100),
+             "me": r["id"] == uid} for r in rows]
 
 
 def state(db, uid, now):
@@ -1408,7 +1558,7 @@ def dev_tool(db, uid, now, tool, item=None, step=None):
     elif tool == "item":
         if item not in ITEMS:
             raise GameError("error.item_not_found")
-        db.execute("INSERT INTO inventory (user_id, item) VALUES (?, ?)", (uid, item))
+        add_item(db, uid, now, item)
         dev_note(db, uid, now, messages, "event.dev_item", item=item)
     elif tool == "time":
         minutes = dev_minutes(now, step)

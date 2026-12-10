@@ -325,6 +325,46 @@ dialog .card { display: grid; gap: .8rem; margin: 0; }
 #sidebar { display: contents; }   /* phone: header and tabs behave like separate elements */
 .brand { display: none; }
 
+/* --- Statistics page --- */
+/* Activity map: one column per week, 7 squares (Mon-Sun) each. Scrolls sideways on a phone. */
+.heat-scroll { overflow-x: auto; padding-bottom: .4rem; }
+/* The squares grow with the card (desktop) but never get smaller than 10px (then it scrolls, phone). */
+.heat, .heat-months {
+  display: grid; grid-template-columns: repeat(var(--weeks), 1fr); gap: 3px;
+  min-width: calc(var(--weeks) * 13px);
+}
+.heat { grid-template-rows: repeat(7, auto); grid-auto-flow: column; }
+.heat-months { font-size: .6rem; color: var(--muted); margin-bottom: 3px; }
+.heat-months span { white-space: nowrap; overflow: visible; }
+.heat i { display: block; aspect-ratio: 1; background: #151933; }
+.heat-legend i { display: inline-block; width: 12px; height: 12px; background: #151933; }
+.heat .l1, .heat-legend .l1 { background: #1d5c40; }
+.heat .l2, .heat-legend .l2 { background: #23824f; }
+.heat .l3, .heat-legend .l3 { background: #29a560; }
+.heat .l4, .heat-legend .l4 { background: var(--green); }
+.heat .pause, .heat-legend .pause { background: repeating-linear-gradient(45deg, var(--blue) 0 2px, #151933 2px 4px); }
+.heat .today { outline: 2px solid var(--gold); outline-offset: -1px; }
+.heat-legend { font-size: .7rem; color: var(--muted); margin-top: .4rem; display: flex; gap: 3px; align-items: center; flex-wrap: wrap; }
+.heat-legend span { margin: 0 .3rem; }
+
+.kpis { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: .5rem; }
+.kpi { background: var(--night); border: 2px solid var(--border); padding: .5rem .6rem; display: grid; }
+.kpi b { font-size: 1.25rem; color: var(--gold); }
+.kpi span { font-size: .75rem; color: var(--muted); }
+.kpis + h3 { margin-top: 1rem; }
+
+.slot.unknown { opacity: .7; }
+.px.silhouette { filter: brightness(0); opacity: .8; }   /* undiscovered: only the outline */
+
+.board-scroll { overflow-x: auto; }
+.board { width: 100%; border-collapse: collapse; font-size: .85rem; }
+.board th, .board td { padding: .35rem .4rem; text-align: right; border-bottom: 2px solid var(--border); }
+.board .name, .board th:nth-child(2) { text-align: left; }
+.board tr.me { color: var(--gold); font-weight: 700; }
+.board .sort { background: none; border: 0; color: var(--muted); font: inherit; cursor: pointer; padding: 0; }
+.board .sort.active { color: var(--gold); }
+.check-line { display: flex; gap: .5rem; align-items: center; margin: .6rem 0; }
+
 @media (hover: hover) {
   .btn:not(:disabled):hover { filter: brightness(1.12); }
   .check:not(:disabled):hover { background: var(--panel); }

@@ -119,7 +119,8 @@ class TestServer(unittest.TestCase):
 
         self.log_in("anna", "secret123")
         state = json.loads(self.request("/api/state")[1])
-        self.assertEqual(state["account"], {"name": "anna", "role": "user", "language": None, "test_account": False})
+        self.assertEqual(state["account"], {"name": "anna", "role": "user", "language": None, "test_account": False,
+                                            "on_leaderboard": True})
         self.assertIsNone(state["dev"])
         status, body, _ = self.request("/api/dev/enable", {})
         self.assertEqual((status, json.loads(body)["error"]), (403, "error.tester_only"))
@@ -271,6 +272,16 @@ class TestServer(unittest.TestCase):
         finally:
             server.TRUST_PROXY = False
         self.assertIn("ip=198.51.100.7", logs.output[-1])
+
+    def test_9_stats_and_leaderboard_switch(self):
+        self.log_in()
+        status, body, _ = self.request("/api/stats")
+        self.assertEqual(status, 200)
+        self.assertTrue(any(e["me"] for e in json.loads(body)["leaderboard"]))
+        self.assertEqual(self.request("/api/settings", {"leaderboard": False})[0], 200)
+        self.assertFalse(any(e["me"] for e in json.loads(self.request("/api/stats")[1])["leaderboard"]))
+        self.assertEqual(self.request("/api/settings", {"leaderboard": "no"})[0], 400)
+        self.request("/api/settings", {"leaderboard": True})
 
     def test_6_json_only(self):
         req = urllib.request.Request(self.url + "/api/login", data=b"password=test")

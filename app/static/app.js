@@ -132,6 +132,7 @@ function draw() {
   drawShop();
   drawChronicle();
   drawSettings();
+  if (!$("#page-stats").hidden) loadStats();   // after an action the open statistics page follows
 }
 
 function drawHeader() {
@@ -385,6 +386,118 @@ function drawChronicle() {
     </div>`;
 }
 
+// ------------------------------------------------------------------ Statistics
+// Its own address (/api/stats): a whole year of data is only fetched while this page is open.
+let ST = null;               // last statistics from the server
+let boardSort = "bosses";    // leaderboard column to sort by (tap a column title)
+
+async function loadStats() {
+  try {
+    ST = await api("/api/stats");
+    drawStats();
+  } catch (e) { toast(e.message, "error"); }
+}
+
+function drawStats() {
+  if (!ST) return;
+  const l = ST.life, tot = ST.totals, st = ST.streak;
+  const kpi = (value, label) => `<div class="kpi"><b>${value}</b><span>${label}</span></div>`;
+  $("#page-stats").innerHTML = `
+    <div class="card wide">
+      <h2>${t("stats.activity")}</h2>
+      ${drawHeatmap(ST.heatmap)}
+      <p class="muted">${t("stats.activity_hint", { days: ST.heatmap.active_days, stars: ST.heatmap.stars })}</p>
+    </div>
+    <div class="card">
+      <h2>${t("stats.numbers")}</h2>
+      <div class="kpis">
+        ${kpi(tot.done, t("stats.done_total"))}
+        ${kpi(tot.created, t("stats.created_total"))}
+        ${kpi(tot.dailies, t("stats.dailies_done"))}
+        ${kpi(tot.todos, t("stats.todos_done"))}
+        ${kpi(tot.habit_taps, t("stats.habit_taps"))}
+        ${kpi(ST.bosses.defeated, t("stats.bosses_defeated"))}
+      </div>
+    </div>
+    <div class="card">
+      <h2>${t("stats.life")}</h2>
+      <div class="kpis">
+        ${kpi("🔥 " + st.now, t("stats.streak_now"))}
+        ${kpi("🏆 " + st.best, t("stats.streak_best"))}
+        ${kpi(t("stats.days", { n: l.alive_days }), t("stats.alive_since", { date: fmtDate(l.alive_since) }))}
+        ${kpi(t("stats.days", { n: l.longest_alive_days }), t("stats.longest_life"))}
+        ${kpi("💀 " + l.deaths, t("stats.deaths"))}
+        ${kpi(ST.bosses.fled, t("stats.bosses_fled"))}
+      </div>
+      ${st.quests.length ? `<h3>${t("stats.quest_streaks")}</h3>
+        ${st.quests.map((q) => `<div class="shop-row"><span class="title">${esc(q.title)}</span>
+          <span>🔥 ${q.streak} <span class="muted">(${t("stats.best_short", { n: q.best_streak })})</span></span></div>`).join("")}` : ""}
+    </div>
+    ${drawLogbook("boss", ST.bosses.logbook)}
+    ${drawLogbook("item", ST.items.logbook)}
+    ${drawBoard(ST.leaderboard)}`;
+  // The newest weeks are on the right: on a narrow phone start there.
+  const scroller = $("#page-stats .heat-scroll");
+  if (scroller) scroller.scrollLeft = scroller.scrollWidth;
+}
+
+// Like on GitHub: one column per week (Monday at the top), one square per day.
+// The shade (level 0-4) comes from the server, cut at the quarters of your own active days.
+function drawHeatmap(h) {
+  const month = new Intl.DateTimeFormat(LANG, { month: "short" });
+  const weeks = [];
+  for (let i = 0; i < h.days.length; i += 7) weeks.push(h.days.slice(i, i + 7));
+  let lastMonth = "";
+  const labels = weeks.map((w) => {
+    const m = month.format(new Date(w[0].day + "T12:00"));
+    const show = m !== lastMonth;
+    lastMonth = m;
+    return `<span>${show ? esc(m) : ""}</span>`;
+  }).join("");
+  const today = h.days[h.days.length - 1].day;
+  const cells = h.days.map((d) => {
+    const tip = `${fmtDate(d.day)}: ${d.pause ? t("stats.pause_day") : t("stats.stars", { n: d.stars })}`;
+    return `<i class="l${d.level}${d.pause ? " pause" : ""}${d.day === today ? " today" : ""}" title="${esc(tip)}"></i>`;
+  }).join("");
+  const legend = [0, 1, 2, 3, 4].map((n) => `<i class="l${n}"></i>`).join("");
+  return `<div class="heat-scroll"><div class="heat-months" style="--weeks:${weeks.length}">${labels}</div>
+      <div class="heat" style="--weeks:${weeks.length}">${cells}</div></div>
+    <div class="heat-legend"><span>${t("stats.less")}</span>${legend}<span>${t("stats.more")}</span><i class="pause"></i><span>${t("stats.pause_day")}</span></div>`;
+}
+
+// A logbook like a collector's album: found entries in colour with the day of the first find,
+// the rest as a black silhouette with "???", so nothing is given away but the count.
+function drawLogbook(kind, entries) {
+  const found = entries.filter((e) => e.found).length;
+  const name = (e) => kind === "boss" ? t("boss." + e.key) : itemName(e.key);
+  const slots = entries.map((e) => e.found
+    ? `<div class="slot ${e.rarity || ""}" title="${esc(t("stats.found_on", { date: fmtDate(e.found) }))}">
+        ${sprite(e.image, 4)}<span>${esc(name(e))}</span>
+        <small class="muted">${kind === "boss" ? t("stats.defeated_n", { n: e.defeated }) : t("stats.owned_n", { n: e.owned })}</small></div>`
+    : `<div class="slot unknown">${sprite(e.image, 4, "silhouette")}<span>???</span></div>`).join("");
+  return `<div class="card wide">
+      <h2>${t(kind === "boss" ? "stats.boss_log" : "stats.item_log")} <span class="muted">${found} / ${entries.length}</span></h2>
+      <div class="grid">${slots}</div>
+    </div>`;
+}
+
+// Only names and numbers of the others. Tap a column title to sort by it.
+function drawBoard(rows) {
+  const cols = [["level", "Lv"], ["streak", "🔥"], ["best_streak", "🏆"], ["bosses", "👹"], ["rate", "%"]];
+  const sorted = [...rows].sort((a, b) => (b[boardSort] ?? -1) - (a[boardSort] ?? -1) || a.name.localeCompare(b.name));
+  const others = rows.filter((r) => !r.me).length;
+  const head = cols.map(([key, label]) =>
+    `<th><button class="sort ${key === boardSort ? "active" : ""}" data-action="board-sort" data-id="${key}" title="${t("stats.col_" + key)}">${label}</button></th>`).join("");
+  const body = sorted.map((r, i) => `<tr class="${r.me ? "me" : ""}"><td>${i + 1}</td><td class="name">${esc(r.name)}</td>
+      ${cols.map(([key]) => `<td>${r[key] ?? "–"}</td>`).join("")}</tr>`).join("");
+  return `<div class="card wide">
+      <h2>${t("stats.leaderboard")}</h2>
+      ${others ? `<div class="board-scroll"><table class="board"><thead><tr><th>#</th><th>${t("stats.col_name")}</th>${head}</tr></thead>
+        <tbody>${body}</tbody></table></div>` : `<p class="muted">${t("stats.board_alone")}</p>`}
+      <p class="muted">${t(S.account.on_leaderboard ? "stats.board_hint" : "stats.board_hidden", { days: 30 })}</p>
+    </div>`;
+}
+
 // One card per setting. New settings later get their own card here.
 function drawSettings() {
   const langButtons = Object.entries(LANGUAGES).map(([code, name]) =>
@@ -398,6 +511,8 @@ function drawSettings() {
     <div class="card">
       <h2>${t("settings.account")}</h2>
       <p>${esc(t("settings.logged_in_as", { name: S.account.name, role: t("role." + S.account.role) }))}</p>
+      <label class="check-line"><input type="checkbox" data-action="leaderboard" ${S.account.on_leaderboard ? "checked" : ""}>
+        ${t("settings.leaderboard")}</label>
       <button class="btn grey" data-action="logout">${t("logout")}</button>
       <form id="password-form">
         <h3>${t("settings.change_password")}</h3>
@@ -669,6 +784,7 @@ document.addEventListener("click", async (e) => {
     document.querySelectorAll("#tabs button").forEach((b) => b.classList.toggle("active", b === tab));
     document.querySelectorAll(".page").forEach((p) => (p.hidden = p.id !== "page-" + tab.dataset.page));
     window.scrollTo(0, 0);
+    if (tab.dataset.page === "stats") loadStats();
     return;
   }
   const el = e.target.closest("[data-action]");
@@ -735,6 +851,10 @@ document.addEventListener("click", async (e) => {
       if (await ask(t("confirm.dev_reset"), { level: "danger" })) await run("/api/dev/reset");
       break;
     case "logout": await api("/api/logout", {}); showLogin(); break;
+    case "board-sort": boardSort = id; drawStats(); break;
+    case "leaderboard":   // the checkbox in the settings: show me on the others' leaderboard
+      await run("/api/settings", { leaderboard: el.checked });
+      break;
     case "language":
       // Fixed texts are swapped by setLanguage(); the rest is drawn again in the new language.
       setLanguage(el.value);

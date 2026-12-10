@@ -188,7 +188,7 @@ def overview(db):
 def view(account):
     """What the app may know about the logged-in account."""
     return {"name": account["name"], "role": account["role"], "language": account["language"],
-            "test_account": bool(account["test_account"])}
+            "test_account": bool(account["test_account"]), "on_leaderboard": bool(account["on_leaderboard"])}
 
 
 def now(account):
@@ -200,6 +200,14 @@ def now(account):
 # ---------------------------------------------------------------------------
 # Settings
 # ---------------------------------------------------------------------------
+def set_leaderboard(db, uid, on):
+    """Show or hide your own numbers on the other players' leaderboard."""
+    if not isinstance(on, bool):
+        raise GameError("error.invalid_input")
+    db.execute("UPDATE accounts SET on_leaderboard = ? WHERE id = ?", (int(on), uid))
+    db.commit()
+
+
 def set_language(db, uid, language):
     if language not in LANGUAGES:
         raise GameError("error.bad_language")
