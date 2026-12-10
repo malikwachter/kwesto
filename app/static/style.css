@@ -603,11 +603,12 @@ dialog .card { display: grid; gap: .8rem; margin: 0; }
   .page { display: grid; grid-template-columns: 1fr 1fr; gap: 1.2rem; align-items: start; }
   .page > * { margin-bottom: 0; }
   .wide { grid-column: 1 / -1; }
-  /* Settings: the cards differ a lot in height. A grid row is as tall as its tallest card, which
-     leaves gaps under the short ones. Columns stack the cards like a newspaper instead. */
   #page-hero { align-items: stretch; }   /* hero and pet side by side: both cards as tall as the taller one */
-  #page-settings { display: block; columns: 320px 2; column-gap: 1.2rem; }   /* 2 columns, each at least 320 px, else 1 */
-  #page-settings > * { break-inside: avoid; margin-bottom: 1.2rem; }
+  /* Settings: one group per grid cell, filled row by row (left, right, next row), so the order of
+     importance reads like a book. Newspaper columns (CSS columns) would fill the whole left side
+     first and push the second group to the bottom. A short group leaves some space below it. */
+  #page-settings .group-title { margin-top: 0; }
+  #page-settings .group > .card:last-child { margin-bottom: 0; }
   .boss-card .px { width: 96px; height: auto; }
   .boss-card .bar { height: 18px; }
   .boss-card .bar > b { font-size: 12px; line-height: 14px; }
@@ -660,8 +661,6 @@ dialog .card { display: grid; gap: .8rem; margin: 0; }
 
   main { padding: 2rem 2.5rem; margin: 0 auto; width: 100%; }
   .page { gap: 1.5rem; }
-  #page-settings { column-gap: 1.5rem; }
-  #page-settings > * { margin-bottom: 1.5rem; }
 
   /* Battle: centered with a fixed width, bigger figures */
   #battle { justify-items: center; align-content: center; gap: 1rem; padding: 2rem; }

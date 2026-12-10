@@ -674,22 +674,22 @@ function drawBoard(rows) {
 
 // The cards in groups, each with a heading. Order: what people change most often first
 // (looks, then game rules), one-time things after (account, backup), tinkering and admin last.
-// On a phone it's one long list from top to bottom; on wide screens the columns fill top to
-// bottom too, so the order counts everywhere. New settings get a card in the group they belong to.
+// On a phone it's one long list from top to bottom. On wide screens the groups go row by row,
+// left to right (1 2 / 3 4 / 5), so the two most important groups are both at the top.
+// New settings get a card in the group they belong to.
 function drawSettings() {
   const langButtons = Object.entries(LANGUAGES).map(([code, name]) =>
     `<label><input type="radio" name="lang" value="${code}" data-action="language" ${code === LANG ? "checked" : ""}><span>${name}</span></label>`).join("");
-  // The heading and the group's first card in one box: the columns never split them apart.
-  const group = (key, first) => `<div><h2 class="group-title">${t("settings.group_" + key)}</h2>${first}</div>`;
+  // A whole group (heading and all its cards) in one box: one grid cell on wide screens.
+  const group = (key, ...cards) =>
+    `<div class="group"><h2 class="group-title">${t("settings.group_" + key)}</h2>${cards.join("")}</div>`;
   const admin = S.account.role !== "user";
   $("#page-settings").innerHTML = `
-    ${group("display", drawDisplay())}
-    <div class="card">
+    ${group("display", drawDisplay(), `<div class="card">
       <h2>${t("settings.language")}</h2>
       <div class="choice">${langButtons}</div>
-    </div>
-    ${group("game", drawGameSettings())}
-    ${drawClock()}
+    </div>`)}
+    ${group("game", drawGameSettings(), drawClock())}
     ${group("account", `<div class="card">
       <h2>${t("settings.account")}</h2>
       <p>${esc(t("settings.logged_in_as", { name: S.account.name, role: t("role." + S.account.role) }))}</p>
@@ -705,12 +705,9 @@ function drawSettings() {
         <p class="muted">${t("settings.password_logout_hint")}</p>
         <button class="btn">${t("save")}</button>
       </form>
-    </div>`)}
-    ${drawBackup()}
-    ${group("extras", drawOwnCss())}
-    ${drawHaToken()}
-    ${admin ? group("admin", drawDev()) : ""}
-    ${S.account.role === "admin" ? drawAccounts() : ""}`;
+    </div>`, drawBackup())}
+    ${group("extras", drawOwnCss(), drawHaToken())}
+    ${admin ? group("admin", drawDev(), S.account.role === "admin" ? drawAccounts() : "") : ""}`;
 }
 
 // Display settings: saved in the account (see loadPrefs).
