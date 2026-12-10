@@ -179,13 +179,13 @@ function draw() {
 function drawHeader() {
   const p = S.player;
   $("#header").innerHTML = `
-    <div class="avatar">${sprite("hero", 3)}${badges()}</div>
-    <div class="stats"><span>LV ${p.level}</span><span class="gold">🪙 ${p.gold}</span>${streakBadge(p)}</div>
+    <div class="avatar">${sprite("hero", 3)}</div>
+    <div class="stats"><span>LV ${p.level}</span><span class="gold">🪙 ${p.gold}</span>${streakBadge(p)}${badges()}</div>
     ${bar(p.hp, p.hp_max, "hp", `HP ${p.hp}/${p.hp_max}`)}
     ${bar(p.xp, p.xp_needed, "", `XP ${p.xp}/${p.xp_needed}`)}`;
 }
 
-// Small signs on the hero picture: ADMIN (red) and TEST (gold), side by side if both apply.
+// Small signs at the end of the stats row: ADMIN (red) and TEST (gold), side by side if both apply.
 function badges() {
   const list = [S.account.role === "admin" && "admin", S.account.test_account && "test"].filter(Boolean);
   if (!list.length) return "";

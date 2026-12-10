@@ -104,12 +104,8 @@ input[type="checkbox"]:disabled { cursor: default; }
 .btn.grey { background: var(--panel-light); color: var(--text); }
 .btn.small { font-size: .75rem; padding: .3rem .5rem; box-shadow: 2px 2px 0 var(--border); }
 /* Dev mode: TEST badge in the header, rows of small tool buttons */
-/* ADMIN / TEST: small signs at the bottom of the hero picture, so the stats row stays free */
-#header .avatar { position: relative; }
-.badges {   /* phone: the picture is small, so the signs stack up; the sidebar puts them side by side */
-  position: absolute; left: 50%; bottom: -8px; transform: translateX(-50%);
-  display: flex; flex-direction: column; align-items: center; gap: 1px; white-space: nowrap;
-}
+/* ADMIN / TEST: small signs at the right end of the stats row (margin-left: auto pushes them there) */
+.badges { display: flex; gap: 4px; margin-left: auto; align-items: center; white-space: nowrap; }
 .badge {
   font-size: .6rem; font-weight: 900; line-height: 1.3; letter-spacing: .08em;
   padding: 0 .3rem; border: 2px solid var(--border);
@@ -415,7 +411,6 @@ dialog .card { display: grid; gap: .8rem; margin: 0; }
 
 /* --- Desktop: sidebar on the left with the navigation, the header as a slim bar on top --- */
 @media (min-width: 1000px) {
-  .badges { flex-direction: row; gap: 2px; }
   /* minmax(0, 1fr): the content column may shrink below its widest element instead of pushing out of the window */
   #app { display: grid; grid-template-columns: 240px minmax(0, 1fr); min-height: 100dvh; }
   #sidebar {
