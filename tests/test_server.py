@@ -134,7 +134,7 @@ class TestServer(unittest.TestCase):
         self.assertEqual(state["account"], {"name": "anna", "role": "user", "language": None, "test_account": False,
                                             "on_leaderboard": True, "ha_token": False, "ha_token_used": None,
                                             "day_change_hour": 4, "timezone": "", "battle_deadline_hour": 12,
-                                            "prefs": None})
+                                            "prefs": None, "clock_next": None})
         self.assertIsNone(state["dev"])
         status, body, _ = self.request("/api/dev/enable", {})
         self.assertEqual((status, json.loads(body)["error"]), (403, "error.tester_only"))
@@ -155,6 +155,21 @@ class TestServer(unittest.TestCase):
         state = json.loads(self.request("/api/state")[1])
         self.assertTrue(state["account"]["test_account"])
         self.assertEqual(state["dev"]["time_offset"], 24 * 60)
+
+    def test_9_export_import(self):
+        self.log_in()
+        self.request("/api/accounts", {"name": "cleo", "password": "secret123", "role": "user"})
+        self.log_in("cleo", "secret123")
+        file = json.loads(self.request("/api/export", {"settings": True})[1])
+        self.assertTrue(file["name"].endswith("-all.json"))
+        facts = json.loads(self.request("/api/import/check", {"text": file["text"]})[1])
+        self.assertTrue(facts["trusted"] and facts["settings"])
+        self.assertEqual(self.request("/api/import", {"text": file["text"], "password": "wrong"})[0], 400)
+        answer = json.loads(self.request("/api/import", {"text": file["text"], "password": "secret123"})[1])
+        self.assertEqual(answer["messages"][0]["key"], "msg.imported")
+        # Bigger than a normal request (100 KB), but allowed for an import: the file itself is refused.
+        big = json.loads(self.request("/api/import/check", {"text": " " * 200_000})[1])
+        self.assertEqual(big["error"], "error.import_bad_file")
 
     def test_9_user_management(self):
         def as_cookie(cookie, path, data=None):   # one request with a given cookie, returns the status

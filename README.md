@@ -16,6 +16,7 @@ No packages, no build step. Python standard library on the server, plain HTML/CS
 | `app/game.py` | **all game rules**; tuning knobs at the top | difficulty, new mechanics |
 | `app/db.py` | database tables (SQLite), upgrades of older databases | new columns/tables |
 | `app/accounts.py` | accounts, roles, password hashes, settings | roles, account rules |
+| `app/backup.py` | export and import of one account's game (signed file) | what a backup holds, file format |
 | `app/rhythm.py` | cron-style rhythm of dailies | new kinds of rhythm |
 | `app/server.py` | web server, login, list of all API addresses (`ROUTES`, with who may call them) | new API addresses |
 | `app/static/i18n.js` | **all visible texts**, one block per language | wording, new languages |

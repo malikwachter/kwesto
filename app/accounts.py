@@ -247,7 +247,8 @@ def view(account):
             "test_account": bool(account["test_account"]), "on_leaderboard": bool(account["on_leaderboard"]),
             "ha_token": bool(account["ha_token"]), "ha_token_used": account["ha_token_used"],
             "day_change_hour": account["day_change_hour"], "timezone": account["timezone"],
-            "battle_deadline_hour": account["battle_deadline_hour"], "prefs": prefs(account)}
+            "battle_deadline_hour": account["battle_deadline_hour"], "prefs": prefs(account),
+            "clock_next": json.loads(account["clock_next"]) if account["clock_next"] else None}
 
 
 def clock(zone):
@@ -312,12 +313,44 @@ def set_language(db, uid, language):
     db.commit()
 
 
-def set_timezone(db, uid, zone):
-    """Like the day change: only while the game day stays the same (see game.keep_game_day)."""
-    if zone != "" and (not isinstance(zone, str) or zone not in zoneinfo.available_timezones()):
-        raise GameError("error.bad_timezone")
-    account = get(db, uid)
-    hour = account["day_change_hour"]
-    game.keep_game_day((now(account), hour), (now(dict(account) | {"timezone": zone}), hour))
-    db.execute("UPDATE accounts SET timezone = ? WHERE id = ?", (zone, uid))
+def set_clock(db, uid, hour=None, zone=None):
+    """Day change (0-6 o'clock) and time zone. Both decide which game day it is, so a change must
+    never skip a day (it would be settled at once) or bring a settled one back (fought or ticked twice).
+    If the new clock shows the same game day as the old one, it counts at once. Otherwise it waits in
+    clock_next until both show the same day: from the next game day on. Returns True if it waits.
+    Picking the current values again cancels a waiting change."""
+    account = get_or_fail(db, uid)
+    new = clock_settings(account)
+    if hour is not None:
+        if type(hour) is not int or hour not in game.DAY_CHANGE_HOURS:   # bool is an int too, so no isinstance
+            raise GameError("error.invalid_input")
+        new["day_change_hour"] = hour
+    if zone is not None:
+        if zone != "" and (not isinstance(zone, str) or zone not in zoneinfo.available_timezones()):
+            raise GameError("error.bad_timezone")
+        new["timezone"] = zone
+    db.execute("UPDATE accounts SET clock_next = ? WHERE id = ?", (json.dumps(new), uid))
     db.commit()
+    return apply_clock(db, get(db, uid))["clock_next"] is not None
+
+
+def clock_settings(account):
+    """Day change and time zone as they will be: a waiting change, otherwise the current ones."""
+    if account["clock_next"]:
+        return json.loads(account["clock_next"])
+    return {"day_change_hour": account["day_change_hour"], "timezone": account["timezone"]}
+
+
+def apply_clock(db, account):
+    """Takes a waiting clock change as soon as the old and new clock show the same game day.
+    The server calls this before every request. Returns the account as it is now."""
+    if not account["clock_next"]:
+        return account
+    new = json.loads(account["clock_next"])
+    if game.game_day(now(account), account["day_change_hour"]) != game.game_day(now(dict(account) | new),
+                                                                               new["day_change_hour"]):
+        return account
+    db.execute("UPDATE accounts SET day_change_hour = ?, timezone = ?, clock_next = NULL WHERE id = ?",
+               (new["day_change_hour"], new["timezone"], account["id"]))
+    db.commit()
+    return get(db, account["id"])

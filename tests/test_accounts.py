@@ -32,21 +32,22 @@ class TestAccounts(unittest.TestCase):
 
     def test_time_zone(self):
         uid = accounts.create(self.db, "Anna", "secret123")
-        for zone in ("Mars/Base", 42, None):
+        for zone in ("Mars/Base", 42):
             with self.assertRaises(game.GameError):
-                accounts.set_timezone(self.db, uid, zone)
+                accounts.set_clock(self.db, uid, zone=zone)
         accounts.clock("Pacific/Auckland")   # the real clock works with a real zone
         # A fixed fake clock: the server says 2:00, the zone says 5:00. The game day would jump
-        # from Monday (before 4:00) to Tuesday, so the change has to wait.
+        # from Monday (before 4:00) to Tuesday, so the change waits for the next game day.
         night = {"": datetime(2026, 12, 8, 2, 0), "Asia/Tokyo": datetime(2026, 12, 8, 5, 0)}
         with mock.patch.object(accounts, "clock", night.get):
-            with self.assertRaises(game.GameError):
-                accounts.set_timezone(self.db, uid, "Asia/Tokyo")
+            self.assertTrue(accounts.set_clock(self.db, uid, zone="Asia/Tokyo"))
+            self.assertEqual(accounts.get(self.db, uid)["timezone"], "")
         day = {"": datetime(2026, 12, 8, 10, 0), "Asia/Tokyo": datetime(2026, 12, 8, 13, 0)}
         with mock.patch.object(accounts, "clock", day.get):
-            accounts.set_timezone(self.db, uid, "Asia/Tokyo")
-            self.assertEqual(accounts.now(accounts.get(self.db, uid)), day["Asia/Tokyo"])
-            accounts.set_timezone(self.db, uid, "")        # empty = back to the server's clock
+            account = accounts.apply_clock(self.db, accounts.get(self.db, uid))   # the next request takes it
+            self.assertEqual(account["timezone"], "Asia/Tokyo")
+            self.assertEqual(accounts.now(account), day["Asia/Tokyo"])
+            self.assertFalse(accounts.set_clock(self.db, uid, zone=""))   # empty = back to the server's clock
 
     def test_log_in(self):
         uid = accounts.create(self.db, "Anna", "secret123")

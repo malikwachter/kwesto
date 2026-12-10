@@ -30,7 +30,8 @@ CREATE TABLE IF NOT EXISTS accounts (
     difficulty_next TEXT,                          -- a change waiting for its day (NULL = none) …
     difficulty_from TEXT,                          -- … which is this game day
     week_starts     TEXT,                          -- JSON [[first day, weekday], …] of week-start changes, NULL = Monday
-    prefs           TEXT                           -- JSON {"font": "large", …} display settings (accounts.PREFS), NULL = never saved
+    prefs           TEXT,                          -- JSON {"font": "large", …} display settings (accounts.PREFS), NULL = never saved
+    clock_next      TEXT                           -- JSON {"day_change_hour": 5, "timezone": "…"} waiting for the next game day (accounts.set_clock)
 );
 
 -- One row per account: the hero.
@@ -255,6 +256,9 @@ def upgrade(db):
     # 2026-12: display settings move from the browser into the account. NULL = the browser's old ones are taken over.
     if "prefs" not in columns(db, "accounts"):
         db.execute("ALTER TABLE accounts ADD COLUMN prefs TEXT")
+    # 2026-12: a day change or time zone that would move today's game day waits for the next one. NULL = nothing waits.
+    if "clock_next" not in columns(db, "accounts"):
+        db.execute("ALTER TABLE accounts ADD COLUMN clock_next TEXT")
     # 2026-12: editing quests. Empty (NULL) = nothing planned, so old quests need nothing.
     if "pending" not in columns(db, "quests"):
         db.execute("ALTER TABLE quests ADD COLUMN pending TEXT")

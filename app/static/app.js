@@ -681,6 +681,7 @@ function drawSettings() {
         <button class="btn">${t("save")}</button>
       </form>
     </div>`)}
+    ${drawBackup()}
     ${group("connections", drawHaToken())}
     ${admin ? group("admin", drawDev()) : ""}
     ${S.account.role === "admin" ? drawAccounts() : ""}`;
@@ -706,25 +707,78 @@ function drawDisplay() {
 }
 
 // Day change and time zone live in the account: the server's rules need them.
-// The server refuses a change at night if it would skip or repeat a game day.
+// A change that would skip or repeat a game day waits for the next one (clock_next):
+// the lists then show the waiting values, and a line below says from when they count.
 function drawClock() {
   const a = S.account;
+  const next = a.clock_next ?? { day_change_hour: a.day_change_hour, timezone: a.timezone };
+  const zoneName = (z) => z ? z.replaceAll("_", " ") : t("settings.timezone_server");
   const hours = [0, 1, 2, 3, 4, 5, 6].map((h) =>
-    `<option value="${h}" ${h === a.day_change_hour ? "selected" : ""}>${h}:00</option>`).join("");
+    `<option value="${h}" ${h === next.day_change_hour ? "selected" : ""}>${h}:00</option>`).join("");
   const device = Intl.DateTimeFormat().resolvedOptions().timeZone;   // offered in the list even if the server lacks it
   let zones = [];
   try { zones = Intl.supportedValuesOf("timeZone"); } catch { /* old browser: only the zones below */ }
-  zones = [...new Set([device, a.timezone, ...zones].filter(Boolean))].sort();
+  zones = [...new Set([device, a.timezone, next.timezone, ...zones].filter(Boolean))].sort();
   const options = `<option value="">${t("settings.timezone_server")}</option>` + zones.map((z) =>
-    `<option value="${esc(z)}" ${z === a.timezone ? "selected" : ""}>${esc(z.replaceAll("_", " "))}</option>`).join("");
+    `<option value="${esc(z)}" ${z === next.timezone ? "selected" : ""}>${esc(zoneName(z))}</option>`).join("");
+  const planned = a.clock_next
+    ? `<p class="muted">${esc(t("settings.clock_planned", { hour: next.day_change_hour, zone: zoneName(next.timezone) }))}</p>` : "";
   return `
     <div class="card">
       <h2>${t("settings.clock")}</h2>
       <label class="field-line">${t("settings.day_change")} <select data-setting="day_change">${hours}</select></label>
       <p class="muted">${t("settings.day_change_hint")}</p>
       <label class="field-line">${t("settings.timezone")} <select data-setting="timezone">${options}</select></label>
-      <p class="muted">${t("settings.timezone_hint")}</p>
+      ${planned}
     </div>`;
+}
+
+// Backup: export the own game as a file, import one (replaces the whole game, asks for the password).
+function drawBackup() {
+  return `
+    <div class="card">
+      <h2>${t("settings.data")}</h2>
+      <div class="dev-tools">
+        <button class="btn grey" data-action="export" data-id="game">${t("settings.export_game")}</button>
+        <button class="btn grey" data-action="export" data-id="all">${t("settings.export_all")}</button>
+      </div>
+      <form id="import-form">
+        <h3>${t("settings.import")}</h3>
+        <input name="file" type="file" accept=".json,application/json" required>
+        <input name="password" type="password" placeholder="${t("settings.old_password")}" required maxlength="256" autocomplete="current-password">
+        <p class="muted">${t("settings.import_hint")}</p>
+        <button class="btn red">${t("settings.import")}</button>
+      </form>
+    </div>`;
+}
+
+// The server sends the file as text; saved unchanged, so its signature still fits.
+async function exportFile(withSettings) {
+  try {
+    const r = await api("/api/export", { settings: withSettings });
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(new Blob([r.text], { type: "application/json" }));
+    link.download = r.name;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  } catch (e) { toast(e.message, "error"); }
+}
+
+// First the server reads the file and says what is in it (date, signature, unknown things),
+// then the player decides, then the import.
+async function importFile(form) {
+  try {
+    const text = await form.file.files[0].text();
+    const facts = await api("/api/import/check", { text });
+    const lines = [t("settings.import_confirm", { day: facts.day })];
+    if (facts.settings) lines.push(t("settings.import_settings"));
+    if (!facts.trusted) lines.push(t("settings.import_untrusted"));
+    else if (facts.test && !S.account.test_account) lines.push(t("settings.import_test"));
+    if (facts.newer) lines.push(t("settings.import_newer"));
+    if (facts.unknown.length) lines.push(t("settings.import_unknown", { list: facts.unknown.join(", ") }));
+    if (!(await ask(lines.join("\n\n"), { level: "danger" }))) return;
+    if (await run("/api/import", { text, password: form.password.value })) form.reset();
+  } catch (e) { toast(e.message, "error"); }
 }
 
 // Difficulty and battle deadline live in the account too. A new difficulty only counts from
@@ -1026,6 +1080,10 @@ document.addEventListener("submit", async (e) => {
     const r = await run("/api/ha-token", { password: e.target.password.value });
     if (r) await ask(t("settings.ha_show"), { level: "info", value: r.token, maxLength: 100 });
   }
+  if (e.target.id === "import-form") {
+    e.preventDefault();
+    await importFile(e.target);
+  }
   if (e.target.id === "password-form") {
     e.preventDefault();
     if (await run("/api/password", { old: e.target.old.value, new: e.target.new.value })) {
@@ -1041,7 +1099,7 @@ document.addEventListener("change", async (e) => {
     savePref(el.dataset.pref, el.type === "checkbox" ? el.checked : el.value);
     return;
   }
-  if (el.dataset.setting) {   // day change and time zone; refused (at night) = show the old value again
+  if (el.dataset.setting) {   // game and clock settings; refused = show the old value again
     const numbers = ["day_change", "battle_deadline", "week_start"];   // hours and weekdays go as numbers
     const value = numbers.includes(el.dataset.setting) ? Number(el.value) : el.value;
     if (!(await run("/api/settings", { [el.dataset.setting]: value }))) draw();
@@ -1063,6 +1121,7 @@ document.addEventListener("click", async (e) => {
   const id = el.dataset.id;
   switch (el.dataset.action) {
     case "new": openQuestForm(null); break;
+    case "export": await exportFile(id === "all"); break;
     case "edit": openQuestForm(byId(S.quests, id)); break;
     case "plan-habit": openQuestForm(null, byId(S.quests, editId)); break;
     case "close-dialog": dialog.close(); break;

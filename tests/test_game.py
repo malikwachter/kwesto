@@ -12,6 +12,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "app"))
 
+import accounts  # noqa: E402
 import db as database  # noqa: E402
 import game  # noqa: E402
 import rhythm  # noqa: E402
@@ -129,13 +130,21 @@ class TestDailyRoutine(Basics):
 
 
 class TestDayChange(Basics):
-    """Each account picks its own day change (0-6 o'clock), but never so that a day is skipped or repeated."""
+    """Each account picks its own day change (0-6 o'clock), but never so that a day is skipped or repeated:
+    a change that would move today's game day waits for the next one (accounts.set_clock)."""
     def setUp(self):
         super().setUp()
         self.db.execute("INSERT INTO accounts (id, name, password) VALUES (?, 'nora', 'x')", (UID,))
+        # The account's clock is the test's clock (no time zone, no time travel).
+        patcher = mock.patch.object(accounts, "clock", lambda zone: self.now)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def account(self):
+        return accounts.get(self.db, UID)
 
     def test_midnight(self):
-        game.set_day_change(self.db, UID, self.now, 0)    # Monday 8:00: same day under 4:00 and 0:00
+        self.assertFalse(accounts.set_clock(self.db, UID, hour=0))   # Monday 8:00: same day under 4:00 and 0:00
         self.later(hours=15, minutes=59)                 # Monday 23:59: still Monday
         self.assertEqual(self.p()["settled_until"], "2026-12-06")
         self.later(minutes=1)                            # Tuesday 0:00: Monday is settled, not at 4:00
@@ -143,18 +152,30 @@ class TestDayChange(Basics):
         self.assertEqual(self.p()["settled_until"], "2026-12-07")
         self.assertEqual(game.state(self.db, UID, self.now)["day_change_hour"], 0)
 
-    def test_not_in_the_night(self):
+    def test_waits_for_the_next_game_day(self):
         self.later(hours=18)                             # Tuesday 2:00: game day Monday under 4:00, Tuesday under 0:00
-        with self.assertRaises(game.GameError) as e:
-            game.set_day_change(self.db, UID, self.now, 0)
-        self.assertEqual(e.exception.key, "error.clock_night")
-        game.set_day_change(self.db, UID, self.now, 3)   # 3:00 keeps Monday, so it is allowed
+        self.assertTrue(accounts.set_clock(self.db, UID, hour=0))
+        self.assertEqual(game.day_change_hour(self.db, UID), 4)            # Monday stays Monday
+        self.assertEqual(accounts.view(self.account())["clock_next"], {"day_change_hour": 0, "timezone": ""})
+        self.later(hours=1)                              # 3:00: still not the same day
+        accounts.apply_clock(self.db, self.account())
+        self.assertEqual(game.day_change_hour(self.db, UID), 4)
+        self.later(hours=1)                              # Tuesday 4:00: Tuesday under both clocks
+        accounts.apply_clock(self.db, self.account())
+        self.assertEqual(game.day_change_hour(self.db, UID), 0)
+        self.assertIsNone(self.account()["clock_next"])
+
+    def test_same_day_counts_at_once_and_cancels(self):
+        self.later(hours=18)                             # Tuesday 2:00
+        accounts.set_clock(self.db, UID, hour=0)         # waits …
+        self.assertFalse(accounts.set_clock(self.db, UID, hour=3))   # … 3:00 keeps Monday: counts at once
         self.assertEqual(game.day_change_hour(self.db, UID), 3)
+        self.assertIsNone(self.account()["clock_next"])
 
     def test_bad_values(self):
-        for value in (7, -1, True, "3", 2.0, None):
+        for value in (7, -1, True, "3", 2.0):
             with self.assertRaises(game.GameError):
-                game.set_day_change(self.db, UID, self.now, value)
+                accounts.set_clock(self.db, UID, hour=value)
         self.assertEqual(game.day_change_hour(self.db, UID), game.DAY_CHANGE_HOUR)
 
 

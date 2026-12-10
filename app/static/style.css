@@ -249,6 +249,7 @@ dialog .card { display: grid; gap: .8rem; margin: 0; }
 #ask.danger .card { border-color: var(--red); box-shadow: 6px 6px 0 var(--red); }
 #ask.danger h2 { color: var(--red); }
 #ask.danger::backdrop { background: rgba(60, 10, 10, .85); }
+#ask-text { white-space: pre-line; }   /* a question with several parts: one paragraph each (\n in the text) */
 
 /* Inventory */
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: .5rem; }

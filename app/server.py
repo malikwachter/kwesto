@@ -40,6 +40,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 import accounts
+import backup
 import db as database
 import game
 import rhythm
@@ -58,6 +59,8 @@ HA_TOKEN_MIN = 32                  # shorter tokens get a warning at the start
 # written with %r (in quotes, a line break shows as \n), so nobody can forge extra log lines.
 log = logging.getLogger("kwesto")
 STATIC = (Path(__file__).parent / "static").resolve()
+BODY_MAX = 100_000                 # biggest request the app sends (a quest with a long checklist) …
+BODY_MAX_IMPORT = 2 * backup.IMPORT_MAX_BYTES   # … except an imported file (sent as text, its quotes and line breaks get escaped)
 SESSION_SECONDS = 90 * 24 * 3600   # stay logged in for 90 days
 LOGIN_DELAY_SECONDS = 1.5          # wait after every wrong password
 LOGIN_MAX_FAILS = 5                # wrong passwords in a row for one name ...
@@ -247,16 +250,15 @@ def api_settings(db, uid, now, data, g):
         accounts.set_prefs(db, uid, data["prefs"])
     if "leaderboard" in data:
         accounts.set_leaderboard(db, uid, data["leaderboard"])
-    if "day_change" in data:
-        game.set_day_change(db, uid, now, data["day_change"])
-    if "timezone" in data:
-        accounts.set_timezone(db, uid, data["timezone"])
     if "battle_deadline" in data:
         game.set_battle_deadline(db, uid, data["battle_deadline"])
     if "difficulty" in data:
         game.set_difficulty(db, uid, now, data["difficulty"])
     if "week_start" in data:
         game.set_week_start(db, uid, now, data["week_start"])
+    if "day_change" in data or "timezone" in data:   # waits for the next game day if it would move today's
+        if accounts.set_clock(db, uid, data.get("day_change"), data.get("timezone")):
+            return {"messages": [game.msg("msg.clock_planned")]}
 
 
 def api_ha_token_new(db, uid, now, data, g):
@@ -315,6 +317,25 @@ def api_dev_tool(db, uid, now, data, g):
     return {"messages": game.dev_tool(db, uid, now, g[0], data.get("item"), data.get("step"))}
 
 
+def api_export(db, uid, now, data, g):
+    """The own game as a file. "settings": true = with the settings (the "all" kind)."""
+    with_settings = data.get("settings") is True
+    day = game.today_of(db, uid, now).isoformat()
+    return {"text": backup.export(db, uid, now, KEY, with_settings),
+            "name": f"kwesto-{day}-{'all' if with_settings else 'game'}.json"}
+
+
+def api_import_check(db, uid, now, data, g):
+    """What a file holds, before importing it: date, signature, unknown things. Changes nothing."""
+    return backup.read(db, uid, KEY, data.get("text"))[1]
+
+
+def api_import(db, uid, now, data, g):
+    messages = backup.import_file(db, uid, now, KEY, data.get("text"), data.get("password"))
+    log.warning("game imported: %r", name_of(db, uid))
+    return {"messages": messages}
+
+
 def api_ha_status(db, uid, now, data, g):
     return game.ha_status(db, uid, now)
 
@@ -342,6 +363,9 @@ ROUTES = [
     ("POST", r"/api/accounts/(\d{1,18})/password", api_account_password, "admin"),
     ("POST", r"/api/accounts/(\d{1,18})/delete", api_account_delete, "admin"),
     ("POST", r"/api/password", api_password, "app"),
+    ("POST", r"/api/export", api_export, "app"),
+    ("POST", r"/api/import/check", api_import_check, "app"),
+    ("POST", r"/api/import", api_import, "app"),
     ("POST", r"/api/dev/enable", api_dev_enable, "tester"),
     ("POST", r"/api/dev/(\w+)", api_dev_tool, "tester"),
     ("GET", r"/api/state", api_state, "app"),
@@ -438,11 +462,11 @@ class Handler(BaseHTTPRequestHandler):
     def error(self, status, key, **params):
         self.respond(status, {"error": key, "params": params})
 
-    def read_json(self):
+    def read_json(self, limit=BODY_MAX):
         length = int(self.headers.get("Content-Length") or 0)
         if length == 0:
             return {}
-        if length < 0 or length > 100_000:
+        if length < 0 or length > limit:
             raise game.GameError("error.too_large")
         data = json.loads(self.rfile.read(length), parse_constant=reject_constant)
         return data if isinstance(data, dict) else {}
@@ -518,7 +542,8 @@ class Handler(BaseHTTPRequestHandler):
                 continue
             # Read the request body before taking the lock: a phone with a weak signal may take
             # a while to send it, and nobody else should have to wait for that.
-            data = self.read_json() if method == "POST" else {}
+            limit = BODY_MAX_IMPORT if path.startswith("/api/import") else BODY_MAX
+            data = self.read_json(limit) if method == "POST" else {}
             with database_turn():
                 # Whose game is it? For the app: the account from the cookie. For HA: see ha_account().
                 if who == "ha":
@@ -536,6 +561,7 @@ class Handler(BaseHTTPRequestHandler):
                         log.warning("forbidden: %r (%s) tried %r ip=%s", account["name"], account["role"],
                                     path[:200], self.client_ip())
                         return self.error(403, f"error.{who}_only")
+                account = accounts.apply_clock(DB, account)  # a waiting day change or time zone, once its day has come
                 now = accounts.now(account)                  # with the dev mode's time travel
                 game.settle(DB, account["id"], now)          # settle past days first
                 # A function that only does something returns nothing: then the answer is just {"ok": true}.

@@ -220,7 +220,7 @@ The page only shows, it changes nothing in the game.
 - The language changes only texts, never game values.
 - **Day change:** the new game day starts between 0:00 and 6:00, 4:00 by default. Later is not offered, so there is always enough time to fight before the battle deadline (8:00 at the earliest).
 - **Time zone:** the clock of your game. Empty = the server's clock (a container often runs on UTC, so set it there). All times in the game (day change, battle deadline, chronicle) follow it.
-- Day change and time zone can only be changed while they **keep today's game day**. At 2:00 a switch from 4:00 to 0:00 would jump into the next day (yesterday settled at once), the way back would bring a settled day back to tick or fight twice. So such a change is refused at night and works during the day.
+- Day change and time zone never move **today's game day**. At 2:00 a switch from 4:00 to 0:00 would jump into the next day (yesterday settled at once), the way back would bring a settled day back to tick or fight twice. Such a change **counts from tomorrow**: it waits until the old and the new clock show the same game day (in the example at 4:00). A change that keeps the day counts at once. Picking the current values again cancels a waiting change.
 - **Battle deadline:** fight yourself until a full hour from 8:00 to 23:00 on the day after, 12:00 by default. Every battle keeps the deadline it was set up with, so a change counts from the next battle (an open battle can't be stretched). 8:00 is always after the latest day change, 23:00 always before the next battle.
 - **Difficulty:** counts from **tomorrow** (no switching to "easy" before a bad day). Picking today's level again cancels a planned change. Every battle keeps the difficulty of its own day.
 
@@ -237,6 +237,15 @@ The page only shows, it changes nothing in the game.
 - **Done quests** fold behind one line ("✓ 2 done", the default), stay in place, or move to the end of their list. Folded, not hidden: a tick set by mistake can still be taken back.
 - **Ask before deleting a quest** can be switched off. Deleting an account always asks.
 - The settings page is sorted into groups: game, display, account, connections, testing & admin.
+
+## Backup (export and import)
+
+- **Export** your own game as a file: the game only, or game + settings. Never in it: password, Home Assistant token, login keys, the account name.
+- **Import** replaces your whole game with the file's and asks for your password. Before that the app shows the backup's date and anything unusual.
+- **Days since the backup count:** they are settled as usual on the next visit, with the quests of the backup. A backup can't bring back a lost fight or a death.
+- **Signature:** the server signs every file (HMAC) for the account that exported it. Importing is always allowed, but a changed file, a file from another server or from another account makes your account a **test account** (off the leaderboard, for good). A test account's file stays a test account's file.
+- **Settings** from a file go through the usual rules: difficulty from tomorrow, week start from next week, day change and time zone when the game day allows. A setting this server can't take (e.g. an unknown time zone) stays as it was, and a message names it.
+- **Other versions:** every file carries a format number. Things this server doesn't know (items, bosses, pets, tables or fields from another version) are listed before the import and skipped; everything else is taken. Files older than the oldest format the server can still read are refused.
 
 ## Input limits
 

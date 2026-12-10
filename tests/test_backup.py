@@ -1,0 +1,161 @@
+"""Tests for export and import (backup.py). Run with:  python3 -m unittest discover tests"""
+import json
+import sys
+import unittest
+from datetime import datetime, timedelta
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "app"))
+
+import accounts  # noqa: E402
+import backup  # noqa: E402
+import db as database  # noqa: E402
+import game  # noqa: E402
+
+KEY = b"this server's secret"
+MONDAY = datetime(2026, 12, 7, 8, 0)
+
+
+class TestBackup(unittest.TestCase):
+    def setUp(self):
+        game.rng.seed(1)
+        self.db = database.connect(":memory:")
+        self.anna = accounts.create(self.db, "Anna", "secret123")
+        self.ben = accounts.create(self.db, "Ben", "secret456")
+        self.now = MONDAY
+        game.settle(self.db, self.anna, self.now)
+        # A little game: a good habit with its firm plan, a to-do with a checklist, one day settled.
+        self.habit = game.add_quest(self.db, self.anna, self.now, "Read", "habit")
+        game.add_quest(self.db, self.anna, self.now, "Read", "daily", habit_id=self.habit)
+        todo = game.add_quest(self.db, self.anna, self.now, "Tax", "todo", checklist=[{"text": "forms"}])
+        game.add_quest(self.db, self.anna, self.now, "Walk", "daily", start="2026-12-07")   # missed: the boss attacks with it
+        game.tap_habit(self.db, self.anna, self.now, self.habit)
+        game.check_quest(self.db, self.anna, self.now, todo)
+        self.now += timedelta(days=1)
+        game.settle(self.db, self.anna, self.now)
+
+    def tearDown(self):
+        self.db.close()
+
+    def export(self, uid=None, settings=False, key=KEY):
+        return backup.export(self.db, uid or self.anna, self.now, key, settings)
+
+    def import_(self, text, uid=None, password="secret123"):
+        return backup.import_file(self.db, uid or self.anna, self.now, KEY, text, password)
+
+    def quests(self, uid):
+        """By kind and title: a habit's firm plan has the habit's title."""
+        return {(q["kind"], q["title"]): q for q in self.db.execute("SELECT * FROM quests WHERE user_id = ?", (uid,))}
+
+    def test_every_game_table_is_exported(self):
+        """A new table in db.py must go into backup.py too, otherwise a backup silently misses it."""
+        tables = {r["name"] for r in self.db.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+        self.assertEqual(tables - {"accounts"}, set(backup.OWN_TABLES + backup.QUEST_TABLES))
+
+    def test_no_secrets_in_the_file(self):
+        accounts.new_ha_token(self.db, self.anna, "secret123")
+        text = self.export(settings=True)
+        account = accounts.get(self.db, self.anna)
+        for secret in (account["password"], account["session_key"], account["ha_token"], "Anna"):
+            self.assertNotIn(secret, text)
+
+    def test_round_trip_keeps_the_game(self):
+        text = self.export()
+        before = game.player(self.db, self.anna)
+        game.add_quest(self.db, self.anna, self.now, "Added after the backup", "todo")
+        messages = self.import_(text)
+        self.assertEqual(messages, [game.msg("msg.imported")])
+        self.assertEqual(dict(game.player(self.db, self.anna)), dict(before))
+        quests = self.quests(self.anna)
+        self.assertNotIn(("todo", "Added after the backup"), quests)
+        self.assertEqual(quests["daily", "Read"]["habit_id"], quests["habit", "Read"]["id"])   # the plan still finds its habit
+        self.assertFalse(accounts.get(self.db, self.anna)["test_account"])
+        last = self.db.execute("SELECT key FROM events WHERE user_id = ? ORDER BY id DESC", (self.anna,)).fetchone()
+        self.assertEqual(last["key"], "event.imported")
+
+    def test_another_account_gets_new_ids_and_becomes_test(self):
+        """Anna's file in Ben's account: the quest ids are Anna's, so Ben's copies get new ones,
+        and the battle's attacks point at Ben's quests. The signature is Anna's: Ben becomes TEST."""
+        game.settle(self.db, self.ben, self.now)
+        messages = self.import_(self.export(), uid=self.ben, password="secret456")
+        self.assertIn(game.msg("msg.imported_test"), messages)
+        self.assertTrue(accounts.get(self.db, self.ben)["test_account"])
+        anna, ben = self.quests(self.anna), self.quests(self.ben)
+        self.assertEqual(ben.keys(), anna.keys())
+        self.assertNotEqual(ben["habit", "Read"]["id"], anna["habit", "Read"]["id"])
+        self.assertEqual(ben["daily", "Read"]["habit_id"], ben["habit", "Read"]["id"])
+        plan = json.loads(self.db.execute("SELECT plan FROM battles WHERE user_id = ?", (self.ben,)).fetchone()["plan"])
+        self.assertEqual([a["quest_id"] for a in plan["attacks"]], [ben["daily", "Walk"]["id"]])
+        checklist = self.db.execute("SELECT c.* FROM checklist c JOIN quests q ON q.id = c.quest_id"
+                                    " WHERE q.user_id = ?", (self.ben,)).fetchall()
+        self.assertEqual([c["text"] for c in checklist], ["forms"])
+        self.assertEqual(len(self.quests(self.anna)), 4)   # Anna's game is untouched
+
+    def test_edited_or_foreign_file_makes_a_test_account(self):
+        edited = self.export().replace('"gold": ', '"gold": 9')
+        self.assertFalse(backup.read(self.db, self.anna, KEY, edited)[1]["trusted"])
+        self.import_(edited)
+        self.assertTrue(accounts.get(self.db, self.anna)["test_account"])
+        other_server = self.export(uid=self.ben, key=b"another server")
+        self.assertFalse(backup.read(self.db, self.ben, KEY, other_server)[1]["trusted"])
+
+    def test_test_account_stays_test(self):
+        self.db.execute("UPDATE accounts SET test_account = 1 WHERE id = ?", (self.anna,))
+        text = self.export()
+        self.db.execute("UPDATE accounts SET test_account = 0 WHERE id = ?", (self.anna,))
+        facts = backup.read(self.db, self.anna, KEY, text)[1]
+        self.assertTrue(facts["trusted"] and facts["test"])
+        self.import_(text)
+        self.assertTrue(accounts.get(self.db, self.anna)["test_account"])
+
+    def test_wrong_password_changes_nothing(self):
+        text = self.export()
+        game.add_quest(self.db, self.anna, self.now, "Stays", "todo")
+        with self.assertRaises(game.GameError) as e:
+            self.import_(text, password="wrong")
+        self.assertEqual(e.exception.key, "error.wrong_old_password")
+        self.assertIn(("todo", "Stays"), self.quests(self.anna))
+
+    def test_broken_files_are_refused(self):
+        content = json.loads(self.export())
+        for text in ("no json", "[]", json.dumps({"kwesto": 1}), json.dumps(content | {"kwesto": 0}),
+                     json.dumps(content | {"tables": {"quests": "many"}})):
+            with self.assertRaises(game.GameError):
+                self.import_(text)
+        bad_row = json.loads(self.export())
+        bad_row["tables"]["quests"][0]["weight"] = 99   # the database's CHECK refuses it
+        with self.assertRaises(game.GameError) as e:
+            self.import_(json.dumps(bad_row))
+        self.assertEqual(e.exception.key, "error.import_bad_file")
+
+    def test_unknown_things_are_listed_and_skipped(self):
+        content = json.loads(self.export())
+        content["tables"]["inventory"].append({"id": 999, "item": "laser_sword", "durability": 100, "equipped": 1})
+        content["tables"]["quests"][0]["color"] = "red"
+        content["tables"]["moons"] = []
+        content["kwesto"] = backup.FORMAT + 1
+        text = json.dumps(content)
+        facts = backup.read(self.db, self.anna, KEY, text)[1]
+        self.assertTrue(facts["newer"])
+        self.assertEqual(sorted(facts["unknown"]), ["item:laser_sword", "quests.color", "table:moons"])
+        self.import_(text)
+        items = [r["item"] for r in self.db.execute("SELECT item FROM inventory WHERE user_id = ?", (self.anna,))]
+        self.assertNotIn("laser_sword", items)
+        self.assertEqual(len(self.quests(self.anna)), 4)
+
+    def test_settings_travel_in_the_all_kind(self):
+        accounts.set_language(self.db, self.anna, "en")
+        accounts.set_prefs(self.db, self.anna, {"font": "large"})
+        game.set_battle_deadline(self.db, self.anna, 20)
+        self.assertNotIn('"settings"', self.export())
+        content = json.loads(self.export(settings=True))
+        content["settings"]["timezone"] = "Mars/Base"   # unknown here: skipped and named
+        self.import_(json.dumps(content), uid=self.ben, password="secret456")
+        ben = accounts.get(self.db, self.ben)
+        self.assertEqual((ben["language"], ben["battle_deadline_hour"]), ("en", 20))
+        self.assertEqual(accounts.prefs(ben)["font"], "large")
+        self.assertEqual(ben["timezone"], "")
+
+
+if __name__ == "__main__":
+    unittest.main()

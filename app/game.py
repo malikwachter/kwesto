@@ -129,22 +129,6 @@ def today_of(db, uid, now):
     return game_day(now, day_change_hour(db, uid))
 
 
-def keep_game_day(before, after):
-    """A clock setting (day change, time zone) may only change while it keeps the game day.
-    before/after are (now, day change hour). Otherwise a day would be skipped (and settled
-    at once) or a settled day would come back and could be fought or ticked twice."""
-    if game_day(*before) != game_day(*after):
-        raise GameError("error.clock_night")
-
-
-def set_day_change(db, uid, now, hour):
-    if type(hour) is not int or hour not in DAY_CHANGE_HOURS:   # bool is an int too, so no isinstance
-        raise GameError("error.invalid_input")
-    keep_game_day((now, day_change_hour(db, uid)), (now, hour))
-    db.execute("UPDATE accounts SET day_change_hour = ? WHERE id = ?", (hour, uid))
-    db.commit()
-
-
 def set_battle_deadline(db, uid, hour):
     """Until when you can fight yourself. Every battle stores its own deadline when it is set up,
     so a new choice only counts from the next battle on (no stretching an open one)."""
