@@ -626,6 +626,7 @@ function drawSettings() {
       <p class="muted">${t("settings.language_hint")}</p>
     </div>
     ${drawDisplay()}
+    ${drawGameSettings()}
     ${drawClock()}
     <div class="card">
       <h2>${t("settings.account")}</h2>
@@ -683,6 +684,26 @@ function drawClock() {
       <p class="muted">${t("settings.day_change_hint")}</p>
       <label class="field-line">${t("settings.timezone")} <select data-setting="timezone">${options}</select></label>
       <p class="muted">${esc(t("settings.timezone_hint", { zone: device }))}</p>
+    </div>`;
+}
+
+// Difficulty and battle deadline live in the account too. A new difficulty only counts from
+// tomorrow (the server decides), so the card shows what is planned next to today's level.
+function drawGameSettings() {
+  const levels = ["easy", "normal", "hard", "hardcore"].map((d) =>
+    `<option value="${d}" ${d === S.difficulty_tomorrow ? "selected" : ""}>${t("difficulty." + d)}</option>`).join("");
+  const hours = Array.from({ length: 16 }, (_, i) => i + 8).map((h) =>
+    `<option value="${h}" ${h === S.account.battle_deadline_hour ? "selected" : ""}>${h}:00</option>`).join("");
+  const planned = S.difficulty_tomorrow !== S.difficulty
+    ? `<p class="muted">${t("settings.difficulty_planned", { now: t("difficulty." + S.difficulty), next: t("difficulty." + S.difficulty_tomorrow) })}</p>` : "";
+  return `
+    <div class="card">
+      <h2>${t("settings.game")}</h2>
+      <label class="field-line">${t("settings.difficulty")} <select data-setting="difficulty">${levels}</select></label>
+      ${planned}
+      <p class="muted">${t("settings.difficulty_hint")}</p>
+      <label class="field-line">${t("settings.battle_deadline")} <select data-setting="battle_deadline">${hours}</select></label>
+      <p class="muted">${t("settings.battle_deadline_hint")}</p>
     </div>`;
 }
 
@@ -967,7 +988,8 @@ document.addEventListener("change", async (e) => {
     return;
   }
   if (el.dataset.setting) {   // day change and time zone; refused (at night) = show the old value again
-    const value = el.dataset.setting === "day_change" ? Number(el.value) : el.value;
+    const numbers = ["day_change", "battle_deadline"];   // hours go to the server as numbers
+    const value = numbers.includes(el.dataset.setting) ? Number(el.value) : el.value;
     if (!(await run("/api/settings", { [el.dataset.setting]: value }))) draw();
     return;
   }

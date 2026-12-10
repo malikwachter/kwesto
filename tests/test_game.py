@@ -158,6 +158,83 @@ class TestDayChange(Basics):
         self.assertEqual(game.day_change_hour(self.db, UID), game.DAY_CHANGE_HOUR)
 
 
+class TestGameSettings(Basics):
+    """Battle deadline and difficulty per account. Difficulty counts from tomorrow, so it can't dodge a bad day."""
+    def setUp(self):
+        super().setUp()
+        self.db.execute("INSERT INTO accounts (id, name, password) VALUES (?, 'nora', 'x')", (UID,))
+
+    def test_difficulty_from_tomorrow(self):
+        a = game.add_quest(self.db, UID, self.now, "A", "todo", 3)
+        b = game.add_quest(self.db, UID, self.now, "B", "todo", 3)
+        game.set_difficulty(self.db, UID, self.now, "hard")
+        s = game.state(self.db, UID, self.now)
+        self.assertEqual((s["difficulty"], s["difficulty_tomorrow"]), ("normal", "hard"))
+        game.check_quest(self.db, UID, self.now, a)
+        self.assertEqual(self.p()["gold"], 12)            # Monday: still normal, 4 gold × weight 3
+        self.later(days=1)
+        game.check_quest(self.db, UID, self.now, b)
+        self.assertEqual(self.p()["gold"], 12 + 15)       # Tuesday: hard, × 1.25
+        game.check_quest(self.db, UID, self.now, b)       # taking it back takes exactly that back
+        self.assertEqual(self.p()["gold"], 12)
+
+    def test_picking_today_again_cancels(self):
+        game.set_difficulty(self.db, UID, self.now, "easy")
+        game.set_difficulty(self.db, UID, self.now, "normal")
+        self.assertEqual(game.difficulty_on(self.db, UID, TOMORROW), "normal")
+        with self.assertRaises(game.GameError):
+            game.set_difficulty(self.db, UID, self.now, "godmode")
+
+    def lost_hp(self, level):
+        """HP lost when the whole Tuesday is missed, playing on `level` since Tuesday."""
+        self.tearDown()   # a fresh game for every level
+        self.setUp()
+        game.add_quest(self.db, UID, self.now, "A", "daily", 2, start=TOMORROW)
+        game.set_difficulty(self.db, UID, self.now, level)
+        self.later(days=2)
+        self.assertEqual(game.read_plan(game.open_battle(self.db, UID))["difficulty"], level)
+        self.result = self.click_through_battle()["result"]
+        return 100 - self.p()["hp"]
+
+    def test_damage_scales(self):
+        normal = self.lost_hp("normal")
+        self.assertAlmostEqual(self.lost_hp("easy"), normal * 0.5, delta=1)
+        self.assertAlmostEqual(self.lost_hp("hard"), normal * 1.5, delta=1)
+        self.lost_hp("hardcore")
+        self.assertEqual(self.result, "death")            # hardcore: a fully missed day kills
+
+    def test_hardcore_does_not_heal(self):
+        for level, healed in (("normal", 60), ("hardcore", 50)):
+            self.tearDown()
+            self.setUp()
+            q = game.add_quest(self.db, UID, self.now, "A", "daily", 2)
+            game.set_difficulty(self.db, UID, self.now, level)
+            self.later(days=1)                            # the difficulty counts from Tuesday on
+            game.set_player(self.db, UID, hp=50)
+            game.check_quest(self.db, UID, self.now, q)   # Tuesday without a miss
+            self.click_through_battle()                   # Monday's battle (missed, before the change)
+            self.later(days=1)
+            game.set_player(self.db, UID, hp=50)
+            self.click_through_battle()                   # Tuesday's battle: good day
+            self.assertEqual(self.p()["hp"], healed)
+
+    def test_old_battles_play_normal(self):
+        self.assertEqual(game.read_plan({"plan": "{}"})["difficulty"], "normal")
+
+    def test_battle_deadline(self):
+        game.set_battle_deadline(self.db, UID, 20)
+        game.add_quest(self.db, UID, self.now, "A", "daily", 2, start=TOMORROW)
+        self.later(days=2)
+        self.assertEqual(game.open_battle(self.db, UID)["deadline"], "2026-12-09T20:00:00")
+        self.later(hours=11, minutes=59)                  # Wednesday 19:59: still yours
+        self.assertIsNotNone(game.open_battle(self.db, UID))
+        self.later(minutes=1)
+        self.assertIsNone(game.open_battle(self.db, UID))
+        for value in (7, 24, True, "12", 12.0):
+            with self.assertRaises(game.GameError):
+                game.set_battle_deadline(self.db, UID, value)
+
+
 class TestBattle(Basics):
     def test_joker_only_works_equipped_not_in_battle(self):
         game.add_quest(self.db, UID, self.now, "A", "daily", 2, start=TOMORROW)
@@ -206,7 +283,7 @@ class TestBattle(Basics):
         for i in range(1, 8):              # a perfect week
             self.db.execute("INSERT INTO days (user_id, day, planned, done) VALUES (1, ?, 4, 4)",
                             (game.day_plus("2026-12-07", -i),))
-        game.death(self.db, UID, self.now, "2026-12-07", [])
+        game.death(self.db, UID, self.now, "2026-12-07", {"difficulty": "normal"}, [])
         self.assertEqual(game.pet(self.db, UID)["sad_until"], "2026-12-08")   # only 1 day
 
     def test_level_drop_only_for_new_highest_level(self):
@@ -453,7 +530,7 @@ class TestStreaks(Basics):
         self.assertEqual((self.p()["xp"], self.p()["gold"]), (xp, gold))
 
     def test_bonus_is_capped(self):
-        self.assertEqual(game.streak_bonus({"streak": 30, "weight": 2}), (10, 4))   # +50 % of 20 XP / 8 gold
+        self.assertEqual(game.streak_bonus(self.db, UID, "2026-12-07", {"streak": 30, "weight": 2}), (10, 4))   # +50 % of 20 XP / 8 gold
 
 
 

@@ -24,7 +24,11 @@ CREATE TABLE IF NOT EXISTS accounts (
     ha_token      TEXT UNIQUE,                     -- sha256 of the account's Home Assistant token, NULL = none
     ha_token_used TEXT,                            -- when Home Assistant last used it ("2026-12-10 20:00")
     day_change_hour INTEGER NOT NULL DEFAULT 4,    -- the game day ends at this hour (0-6)
-    timezone TEXT NOT NULL DEFAULT ''              -- e.g. "Europe/Berlin"; empty = the server's clock
+    timezone TEXT NOT NULL DEFAULT '',             -- e.g. "Europe/Berlin"; empty = the server's clock
+    battle_deadline_hour INTEGER NOT NULL DEFAULT 12,   -- fight yourself until this hour the next day (8-23)
+    difficulty      TEXT NOT NULL DEFAULT 'normal',     -- easy, normal, hard, hardcore
+    difficulty_next TEXT,                          -- a change waiting for its day (NULL = none) …
+    difficulty_from TEXT                           -- … which is this game day
 );
 
 -- One row per account: the hero.
@@ -236,6 +240,13 @@ def upgrade(db):
         db.execute("ALTER TABLE accounts ADD COLUMN day_change_hour INTEGER NOT NULL DEFAULT 4")
     if "timezone" not in columns(db, "accounts"):
         db.execute("ALTER TABLE accounts ADD COLUMN timezone TEXT NOT NULL DEFAULT ''")
+    # 2026-12: game settings. Old accounts keep the 12:00 deadline and play on "normal".
+    if "battle_deadline_hour" not in columns(db, "accounts"):
+        db.execute("ALTER TABLE accounts ADD COLUMN battle_deadline_hour INTEGER NOT NULL DEFAULT 12")
+    if "difficulty" not in columns(db, "accounts"):
+        db.execute("ALTER TABLE accounts ADD COLUMN difficulty TEXT NOT NULL DEFAULT 'normal'")
+        db.execute("ALTER TABLE accounts ADD COLUMN difficulty_next TEXT")
+        db.execute("ALTER TABLE accounts ADD COLUMN difficulty_from TEXT")
     # 2026-12: editing quests. Empty (NULL) = nothing planned, so old quests need nothing.
     if "pending" not in columns(db, "quests"):
         db.execute("ALTER TABLE quests ADD COLUMN pending TEXT")

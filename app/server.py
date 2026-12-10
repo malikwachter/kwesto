@@ -249,6 +249,10 @@ def api_settings(db, uid, now, data, g):
         game.set_day_change(db, uid, now, data["day_change"])
     if "timezone" in data:
         accounts.set_timezone(db, uid, data["timezone"])
+    if "battle_deadline" in data:
+        game.set_battle_deadline(db, uid, data["battle_deadline"])
+    if "difficulty" in data:
+        game.set_difficulty(db, uid, now, data["difficulty"])
 
 
 def api_ha_token_new(db, uid, now, data, g):

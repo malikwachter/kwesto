@@ -31,7 +31,18 @@ from items import BOSSES, DROP_TABLES, ITEMS, PETS, START_ITEMS, STREAK_MILESTON
 # ---------------------------------------------------------------------------
 DAY_CHANGE_HOUR = 4             # the game day ends at 4:00 at night (default, each account can pick its own …)
 DAY_CHANGE_HOURS = range(0, 7)  # … between midnight and 6:00; later would leave too little time before the battle deadline
-BATTLE_DEADLINE_HOUR = 12       # fight yourself until 12:00 the next day, otherwise auto battle
+BATTLE_DEADLINE_HOUR = 12       # fight yourself until 12:00 the next day, otherwise auto battle (default, each account can pick …)
+BATTLE_DEADLINE_HOURS = range(8, 24)   # … 8:00 to 23:00: always after the latest day change (6:00), always before the next battle
+# Difficulty, chosen per account, valid from the next game day on (so nobody switches to "easy" before a bad day).
+# damage: boss hits on the hero, pay: XP and gold. Easier means less pay, so "easy" is never simply the smart choice.
+# heal: a day without misses heals HEAL_GOOD_DAY. item_loss: times DEATH_ITEM_LOSS_CHANCE when you die.
+DIFFICULTIES = {
+    "easy":     {"damage": 0.5, "pay": 0.75, "heal": True,  "item_loss": 1},
+    "normal":   {"damage": 1.0, "pay": 1.0,  "heal": True,  "item_loss": 1},
+    "hard":     {"damage": 1.5, "pay": 1.25, "heal": True,  "item_loss": 1},
+    "hardcore": {"damage": 2.0, "pay": 1.5,  "heal": False, "item_loss": 2},   # a fully missed day kills
+}
+DIFFICULTY_DEFAULT = "normal"
 HP_MAX = 100
 DAMAGE_FULL_MISSED_DAY = 0.6    # a completely missed day costs 60 % HP
 FATIGUE_MAX = 0.3               # at 0 HP you deal 30 % less damage
@@ -131,6 +142,45 @@ def set_day_change(db, uid, now, hour):
     keep_game_day((now, day_change_hour(db, uid)), (now, hour))
     db.execute("UPDATE accounts SET day_change_hour = ? WHERE id = ?", (hour, uid))
     db.commit()
+
+
+def set_battle_deadline(db, uid, hour):
+    """Until when you can fight yourself. Every battle stores its own deadline when it is set up,
+    so a new choice only counts from the next battle on (no stretching an open one)."""
+    if type(hour) is not int or hour not in BATTLE_DEADLINE_HOURS:
+        raise GameError("error.invalid_input")
+    db.execute("UPDATE accounts SET battle_deadline_hour = ? WHERE id = ?", (hour, uid))
+    db.commit()
+
+
+def difficulty_on(db, uid, day):
+    """The difficulty that counts on game day `day`. A change waits in difficulty_next
+    until its day (difficulty_from) has come."""
+    a = db.execute("SELECT difficulty, difficulty_next, difficulty_from FROM accounts WHERE id = ?", (uid,)).fetchone()
+    if not a:
+        return DIFFICULTY_DEFAULT
+    if a["difficulty_next"] and day >= a["difficulty_from"]:
+        return a["difficulty_next"]
+    return a["difficulty"]
+
+
+def set_difficulty(db, uid, now, level):
+    """Picks a difficulty from tomorrow on. Picking today's difficulty again cancels a planned change."""
+    if level not in DIFFICULTIES:
+        raise GameError("error.invalid_input")
+    today = today_of(db, uid, now).isoformat()
+    current = difficulty_on(db, uid, today)   # a change planned for today or earlier is fixed now
+    planned = (None, None) if level == current else (level, day_plus(today, 1))
+    db.execute("UPDATE accounts SET difficulty = ?, difficulty_next = ?, difficulty_from = ? WHERE id = ?",
+               (current, *planned, uid))
+    db.commit()
+
+
+def pay(db, uid, day, weight, share=1.0):
+    """XP and gold for a quest of this weight on game day `day`, scaled by that day's difficulty.
+    Taking a tick back happens on the same day, so it always takes back exactly this amount."""
+    factor = share * DIFFICULTIES[difficulty_on(db, uid, day)]["pay"]
+    return round(XP_PER_WEIGHT * weight * factor), round(GOLD_PER_WEIGHT * weight * factor)
 
 
 def day_plus(day_text, days):
@@ -481,7 +531,7 @@ def check_quest(db, uid, now, quest_id, done=None):
         if q["habit_id"]:   # checking a habit's plan is one tap on the habit (its reward, its streak)
             return tap_habit(db, uid, now, q["habit_id"], undo=not target)
         if target:
-            bonus_xp, bonus_gold = streak_bonus(q)
+            bonus_xp, bonus_gold = streak_bonus(db, uid, today, q)
             db.execute("INSERT INTO completions (quest_id, day, bonus_xp, bonus_gold) VALUES (?, ?, ?, ?)",
                        (q["id"], today, bonus_xp, bonus_gold))
         else:
@@ -498,7 +548,7 @@ def check_quest(db, uid, now, quest_id, done=None):
             db.execute("UPDATE checklist SET done_day = ? WHERE quest_id = ? AND done_day IS NULL", (today, q["id"]))
 
     sign = 1 if target else -1
-    xp, gold = XP_PER_WEIGHT * q["weight"], GOLD_PER_WEIGHT * q["weight"]
+    xp, gold = pay(db, uid, today, q["weight"])
     if target:   # base and streak bonus as two messages, so you see what the streak brings
         messages.append(msg("msg.quest_done", xp=xp, gold=gold))
         if bonus_xp or bonus_gold:
@@ -535,7 +585,7 @@ def tap_habit(db, uid, now, quest_id, undo=False):
     else:
         tap = before if undo else after   # the tap that is added or taken back: was it a paid one?
         if tap <= HABIT_REWARDED_TAPS:
-            xp, gold = XP_PER_WEIGHT * q["weight"], GOLD_PER_WEIGHT * q["weight"]
+            xp, gold = pay(db, uid, today, q["weight"])
             sign = -1 if undo else 1
             if not undo:
                 messages.append(msg("msg.quest_done", xp=xp, gold=gold))
@@ -566,8 +616,7 @@ def week_goal_tap(db, uid, now, q, today, undo, messages):
     days = tapped_days(db, q["id"], today)
     if days != (goal if not undo else goal - 1):
         return   # not the tap that reaches (or leaves) the goal
-    xp = round(XP_PER_WEIGHT * q["weight"] * goal * WEEK_GOAL_BONUS)
-    gold = round(GOLD_PER_WEIGHT * q["weight"] * goal * WEEK_GOAL_BONUS)
+    xp, gold = pay(db, uid, today, q["weight"], goal * WEEK_GOAL_BONUS)
     sign = -1 if undo else 1
     db.execute("UPDATE quests SET streak = MAX(0, streak + ?) WHERE id = ?", (sign, q["id"]))
     if not undo:
@@ -576,10 +625,9 @@ def week_goal_tap(db, uid, now, q, today, undo, messages):
     give_xp(db, uid, now, sign * xp, messages)
 
 
-def streak_bonus(q):
+def streak_bonus(db, uid, day, q):
     """Extra XP and gold for a daily with a streak: +5 % per day, at most +50 %."""
-    share = min(q["streak"] * QUEST_STREAK_BONUS, QUEST_STREAK_BONUS_MAX)
-    return round(XP_PER_WEIGHT * q["weight"] * share), round(GOLD_PER_WEIGHT * q["weight"] * share)
+    return pay(db, uid, day, q["weight"], min(q["streak"] * QUEST_STREAK_BONUS, QUEST_STREAK_BONUS_MAX))
 
 
 def delete_quest(db, uid, now, quest_id):
@@ -936,6 +984,7 @@ def prepare_day(db, uid, day, now):
     # Turns: one before every boss attack. Without a miss, 10 % of the quests (rounded up).
     turns = len(attacks) or math.ceil((len(attacks) + len(hits)) * TURNS_PERFECT_DAY)
     plan = {
+        "difficulty": difficulty_on(db, uid, day),   # the battle keeps the difficulty of its own day
         "planned": planned,
         "turns": turns,
         # Daily budget: sum of the weights of all completed quests. It is spread over the turns
@@ -951,7 +1000,9 @@ def prepare_day(db, uid, day, now):
     }
     state = {"attack_i": 0, "turn_i": 0, "shield": None, "blocked": 0,
              "was_hit": False, "log": [], "result": None}
-    deadline = datetime.combine(date.fromisoformat(day) + timedelta(days=1), time(BATTLE_DEADLINE_HOUR))
+    hour = db.execute("SELECT battle_deadline_hour FROM accounts WHERE id = ?", (uid,)).fetchone()
+    hour = hour["battle_deadline_hour"] if hour else BATTLE_DEADLINE_HOUR
+    deadline = datetime.combine(date.fromisoformat(day) + timedelta(days=1), time(hour))
     db.execute("INSERT OR REPLACE INTO battles (user_id, day, status, deadline, plan, state) VALUES (?, ?, 'open', ?, ?, ?)",
                (uid, day, deadline.isoformat(), json.dumps(plan), json.dumps(state)))
 
@@ -1026,6 +1077,7 @@ def read_plan(battle):
     """Reads the stored plan. If the format ever changes, older battles get converted here."""
     plan = json.loads(battle["plan"])
     plan.setdefault("streak", None)   # battles from before this streak rule: no streak change
+    plan.setdefault("difficulty", DIFFICULTY_DEFAULT)   # battles from before difficulties: normal
     return plan
 
 
@@ -1065,7 +1117,7 @@ def battle_turn(db, uid, now, action, quality=0.0, inventory_id=None):
     boss_hp, hit = hero_turn(db, uid, now, day, plan, st, boss, action, quality, inventory_id, messages)
     db.execute("UPDATE bosses SET hp = ? WHERE id = ?", (max(0, boss_hp), boss["id"]))
     if boss_hp <= 0:
-        boss_defeated(db, uid, now, boss, messages)
+        boss_defeated(db, uid, now, boss, plan, messages)
         return end_battle(db, uid, now, b, plan, st, "victory", messages)
 
     if boss_turn(db, uid, now, plan, st, boss, messages):
@@ -1132,6 +1184,7 @@ def boss_turn(db, uid, now, plan, st, boss, messages):
             restore_streak(db, uid, now, attack, messages)
     else:
         damage = HP_MAX * DAMAGE_FULL_MISSED_DAY * attack["share"] * boss["strength"]
+        damage *= DIFFICULTIES[plan["difficulty"]]["damage"]
         damage *= 1 - protection_percent(db, uid) / 100
         if st["shield"] == "half":
             damage /= 2
@@ -1205,12 +1258,14 @@ def wear(db, uid, now, damage, messages):
         event(db, uid, now, "event.broken", item=piece["item"])
 
 
-def boss_defeated(db, uid, now, boss, messages):
+def boss_defeated(db, uid, now, boss, plan, messages):
     db.execute("UPDATE bosses SET status = 'defeated', hp = 0 WHERE id = ?", (boss["id"],))
-    found = [msg("battle.boss_defeated", boss=boss["key"], xp=BOSS_WIN_XP, gold=BOSS_WIN_GOLD)]
+    factor = DIFFICULTIES[plan["difficulty"]]["pay"]
+    xp, gold = round(BOSS_WIN_XP * factor), round(BOSS_WIN_GOLD * factor)
+    found = [msg("battle.boss_defeated", boss=boss["key"], xp=xp, gold=gold)]
     event(db, uid, now, "event.boss_defeated", boss=boss["key"])
-    set_player(db, uid, gold=player(db, uid)["gold"] + BOSS_WIN_GOLD)
-    give_xp(db, uid, now, BOSS_WIN_XP, found)
+    set_player(db, uid, gold=player(db, uid)["gold"] + gold)
+    give_xp(db, uid, now, xp, found)
     drop(db, uid, now, "boss", found)
     if not pet(db, uid):
         species = rng.choice(PETS)
@@ -1220,7 +1275,7 @@ def boss_defeated(db, uid, now, boss, messages):
     messages.extend({"who": "info", "damage": 0, **m} for m in found)
 
 
-def death(db, uid, now, battle_day, messages):
+def death(db, uid, now, battle_day, plan, messages):
     p = player(db, uid)
     new_level = max(1, p["level"] - 1)
     lost = [msg("battle.you_died", level=new_level)]
@@ -1232,7 +1287,7 @@ def death(db, uid, now, battle_day, messages):
         db.execute("UPDATE pet SET sad_until = ? WHERE user_id = ?", (day_plus(battle_day, days), uid))
         lost.append(msg("battle.pet_sad", days=days, **pet_params(pt)))
     items = db.execute("SELECT * FROM inventory WHERE user_id = ?", (uid,)).fetchall()
-    if items and rng.random() < DEATH_ITEM_LOSS_CHANCE:
+    if items and rng.random() < DEATH_ITEM_LOSS_CHANCE * DIFFICULTIES[plan["difficulty"]]["item_loss"]:
         gone = rng.choice(items)
         db.execute("DELETE FROM inventory WHERE id = ?", (gone["id"],))
         lost.append(msg("battle.item_lost", item=gone["item"]))
@@ -1242,10 +1297,10 @@ def death(db, uid, now, battle_day, messages):
 
 def end_battle(db, uid, now, b, plan, st, result, messages):
     if result == "death":
-        death(db, uid, now, b["day"], messages)
+        death(db, uid, now, b["day"], plan, messages)
     settle_profile_streak(db, uid, now, plan, result, messages)
     if result != "death":
-        if not plan["attacks"]:
+        if not plan["attacks"] and DIFFICULTIES[plan["difficulty"]]["heal"]:   # hardcore never heals
             set_player(db, uid, hp=min(HP_MAX, player(db, uid)["hp"] + HEAL_GOOD_DAY))
             messages.append(info("battle.good_day", hp=HEAL_GOOD_DAY))
     st["result"] = result
@@ -1658,6 +1713,8 @@ def state(db, uid, now):
     return {
         "today": today,
         "day_change_hour": day_change_hour(db, uid),
+        "difficulty": difficulty_on(db, uid, today),
+        "difficulty_tomorrow": difficulty_on(db, uid, day_plus(today, 1)),   # differs = a change is planned
         "streak_today": streak_status(*map(without_habits, day_balance(db, uid, today)[:2])) | {"joker": equipped_joker(db, uid) is not None},
         "closed": p["settled_until"] >= today,
         "player": p,

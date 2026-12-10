@@ -235,7 +235,8 @@ def view(account):
     return {"name": account["name"], "role": account["role"], "language": account["language"],
             "test_account": bool(account["test_account"]), "on_leaderboard": bool(account["on_leaderboard"]),
             "ha_token": bool(account["ha_token"]), "ha_token_used": account["ha_token_used"],
-            "day_change_hour": account["day_change_hour"], "timezone": account["timezone"]}
+            "day_change_hour": account["day_change_hour"], "timezone": account["timezone"],
+            "battle_deadline_hour": account["battle_deadline_hour"]}
 
 
 def clock(zone):

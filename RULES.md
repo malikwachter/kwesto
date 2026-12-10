@@ -81,7 +81,7 @@ Not possible (like cron): "every 3 days across month boundaries". `*/3` starts c
   - **Before every boss hit it's your turn once:** attack (slider) or use an item. After your attack your pet strikes.
   - **Perfect day (nothing missed):** the boss does not attack. You get 10 % of the day's quests as free hits, always rounded up (1–10 quests = 1 hit, 11–20 = 2, …).
   - Order: you, pet, boss, you, pet, boss, …
-- You can fight yourself until **12:00 the next day**. After that an **auto battle** runs with weak hits (15 %).
+- You can fight yourself until **12:00 the next day** (each account can pick 8:00 to 23:00, see Settings). After that an **auto battle** runs with weak hits (15 %).
 - Settling happens on the next request from the app or from Home Assistant.
 
 ### Boss damage
@@ -218,9 +218,20 @@ The page only shows, it changes nothing in the game.
 
 - Language: German or English. At first the app follows the browser language (English if it has no translation). Your choice is saved in your account and follows you to every device. Before logging in, the login page uses the browser language.
 - The language changes only texts, never game values.
-- **Day change:** the new game day starts between 0:00 and 6:00, 4:00 by default. Later is not offered, so there is always enough time to fight before the battle deadline (12:00).
+- **Day change:** the new game day starts between 0:00 and 6:00, 4:00 by default. Later is not offered, so there is always enough time to fight before the battle deadline (8:00 at the earliest).
 - **Time zone:** the clock of your game. Empty = the server's clock (a container often runs on UTC, so set it there). All times in the game (day change, battle deadline, chronicle) follow it.
 - Day change and time zone can only be changed while they **keep today's game day**. At 2:00 a switch from 4:00 to 0:00 would jump into the next day (yesterday settled at once), the way back would bring a settled day back to tick or fight twice. So such a change is refused at night and works during the day.
+- **Battle deadline:** fight yourself until a full hour from 8:00 to 23:00 on the day after, 12:00 by default. Every battle keeps the deadline it was set up with, so a change counts from the next battle (an open battle can't be stretched). 8:00 is always after the latest day change, 23:00 always before the next battle.
+- **Difficulty:** counts from **tomorrow** (no switching to "easy" before a bad day). Picking today's level again cancels a planned change. Every battle keeps the difficulty of its own day.
+
+  | | Boss damage on you | XP and gold | Extra |
+  |---|---|---|---|
+  | Easy | × 0.5 | × 0.75 | |
+  | Normal | × 1 | × 1 | |
+  | Hard | × 1.5 | × 1.25 | |
+  | Hardcore | × 2 (a fully missed day kills) | × 1.5 | no healing on good days, 60 % instead of 30 % chance to lose an item when you die |
+
+  Easier also pays less, so "easy" is never simply the smart choice. Pay covers quests, habits, streak and weekly goal bonuses and the boss reward. Taking a tick back happens on the same day, so it always takes back exactly what was given.
 - **Display** (only in this browser, no effect on the game): start page, text size, fewer animations. Animations are also off when the system asks for less motion.
 
 ## Input limits
