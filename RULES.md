@@ -236,6 +236,8 @@ The page only shows, it changes nothing in the game.
 - **Display** (saved in your account, the same on every device, no effect on the game): start page, text size, fewer animations, folded sidebar. Animations are also off when the system asks for less motion. Settings made in a browser before they moved into the account are taken over once.
 - **Done quests** fold behind one line ("✓ 2 done", the default), stay in place, or move to the end of their list. Folded, not hidden: a tick set by mistake can still be taken back.
 - **Ask before deleting a quest** can be switched off. Deleting an account always asks.
+- **Order** of the quest lists: important first (the default, then older first), oldest first, or A–Z. Only the display changes.
+- **New quests start as** light, normal (the default) or important. Only the form's first choice, every quest can still get any weight.
 - The settings page is sorted into groups: game, display, account, connections, testing & admin.
 
 ## Backup (export and import)

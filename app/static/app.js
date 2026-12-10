@@ -132,6 +132,7 @@ const PREFS_STORAGE = "kw-prefs";   // key in localStorage
 const PAGES = ["quests", "hero", "shop", "chronicle", "stats", "settings"];
 const FONT_SIZES = ["small", "normal", "large"];
 const DONE_MODES = ["normal", "end", "fold"];
+const SORTS = ["weight", "created", "title"];
 const prefs = loadPrefs();
 let startPageShown = false;   // the start page opens once per visit, not after every action
 let doneOpen = false;         // the folded done quests stay open while you work in the list
@@ -139,7 +140,7 @@ let doneOpen = false;         // the folded done quests stay open while you work
 function loadPrefs() {
   let saved = {};
   try { saved = JSON.parse(localStorage.getItem(PREFS_STORAGE)) || {}; } catch { /* blocked or broken: defaults */ }
-  return { start: "quests", font: "normal", calm: false, rail: false, done: "fold", confirm_delete: true, ...saved };
+  return { start: "quests", font: "normal", calm: false, rail: false, done: "fold", confirm_delete: true, weight: 2, sort: "weight", ...saved };
 }
 
 function cachePrefs() {
@@ -159,7 +160,7 @@ function savePref(key, value) {
   prefs[key] = value;
   cachePrefs();
   applyPrefs();
-  if (key === "done") drawQuests();
+  if (key === "done" || key === "sort") drawQuests();
   api("/api/settings", { prefs: { [key]: value } }).catch((err) => toast(err.message, "error"));
 }
 
@@ -245,7 +246,7 @@ function drawQuests() {
     </div>
     <div class="card">
       <h2>${t("quests.habits")}</h2>
-      ${habits.map(habitRow).join("") || `<p class="muted">${t("quests.no_habits")}</p>`}
+      ${sorted(habits).map(habitRow).join("") || `<p class="muted">${t("quests.no_habits")}</p>`}
     </div>
     <div class="row wide">
       <button class="btn gold big" data-action="new">${t("quests.add")}</button>
@@ -257,6 +258,7 @@ function drawQuests() {
 // Done quests as chosen in ⚙: where they are ("normal"), at the end ("end") or folded behind
 // one line ("fold"). Folded, not hidden: a tick set by mistake can still be taken back.
 function questList(list, empty) {
+  list = sorted(list);
   const open = list.filter((q) => !q.done);
   const done = list.filter((q) => q.done);
   if (!list.length) return `<p class="muted">${empty}</p>`;
@@ -264,6 +266,14 @@ function questList(list, empty) {
   if (prefs.done === "end" || !done.length) return [...open, ...done].map(questRow).join("");
   return open.map(questRow).join("") + `<details class="done-fold" ${doneOpen ? "open" : ""}>
     <summary>${t("quests.done_folded", { count: done.length })}</summary>${done.map(questRow).join("")}</details>`;
+}
+
+// Order as chosen in ⚙. The server already sends heavy quests first, then the older ones ("weight").
+// sort() keeps equal entries in their order, so "title" falls back to that too.
+function sorted(list) {
+  if (prefs.sort === "created") return [...list].sort((a, b) => a.id - b.id);
+  if (prefs.sort === "title") return [...list].sort((a, b) => a.title.localeCompare(b.title, LANG, { sensitivity: "base" }));
+  return list;
 }
 
 function questRow(q) {
@@ -690,6 +700,9 @@ function drawSettings() {
 // Display settings: saved in the account (see loadPrefs).
 function drawDisplay() {
   const done = DONE_MODES.map((m) => `<option value="${m}" ${m === prefs.done ? "selected" : ""}>${t("settings.done_" + m)}</option>`).join("");
+  const sorts = SORTS.map((m) => `<option value="${m}" ${m === prefs.sort ? "selected" : ""}>${t("settings.sort_" + m)}</option>`).join("");
+  const weights = [1, 2, 3].map((w) =>
+    `<label><input type="radio" name="pref-weight" value="${w}" data-pref="weight" ${w === prefs.weight ? "checked" : ""}><span>${t("weight." + w)}</span></label>`).join("");
   const pages = PAGES.map((p) => `<option value="${p}" ${p === prefs.start ? "selected" : ""}>${t("tab." + p)}</option>`).join("");
   const fonts = FONT_SIZES.map((f) =>
     `<label><input type="radio" name="font" value="${f}" data-pref="font" ${f === prefs.font ? "checked" : ""}><span>${t("settings.font_" + f)}</span></label>`).join("");
@@ -701,8 +714,11 @@ function drawDisplay() {
       <div class="choice">${fonts}</div>
       <label class="check-line"><input type="checkbox" data-pref="calm" ${prefs.calm ? "checked" : ""}> ${t("settings.calm")}</label>
       <h3>${t("settings.lists")}</h3>
+      <label class="field-line">${t("settings.sort")} <select data-pref="sort">${sorts}</select></label>
       <label class="field-line">${t("settings.done")} <select data-pref="done">${done}</select></label>
       <label class="check-line"><input type="checkbox" data-pref="confirm_delete" ${prefs.confirm_delete ? "checked" : ""}> ${t("settings.confirm_delete")}</label>
+      <h3>${t("settings.weight")}</h3>
+      <div class="choice">${weights}</div>
     </div>`;
 }
 
@@ -993,6 +1009,7 @@ function openQuestForm(q, habit = null) {
     f.expression.value = rhythm;
   } else {
     f.title.value = "";
+    f.weight.value = String(prefs.weight);   // a new quest starts with the weight chosen in ⚙
     f.due.value = "";
     f.week_goal.value = "0";
   }
@@ -1096,7 +1113,9 @@ document.addEventListener("submit", async (e) => {
 document.addEventListener("change", async (e) => {
   const el = e.target;
   if (el.dataset.pref) {   // display settings (see savePref)
-    savePref(el.dataset.pref, el.type === "checkbox" ? el.checked : el.value);
+    // Form fields always give text: a number setting (weight) goes back to the account as a number.
+    const value = el.type === "checkbox" ? el.checked : el.value;
+    savePref(el.dataset.pref, typeof prefs[el.dataset.pref] === "number" ? Number(value) : value);
     return;
   }
   if (el.dataset.setting) {   // game and clock settings; refused = show the old value again

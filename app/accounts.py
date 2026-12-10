@@ -41,6 +41,8 @@ PREFS = {
     "rail": (False, True),             # desktop sidebar folded to icons
     "done": ("fold", "normal", "end"),  # done quests: folded behind one line / where they are / at the end
     "confirm_delete": (True, False),   # ask before deleting a quest
+    "weight": (2, 1, 3),               # weight a new quest starts with in the form
+    "sort": ("weight", "created", "title"),   # quest lists: heavy first (server order) / oldest first / A-Z
 }
 
 

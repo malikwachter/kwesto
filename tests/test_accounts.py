@@ -111,9 +111,12 @@ class TestAccounts(unittest.TestCase):
         accounts.set_prefs(self.db, uid, {"font": "large", "done": "fold"})
         accounts.set_prefs(self.db, uid, {"confirm_delete": False})   # a second change keeps the first
         self.assertEqual(prefs(), {"start": "quests", "font": "large", "calm": False, "rail": False,
-                                   "done": "fold", "confirm_delete": False})
+                                   "done": "fold", "confirm_delete": False, "weight": 2, "sort": "weight"})
+        accounts.set_prefs(self.db, uid, {"weight": 3, "sort": "title"})
+        self.assertEqual((prefs()["weight"], prefs()["sort"]), (3, "title"))
         # Unknown names, wrong values and wrong types (1 instead of true) are refused, and then nothing is saved.
-        for bad in ({"colour": "red"}, {"font": "huge"}, {"calm": 1}, {"font": "small", "start": "x"}, ["font"]):
+        for bad in ({"colour": "red"}, {"font": "huge"}, {"calm": 1}, {"weight": 4}, {"weight": "3"}, {"weight": True},
+                    {"sort": "random"}, {"font": "small", "start": "x"}, ["font"]):
             self.assertEqual(self.error(accounts.set_prefs, uid, bad), "error.invalid_input")
         self.assertEqual(prefs()["font"], "large")
 
