@@ -453,3 +453,26 @@ dialog .card { max-height: 92dvh; overflow-y: auto; }
 #rhythm-preview { min-height: 1.4em; color: var(--green); }
 #rhythm-preview.error { color: var(--red); }
 code { background: var(--night); padding: 0 .25em; color: var(--gold); }
+
+/* Look-back: period buttons like the form choices, change arrows in green (better) or red (worse). */
+.review-pick { display: flex; gap: .4rem; margin-bottom: .5rem; }
+.review-pick button {
+  flex: 1; padding: .35rem .1rem; border: 2px solid var(--border); background: var(--night);
+  color: var(--text); font: inherit; font-size: .75rem; cursor: pointer; white-space: nowrap;
+}
+.review-pick button.active { background: var(--green); color: var(--border); font-weight: 700; }
+.kpi .delta { font-size: .75rem; margin-left: .3rem; color: var(--muted); }
+.kpi .delta.up { color: var(--green); }
+.kpi .delta.down { color: var(--red); }
+.card .kpis + .shop-row { margin-top: .6rem; }
+
+/* Rhythm bars: the height is the rate (--h). An empty week is a dashed line, not a 0 % bar. */
+.bars { display: flex; align-items: flex-end; gap: 2px; height: 90px; margin: .3rem 0 .8rem; }
+.bars i { display: block; flex: 1; height: var(--h); min-height: 2px; background: var(--green); }
+.bars i.empty { height: 0; min-height: 0; border-bottom: 2px dashed var(--panel-light); }
+.bars i.best { background: var(--gold); }
+.bars.weekdays { height: 130px; gap: .4rem; }
+.bars.weekdays div { flex: 1; height: 100%; display: flex; flex-direction: column; justify-content: flex-end;
+  align-items: stretch; text-align: center; font-size: .7rem; color: var(--muted); }
+.bars.weekdays div i { flex: none; height: calc(var(--h) * .7); }   /* room for the labels below */
+.bars.weekdays b { color: var(--text); font-weight: 400; margin-top: .2rem; }

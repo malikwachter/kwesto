@@ -390,6 +390,7 @@ function drawChronicle() {
 // Its own address (/api/stats): a whole year of data is only fetched while this page is open.
 let ST = null;               // last statistics from the server
 let boardSort = "bosses";    // leaderboard column to sort by (tap a column title)
+let reviewPeriod = "week";   // look-back shown: week, month, half_year or year
 
 async function loadStats() {
   try {
@@ -433,12 +434,67 @@ function drawStats() {
         ${st.quests.map((q) => `<div class="shop-row"><span class="title">${esc(q.title)}</span>
           <span>🔥 ${q.streak} <span class="muted">(${t("stats.best_short", { n: q.best_streak })})</span></span></div>`).join("")}` : ""}
     </div>
+    ${drawReview(ST.reviews[reviewPeriod], kpi)}
+    ${drawRhythm(ST.weeks, ST.weekdays)}
     ${drawLogbook("boss", ST.bosses.logbook)}
     ${drawLogbook("item", ST.items.logbook)}
     ${drawBoard(ST.leaderboard)}`;
   // The newest weeks are on the right: on a narrow phone start there.
   const scroller = $("#page-stats .heat-scroll");
   if (scroller) scroller.scrollLeft = scroller.scrollWidth;
+}
+
+// Look-back over the last days (up to yesterday) with the change against the same span before.
+// `better` says which direction is good: more deaths is a red arrow, more bosses a green one.
+function drawReview(r, kpi) {
+  const pick = Object.keys(ST.reviews).map((key) =>
+    `<button class="${key === reviewPeriod ? "active" : ""}" data-action="review-period" data-id="${key}">${t("stats.period_" + key)}</button>`).join("");
+  const delta = (key, better = 1, unit = "") => {
+    if (!r.before || r.now[key] === null || r.before[key] === null) return "";
+    const diff = r.now[key] - r.before[key];
+    if (!diff) return `<small class="delta">±0${unit}</small>`;
+    return `<small class="delta ${diff * better > 0 ? "up" : "down"}">${diff > 0 ? "+" : ""}${diff}${unit}</small>`;
+  };
+  const n = r.now;
+  const rate = n.rate === null ? "–" : n.rate + " %";
+  return `<div class="card wide">
+      <h2>${t("stats.review")}</h2>
+      <div class="review-pick">${pick}</div>
+      <p class="muted">${t("stats.review_span", { first: fmtDate(r.first), last: fmtDate(r.last) })}
+        ${r.before ? t("stats.review_compare") : t("stats.review_no_compare")}</p>
+      <div class="kpis">
+        ${kpi(rate + delta("rate", 1, " %"), t("stats.rate"))}
+        ${kpi("★ " + n.stars + delta("stars"), t("stats.stars_total"))}
+        ${kpi(n.active_days + delta("active_days"), t("stats.active_days"))}
+        ${kpi("👑 " + n.bosses + delta("bosses"), t("stats.bosses_defeated"))}
+        ${kpi("💀 " + n.deaths + delta("deaths", -1), t("stats.deaths"))}
+        ${kpi("🎁 " + n.items + delta("items"), t("stats.items_found"))}
+      </div>
+      ${n.best_day ? `<div class="shop-row"><span>${t("stats.best_day")}</span>
+        <span>${fmtDate(n.best_day.day)} · ★ ${n.best_day.stars}</span></div>` : ""}
+      ${n.nemesis ? `<div class="shop-row"><span>${t("stats.nemesis")}</span>
+        <span><span class="title">${esc(n.nemesis.title)}</span> · ${t("stats.attacks_n", { n: n.nemesis.attacks })}</span></div>` : ""}
+    </div>`;
+}
+
+// Bars in percent: one per week (52) and one per weekday. An empty week (before the start,
+// all pause) gets no bar at all instead of a 0 % bar.
+function drawRhythm(weeks, wd) {
+  const bar = (rate, tip, cls = "") => `<i class="${cls}${rate === null ? " empty" : ""}" style="--h:${rate ?? 0}%" title="${esc(tip)}"></i>`;
+  const weekBars = weeks.map((w) =>
+    bar(w.rate, `${t("stats.week_of", { date: fmtDate(w.week) })}: ${w.rate === null ? "–" : w.rate + " %"}`)).join("");
+  const dayBars = wd.days.map((d, i) =>
+    `<div>${bar(d.rate, t("stats.weekday_tip", { days: d.days }), i === wd.best ? "best" : "")}
+      <b>${d.rate === null ? "–" : d.rate + "%"}</b><span>${weekdayName(i + 1)}</span></div>`).join("");
+  return `<div class="card wide">
+      <h2>${t("stats.rhythm")}</h2>
+      <h3>${t("stats.weeks")}</h3>
+      <div class="bars weeks">${weekBars}</div>
+      <h3>${t("stats.weekdays")}</h3>
+      <div class="bars weekdays">${dayBars}</div>
+      <p class="muted">${wd.best === null ? t("stats.weekday_wait", { n: 3 })
+        : t("stats.weekday_best", { day: weekdayName(wd.best + 1) })}</p>
+    </div>`;
 }
 
 // Like on GitHub: one column per week (Monday at the top), one square per day.
@@ -852,6 +908,7 @@ document.addEventListener("click", async (e) => {
       break;
     case "logout": await api("/api/logout", {}); showLogin(); break;
     case "board-sort": boardSort = id; drawStats(); break;
+    case "review-period": reviewPeriod = id; drawStats(); break;
     case "leaderboard":   // the checkbox in the settings: show me on the others' leaderboard
       await run("/api/settings", { leaderboard: el.checked });
       break;

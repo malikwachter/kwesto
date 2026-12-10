@@ -57,6 +57,9 @@ RHYTHM_MAX = 100                # a rhythm expression is short ("1-5 * *"); more
 HEATMAP_WEEKS = 53              # statistics: the activity map shows the last 53 weeks (one year)
 STATS_TOP_STREAKS = 5           # statistics: the quests with the longest streaks
 LEADERBOARD_RATE_DAYS = 30      # leaderboard: completion rate over the last 30 days
+REVIEW_PERIODS = {"week": 7, "month": 30, "half_year": 182, "year": 365}   # statistics: look-backs in days
+STATS_WEEKS = 52                # statistics: one bar per week for the last 52 weeks
+STATS_WEEKDAY_MIN_DAYS = 3      # best weekday: only weekdays with at least 3 settled days take part
 ID_MAX = 2**63 - 1              # biggest number SQLite can store; a bigger "id" cannot exist
 DEV_GOLD = 100                  # dev mode: gold per click
 TURNS_PERFECT_DAY = 0.1         # perfect day: 10 % of the quests as turns, rounded up
@@ -1326,9 +1329,106 @@ def logbook(db, uid, kind, entries):
              "found": found.get(key)} for key, info in entries.items()]
 
 
+def rate(due):
+    """Completion rate in percent from (planned, done) pairs, weighted like the battle.
+    None when nothing was due: "no data" is not the same as 0 %."""
+    planned = sum(p for p, _ in due)
+    return round(sum(d for _, d in due) / planned * 100) if planned else None
+
+
+def settled_days(db, uid):
+    """Settled days with something due, without pause days: {day: (planned, done)}."""
+    return {r[0]: (r[1], r[2]) for r in db.execute(
+        "SELECT day, planned, done FROM days WHERE user_id = ? AND pause = 0 AND planned > 0", (uid,))}
+
+
+def nemesis(db, uid, first, last):
+    """The quest that attacked most often in the battles of these days. Counted by quest_id, so a
+    renamed quest stays one quest (with today's title). Battles from before quest_id was stored
+    count by their title. Newest battles first, so a tie goes to the more recent troublemaker."""
+    counts, titles = {}, {}
+    for battle in db.execute("SELECT plan FROM battles WHERE user_id = ? AND day BETWEEN ? AND ? ORDER BY day DESC",
+                             (uid, first, last)):
+        for attack in read_plan(battle)["attacks"]:
+            key = attack.get("quest_id") or attack["title"]
+            counts[key] = counts.get(key, 0) + 1
+            titles.setdefault(key, attack["title"])
+    if not counts:
+        return None
+    key = max(counts, key=counts.get)
+    row = db.execute("SELECT title FROM quests WHERE id = ? AND user_id = ?", (key, uid)).fetchone() \
+        if isinstance(key, int) else None
+    return {"title": row[0] if row else titles[key], "attacks": counts[key]}
+
+
+def period(db, uid, first, last, settled, events):
+    """The numbers of one look-back, from day `first` to day `last` (both included)."""
+    f, l = first.isoformat(), last.isoformat()
+    stars = stars_by_day(db, uid, f, l)
+    best = max(stars.items(), key=lambda kv: kv[1], default=None)
+    return {
+        "rate": rate([v for day, v in settled.items() if f <= day <= l]),
+        "stars": sum(stars.values()),
+        "active_days": sum(1 for v in stars.values() if v > 0),
+        "best_day": {"day": best[0], "stars": best[1]} if best and best[1] > 0 else None,
+        "bosses": sum(1 for day, key in events if key == "event.boss_defeated" and f <= day <= l),
+        "deaths": sum(1 for day, key in events if key == "event.died" and f <= day <= l),
+        "items": db.execute("SELECT count(*) FROM discoveries WHERE user_id = ? AND kind = 'item'"
+                            " AND day BETWEEN ? AND ?", (uid, f, l)).fetchone()[0],
+        "nemesis": nemesis(db, uid, f, l),
+    }
+
+
+def reviews(db, uid, today, settled):
+    """Look-backs over the last 7/30/182/365 days, each compared with the same number of days before.
+    They end yesterday: today is not settled yet and would make every period look worse.
+    The period before is only compared when it lies completely after the start of the game,
+    otherwise empty days before your first day would count as a "bad" period."""
+    last = today - timedelta(days=1)
+    start = db.execute("SELECT min(day) FROM days WHERE user_id = ?", (uid,)).fetchone()[0]
+    events = [(game_day(datetime.fromisoformat(t)).isoformat(), key) for t, key in db.execute(
+        "SELECT time, key FROM events WHERE user_id = ? AND key IN ('event.boss_defeated', 'event.died')", (uid,))]
+    result = {}
+    for name, length in REVIEW_PERIODS.items():
+        first = last - timedelta(days=length - 1)
+        before = first - timedelta(days=length)
+        complete = bool(start) and before.isoformat() >= start
+        result[name] = {
+            "first": first.isoformat(), "last": last.isoformat(),
+            "partial": not start or first.isoformat() < start,   # the game started inside this period
+            "now": period(db, uid, first, last, settled, events),
+            "before": period(db, uid, before, first - timedelta(days=1), settled, events) if complete else None,
+        }
+    return result
+
+
+def weekdays(settled):
+    """Rate per weekday (0 = Monday). Best weekday only among weekdays with enough settled days,
+    so one lucky Monday does not make Monday the best day."""
+    per_day = [[] for _ in range(7)]
+    for day, due in settled.items():
+        per_day[date.fromisoformat(day).weekday()].append(due)
+    days = [{"days": len(due), "rate": rate(due)} for due in per_day]
+    enough = [i for i, d in enumerate(days) if d["days"] >= STATS_WEEKDAY_MIN_DAYS]
+    return {"days": days, "best": max(enough, key=lambda i: days[i]["rate"], default=None)}
+
+
+def week_bars(settled, today):
+    """Rate per week, Monday to Sunday, the last STATS_WEEKS weeks up to the current one.
+    A week without settled days has rate None (an empty bar, not 0 %)."""
+    monday = today - timedelta(days=today.weekday())
+    bars = []
+    for back in range(STATS_WEEKS - 1, -1, -1):
+        first = monday - timedelta(weeks=back)
+        f, l = first.isoformat(), (first + timedelta(days=6)).isoformat()
+        bars.append({"week": f, "rate": rate([v for day, v in settled.items() if f <= day <= l])})
+    return bars
+
+
 def stats(db, uid, now):
     today = game_day(now)
     p = player(db, uid)
+    settled = settled_days(db, uid)
 
     def count(sql):   # one number from the database, for the totals below
         return db.execute(sql, (uid,)).fetchone()[0]
@@ -1364,6 +1464,9 @@ def stats(db, uid, now):
                    "fled": count("SELECT count(*) FROM bosses WHERE user_id = ? AND status = 'fled'"),
                    "logbook": bosses},
         "items": {"logbook": items},
+        "reviews": reviews(db, uid, today, settled),
+        "weekdays": weekdays(settled),
+        "weeks": week_bars(settled, today),
         "leaderboard": leaderboard(db, uid, today),
     }
 

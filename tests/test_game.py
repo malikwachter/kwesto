@@ -779,6 +779,71 @@ class TestStats(Basics):
         kinds = [r[0] for r in self.db.execute("SELECT kind FROM discoveries")]
         self.assertEqual((kinds.count("item"), kinds.count("boss")), (len(game.START_ITEMS), 1))
 
+    def fill_days(self, count, rate_of):
+        """Settled days 1 to `count` days back; rate_of(day) gives the share done
+        (planned is always 2), None leaves the day out."""
+        self.db.execute("DELETE FROM days")
+        for back in range(1, count + 1):
+            day = game.game_day(self.now) - timedelta(days=back)
+            if rate_of(day) is None:   # no settled day here
+                continue
+            self.db.execute("INSERT INTO days (user_id, day, planned, done) VALUES (?, ?, 2, ?)",
+                            (UID, day.isoformat(), 2 * rate_of(day)))
+
+    def test_review_ends_yesterday_and_compares_only_full_periods(self):
+        self.fill_days(14, lambda day: 1 if (game.game_day(self.now) - day).days <= 7 else 0.5)
+        daily = game.add_quest(self.db, UID, self.now, "Run", "daily", 3)
+        game.check_quest(self.db, UID, self.now, daily)
+        week = game.stats(self.db, UID, self.now)["reviews"]["week"]
+        self.assertEqual((week["now"]["rate"], week["before"]["rate"], week["partial"]), (100, 50, False))
+        self.assertEqual(week["now"]["stars"], 0)   # today is not part of it yet
+        month = game.stats(self.db, UID, self.now)["reviews"]["month"]
+        self.assertTrue(month["partial"])
+        self.assertIsNone(month["before"])   # days before the first game day are no "bad month"
+        self.now += timedelta(days=1)   # one day later (without settling: stats only reads)
+        week = game.stats(self.db, UID, self.now)["reviews"]["week"]
+        self.assertEqual((week["now"]["stars"], week["now"]["best_day"]["stars"]), (3, 3))
+
+    def test_review_counts_bosses_and_deaths_of_the_period(self):
+        self.fill_days(14, lambda day: 1)
+        game.event(self.db, UID, self.now - timedelta(days=2), "event.boss_defeated", boss="x")
+        game.event(self.db, UID, self.now - timedelta(days=10), "event.died")
+        week = game.stats(self.db, UID, self.now)["reviews"]["week"]
+        self.assertEqual((week["now"]["bosses"], week["now"]["deaths"]), (1, 0))
+        self.assertEqual((week["before"]["bosses"], week["before"]["deaths"]), (0, 1))
+
+    def test_nemesis_counts_by_quest_and_shows_todays_title(self):
+        run = game.add_quest(self.db, UID, self.now, "Run", "daily", 1)
+        tax = game.add_quest(self.db, UID, self.now, "Tax", "daily", 1)
+        plans = [[run, tax], [run], [None]]   # None: an old battle from before quest_id was stored
+        for back, attackers in enumerate(plans, start=1):
+            day = (game.game_day(self.now) - timedelta(days=back)).isoformat()
+            attacks = [{"title": "Old", "weight": 1, "share": 1} if q is None else
+                       {"title": "Run" if q == run else "Tax", "weight": 1, "share": 1, "quest_id": q}
+                       for q in attackers]
+            self.db.execute("INSERT OR REPLACE INTO battles (user_id, day, deadline, plan, state) VALUES (?, ?, '', ?, '{}')",
+                            (UID, day, json.dumps({"turns": 1, "budget": 0, "attacks": attacks})))
+        self.db.execute("UPDATE quests SET title = 'Jog' WHERE id = ?", (run,))   # renamed later
+        nemesis = game.stats(self.db, UID, self.now)["reviews"]["week"]["now"]["nemesis"]
+        self.assertEqual(nemesis, {"title": "Jog", "attacks": 2})
+
+    def test_best_weekday_needs_enough_days(self):
+        def rate_of(day):
+            if day.weekday() == 1:   # Tuesday: one perfect day only, that is not enough to be the best
+                return 1 if (game.game_day(self.now) - day).days <= 7 else None
+            return 1 if day.weekday() == 0 else 0.5
+        self.fill_days(28, rate_of)
+        days = game.stats(self.db, UID, self.now)["weekdays"]
+        self.assertEqual(days["best"], 0)   # Monday, 4 perfect days
+        self.assertEqual([days["days"][i]["rate"] for i in (0, 1, 2)], [100, 100, 50])
+
+    def test_week_bars_leave_weeks_before_the_start_empty(self):
+        self.fill_days(7, lambda day: 0.5)
+        weeks = game.stats(self.db, UID, self.now)["weeks"]
+        self.assertEqual(len(weeks), game.STATS_WEEKS)
+        self.assertEqual(weeks[-1]["week"], game.game_day(self.now).isoformat())   # the test starts on a Monday
+        self.assertEqual([w["rate"] for w in weeks[-3:]], [None, 50, None])
+
     def test_leaderboard_without_test_and_hidden_accounts(self):
         for uid, name, test, shown in [(1, "Anna", 0, 1), (2, "Tess", 1, 1), (3, "Hide", 0, 0)]:
             self.db.execute("INSERT INTO accounts (id, name, password, test_account, on_leaderboard)"
