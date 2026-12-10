@@ -287,9 +287,14 @@ input[type="checkbox"]:disabled { cursor: default; }
 /* Dev mode: TEST badge in the header, rows of small tool buttons */
 /* ADMIN / TEST: small signs at the right end of the stats row (margin-left: auto pushes them there) */
 .badges { display: flex; gap: 4px; margin-left: auto; align-items: center; white-space: nowrap; }
+/* text-box trims the font's built-in space above and below the capitals (the pixel font has more
+   below), so the padding alone decides the gap and the text sits in the middle. Older browsers
+   ignore it and just look as before. */
 .badge {
-  font-size: .6rem; font-weight: 900; line-height: 1.3; letter-spacing: .08em;
-  padding: 0 .3rem; border: 2px solid var(--border);
+  display: inline-block; vertical-align: middle;
+  font-size: .6rem; font-weight: 900; line-height: 1; letter-spacing: .08em;
+  text-box: trim-both cap alphabetic;
+  padding: .2rem .3rem; border: 2px solid var(--border);
 }
 .badge.test { background: var(--gold); color: var(--ink); }
 .badge.admin { background: var(--red); color: var(--light); }

@@ -672,8 +672,10 @@ function drawBoard(rows) {
     </div>`;
 }
 
-// The cards in groups, each with a heading: game, display, account, connections, admin.
-// New settings get a card (or a line in a card) in the group they belong to.
+// The cards in groups, each with a heading. Order: what people change most often first
+// (looks, then game rules), one-time things after (account, backup), tinkering and admin last.
+// On a phone it's one long list from top to bottom; on wide screens the columns fill top to
+// bottom too, so the order counts everywhere. New settings get a card in the group they belong to.
 function drawSettings() {
   const langButtons = Object.entries(LANGUAGES).map(([code, name]) =>
     `<label><input type="radio" name="lang" value="${code}" data-action="language" ${code === LANG ? "checked" : ""}><span>${name}</span></label>`).join("");
@@ -681,14 +683,13 @@ function drawSettings() {
   const group = (key, first) => `<div><h2 class="group-title">${t("settings.group_" + key)}</h2>${first}</div>`;
   const admin = S.account.role !== "user";
   $("#page-settings").innerHTML = `
-    ${group("game", drawGameSettings())}
-    ${drawClock()}
-    ${group("display", `<div class="card">
+    ${group("display", drawDisplay())}
+    <div class="card">
       <h2>${t("settings.language")}</h2>
       <div class="choice">${langButtons}</div>
-    </div>`)}
-    ${drawDisplay()}
-    ${drawOwnCss()}
+    </div>
+    ${group("game", drawGameSettings())}
+    ${drawClock()}
     ${group("account", `<div class="card">
       <h2>${t("settings.account")}</h2>
       <p>${esc(t("settings.logged_in_as", { name: S.account.name, role: t("role." + S.account.role) }))}</p>
@@ -706,7 +707,8 @@ function drawSettings() {
       </form>
     </div>`)}
     ${drawBackup()}
-    ${group("connections", drawHaToken())}
+    ${group("extras", drawOwnCss())}
+    ${drawHaToken()}
     ${admin ? group("admin", drawDev()) : ""}
     ${S.account.role === "admin" ? drawAccounts() : ""}`;
 }
