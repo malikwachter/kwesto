@@ -664,7 +664,6 @@ function drawSettings() {
     <div class="card">
       <h2>${t("settings.language")}</h2>
       <div class="choice">${langButtons}</div>
-      <p class="muted">${t("settings.language_hint")}</p>
     </div>
     ${drawDisplay()}
     ${group("account")}
@@ -707,7 +706,6 @@ function drawDisplay() {
       <h3>${t("settings.lists")}</h3>
       <label class="field-line">${t("settings.done")} <select data-pref="done">${done}</select></label>
       <label class="check-line"><input type="checkbox" data-pref="confirm_delete" ${prefs.confirm_delete ? "checked" : ""}> ${t("settings.confirm_delete")}</label>
-      <p class="muted">${t("settings.display_hint")}</p>
     </div>`;
 }
 
@@ -717,7 +715,7 @@ function drawClock() {
   const a = S.account;
   const hours = [0, 1, 2, 3, 4, 5, 6].map((h) =>
     `<option value="${h}" ${h === a.day_change_hour ? "selected" : ""}>${h}:00</option>`).join("");
-  const device = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const device = Intl.DateTimeFormat().resolvedOptions().timeZone;   // offered in the list even if the server lacks it
   let zones = [];
   try { zones = Intl.supportedValuesOf("timeZone"); } catch { /* old browser: only the zones below */ }
   zones = [...new Set([device, a.timezone, ...zones].filter(Boolean))].sort();
@@ -729,7 +727,7 @@ function drawClock() {
       <label class="field-line">${t("settings.day_change")} <select data-setting="day_change">${hours}</select></label>
       <p class="muted">${t("settings.day_change_hint")}</p>
       <label class="field-line">${t("settings.timezone")} <select data-setting="timezone">${options}</select></label>
-      <p class="muted">${esc(t("settings.timezone_hint", { zone: device }))}</p>
+      <p class="muted">${t("settings.timezone_hint")}</p>
     </div>`;
 }
 
