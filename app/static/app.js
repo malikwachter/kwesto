@@ -502,7 +502,7 @@ function drawRhythm(weeks, wd) {
       <h3>${t("stats.weekdays")}</h3>
       <div class="bars weekdays">${dayBars}</div>
       <p class="muted">${wd.best === null ? t("stats.weekday_wait", { n: 3 })
-        : t("stats.weekday_best", { day: weekdayName(wd.best + 1) })}</p>
+        : t("stats.weekday_best", { weekday: weekdayName(wd.best + 1) })}</p>
     </div>`;
 }
 
