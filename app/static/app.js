@@ -65,9 +65,15 @@ const byId = (list, id) => list.find((x) => x.id === Number(id));
 // Returns a Promise: true/false, or, when `value` is given, the typed text (null = cancelled).
 // Use it with await: if (await ask(t("confirm.delete"))) { … }
 // maxLength: as long as the server allows for that field (it checks again anyway).
-function ask(text, { level = "warn", value = null, maxLength = 30 } = {}) {
+function ask(text, { level = "warn", value = null, maxLength = 30, extra = null } = {}) {
   const box = $("#ask");
   const input = $("#ask-input");
+  // extra = { label, onClick }: a third button that does something and leaves the question open.
+  // onclick (not addEventListener), so the next ask() replaces it instead of adding a second one.
+  const more = $("#ask-extra");
+  more.hidden = !extra;
+  more.textContent = extra?.label ?? "";
+  more.onclick = extra?.onClick ?? null;
   box.className = level;
   $("#ask-title").textContent = t("ask." + level);
   $("#ask-text").textContent = text;
@@ -799,7 +805,27 @@ function drawBackup() {
         <p class="muted">${t("settings.import_hint")}</p>
         <button class="btn red">${t("settings.import")}</button>
       </form>
+      <form id="delete-account-form">
+        <h3>${t("settings.delete_account")}</h3>
+        <input name="password" type="password" placeholder="${t("settings.old_password")}" required maxlength="256" autocomplete="current-password">
+        <button class="btn red">${t("settings.delete_account")}</button>
+      </form>
     </div>`;
+}
+
+// Deleting the own account: one question that says it's for good, with an export button for
+// someone who only moves to another server. Afterwards nothing of the account stays in this
+// browser either: no settings copy, no CSS copy (showLogin), no cookie (the server clears it).
+async function deleteOwnAccount(form) {
+  const exportFirst = { label: t("settings.export_all"), onClick: () => exportFile(true) };
+  if (!(await ask(t("settings.delete_account_confirm", { name: S.account.name }),
+    { level: "danger", extra: exportFirst }))) return;
+  try {
+    await api("/api/account/delete", { password: form.password.value });
+  } catch (e) { toast(e.message, "error"); return; }
+  try { localStorage.removeItem(PREFS_STORAGE); } catch { /* blocked: nothing kept anyway */ }
+  showLogin();
+  toast(t("settings.account_deleted"));
 }
 
 // The server sends the file as text; saved unchanged, so its signature still fits.
@@ -1137,6 +1163,10 @@ document.addEventListener("submit", async (e) => {
   if (e.target.id === "import-form") {
     e.preventDefault();
     await importFile(e.target);
+  }
+  if (e.target.id === "delete-account-form") {
+    e.preventDefault();
+    await deleteOwnAccount(e.target);
   }
   if (e.target.id === "password-form") {
     e.preventDefault();

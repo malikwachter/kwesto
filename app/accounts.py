@@ -84,10 +84,15 @@ def create(db, name, password, role="user", check_password=True):
         raise GameError("error.bad_role")
     if find(db, name):
         raise GameError("error.account_exists")
-    cur = db.execute("INSERT INTO accounts (name, password, role, session_key) VALUES (?, ?, ?, ?)",
-                     (name, hash_password(password), role, new_session_key()))
+    # Never an id that a deleted account had (see "counters" in db.py). max(id) covers
+    # databases from before the counter existed.
+    uid = db.execute("""SELECT max(coalesce((SELECT value FROM counters WHERE name = 'last_account_id'), 0),
+                                   coalesce((SELECT max(id) FROM accounts), 0)) + 1""").fetchone()[0]
+    db.execute("INSERT INTO accounts (id, name, password, role, session_key) VALUES (?, ?, ?, ?, ?)",
+               (uid, name, hash_password(password), role, new_session_key()))
+    db.execute("INSERT OR REPLACE INTO counters (name, value) VALUES ('last_account_id', ?)", (uid,))
     db.commit()
-    return cur.lastrowid
+    return uid
 
 
 def ensure_first_admin(db, password):
@@ -237,6 +242,18 @@ def delete(db, uid):
     delete_game(db, uid)
     db.execute("DELETE FROM accounts WHERE id = ?", (uid,))
     db.commit()
+    # With WAL, changes first go to a second file (kwesto.db-wal) and old page copies can stay
+    # there for a while. The checkpoint writes everything into the main file and empties the WAL,
+    # so nothing of the account is left anywhere (secure_delete has zeroed the rows, see db.py).
+    db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+
+
+def delete_own(db, uid, password):
+    """A player deletes their own account, at once and for good. The password is asked for,
+    so nobody at an unlocked phone (or with a stolen cookie) can wipe someone else's game."""
+    if not password_ok(str(password or ""), get_or_fail(db, uid)["password"]):
+        raise GameError("error.wrong_old_password")
+    delete(db, uid)
 
 
 def all_ids(db):

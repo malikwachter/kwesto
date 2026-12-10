@@ -205,6 +205,21 @@ class TestServer(unittest.TestCase):
         self.assertEqual(self.request(f"/api/accounts/{bert_id}/delete", {})[0], 200)
         self.assertEqual(as_cookie(new_cookie, "/api/state"), 401)
 
+        # Deleting your own account: password needed, then this device's cookie is cleared.
+        type(self).cookie = admin
+        self.request("/api/accounts", {"name": "cleo", "password": "secret123", "role": "user"})
+        self.log_in("cleo", "secret123")
+        cleo = self.cookie
+        status, body, _ = self.request("/api/account/delete", {"password": "wrong"})
+        self.assertEqual((status, json.loads(body)["error"]), (400, "error.wrong_old_password"))
+        status, _, headers = self.request("/api/account/delete", {"password": "secret123"})
+        self.assertEqual(status, 200)
+        self.assertIn("Max-Age=0", headers["Set-Cookie"])
+        self.assertEqual(as_cookie(cleo, "/api/state"), 401)
+        status, _, _ = self.request("/api/login", {"name": "cleo", "password": "secret123"})
+        self.assertEqual(status, 401)
+        type(self).cookie = admin
+
     def test_8_wrong_login_and_forged_cookie(self):
         type(self).cookie = None
         status, body, _ = self.request("/api/login", {"name": "admin", "password": "wrong"})

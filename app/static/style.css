@@ -427,6 +427,7 @@ dialog .card { display: grid; gap: .8rem; margin: 0; }
 #ask.danger .card { border-color: var(--red); box-shadow: 6px 6px 0 var(--red); }
 #ask.danger h2 { color: var(--red); }
 #ask.danger::backdrop { background: var(--backdrop-danger); }
+#ask-extra { width: 100%; margin-bottom: .6rem; }   /* its own line above Cancel/OK, so it can't be hit by mistake */
 #ask-text { white-space: pre-line; }   /* a question with several parts: one paragraph each (\n in the text) */
 
 /* Inventory */

@@ -303,6 +303,14 @@ def api_account_delete(db, uid, now, data, g):
     log.warning("account deleted: %r by %r", name, name_of(db, uid))
 
 
+def api_delete_own_account(db, uid, now, data, g):
+    """Delete your own account, with the password. Only the id goes into the log, not the name:
+    the player wanted everything gone. An empty "_session" clears this device's cookie."""
+    accounts.delete_own(db, uid, data.get("password"))
+    log.warning("account deleted by its owner: id=%s", uid)
+    return {"_session": ""}
+
+
 def api_password(db, uid, now, data, g):
     """Change your own password. All other devices are logged out, this one gets a new cookie."""
     accounts.change_own_password(db, uid, data.get("old"), data.get("new"))
@@ -366,6 +374,7 @@ ROUTES = [
     ("POST", r"/api/accounts/(\d{1,18})/password", api_account_password, "admin"),
     ("POST", r"/api/accounts/(\d{1,18})/delete", api_account_delete, "admin"),
     ("POST", r"/api/password", api_password, "app"),
+    ("POST", r"/api/account/delete", api_delete_own_account, "app"),
     ("POST", r"/api/export", api_export, "app"),
     ("POST", r"/api/import/check", api_import_check, "app"),
     ("POST", r"/api/import", api_import, "app"),
@@ -569,9 +578,10 @@ class Handler(BaseHTTPRequestHandler):
                 game.settle(DB, account["id"], now)          # settle past days first
                 # A function that only does something returns nothing: then the answer is just {"ok": true}.
                 result = function(DB, account["id"], now, data, match.groups()) or {}
-            # A function may hand out a new login cookie (after a password change).
+            # A function may hand out a new login cookie (after a password change),
+            # or an empty one that ends the login (after deleting the own account).
             session = result.pop("_session", None)
-            headers = {"Set-Cookie": self.cookie(session, SESSION_SECONDS)} if session else {}
+            headers = {} if session is None else {"Set-Cookie": self.cookie(session, SESSION_SECONDS if session else 0)}
             return self.respond(200, {"ok": True, **result}, headers=headers)
         self.error(404, "error.not_found")
 

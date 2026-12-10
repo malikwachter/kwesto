@@ -213,14 +213,65 @@ class TestAccounts(unittest.TestCase):
         self.assertIsNone(self.db.execute("SELECT 1 FROM player WHERE user_id = ?", (uid,)).fetchone())
         self.assertEqual(self.error(accounts.delete, uid), "error.account_missing")
 
-    def test_reused_id_gets_a_new_key(self):
+    def test_deleted_id_is_never_given_again(self):
         accounts.ensure_first_admin(self.db, "test")
         uid = accounts.create(self.db, "Anna", "secret123")
-        key = accounts.get(self.db, uid)["session_key"]
         accounts.delete(self.db, uid)
         again = accounts.create(self.db, "Bert", "secret123")
-        self.assertEqual(again, uid)                           # SQLite really reuses the id ...
-        self.assertFalse(accounts.session_ok(accounts.get(self.db, again), key))   # ... but not the key
+        self.assertGreater(again, uid)   # plain SQLite would give Bert Anna's id (and her backups' signature)
+
+    def test_delete_own_needs_the_password(self):
+        admin = accounts.ensure_first_admin(self.db, "test")
+        uid = accounts.create(self.db, "Anna", "secret123")
+        self.assertEqual(self.error(accounts.delete_own, uid, "wrong"), "error.wrong_old_password")
+        self.assertEqual(self.error(accounts.delete_own, uid, None), "error.wrong_old_password")
+        self.assertIsNotNone(accounts.get(self.db, uid))
+        self.assertEqual(self.error(accounts.delete_own, admin, "test"), "error.last_admin")
+        accounts.delete_own(self.db, uid, "secret123")
+        self.assertIsNone(accounts.get(self.db, uid))
+
+    def test_delete_leaves_no_row_in_any_table(self):
+        """Looks at every table the database has, so a table added later can't be forgotten."""
+        accounts.ensure_first_admin(self.db, "test")
+        uid = accounts.create(self.db, "Anna", "secret123")
+        now = game.datetime(2026, 12, 9, 12)
+        game.settle(self.db, uid, now)
+        quest = game.add_quest(self.db, uid, now, "Read", "daily", 2)
+        game.set_checklist(self.db, quest, [{"text": "Chapter 1"}])
+        game.check_quest(self.db, uid, now, quest)
+        habit = game.add_quest(self.db, uid, now, "Walk", "habit", 2)
+        game.tap_habit(self.db, uid, now, habit)
+        accounts.delete_own(self.db, uid, "secret123")
+        tables = [r[0] for r in self.db.execute("SELECT name FROM sqlite_master WHERE type = 'table'")]
+        for table in tables:
+            cols = database.columns(self.db, table)
+            if "user_id" in cols:
+                left = self.db.execute(f"SELECT COUNT(*) FROM {table} WHERE user_id = ?", (uid,)).fetchone()[0]
+            elif "quest_id" in cols:   # rows of a quest: none may point at a quest that is gone
+                left = self.db.execute(f"SELECT COUNT(*) FROM {table} WHERE quest_id NOT IN "
+                                       "(SELECT id FROM quests)").fetchone()[0]
+            else:
+                continue
+            self.assertEqual(left, 0, table)
+
+    def test_deleted_account_is_gone_from_the_file(self):
+        """Not just hidden: the bytes are no longer in the database file or its WAL."""
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "kwesto.db"
+            db = database.connect(str(path))
+            try:
+                accounts.ensure_first_admin(db, "test")
+                uid = accounts.create(db, "Zorbalina", "secret123")
+                now = game.datetime(2026, 12, 9, 12)
+                game.settle(db, uid, now)
+                game.add_quest(db, uid, now, "Feed the secret dragon", "todo")
+                accounts.delete_own(db, uid, "secret123")
+                for file in Path(folder).iterdir():
+                    content = file.read_bytes()
+                    self.assertNotIn(b"Zorbalina", content, file.name)
+                    self.assertNotIn(b"secret dragon", content, file.name)
+            finally:
+                db.close()
 
 
 class TestUpgrade(unittest.TestCase):

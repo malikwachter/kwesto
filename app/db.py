@@ -180,6 +180,14 @@ CREATE TABLE IF NOT EXISTS events (
     key     TEXT NOT NULL,
     params  TEXT NOT NULL DEFAULT '{}'       -- JSON
 );
+
+-- Numbers the server must remember for good. "last_account_id": the highest account id ever
+-- given out. SQLite would give a deleted account's id to the next new one, and a backup file is
+-- signed for an id (backup.py): the new account must never pass as the deleted one.
+CREATE TABLE IF NOT EXISTS counters (
+    name  TEXT PRIMARY KEY,
+    value INTEGER NOT NULL
+);
 """
 
 # Before accounts existed there was only one player. Their data now belongs to account 1.
@@ -195,6 +203,9 @@ def connect(path):
     db.row_factory = sqlite3.Row          # rows behave like dictionaries: row["title"]
     db.execute("PRAGMA foreign_keys = ON")
     db.execute("PRAGMA journal_mode = WAL")
+    # Deleted rows are overwritten with zeros instead of only being marked as free space.
+    # Otherwise a deleted account could still be read from the file with the right tools.
+    db.execute("PRAGMA secure_delete = ON")
     db.executescript(SCHEMA)
     upgrade(db)
     return db
