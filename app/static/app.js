@@ -737,7 +737,11 @@ function drawOwnCss() {
       <textarea id="custom-css" class="code" rows="6" maxlength="20000" spellcheck="false" autocapitalize="none"
         placeholder=".card { border-radius: 8px; }">${esc(ownCss.text)}</textarea>
       <p class="muted">${t("settings.css_hint")}</p>
-      <button class="btn" data-action="save-css">${t("settings.css_save")}</button>
+      <div class="dev-tools">
+        <button class="btn" data-action="save-css">${t("settings.css_save")}</button>
+        <button class="btn grey" data-action="copy-css-guide">${t("settings.css_ai")}</button>
+      </div>
+      <p class="muted">${t("settings.css_ai_hint")} <a href="/custom-css.md" target="_blank">custom-css.md</a></p>
     </div>`;
 }
 
@@ -1165,6 +1169,14 @@ document.addEventListener("click", async (e) => {
     case "export": await exportFile(id === "all"); break;
     case "save-css":   // load() afterwards puts the new CSS on (takePrefs)
       if (await run("/api/settings", { custom_css: $("#custom-css").value })) toast(t("settings.css_saved"));
+      break;
+    case "copy-css-guide":   // the guide (static/custom-css.md) with a ready prompt, to paste into an AI chat
+      try {
+        await navigator.clipboard.writeText(await (await fetch("/custom-css.md")).text());
+        toast(t("settings.css_ai_copied"));
+      } catch {   // the clipboard needs HTTPS (or localhost) and permission: show the file instead
+        open("/custom-css.md", "_blank");
+      }
       break;
     case "edit": openQuestForm(byId(S.quests, id)); break;
     case "plan-habit": openQuestForm(null, byId(S.quests, editId)); break;

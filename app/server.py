@@ -109,6 +109,7 @@ if COOKIE_SECURE:   # runs behind HTTPS: the browser shall never again open it o
 
 mimetypes.add_type("application/manifest+json", ".webmanifest")
 mimetypes.add_type("text/javascript", ".js")
+mimetypes.add_type("text/markdown", ".md")   # static/custom-css.md: the guide for writing own CSS with an AI
 
 
 # ---------------------------------------------------------------------------

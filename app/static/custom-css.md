@@ -1,0 +1,109 @@
+# Kwesto: writing custom CSS
+
+You are helping a player of **Kwesto** (a gamified to-do app in pixel-adventure style) write *custom CSS*.
+They paste your CSS into ⚙ Settings → Own CSS. This file describes the page so you don't need to see it.
+Their wish is at the end of this file.
+
+## Rules for your answer
+
+- Answer with **one CSS block** only, ready to paste, with short comments. At most 20 000 characters.
+- Prefer changing the **variables** below: one line then recolors the whole app, in every view.
+- Only plain CSS. No JavaScript, no HTML. `@import` and `url()` to other servers are blocked by the app's
+  security policy (Content-Security-Policy): no web fonts, no images from the internet. `data:` images work.
+- Use only the selectors listed here. Other class names may change in a later version.
+- The layout is responsive: check that your CSS also works on a phone (narrow) and on a desktop (wide).
+- Tell the player: if the page breaks, open the address with `#nocss` at the end, then fix the CSS.
+
+## How the styles work
+
+- Your CSS is loaded **after** the app's own stylesheet, so with the same specificity your rule wins.
+- All colors are CSS variables on `html`. A color scheme (⚙ Display) sets `html[data-theme="…"]`
+  (`dark`, `light`, `contrast`, `forest`, `lava`, `ocean`; "auto" becomes `light` or `dark`).
+  To override a variable in every scheme, write `html[data-theme] { --gold: #ffd700; }`.
+  For one scheme only: `html[data-theme="light"] { … }`.
+- Text size: `html[data-font="small" | "normal" | "large"]`. Fewer animations: `html.calm`.
+- The look: thick borders, hard offset shadows (no blur), square corners, a monospace font, pixel images.
+
+## Variables
+
+| Variable | Used for |
+|---|---|
+| `--night` | page background, input fields |
+| `--panel` | cards |
+| `--panel-light` | quest rows, grey buttons |
+| `--border` | borders and shadows |
+| `--text` | normal text |
+| `--muted` | secondary text |
+| `--green` | main color: buttons, XP, done, check marks |
+| `--gold` | accent: headings, gold, focus outline |
+| `--red` | HP, danger, overdue |
+| `--blue`, `--purple` | extra colors (boss HP bar is purple) |
+| `--ink` | text on bright buttons (green, gold) |
+| `--light` | text on red buttons and on bars |
+| `--line` | thin dividers |
+| `--dots` | dotted page background pattern |
+| `--rare`, `--epic` | item rarity backgrounds |
+| `--scene`, `--sky`, `--ground` | battle scene |
+| `--heat0` … `--heat3` | activity calendar, empty to busy (busiest = `--green`) |
+| `--scheme` | `dark` or `light`: how the browser draws scrollbars and form parts |
+| `--pixel` | border width (3px) |
+| `--shadow` | card shadow (`4px 4px 0 var(--border)`) |
+| `--font` | the font family |
+
+## Page structure
+
+```
+body
+├── #login                  login page (own CSS is never used here)
+├── #app
+│   ├── #sidebar            desktop (≥ 1000px): navigation on the left
+│   │   └── #tabs           the page buttons (a bar at the bottom on a phone)
+│   └── #content
+│       ├── #header         hero, level, gold, HP and XP bars (sticky on top)
+│       └── main
+│           ├── #page-quests      quest lists and the boss
+│           ├── #page-hero        hero, pet, inventory
+│           ├── #page-shop        shop and rewards
+│           ├── #page-chronicle   log of events
+│           ├── #page-stats       statistics
+│           └── #page-settings    settings
+└── #battle                 the battle screen (full screen)
+```
+
+Each page (`.page`) is a column of cards. From 720px wide the cards stand in two columns, from 1000px
+the sidebar appears on the left.
+
+## Useful selectors
+
+| Selector | What it is |
+|---|---|
+| `body` | the whole page |
+| `h1`, `h2`, `h3` | headings (uppercase, gold) |
+| `.card` | every box on every page |
+| `.btn` | buttons; also `.btn.gold`, `.btn.red`, `.btn.grey`, `.btn.small`, `.btn.big` |
+| `.quest` | one quest row; `.quest.done` (ticked), `.quest.overdue`, `.quest.not-today` |
+| `.check` | the tick box in a quest row |
+| `.bar` | progress bars; `.bar.hp` (red), `.bar.boss` (purple), the fill is `.bar > i` |
+| `.boss-card` | the boss on the quest page |
+| `.hero-stage` | the big hero picture on the hero page |
+| `.px` | pixel images (keep `image-rendering: pixelated`) |
+| `.muted` | secondary text |
+| `.toast` | short messages at the bottom; `.toast.error` |
+| `input`, `select`, `textarea` | form fields |
+
+## Examples
+
+```css
+/* Purple night instead of blue, in every color scheme */
+html[data-theme] { --night: #2a1b3a; --panel: #3a2752; }
+
+/* Round cards and soft shadows */
+.card { border-radius: 12px; box-shadow: 0 4px 12px rgba(0, 0, 0, .4); }
+
+/* Bigger tick boxes, easier to hit on a phone */
+.check { width: 44px; height: 44px; }
+```
+
+## My wish
+
+(Write what you want here, e.g. "a calm pastel look with rounder corners".)
