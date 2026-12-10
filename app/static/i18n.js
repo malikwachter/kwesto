@@ -141,6 +141,12 @@ const STRINGS = {
     "settings.sort_weight": "important first",
     "settings.sort_created": "oldest first",
     "settings.sort_title": "A–Z",
+    "settings.date_time": "Date and time",
+    "settings.date": "Date",
+    "settings.date_auto": "like the language",
+    "settings.time": "Time",
+    "time.am": "AM",
+    "time.pm": "PM",
     "settings.weight": "New quests start as",
     "settings.group_game": "Game",
     "settings.group_display": "Display",
@@ -165,7 +171,7 @@ const STRINGS = {
     "settings.day_change_hint": "Until then the day before still counts: quests can still be ticked, then the battle comes.",
     "settings.timezone": "Time zone",
     "settings.timezone_server": "Server time",
-    "settings.clock_planned": "From tomorrow: {hour}:00, {zone}.",
+    "settings.clock_planned": "From tomorrow: {hour}, {zone}.",
     "sidebar.toggle": "Fold or unfold the sidebar",
     "settings.ha": "Home Assistant",
     "settings.ha_none": "No token yet. With one, Home Assistant can see your game, add quests and tick them off.",
@@ -231,7 +237,7 @@ const STRINGS = {
     "quests.habits": "Habits",
     "quests.no_habits": "No habits yet. Good ones pay when tapped, bad ones attack in the battle.",
     "quests.add": "+ Quest",
-    "quests.day_closed": "Closed until {hour}:00",
+    "quests.day_closed": "Closed until {hour}",
     "quests.close_day": "Close day",
     "boss.flees_in": "flees in {days} day(s)",
     "quest.from": "from {date}",
@@ -444,7 +450,7 @@ const STRINGS = {
     "error.checklist_too_long": "At most {max} items per checklist.",
     "error.start_in_past": "“Starts” cannot be in the past.",
     "error.quest_not_found": "Quest not found.",
-    "error.day_closed": "The day is already closed. It continues at {hour}:00.",
+    "error.day_closed": "The day is already closed. It continues at {hour}.",
     "error.not_due_today": "This daily is not due today.",
     "error.already_closed": "Today is already closed.",
     "error.no_battle": "There is no battle right now.",
@@ -680,6 +686,12 @@ const STRINGS = {
     "settings.sort_weight": "wichtige zuerst",
     "settings.sort_created": "älteste zuerst",
     "settings.sort_title": "A–Z",
+    "settings.date_time": "Datum und Uhrzeit",
+    "settings.date": "Datum",
+    "settings.date_auto": "wie die Sprache",
+    "settings.time": "Uhrzeit",
+    "time.am": "AM",
+    "time.pm": "PM",
     "settings.weight": "Neue Quests starten als",
     "settings.group_game": "Spiel",
     "settings.group_display": "Anzeige",
@@ -704,7 +716,7 @@ const STRINGS = {
     "settings.day_change_hint": "Bis dahin zählt noch der Vortag: Quests lassen sich noch abhaken, danach kommt der Kampf.",
     "settings.timezone": "Zeitzone",
     "settings.timezone_server": "Uhrzeit des Servers",
-    "settings.clock_planned": "Ab morgen: {hour}:00 Uhr, {zone}.",
+    "settings.clock_planned": "Ab morgen: {hour}, {zone}.",
     "sidebar.toggle": "Seitenleiste ein- oder ausklappen",
     "settings.ha": "Home Assistant",
     "settings.ha_none": "Noch kein Token. Damit sieht Home Assistant dein Spiel, legt Quests an und hakt sie ab.",
@@ -769,7 +781,7 @@ const STRINGS = {
     "quests.habits": "Gewohnheiten",
     "quests.no_habits": "Noch keine Gewohnheiten. Gute bringen Lohn beim Antippen, schlechte greifen im Kampf an.",
     "quests.add": "+ Quest",
-    "quests.day_closed": "Zu bis {hour}:00 Uhr",
+    "quests.day_closed": "Zu bis {hour}",
     "quests.close_day": "Tag abschließen",
     "boss.flees_in": "flieht in {days} Tag(en)",
     "quest.from": "ab {date}",
@@ -973,7 +985,7 @@ const STRINGS = {
     "error.checklist_too_long": "Höchstens {max} Punkte pro Checkliste.",
     "error.start_in_past": "„Gilt ab“ darf nicht in der Vergangenheit liegen.",
     "error.quest_not_found": "Quest nicht gefunden.",
-    "error.day_closed": "Der Tag ist schon abgeschlossen. Weiter um {hour}:00 Uhr.",
+    "error.day_closed": "Der Tag ist schon abgeschlossen. Weiter um {hour}.",
     "error.not_due_today": "Dieses Daily ist heute nicht fällig.",
     "error.already_closed": "Heute ist schon abgeschlossen.",
     "error.no_battle": "Gerade gibt es keinen Kampf.",
@@ -1099,7 +1111,7 @@ function setLanguage(lang) {
 }
 
 // Looks up a text and fills in the {blanks}. Some values are keys themselves
-// and get translated first: item, boss, species, rarity, field, result, day (a date).
+// and get translated first: item, boss, species, rarity, field, result, day (a date), hour (a number).
 function t(key, params = {}) {
   const p = { ...params };
   if (p.item) p.item = itemName(p.item);
@@ -1113,6 +1125,7 @@ function t(key, params = {}) {
   if (p.result) p.result = t("result." + p.result);
   if (p.setting) p.setting = t("settings." + p.setting);
   if (p.day) p.day = fmtDate(p.day);
+  if (typeof p.hour === "number") p.hour = fmtHour(p.hour);   // 4 → "4:00" or "4:00 AM"
   const text = STRINGS[LANG]?.[key] ?? STRINGS.en[key] ?? key;
   return text.replace(/\{(\w+)\}/g, (all, name) => (p[name] ?? all));
 }
@@ -1131,12 +1144,27 @@ function itemText(key, info) {
   return t(`item.${key}.text`, info);
 }
 
-// Dates and names of weekdays/months come from the browser (Intl), in the chosen language.
-function fmtDate(iso) {
+// How dates and times look (⚙ Display, accounts.PREFS "date" and "clock"). app.js fills it in
+// from the account; the defaults are how Kwesto always looked.
+const TIME_LOOK = { date: "auto", clock: "24" };
+
+// "auto" leaves the date to the browser (Intl) in the chosen language; the others are fixed patterns.
+// The second value is only for the examples in ⚙, which show every choice side by side.
+function fmtDate(iso, look = TIME_LOOK.date) {
+  const [y, m, d] = iso.slice(0, 10).split("-");
+  if (look === "iso") return `${y}-${m}-${d}`;   // with the year: clear across New Year
+  if (look === "dmy") return `${Number(d)}.${Number(m)}.`;
+  if (look === "mdy") return `${Number(m)}/${Number(d)}`;
   return new Date(iso.slice(0, 10) + "T12:00:00").toLocaleDateString(LANG, { day: "numeric", month: "numeric" });
 }
 function fmtTime(iso) {
-  return iso.slice(11, 16);
+  if (TIME_LOOK.clock === "24") return iso.slice(11, 16);   // "09:05", as it always was
+  return fmtHour(Number(iso.slice(11, 13)), iso.slice(14, 16));
+}
+// An hour (0–23) like 4:00 or 4:00 AM. 12-hour clocks have no 0: midnight is 12 AM, noon 12 PM.
+function fmtHour(hour, minutes = "00", clock = TIME_LOOK.clock) {
+  if (clock === "24") return `${hour}:${minutes}`;
+  return `${hour % 12 || 12}:${minutes} ${t(hour < 12 ? "time.am" : "time.pm")}`;
 }
 // 1 = Monday … 7 = Sunday. 2024-01-01 was a Monday, so day n of that week is weekday n.
 function weekdayName(n) {

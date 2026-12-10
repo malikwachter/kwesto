@@ -45,6 +45,8 @@ PREFS = {
     "sort": ("weight", "created", "title"),   # quest lists: heavy first (server order) / oldest first / A-Z
     "theme": ("dark", "light", "contrast", "auto", "forest", "lava", "ocean"),   # color scheme; auto follows the device's light/dark setting
     "css": (True, False),              # the own CSS (set_custom_css) is used; off keeps the text
+    "date": ("auto", "dmy", "mdy", "iso"),   # dates: like the language / 11.12. / 12/11 / 2026-12-11 (with year)
+    "clock": ("24", "12"),             # times: 16:30 / 4:30 PM; first value = how it always looked
 }
 CUSTOM_CSS_MAX = 20_000   # characters of own CSS: room for a whole color scheme, small enough for every answer
 

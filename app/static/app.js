@@ -132,6 +132,8 @@ const PREFS_STORAGE = "kw-prefs";   // key in localStorage
 const PAGES = ["quests", "hero", "shop", "chronicle", "stats", "settings"];
 const DONE_MODES = ["normal", "end", "fold"];
 const SORTS = ["weight", "created", "title"];
+const DATE_LOOKS = ["auto", "dmy", "mdy", "iso"];   // the same lists as accounts.PREFS "date" and "clock"
+const CLOCKS = ["24", "12"];
 // FONT_SIZES, THEMES and applyLook() come from theme.js, which runs earlier in <head>.
 const prefs = loadPrefs();
 let startPageShown = false;   // the start page opens once per visit, not after every action
@@ -140,7 +142,7 @@ let doneOpen = false;         // the folded done quests stay open while you work
 function loadPrefs() {
   let saved = {};
   try { saved = JSON.parse(localStorage.getItem(PREFS_STORAGE)) || {}; } catch { /* blocked or broken: defaults */ }
-  return { start: "quests", font: "normal", calm: false, rail: false, done: "fold", confirm_delete: true, weight: 2, sort: "weight", theme: "dark", css: true, ...saved };
+  return { start: "quests", font: "normal", calm: false, rail: false, done: "fold", confirm_delete: true, weight: 2, sort: "weight", theme: "dark", css: true, date: "auto", clock: "24", ...saved };
 }
 
 function cachePrefs() {
@@ -165,10 +167,13 @@ function savePref(key, value) {
   cachePrefs();
   applyPrefs();
   if (key === "done" || key === "sort") drawQuests();
+  if (key === "date" || key === "clock") draw();   // dates and times are on every page
   api("/api/settings", { prefs: { [key]: value } }).catch((err) => toast(err.message, "error"));
 }
 
 function applyPrefs() {
+  TIME_LOOK.date = prefs.date;   // read by fmtDate()/fmtTime()/fmtHour() in i18n.js
+  TIME_LOOK.clock = prefs.clock;
   applyLook(prefs);
   applyOwnCss(ownCss.text, prefs.css);
 }
@@ -710,6 +715,10 @@ function drawDisplay() {
   const fonts = FONT_SIZES.map((f) =>
     `<label><input type="radio" name="font" value="${f}" data-pref="font" ${f === prefs.font ? "checked" : ""}><span>${t("settings.font_" + f)}</span></label>`).join("");
   const themes = THEMES.map((m) => `<option value="${m}" ${m === prefs.theme ? "selected" : ""}>${t("settings.theme_" + m)}</option>`).join("");
+  // Each choice shows itself with today's date / 16:30, so no extra explanation is needed.
+  const dates = DATE_LOOKS.map((m) => `<option value="${m}" ${m === prefs.date ? "selected" : ""}>${
+    m === "auto" ? `${t("settings.date_auto")} (${fmtDate(S.today, m)})` : fmtDate(S.today, m)}</option>`).join("");
+  const clocks = CLOCKS.map((c) => `<option value="${c}" ${c === prefs.clock ? "selected" : ""}>${fmtHour(16, "30", c)}</option>`).join("");
   return `
     <div class="card">
       <h2>${t("settings.display")}</h2>
@@ -718,6 +727,9 @@ function drawDisplay() {
       <h3>${t("settings.font")}</h3>
       <div class="choice">${fonts}</div>
       <label class="check-line"><input type="checkbox" data-pref="calm" ${prefs.calm ? "checked" : ""}> ${t("settings.calm")}</label>
+      <h3>${t("settings.date_time")}</h3>
+      <label class="field-line">${t("settings.date")} <select data-pref="date">${dates}</select></label>
+      <label class="field-line">${t("settings.time")} <select data-pref="clock">${clocks}</select></label>
       <h3>${t("settings.lists")}</h3>
       <label class="field-line">${t("settings.sort")} <select data-pref="sort">${sorts}</select></label>
       <label class="field-line">${t("settings.done")} <select data-pref="done">${done}</select></label>
@@ -752,7 +764,7 @@ function drawClock() {
   const next = a.clock_next ?? { day_change_hour: a.day_change_hour, timezone: a.timezone };
   const zoneName = (z) => z ? z.replaceAll("_", " ") : t("settings.timezone_server");
   const hours = [0, 1, 2, 3, 4, 5, 6].map((h) =>
-    `<option value="${h}" ${h === next.day_change_hour ? "selected" : ""}>${h}:00</option>`).join("");
+    `<option value="${h}" ${h === next.day_change_hour ? "selected" : ""}>${fmtHour(h)}</option>`).join("");
   const device = Intl.DateTimeFormat().resolvedOptions().timeZone;   // offered in the list even if the server lacks it
   let zones = [];
   try { zones = Intl.supportedValuesOf("timeZone"); } catch { /* old browser: only the zones below */ }
@@ -825,7 +837,7 @@ function drawGameSettings() {
   const levels = ["easy", "normal", "hard", "hardcore"].map((d) =>
     `<option value="${d}" ${d === S.difficulty_tomorrow ? "selected" : ""}>${t("difficulty." + d)}</option>`).join("");
   const hours = Array.from({ length: 16 }, (_, i) => i + 8).map((h) =>
-    `<option value="${h}" ${h === S.account.battle_deadline_hour ? "selected" : ""}>${h}:00</option>`).join("");
+    `<option value="${h}" ${h === S.account.battle_deadline_hour ? "selected" : ""}>${fmtHour(h)}</option>`).join("");
   const starts = [0, 6].map((d) =>   // 0 = Monday, 6 = Sunday, like Python's weekday()
     `<option value="${d}" ${d === (S.week_start_next ?? S.week_start) ? "selected" : ""}>${weekdayName(d === 0 ? 1 : 7)}</option>`).join("");
   const startPlanned = S.week_start_next !== null
