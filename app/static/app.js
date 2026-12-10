@@ -430,9 +430,9 @@ function drawStats() {
         ${kpi("💀 " + l.deaths, t("stats.deaths"))}
         ${kpi(ST.bosses.fled, t("stats.bosses_fled"))}
       </div>
-      ${st.quests.length ? `<h3>${t("stats.quest_streaks")}</h3>
-        ${st.quests.map((q) => `<div class="shop-row"><span class="title">${esc(q.title)}</span>
-          <span>🔥 ${q.streak} <span class="muted">(${t("stats.best_short", { n: q.best_streak })})</span></span></div>`).join("")}` : ""}
+      ${streakList("stats.streaks_dailies", st.dailies, "🔥")}
+      ${streakList("stats.streaks_good", st.good_habits, "🔥")}
+      ${streakList("stats.streaks_bad", st.bad_habits, "✨")}
     </div>
     ${drawReview(ST.reviews[reviewPeriod], kpi)}
     ${drawRhythm(ST.weeks, ST.weekdays)}
@@ -442,6 +442,15 @@ function drawStats() {
   // The newest weeks are on the right: on a narrow phone start there.
   const scroller = $("#page-stats .heat-scroll");
   if (scroller) scroller.scrollLeft = scroller.scrollWidth;
+}
+
+// One list of longest streaks per kind. Bad habits get ✨ like in the quest list:
+// their streak counts clean days, not done ones. An empty kind shows no heading at all.
+function streakList(title, quests, icon) {
+  if (!quests.length) return "";
+  return `<h3>${t(title)}</h3>
+    ${quests.map((q) => `<div class="shop-row"><span class="title">${esc(q.title)}</span>
+      <span>${icon} ${q.streak} <span class="muted">(${t("stats.best_short", { n: q.best_streak })})</span></span></div>`).join("")}`;
 }
 
 // Look-back over the last days (up to yesterday) with the change against the same span before.

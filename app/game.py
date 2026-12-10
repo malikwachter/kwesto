@@ -1439,9 +1439,11 @@ def stats(db, uid, now):
         "habit_taps": count("SELECT coalesce(sum(t.taps), 0) FROM habit_taps t JOIN quests q ON q.id = t.quest_id"
                             " WHERE q.user_id = ? AND q.bad = 0"),
     }
-    top = db.execute("SELECT title, kind, streak, best_streak FROM quests WHERE user_id = ? AND deleted_from IS NULL"
-                     " AND kind IN ('daily', 'habit') AND habit_id IS NULL AND best_streak > 0"
-                     " ORDER BY streak DESC, best_streak DESC LIMIT ?", (uid, STATS_TOP_STREAKS))
+    def top(kind, bad):   # the longest streaks of one kind; a habit's plan has the habit's streak, so it is left out
+        return [dict(r) for r in db.execute(
+            "SELECT title, streak, best_streak FROM quests WHERE user_id = ? AND deleted_from IS NULL"
+            " AND kind = ? AND bad = ? AND habit_id IS NULL AND best_streak > 0"
+            " ORDER BY streak DESC, best_streak DESC LIMIT ?", (uid, kind, bad, STATS_TOP_STREAKS))]
     owned = {r[0]: r[1] for r in db.execute("SELECT item, count(*) FROM inventory WHERE user_id = ? GROUP BY item",
                                             (uid,))}
     items = logbook(db, uid, "item", ITEMS)
@@ -1457,7 +1459,8 @@ def stats(db, uid, now):
         "totals": {"created": count("SELECT count(*) FROM quests WHERE user_id = ?"),
                    "done": sum(done.values()), **done},
         "streak": {"now": p["streak"], "best": p["best_streak"],
-                   "quests": [dict(r) for r in top],
+                   # Separate lists: a bad habit's streak counts clean days, that is not the same as a done daily.
+                   "dailies": top("daily", 0), "good_habits": top("habit", 0), "bad_habits": top("habit", 1),
                    "best_quest": count("SELECT coalesce(max(best_streak), 0) FROM quests WHERE user_id = ?")},
         "life": life_stats(db, uid, today),
         "bosses": {"defeated": sum(defeated.values()),

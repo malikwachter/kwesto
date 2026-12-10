@@ -779,6 +779,14 @@ class TestStats(Basics):
         kinds = [r[0] for r in self.db.execute("SELECT kind FROM discoveries")]
         self.assertEqual((kinds.count("item"), kinds.count("boss")), (len(game.START_ITEMS), 1))
 
+    def test_streak_lists_are_split_by_kind(self):
+        for title, kind, bad in [("Run", "daily", False), ("Water", "habit", False), ("Snack", "habit", True)]:
+            q = game.add_quest(self.db, UID, self.now, title, kind, 1, bad=bad)
+            self.db.execute("UPDATE quests SET streak = 2, best_streak = 4 WHERE id = ?", (q,))
+        st = game.stats(self.db, UID, self.now)["streak"]
+        self.assertEqual([[q["title"] for q in st[k]] for k in ("dailies", "good_habits", "bad_habits")],
+                         [["Run"], ["Water"], ["Snack"]])
+
     def fill_days(self, count, rate_of):
         """Settled days 1 to `count` days back; rate_of(day) gives the share done
         (planned is always 2), None leaves the day out."""

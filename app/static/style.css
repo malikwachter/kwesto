@@ -351,7 +351,7 @@ dialog .card { display: grid; gap: .8rem; margin: 0; }
 .kpi { background: var(--night); border: 2px solid var(--border); padding: .5rem .6rem; display: grid; }
 .kpi b { font-size: 1.25rem; color: var(--gold); }
 .kpi span { font-size: .75rem; color: var(--muted); }
-.kpis + h3 { margin-top: 1rem; }
+.kpis + h3, .shop-row + h3 { margin-top: 1rem; }
 
 .slot.unknown { opacity: .7; }
 .px.silhouette { filter: brightness(0); opacity: .8; }   /* undiscovered: only the outline */
