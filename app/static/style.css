@@ -461,7 +461,7 @@ dialog .card { display: grid; gap: .8rem; margin: 0; }
 .shop-row { display: flex; align-items: center; gap: .8rem; padding: .5rem 0; border-bottom: 2px dashed var(--panel-light); }
 .shop-row .title { flex: 1; }
 .shop-row select { flex: 0 0 7rem; width: 7rem; }   /* account list: same width in every row */
-#password-form { margin-top: 1rem; }
+#password-form, #delete-account-form { margin-top: 1rem; }
 
 /* Chronicle */
 .chronicle { list-style: none; padding: 0; margin: 0; font-size: .8rem; }
