@@ -29,7 +29,8 @@ CREATE TABLE IF NOT EXISTS accounts (
     difficulty      TEXT NOT NULL DEFAULT 'normal',     -- easy, normal, hard, hardcore
     difficulty_next TEXT,                          -- a change waiting for its day (NULL = none) …
     difficulty_from TEXT,                          -- … which is this game day
-    week_starts     TEXT                           -- JSON [[first day, weekday], …] of week-start changes, NULL = Monday
+    week_starts     TEXT,                          -- JSON [[first day, weekday], …] of week-start changes, NULL = Monday
+    prefs           TEXT                           -- JSON {"font": "large", …} display settings (accounts.PREFS), NULL = never saved
 );
 
 -- One row per account: the hero.
@@ -251,6 +252,9 @@ def upgrade(db):
     # 2026-12: weeks may start on Sunday. Empty (NULL) = Monday, as before.
     if "week_starts" not in columns(db, "accounts"):
         db.execute("ALTER TABLE accounts ADD COLUMN week_starts TEXT")
+    # 2026-12: display settings move from the browser into the account. NULL = the browser's old ones are taken over.
+    if "prefs" not in columns(db, "accounts"):
+        db.execute("ALTER TABLE accounts ADD COLUMN prefs TEXT")
     # 2026-12: editing quests. Empty (NULL) = nothing planned, so old quests need nothing.
     if "pending" not in columns(db, "quests"):
         db.execute("ALTER TABLE quests ADD COLUMN pending TEXT")

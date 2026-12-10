@@ -243,6 +243,8 @@ def api_pet_name(db, uid, now, data, g):
 def api_settings(db, uid, now, data, g):
     if "language" in data:
         accounts.set_language(db, uid, data["language"])
+    if "prefs" in data:
+        accounts.set_prefs(db, uid, data["prefs"])
     if "leaderboard" in data:
         accounts.set_leaderboard(db, uid, data["leaderboard"])
     if "day_change" in data:

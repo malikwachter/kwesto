@@ -103,6 +103,19 @@ class TestAccounts(unittest.TestCase):
         with self.assertRaises(game.GameError):
             accounts.set_language(self.db, uid, "xx")
 
+    def test_display_prefs_live_in_the_account(self):
+        uid = accounts.create(self.db, "Anna", "secret123")
+        prefs = lambda: accounts.view(accounts.get(self.db, uid))["prefs"]
+        self.assertIsNone(prefs())   # never saved: the browser may hand over its old ones
+        accounts.set_prefs(self.db, uid, {"font": "large", "done": "fold"})
+        accounts.set_prefs(self.db, uid, {"confirm_delete": False})   # a second change keeps the first
+        self.assertEqual(prefs(), {"start": "quests", "font": "large", "calm": False, "rail": False,
+                                   "done": "fold", "confirm_delete": False})
+        # Unknown names, wrong values and wrong types (1 instead of true) are refused, and then nothing is saved.
+        for bad in ({"colour": "red"}, {"font": "huge"}, {"calm": 1}, {"font": "small", "start": "x"}, ["font"]):
+            self.assertEqual(self.error(accounts.set_prefs, uid, bad), "error.invalid_input")
+        self.assertEqual(prefs()["font"], "large")
+
     def error(self, function, *args):
         """Runs the function, expects a GameError and returns its key."""
         with self.assertRaises(game.GameError) as e:

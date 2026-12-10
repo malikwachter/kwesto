@@ -35,6 +35,7 @@ async function load() {
   const language = S.account.language && S.account.language !== LANG;
   if (language) setLanguage(S.account.language);
   if (language || S.week_start !== rhythmWeekStart) buildRhythmButtons();
+  takePrefs(S.account.prefs);
   if (S.account.role === "admin") S.accounts = (await api("/api/accounts")).accounts;
   draw();
 }
@@ -124,24 +125,42 @@ function showHint(el) {
 }
 
 // ------------------------------------------------------------------ Display settings
-// Saved only in this browser, like the language: they change nothing in the game,
-// so the server never needs them. A phone and a desktop may want different ones anyway.
+// They change nothing in the game, but live in the account (accounts.PREFS on the server),
+// so phone and desktop look the same. This browser keeps a copy in localStorage: the text size
+// is right from the first moment, before the account has answered.
 const PREFS_STORAGE = "kw-prefs";   // key in localStorage
 const PAGES = ["quests", "hero", "shop", "chronicle", "stats", "settings"];
 const FONT_SIZES = ["small", "normal", "large"];
+const DONE_MODES = ["normal", "end", "fold"];
 const prefs = loadPrefs();
 let startPageShown = false;   // the start page opens once per visit, not after every action
+let doneOpen = false;         // the folded done quests stay open while you work in the list
 
 function loadPrefs() {
   let saved = {};
   try { saved = JSON.parse(localStorage.getItem(PREFS_STORAGE)) || {}; } catch { /* blocked or broken: defaults */ }
-  return { start: "quests", font: "normal", calm: false, rail: false, ...saved };
+  return { start: "quests", font: "normal", calm: false, rail: false, done: "normal", confirm_delete: true, ...saved };
+}
+
+function cachePrefs() {
+  try { localStorage.setItem(PREFS_STORAGE, JSON.stringify(prefs)); } catch { /* see loadPrefs */ }
+}
+
+// After every load(): the account's settings win. An account that never saved any gets the ones
+// this browser remembered from before they lived in the account (once, then the account has them).
+function takePrefs(saved) {
+  if (saved) Object.assign(prefs, saved);
+  else api("/api/settings", { prefs }).catch(() => {});
+  cachePrefs();
+  applyPrefs();
 }
 
 function savePref(key, value) {
   prefs[key] = value;
-  try { localStorage.setItem(PREFS_STORAGE, JSON.stringify(prefs)); } catch { /* see loadPrefs */ }
+  cachePrefs();
   applyPrefs();
+  if (key === "done") drawQuests();
+  api("/api/settings", { prefs: { [key]: value } }).catch((err) => toast(err.message, "error"));
 }
 
 // The CSS does the work: html[data-font] sets the text size, html.calm switches animations off,
@@ -218,11 +237,11 @@ function drawQuests() {
     </div>
     <div class="card">
       <h2>${t("quests.dailies")}</h2>
-      ${dailies.map(questRow).join("") || `<p class="muted">${t("quests.no_dailies")}</p>`}
+      ${questList(dailies, t("quests.no_dailies"))}
     </div>
     <div class="card">
       <h2>${t("quests.todos")}</h2>
-      ${todos.map(questRow).join("") || `<p class="muted">${t("quests.nothing_open")}</p>`}
+      ${questList(todos, t("quests.nothing_open"))}
     </div>
     <div class="card">
       <h2>${t("quests.habits")}</h2>
@@ -233,6 +252,18 @@ function drawQuests() {
       ${S.closed ? `<button class="btn grey" disabled>${t("quests.day_closed", { hour: S.day_change_hour })}</button>`
                  : `<button class="btn grey" data-action="close-day">${t("quests.close_day")}</button>`}
     </div>`;
+}
+
+// Done quests as chosen in ⚙: where they are ("normal"), at the end ("end") or folded behind
+// one line ("fold"). Folded, not hidden: a tick set by mistake can still be taken back.
+function questList(list, empty) {
+  const open = list.filter((q) => !q.done);
+  const done = list.filter((q) => q.done);
+  if (!list.length) return `<p class="muted">${empty}</p>`;
+  if (prefs.done === "normal") return list.map(questRow).join("");
+  if (prefs.done === "end" || !done.length) return [...open, ...done].map(questRow).join("");
+  return open.map(questRow).join("") + `<details class="done-fold" ${doneOpen ? "open" : ""}>
+    <summary>${t("quests.done_folded", { count: done.length })}</summary>${done.map(questRow).join("")}</details>`;
 }
 
 function questRow(q) {
@@ -618,19 +649,25 @@ function drawBoard(rows) {
     </div>`;
 }
 
-// One card per setting. New settings later get their own card here.
+// The cards in groups, each with a heading: game, display, account, connections, admin.
+// New settings get a card (or a line in a card) in the group they belong to.
 function drawSettings() {
   const langButtons = Object.entries(LANGUAGES).map(([code, name]) =>
     `<label><input type="radio" name="lang" value="${code}" data-action="language" ${code === LANG ? "checked" : ""}><span>${name}</span></label>`).join("");
+  const group = (key) => `<h2 class="group-title">${t("settings.group_" + key)}</h2>`;
+  const admin = S.account.role !== "user";
   $("#page-settings").innerHTML = `
+    ${group("game")}
+    ${drawGameSettings()}
+    ${drawClock()}
+    ${group("display")}
     <div class="card">
       <h2>${t("settings.language")}</h2>
       <div class="choice">${langButtons}</div>
       <p class="muted">${t("settings.language_hint")}</p>
     </div>
     ${drawDisplay()}
-    ${drawGameSettings()}
-    ${drawClock()}
+    ${group("account")}
     <div class="card">
       <h2>${t("settings.account")}</h2>
       <p>${esc(t("settings.logged_in_as", { name: S.account.name, role: t("role." + S.account.role) }))}</p>
@@ -647,13 +684,16 @@ function drawSettings() {
         <button class="btn">${t("save")}</button>
       </form>
     </div>
+    ${group("connections")}
     ${drawHaToken()}
-    ${S.account.role !== "user" ? drawDev() : ""}
+    ${admin ? group("admin") : ""}
+    ${admin ? drawDev() : ""}
     ${S.account.role === "admin" ? drawAccounts() : ""}`;
 }
 
-// Display settings: only for this browser (see loadPrefs).
+// Display settings: saved in the account (see loadPrefs).
 function drawDisplay() {
+  const done = DONE_MODES.map((m) => `<option value="${m}" ${m === prefs.done ? "selected" : ""}>${t("settings.done_" + m)}</option>`).join("");
   const pages = PAGES.map((p) => `<option value="${p}" ${p === prefs.start ? "selected" : ""}>${t("tab." + p)}</option>`).join("");
   const fonts = FONT_SIZES.map((f) =>
     `<label><input type="radio" name="font" value="${f}" data-pref="font" ${f === prefs.font ? "checked" : ""}><span>${t("settings.font_" + f)}</span></label>`).join("");
@@ -664,6 +704,9 @@ function drawDisplay() {
       <h3>${t("settings.font")}</h3>
       <div class="choice">${fonts}</div>
       <label class="check-line"><input type="checkbox" data-pref="calm" ${prefs.calm ? "checked" : ""}> ${t("settings.calm")}</label>
+      <h3>${t("settings.lists")}</h3>
+      <label class="field-line">${t("settings.done")} <select data-pref="done">${done}</select></label>
+      <label class="check-line"><input type="checkbox" data-pref="confirm_delete" ${prefs.confirm_delete ? "checked" : ""}> ${t("settings.confirm_delete")}</label>
       <p class="muted">${t("settings.display_hint")}</p>
     </div>`;
 }
@@ -1000,7 +1043,7 @@ document.addEventListener("submit", async (e) => {
 // Role dropdown in the account list: sent as soon as it changes.
 document.addEventListener("change", async (e) => {
   const el = e.target;
-  if (el.dataset.pref) {   // display settings: only this browser, no server
+  if (el.dataset.pref) {   // display settings (see savePref)
     savePref(el.dataset.pref, el.type === "checkbox" ? el.checked : el.value);
     return;
   }
@@ -1045,7 +1088,7 @@ document.addEventListener("click", async (e) => {
     case "checklist-add": addFormItem(); break;
     case "checklist-remove": formItems.splice(Number(id), 1); drawChecklistEdit(); break;
     case "delete-quest":   // the red button in the edit form
-      if (await ask(t("confirm.delete")) && await run(`/api/quests/${editId}/delete`)) dialog.close();
+      if ((!prefs.confirm_delete || await ask(t("confirm.delete"))) && await run(`/api/quests/${editId}/delete`)) dialog.close();
       break;
     case "close-day":
       if (await ask(t("confirm.close_day"))) {
@@ -1088,7 +1131,7 @@ document.addEventListener("click", async (e) => {
       if (await ask(t("confirm.ha_token_delete"), { level: "danger" })) await run("/api/ha-token/delete");
       break;
     case "logout": await api("/api/logout", {}); showLogin(); break;
-    case "rail": savePref("rail", !prefs.rail); break;   // fold/unfold the sidebar, remembered in this browser
+    case "rail": savePref("rail", !prefs.rail); break;   // fold/unfold the sidebar, remembered in the account
     case "board-sort": boardSort = id; drawStats(); break;
     case "review-period": reviewPeriod = id; drawStats(); break;
     case "leaderboard":   // the checkbox in the settings: show me on the others' leaderboard
@@ -1110,6 +1153,8 @@ applyPrefs();
 translatePage();
 buildRhythmButtons();
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js");
+// "toggle" doesn't bubble up, so it is caught on the way down (true = capture).
+document.addEventListener("toggle", (e) => { if (e.target.classList?.contains("done-fold")) doneOpen = e.target.open; }, true);
 document.addEventListener("visibilitychange", () => { if (!document.hidden && S) load().catch(() => {}); });
 
 api("/api/logged-in").then((r) => (r.logged_in ? load() : showLogin())).catch(() => toast(t("error.server_unreachable"), "error"));

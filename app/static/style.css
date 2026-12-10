@@ -31,6 +31,11 @@ h1, h2, h3 { text-transform: uppercase; letter-spacing: .08em; margin: 0 0 .6rem
 h1 { font-size: 1.6rem; color: var(--gold); text-shadow: 3px 3px 0 var(--border); }
 h2 { font-size: 1rem; color: var(--gold); }
 h3 { font-size: .85rem; color: var(--muted); }
+/* Settings page: a heading above each group of cards (game, display, account …). */
+.group-title { font-size: .8rem; letter-spacing: .15em; text-transform: uppercase; margin: 1.6rem 0 .6rem; }
+.group-title:first-child { margin-top: 0; }
+/* Done quests folded behind one line (⚙ Display). */
+.done-fold summary { cursor: pointer; color: var(--muted); font-size: .85rem; padding: .4rem 0; }
 .muted { color: var(--muted); font-size: .85rem; }
 img.px { image-rendering: pixelated; display: block; }
 
@@ -412,6 +417,8 @@ dialog .card { display: grid; gap: .8rem; margin: 0; }
   #page-hero { align-items: stretch; }   /* hero and pet side by side: both cards as tall as the taller one */
   #page-settings { display: block; columns: 320px 2; column-gap: 1.2rem; }   /* 2 columns, each at least 320 px, else 1 */
   #page-settings > * { break-inside: avoid; margin-bottom: 1.2rem; }
+  /* A group heading runs across both columns; the cards below it start a fresh pair of columns. */
+  #page-settings > .group-title { column-span: all; }
   .boss-card .px { width: 96px; height: auto; }
   .boss-card .bar { height: 18px; }
   .boss-card .bar > b { font-size: 12px; line-height: 14px; }

@@ -10,6 +10,7 @@ A hash cannot be turned back into the password; at login the typed password is
 hashed again and the two hashes are compared.
 """
 import hashlib
+import json
 import hmac
 import re
 import secrets
@@ -31,6 +32,16 @@ PASSWORD_MAX = 256                        # long passphrases are welcome, endles
 SCRYPT = {"n": 2**14, "r": 8, "p": 1}     # how much work one hash costs: slows down guessing
 HA_TOKEN_BYTES = 32                       # random bytes in a Home Assistant token: far too many to guess
 HA_TOKEN_PREFIX = "kw_"                   # makes the token recognisable (in HA's config, in a leak scanner)
+# Display settings: name -> allowed values, the first one is the default. They change nothing in the game,
+# but live in the account so a phone and a desktop look the same. Must match PAGES in static/app.js.
+PREFS = {
+    "start": ("quests", "hero", "shop", "chronicle", "stats", "settings"),   # page shown after opening the app
+    "font": ("normal", "small", "large"),
+    "calm": (False, True),             # fewer animations
+    "rail": (False, True),             # desktop sidebar folded to icons
+    "done": ("normal", "end", "fold"),  # done quests: where they are / at the end / folded behind one line
+    "confirm_delete": (True, False),   # ask before deleting a quest
+}
 
 
 # ---------------------------------------------------------------------------
@@ -236,7 +247,7 @@ def view(account):
             "test_account": bool(account["test_account"]), "on_leaderboard": bool(account["on_leaderboard"]),
             "ha_token": bool(account["ha_token"]), "ha_token_used": account["ha_token_used"],
             "day_change_hour": account["day_change_hour"], "timezone": account["timezone"],
-            "battle_deadline_hour": account["battle_deadline_hour"]}
+            "battle_deadline_hour": account["battle_deadline_hour"], "prefs": prefs(account)}
 
 
 def clock(zone):
@@ -266,6 +277,31 @@ def set_leaderboard(db, uid, on):
     if not isinstance(on, bool):
         raise GameError("error.invalid_input")
     db.execute("UPDATE accounts SET on_leaderboard = ? WHERE id = ?", (int(on), uid))
+    db.commit()
+
+
+def allowed_pref(key, value):
+    """True if value is one of the choices. The type must match too: in Python 1 == True,
+    but a 1 sent instead of true is a mistake we don't want to store."""
+    return key in PREFS and any(value == v and type(value) is type(v) for v in PREFS[key])
+
+
+def prefs(account):
+    """The account's display settings with defaults filled in, or None if it never saved any
+    (the browser then sends the ones it remembered from before they lived in the account)."""
+    if account["prefs"] is None:
+        return None
+    saved = json.loads(account["prefs"])
+    return {key: saved[key] if allowed_pref(key, saved.get(key)) else choices[0] for key, choices in PREFS.items()}
+
+
+def set_prefs(db, uid, changes):
+    """Saves some display settings, e.g. {"font": "large"}. All are checked first: one wrong value
+    and nothing is saved."""
+    if not isinstance(changes, dict) or not all(allowed_pref(k, v) for k, v in changes.items()):
+        raise GameError("error.invalid_input")
+    saved = prefs(get(db, uid)) or {}
+    db.execute("UPDATE accounts SET prefs = ? WHERE id = ?", (json.dumps(saved | changes), uid))
     db.commit()
 
 
