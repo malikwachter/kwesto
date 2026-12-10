@@ -737,11 +737,9 @@ function drawOwnCss() {
       <textarea id="custom-css" class="code" rows="6" maxlength="20000" spellcheck="false" autocapitalize="none"
         placeholder=".card { border-radius: 8px; }">${esc(ownCss.text)}</textarea>
       <p class="muted">${t("settings.css_hint")}</p>
-      <button class="btn" data-action="save-css">${t("settings.css_save")}</button>
-      <h3>${t("settings.css_guides")}</h3>
-      <div class="dev-tools equal">
-        <button class="btn grey" data-action="copy-css-guide">${t("settings.css_ai")}</button>
-        <a class="btn grey" href="/custom-css.html" target="_blank">${t("settings.css_human")}</a>
+      <div class="dev-tools spread">
+        <button class="btn" data-action="save-css">${t("settings.css_save")}</button>
+        <button class="btn grey" data-action="css-guides">${t("settings.css_guides")}</button>
       </div>
     </div>`;
 }
@@ -1171,7 +1169,10 @@ document.addEventListener("click", async (e) => {
     case "save-css":   // load() afterwards puts the new CSS on (takePrefs)
       if (await run("/api/settings", { custom_css: $("#custom-css").value })) toast(t("settings.css_saved"));
       break;
+    case "css-guides": $("#css-guides").showModal(); break;   // popup: guide for people / prompt for an AI
+    case "close-css-guides": $("#css-guides").close(); break;   // the guide link: it still opens its page
     case "copy-css-guide":   // the guide (static/custom-css.md) with a ready prompt, to paste into an AI chat
+      $("#css-guides").close();
       try {
         await navigator.clipboard.writeText(await (await fetch("/custom-css.md")).text());
         toast(t("settings.css_ai_copied"));

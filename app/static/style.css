@@ -296,7 +296,7 @@ input[type="checkbox"]:disabled { cursor: default; }
 .dev-tools { display: flex; gap: .4rem; flex-wrap: wrap; margin-bottom: .5rem; }
 .dev-tools select { flex: 1; min-width: 8rem; }
 a.btn { display: inline-block; text-decoration: none; text-align: center; }   /* a link that looks like a button */
-.dev-tools.equal .btn { flex: 1 1 10rem; }   /* buttons of the same weight: equally wide, stacked on a narrow phone */
+.dev-tools.spread { justify-content: space-between; }   /* first button on the left, the last one on the right */
 .btn:disabled { opacity: .45; cursor: default; }
 .row { display: flex; gap: .6rem; flex-wrap: wrap; align-items: center; }
 .row > .btn { flex: 1; }
