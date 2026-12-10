@@ -409,6 +409,7 @@ dialog .card { display: grid; gap: .8rem; margin: 0; }
   .wide { grid-column: 1 / -1; }
   /* Settings: the cards differ a lot in height. A grid row is as tall as its tallest card, which
      leaves gaps under the short ones. Columns stack the cards like a newspaper instead. */
+  #page-hero { align-items: stretch; }   /* hero and pet side by side: both cards as tall as the taller one */
   #page-settings { display: block; columns: 320px 2; column-gap: 1.2rem; }   /* 2 columns, each at least 320 px, else 1 */
   #page-settings > * { break-inside: avoid; margin-bottom: 1.2rem; }
   .boss-card .px { width: 96px; height: auto; }
