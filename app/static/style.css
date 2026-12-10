@@ -95,6 +95,87 @@ html[data-theme="contrast"] {   /* high contrast: black, white, strong yellow an
   --heat2: #179c4c;
   --heat3: #2ad16e;
 }
+html[data-theme="forest"] {   /* deep forest: moss, leaves and wood */
+  --night: #16261c;
+  --panel: #1f3527;
+  --panel-light: #2a4633;
+  --border: #0a140e;
+  --text: #e6eedc;
+  --muted: #9db59f;
+  --green: #6fd36a;
+  --gold: #e8b64a;
+  --red: #e05a3a;
+  --blue: #4f9bb5;
+  --purple: #c3a6d8;
+  --ink: #0a140e;
+  --line: rgba(157, 181, 159, .22);
+  --dots: rgba(255, 255, 255, .04);
+  --backdrop: rgba(8, 16, 10, .8);
+  --rare: #24425a;
+  --epic: #45305e;
+  --scene: #0c160f;
+  --sky: #1d3a2a;
+  --ground: #3b2a1a;     /* wooden floor */
+  --zone: rgba(111, 211, 106, .45);
+  --heat0: #1a2c20;
+  --heat1: #2c5e2e;
+  --heat2: #3f8a3d;
+  --heat3: #57b052;
+}
+html[data-theme="lava"] {   /* volcano cave: the main color glows orange instead of green */
+  --night: #1e1214;
+  --panel: #2e1a1c;
+  --panel-light: #3f2326;
+  --border: #0d0607;
+  --text: #f2e6df;
+  --muted: #c09a90;
+  --green: #ff8a3d;
+  --gold: #ffc93d;
+  --red: #e8344a;        /* crimson, so HP and danger still differ from the orange */
+  --blue: #5a8fd0;
+  --purple: #d0a0e0;
+  --ink: #1e0d08;
+  --line: rgba(192, 154, 144, .22);
+  --dots: rgba(255, 200, 150, .04);
+  --backdrop: rgba(20, 8, 8, .8);
+  --rare: #2a2f55;
+  --epic: #4a2650;
+  --scene: #120a0b;
+  --sky: #3a1512;
+  --ground: #2a1210;
+  --zone: rgba(255, 138, 61, .45);
+  --heat0: #2a1719;
+  --heat1: #6b2a17;
+  --heat2: #a8441c;
+  --heat3: #d9642a;
+}
+html[data-theme="ocean"] {   /* deep sea: blue water, turquoise main color */
+  --night: #0f2433;
+  --panel: #163447;
+  --panel-light: #1f455c;
+  --border: #06121b;
+  --text: #e3f1f5;
+  --muted: #8fb3c2;
+  --green: #2fd1b0;
+  --gold: #f5c542;
+  --red: #ef5b4c;
+  --blue: #5aa9e6;
+  --purple: #b3a7ec;
+  --ink: #06121b;
+  --line: rgba(143, 179, 194, .22);
+  --dots: rgba(255, 255, 255, .05);
+  --backdrop: rgba(4, 14, 22, .8);
+  --rare: #1d3f7a;
+  --epic: #3e2f70;
+  --scene: #08171f;
+  --sky: #1a4a66;
+  --ground: #0c2a3a;
+  --zone: rgba(47, 209, 176, .45);
+  --heat0: #12293a;
+  --heat1: #155a5a;
+  --heat2: #1d8a7f;
+  --heat3: #25ae9a;
+}
 
 * { box-sizing: border-box; }
 html, body { margin: 0; background: var(--night); color: var(--text); font: 15px/1.45 var(--font); }

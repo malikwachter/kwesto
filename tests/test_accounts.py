@@ -115,6 +115,9 @@ class TestAccounts(unittest.TestCase):
                                    "theme": "dark"})   # dark is the default: older accounts keep their look
         accounts.set_prefs(self.db, uid, {"weight": 3, "sort": "title", "theme": "contrast"})
         self.assertEqual((prefs()["weight"], prefs()["sort"], prefs()["theme"]), (3, "title", "contrast"))
+        for theme in ("forest", "lava", "ocean"):   # the extra schemes are accepted like the first four
+            accounts.set_prefs(self.db, uid, {"theme": theme})
+            self.assertEqual(prefs()["theme"], theme)
         # Unknown names, wrong values and wrong types (1 instead of true) are refused, and then nothing is saved.
         for bad in ({"colour": "red"}, {"font": "huge"}, {"calm": 1}, {"weight": 4}, {"weight": "3"}, {"weight": True},
                     {"sort": "random"}, {"theme": "pink"}, {"font": "small", "start": "x"}, ["font"]):

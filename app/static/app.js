@@ -130,11 +130,9 @@ function showHint(el) {
 // is right from the first moment, before the account has answered.
 const PREFS_STORAGE = "kw-prefs";   // key in localStorage
 const PAGES = ["quests", "hero", "shop", "chronicle", "stats", "settings"];
-const FONT_SIZES = ["small", "normal", "large"];
 const DONE_MODES = ["normal", "end", "fold"];
 const SORTS = ["weight", "created", "title"];
-const THEMES = ["dark", "light", "contrast", "auto"];
-const deviceLight = matchMedia("(prefers-color-scheme: light)");   // the device's own light/dark setting
+// FONT_SIZES, THEMES and applyLook() come from theme.js, which runs earlier in <head>.
 const prefs = loadPrefs();
 let startPageShown = false;   // the start page opens once per visit, not after every action
 let doneOpen = false;         // the folded done quests stay open while you work in the list
@@ -166,18 +164,8 @@ function savePref(key, value) {
   api("/api/settings", { prefs: { [key]: value } }).catch((err) => toast(err.message, "error"));
 }
 
-// The CSS does the work: html[data-font] sets the text size, html.calm switches animations off,
-// html.rail folds the desktop sidebar into icons, html[data-theme] picks the color scheme.
 function applyPrefs() {
-  const root = document.documentElement;
-  root.dataset.font = FONT_SIZES.includes(prefs.font) ? prefs.font : "normal";
-  root.classList.toggle("calm", prefs.calm === true);
-  root.classList.toggle("rail", prefs.rail === true);
-  let theme = THEMES.includes(prefs.theme) ? prefs.theme : "dark";
-  if (theme === "auto") theme = deviceLight.matches ? "light" : "dark";
-  root.dataset.theme = theme;
-  // The phone's status bar takes the page's background color.
-  document.querySelector('meta[name="theme-color"]').content = getComputedStyle(root).getPropertyValue("--night").trim();
+  applyLook(prefs);
 }
 deviceLight.addEventListener("change", applyPrefs);   // "auto" follows when the device switches (e.g. at sunset)
 

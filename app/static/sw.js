@@ -1,8 +1,8 @@
 // Service worker: stores the app files so the app starts fast and
 // still shows at least the interface without a network. API requests always go to the network.
 // After changing any of the files, bump VERSION so phones fetch everything again.
-const VERSION = "kw-59";
-const FILES = ["/", "/index.html", "/style.css", "/i18n.js", "/app.js", "/battle.js", "/sprites.js",
+const VERSION = "kw-60";
+const FILES = ["/", "/index.html", "/style.css", "/theme.js", "/i18n.js", "/app.js", "/battle.js", "/sprites.js",
   "/manifest.webmanifest", "/icons/icon-192.png", "/icons/icon-512.png"];
 
 self.addEventListener("install", (e) => {
