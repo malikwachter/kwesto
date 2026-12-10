@@ -127,9 +127,11 @@ input[type="checkbox"]:disabled { cursor: default; }
   position: sticky; top: 0; z-index: 5; background: var(--night);
   border-bottom: var(--pixel) solid var(--border); padding: .7rem 1rem calc(.5rem) ;
   padding-top: max(.7rem, env(safe-area-inset-top));
-  display: grid; grid-template-columns: auto 1fr; gap: .2rem .8rem; align-items: center;
+  display: grid; grid-template-columns: auto 1fr 1fr; gap: .2rem .8rem; align-items: center;
 }
-#header .avatar { grid-row: span 3; }
+/* Phone: hero | numbers on top, HP and XP side by side below. The desktop puts all in one row. */
+#header .avatar { grid-row: span 2; }
+#header .stats { grid-column: span 2; }
 .bar { height: 14px; background: var(--border); border: 2px solid var(--border); position: relative; }
 .bar > i { display: block; height: 100%; background: var(--green); transition: width .4s; }
 .bar.hp > i { background: var(--red); }
@@ -154,6 +156,11 @@ main { padding: 1rem; padding-bottom: 6rem; max-width: 640px; margin: 0 auto; }
   padding: .5rem 0 .4rem; display: grid; justify-items: center; cursor: pointer;
 }
 #tabs button span { font-size: .65rem; text-transform: uppercase; letter-spacing: .06em; }
+/* Tab icons: always the colored emoji font and a fixed box, so ⚙ is as big as 📊 */
+.tab-icon {
+  display: inline-block; width: 1.5em; font-style: normal; font-size: 1.3rem; line-height: 1.2; text-align: center;
+  font-family: "Noto Color Emoji", "Apple Color Emoji", "Segoe UI Emoji", sans-serif;
+}
 #tabs button.active { color: var(--gold); background: var(--panel-light); }
 
 /* Boss card */
@@ -339,8 +346,8 @@ dialog .card { display: grid; gap: .8rem; margin: 0; }
    Responsive: the phone is the base layout (everything above).
    From 720 px two columns, from 1000 px a sidebar on the left.
    ================================================================ */
-#sidebar { display: contents; }   /* phone: header and tabs behave like separate elements */
-.brand { display: none; }
+#sidebar { display: contents; }   /* phone: the tabs behave like a separate element (fixed at the bottom) */
+.brand, #rail-toggle { display: none; }
 
 /* --- Statistics page --- */
 /* Activity map: one column per week, 7 squares (Mon-Sun) each. Scrolls sideways on a phone. */
@@ -398,7 +405,7 @@ dialog .card { display: grid; gap: .8rem; margin: 0; }
   .wide { grid-column: 1 / -1; }
   /* Settings: the cards differ a lot in height. A grid row is as tall as its tallest card, which
      leaves gaps under the short ones. Columns stack the cards like a newspaper instead. */
-  #page-settings { display: block; columns: 2; column-gap: 1.2rem; }
+  #page-settings { display: block; columns: 320px 2; column-gap: 1.2rem; }   /* 2 columns, each at least 320 px, else 1 */
   #page-settings > * { break-inside: avoid; margin-bottom: 1.2rem; }
   .boss-card .px { width: 96px; height: auto; }
   .boss-card .bar { height: 18px; }
@@ -406,24 +413,40 @@ dialog .card { display: grid; gap: .8rem; margin: 0; }
   .grid { grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); }
 }
 
-/* --- Desktop: sidebar on the left with hero, stats and navigation --- */
+/* --- Desktop: sidebar on the left with the navigation, the header as a slim bar on top --- */
 @media (min-width: 1000px) {
   .badges { flex-direction: row; gap: 2px; }
-  #app { display: grid; grid-template-columns: 280px 1fr; min-height: 100dvh; }
+  /* minmax(0, 1fr): the content column may shrink below its widest element instead of pushing out of the window */
+  #app { display: grid; grid-template-columns: 240px minmax(0, 1fr); min-height: 100dvh; }
   #sidebar {
     display: flex; flex-direction: column; position: sticky; top: 0; height: 100dvh;
     background: var(--panel); border-right: var(--pixel) solid var(--border); box-shadow: 4px 0 0 var(--border);
   }
-  #header {
-    position: static; display: grid; grid-template-columns: 1fr; justify-items: center; gap: .6rem;
-    background: none; border-bottom: var(--pixel) solid var(--border); padding: 1.5rem 1.2rem;
-  }
-  #header .avatar { grid-row: auto; background: var(--night); border: var(--pixel) solid var(--border); padding: 14px; box-shadow: var(--shadow); }
-  #header .avatar img { width: 96px; height: auto; }
-  #header .bar { width: 100%; height: 18px; }
+  /* The same header as on the phone, but in one row: hero | LV gold streak | HP | XP */
+  #header { grid-template-columns: auto auto minmax(0, 1fr) minmax(0, 1fr); gap: 1.5rem; padding: .6rem 2.5rem; }
+  #header .avatar { grid-row: auto; }
+  #header .stats { grid-column: auto; }
+  #header .bar { height: 18px; }
   #header .bar > b { font-size: 12px; line-height: 14px; }
-  .brand { display: block; font-size: 1.3rem; font-weight: 900; letter-spacing: .12em; text-transform: uppercase; color: var(--gold); text-shadow: 3px 3px 0 var(--border); }
+  .brand {
+    display: block; padding: 1.2rem; border-bottom: var(--pixel) solid var(--border); text-align: center;
+    font-size: 1.3rem; font-weight: 900; letter-spacing: .12em; text-transform: uppercase; color: var(--gold); text-shadow: 3px 3px 0 var(--border);
+  }
   .stats { font-size: 1rem; }
+
+  /* Folded (html.rail, the button at the bottom): only the icons stay, the name shows as a tooltip */
+  html.rail #app { grid-template-columns: 84px minmax(0, 1fr); }
+  html.rail .brand { width: 1.2ch; overflow: hidden; margin: 0 auto; padding-inline: 0; text-align: left; }
+  html.rail #tabs { padding: 1rem .6rem; }
+  html.rail #tabs button { justify-content: center; padding: .7rem 0; }
+  html.rail #tabs button span { display: none; }
+  #rail-toggle {
+    display: block; margin-top: auto; padding: .8rem 1rem; text-align: right; cursor: pointer;
+    background: none; border: 0; border-top: var(--pixel) solid var(--border); color: var(--muted); font: inherit;
+  }
+  #rail-toggle .tab-icon { font-size: 1rem; }
+  html.rail #rail-toggle { text-align: center; }
+  html.rail #rail-toggle .tab-icon { transform: scaleX(-1); }   /* ◀ becomes ▶ */
 
   #tabs {
     position: static; flex-direction: column; gap: .4rem; background: none; border: 0; padding: 1rem;

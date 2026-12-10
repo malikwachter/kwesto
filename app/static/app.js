@@ -135,7 +135,7 @@ let startPageShown = false;   // the start page opens once per visit, not after 
 function loadPrefs() {
   let saved = {};
   try { saved = JSON.parse(localStorage.getItem(PREFS_STORAGE)) || {}; } catch { /* blocked or broken: defaults */ }
-  return { start: "quests", font: "normal", calm: false, ...saved };
+  return { start: "quests", font: "normal", calm: false, rail: false, ...saved };
 }
 
 function savePref(key, value) {
@@ -144,10 +144,12 @@ function savePref(key, value) {
   applyPrefs();
 }
 
-// The CSS does the work: html[data-font] sets the text size, html.calm switches animations off.
+// The CSS does the work: html[data-font] sets the text size, html.calm switches animations off,
+// html.rail folds the desktop sidebar into icons.
 function applyPrefs() {
   document.documentElement.dataset.font = FONT_SIZES.includes(prefs.font) ? prefs.font : "normal";
   document.documentElement.classList.toggle("calm", prefs.calm === true);
+  document.documentElement.classList.toggle("rail", prefs.rail === true);
 }
 
 function openTab(page) {
@@ -177,7 +179,6 @@ function draw() {
 function drawHeader() {
   const p = S.player;
   $("#header").innerHTML = `
-    <div class="brand">Kwesto</div>
     <div class="avatar">${sprite("hero", 3)}${badges()}</div>
     <div class="stats"><span>LV ${p.level}</span><span class="gold">🪙 ${p.gold}</span>${streakBadge(p)}</div>
     ${bar(p.hp, p.hp_max, "hp", `HP ${p.hp}/${p.hp_max}`)}
@@ -1044,6 +1045,7 @@ document.addEventListener("click", async (e) => {
       if (await ask(t("confirm.ha_token_delete"), { level: "danger" })) await run("/api/ha-token/delete");
       break;
     case "logout": await api("/api/logout", {}); showLogin(); break;
+    case "rail": savePref("rail", !prefs.rail); break;   // fold/unfold the sidebar, remembered in this browser
     case "board-sort": boardSort = id; drawStats(); break;
     case "review-period": reviewPeriod = id; drawStats(); break;
     case "leaderboard":   // the checkbox in the settings: show me on the others' leaderboard

@@ -26,26 +26,32 @@
 
   <!-- The app -->
   <div id="app" hidden>
-    <!-- Phone: header at the top, tabs at the bottom. Desktop: both as a sidebar on the left (see style.css). -->
+    <!-- Phone: header at the top, tabs at the bottom. Desktop: tabs as a sidebar on the left that
+         folds into a narrow icon rail, the header as a slim bar on top of the page (see style.css). -->
     <aside id="sidebar">
-      <header id="header"></header>
+      <div class="brand">Kwesto</div>
+      <!-- Icons with U+FE0F: always the colored emoji, so all six have the same size -->
       <nav id="tabs">
-        <button data-page="quests" class="active">⚔<span data-i18n="tab.quests"></span></button>
-        <button data-page="hero">🛡<span data-i18n="tab.hero"></span></button>
-        <button data-page="shop">🪙<span data-i18n="tab.shop"></span></button>
-        <button data-page="chronicle">📜<span data-i18n="tab.chronicle"></span></button>
-        <button data-page="stats">📊<span data-i18n="tab.stats"></span></button>
-        <button data-page="settings">⚙<span data-i18n="tab.settings"></span></button>
+        <button data-page="quests" class="active" data-i18n-title="tab.quests"><i class="tab-icon">⚔️</i><span data-i18n="tab.quests"></span></button>
+        <button data-page="hero" data-i18n-title="tab.hero"><i class="tab-icon">🛡️</i><span data-i18n="tab.hero"></span></button>
+        <button data-page="shop" data-i18n-title="tab.shop"><i class="tab-icon">🪙</i><span data-i18n="tab.shop"></span></button>
+        <button data-page="chronicle" data-i18n-title="tab.chronicle"><i class="tab-icon">📜</i><span data-i18n="tab.chronicle"></span></button>
+        <button data-page="stats" data-i18n-title="tab.stats"><i class="tab-icon">📊</i><span data-i18n="tab.stats"></span></button>
+        <button data-page="settings" data-i18n-title="tab.settings"><i class="tab-icon">⚙️</i><span data-i18n="tab.settings"></span></button>
       </nav>
+      <button id="rail-toggle" data-action="rail" data-i18n-title="sidebar.toggle"><i class="tab-icon">◀</i></button>
     </aside>
-    <main>
-      <section id="page-quests" class="page"></section>
-      <section id="page-hero" class="page" hidden></section>
-      <section id="page-shop" class="page" hidden></section>
-      <section id="page-chronicle" class="page" hidden></section>
-      <section id="page-stats" class="page" hidden></section>
-      <section id="page-settings" class="page" hidden></section>
-    </main>
+    <div id="content">
+      <header id="header"></header>
+      <main>
+        <section id="page-quests" class="page"></section>
+        <section id="page-hero" class="page" hidden></section>
+        <section id="page-shop" class="page" hidden></section>
+        <section id="page-chronicle" class="page" hidden></section>
+        <section id="page-stats" class="page" hidden></section>
+        <section id="page-settings" class="page" hidden></section>
+      </main>
+    </div>
   </div>
 
   <!-- Battle (full screen on top) -->

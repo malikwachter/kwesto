@@ -122,6 +122,7 @@ const STRINGS = {
     "settings.timezone": "Time zone",
     "settings.timezone_server": "Server time",
     "settings.timezone_hint": "This device: {zone}. Both can only be changed while they keep today's game day (not at night).",
+    "sidebar.toggle": "Fold or unfold the sidebar",
     "settings.ha": "Home Assistant",
     "settings.ha_none": "No token yet. With one, Home Assistant can see your game, add quests and tick them off.",
     "settings.ha_never_used": "Token exists, not used yet.",
@@ -598,6 +599,7 @@ const STRINGS = {
     "settings.timezone": "Zeitzone",
     "settings.timezone_server": "Uhrzeit des Servers",
     "settings.timezone_hint": "Dieses Gerät: {zone}. Beides lässt sich nur ändern, solange der heutige Spieltag gleich bleibt (nicht nachts).",
+    "sidebar.toggle": "Seitenleiste ein- oder ausklappen",
     "settings.ha": "Home Assistant",
     "settings.ha_none": "Noch kein Token. Damit sieht Home Assistant dein Spiel, legt Quests an und hakt sie ab.",
     "settings.ha_never_used": "Token vorhanden, noch nicht benutzt.",
@@ -1031,10 +1033,11 @@ function rhythmText(parts) {
 }
 
 // Fills the fixed texts in index.html: data-i18n="key" sets the text,
-// data-i18n-html the HTML, data-i18n-placeholder the placeholder.
+// data-i18n-html the HTML, data-i18n-placeholder the placeholder, data-i18n-title the tooltip.
 function translatePage() {
   document.documentElement.lang = LANG;
   document.querySelectorAll("[data-i18n]").forEach((el) => (el.textContent = t(el.dataset.i18n)));
   document.querySelectorAll("[data-i18n-html]").forEach((el) => (el.innerHTML = t(el.dataset.i18nHtml)));
   document.querySelectorAll("[data-i18n-placeholder]").forEach((el) => (el.placeholder = t(el.dataset.i18nPlaceholder)));
+  document.querySelectorAll("[data-i18n-title]").forEach((el) => (el.title = t(el.dataset.i18nTitle)));
 }
