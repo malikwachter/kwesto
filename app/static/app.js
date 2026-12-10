@@ -805,7 +805,7 @@ function drawBackup() {
         <p class="muted">${t("settings.import_hint")}</p>
         <button class="btn red">${t("settings.import")}</button>
       </form>
-      <form id="delete-account-form">
+      <form id="delete-account-form" class="danger-zone">
         <h3>${t("settings.delete_account")}</h3>
         <input name="password" type="password" placeholder="${t("settings.old_password")}" required maxlength="256" autocomplete="current-password">
         <button class="btn red">${t("settings.delete_account")}</button>
