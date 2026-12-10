@@ -133,6 +133,8 @@ const PAGES = ["quests", "hero", "shop", "chronicle", "stats", "settings"];
 const FONT_SIZES = ["small", "normal", "large"];
 const DONE_MODES = ["normal", "end", "fold"];
 const SORTS = ["weight", "created", "title"];
+const THEMES = ["dark", "light", "contrast", "auto"];
+const deviceLight = matchMedia("(prefers-color-scheme: light)");   // the device's own light/dark setting
 const prefs = loadPrefs();
 let startPageShown = false;   // the start page opens once per visit, not after every action
 let doneOpen = false;         // the folded done quests stay open while you work in the list
@@ -140,7 +142,7 @@ let doneOpen = false;         // the folded done quests stay open while you work
 function loadPrefs() {
   let saved = {};
   try { saved = JSON.parse(localStorage.getItem(PREFS_STORAGE)) || {}; } catch { /* blocked or broken: defaults */ }
-  return { start: "quests", font: "normal", calm: false, rail: false, done: "fold", confirm_delete: true, weight: 2, sort: "weight", ...saved };
+  return { start: "quests", font: "normal", calm: false, rail: false, done: "fold", confirm_delete: true, weight: 2, sort: "weight", theme: "dark", ...saved };
 }
 
 function cachePrefs() {
@@ -165,12 +167,19 @@ function savePref(key, value) {
 }
 
 // The CSS does the work: html[data-font] sets the text size, html.calm switches animations off,
-// html.rail folds the desktop sidebar into icons.
+// html.rail folds the desktop sidebar into icons, html[data-theme] picks the color scheme.
 function applyPrefs() {
-  document.documentElement.dataset.font = FONT_SIZES.includes(prefs.font) ? prefs.font : "normal";
-  document.documentElement.classList.toggle("calm", prefs.calm === true);
-  document.documentElement.classList.toggle("rail", prefs.rail === true);
+  const root = document.documentElement;
+  root.dataset.font = FONT_SIZES.includes(prefs.font) ? prefs.font : "normal";
+  root.classList.toggle("calm", prefs.calm === true);
+  root.classList.toggle("rail", prefs.rail === true);
+  let theme = THEMES.includes(prefs.theme) ? prefs.theme : "dark";
+  if (theme === "auto") theme = deviceLight.matches ? "light" : "dark";
+  root.dataset.theme = theme;
+  // The phone's status bar takes the page's background color.
+  document.querySelector('meta[name="theme-color"]').content = getComputedStyle(root).getPropertyValue("--night").trim();
 }
+deviceLight.addEventListener("change", applyPrefs);   // "auto" follows when the device switches (e.g. at sunset)
 
 function openTab(page) {
   const tab = document.querySelector(`#tabs button[data-page="${PAGES.includes(page) ? page : "quests"}"]`);
@@ -706,10 +715,14 @@ function drawDisplay() {
   const pages = PAGES.map((p) => `<option value="${p}" ${p === prefs.start ? "selected" : ""}>${t("tab." + p)}</option>`).join("");
   const fonts = FONT_SIZES.map((f) =>
     `<label><input type="radio" name="font" value="${f}" data-pref="font" ${f === prefs.font ? "checked" : ""}><span>${t("settings.font_" + f)}</span></label>`).join("");
+  const themes = THEMES.map((m) =>
+    `<label><input type="radio" name="theme" value="${m}" data-pref="theme" ${m === prefs.theme ? "checked" : ""}><span>${t("settings.theme_" + m)}</span></label>`).join("");
   return `
     <div class="card">
       <h2>${t("settings.display")}</h2>
       <label class="field-line">${t("settings.start_page")} <select data-pref="start">${pages}</select></label>
+      <h3>${t("settings.theme")}</h3>
+      <div class="choice">${themes}</div>
       <h3>${t("settings.font")}</h3>
       <div class="choice">${fonts}</div>
       <label class="check-line"><input type="checkbox" data-pref="calm" ${prefs.calm ? "checked" : ""}> ${t("settings.calm")}</label>

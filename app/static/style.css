@@ -12,17 +12,95 @@
   --red: #e2492f;        /* HP, danger */
   --blue: #4a7fb5;
   --purple: #b9a3e3;
+  --ink: #0e1024;        /* text on bright buttons (gold, green) */
+  --light: #e8e8f0;      /* text on red and on bars, the pet's speech bubble */
+  --line: rgba(154, 160, 200, .22);   /* thin dividers */
+  --dots: rgba(255, 255, 255, .05);   /* dotted page background */
+  --backdrop: rgba(14, 16, 36, .8);   /* behind dialogs */
+  --backdrop-danger: rgba(60, 10, 10, .85);
+  --rare: #2d3c6b;
+  --epic: #45306b;
+  --scene: #0b0d1f;      /* battle: around the arena, sky, ground */
+  --sky: #1b1f3a;
+  --ground: #13162e;
+  --zone: rgba(47, 191, 113, .45);    /* hit zone of the battle slider */
+  --heat0: #151933;      /* activity calendar: empty day … busy day (level 4 is --green) */
+  --heat1: #1d5c40;
+  --heat2: #23824f;
+  --heat3: #29a560;
+  --scheme: dark;        /* tells the browser to draw scrollbars and form parts dark or light */
   --pixel: 3px;
   --shadow: 4px 4px 0 var(--border);
   --font: ui-monospace, "JetBrains Mono", "Fira Code", "DejaVu Sans Mono", monospace;
-  color-scheme: dark;
+  color-scheme: var(--scheme);
+}
+
+/* Color schemes (⚙ Settings, saved in the account). app.js sets html[data-theme]; "auto" becomes
+   light or dark there, following the device. Each scheme only overrides the variables above. */
+html[data-theme="light"] {   /* parchment, like an old treasure map */
+  --night: #efe2bf;
+  --panel: #fbf3dc;
+  --panel-light: #e4d2a6;
+  --border: #1b1f3a;
+  --text: #1b1f3a;
+  --muted: #6a5636;
+  --green: #1a7a46;      /* darker than in the night, so it stays readable on paper */
+  --gold: #8f6100;
+  --red: #c0331b;
+  --blue: #2f6aa3;
+  --purple: #6e4fae;
+  --ink: #fbf3dc;        /* light text on the darker gold and green */
+  --line: rgba(27, 31, 58, .18);
+  --dots: rgba(27, 31, 58, .07);
+  --backdrop: rgba(60, 45, 20, .55);
+  --backdrop-danger: rgba(120, 20, 10, .55);
+  --rare: #c9d6ef;
+  --epic: #dccbef;
+  --scene: #d9c79b;
+  --sky: #bcd6ea;
+  --ground: #c7a978;
+  --zone: rgba(30, 138, 80, .45);
+  --heat0: #e0cfa3;
+  --heat1: #a9d4a6;
+  --heat2: #6fb889;
+  --heat3: #3f9e66;
+  --scheme: light;
+}
+html[data-theme="contrast"] {   /* high contrast: black, white, strong yellow and green */
+  --night: #000;
+  --panel: #000;
+  --panel-light: #2a2a2a;
+  --border: #fff;
+  --text: #fff;
+  --muted: #d8d8d8;
+  --green: #3dff8f;
+  --gold: #ffe000;
+  --red: #ff5a3c;
+  --blue: #6cb6ff;
+  --purple: #d9c6ff;
+  --ink: #000;
+  --light: #fff;
+  --line: rgba(255, 255, 255, .6);
+  --dots: transparent;
+  --backdrop: rgba(0, 0, 0, .85);
+  --backdrop-danger: rgba(80, 0, 0, .9);
+  --rare: #0b2a66;
+  --epic: #3d0b66;
+  --scene: #000;
+  --sky: #000;
+  --ground: #1a1a1a;
+  --zone: rgba(61, 255, 143, .5);
+  --heat0: #222;
+  --heat1: #0b5e2e;
+  --heat2: #179c4c;
+  --heat3: #2ad16e;
 }
 
 * { box-sizing: border-box; }
 html, body { margin: 0; background: var(--night); color: var(--text); font: 15px/1.45 var(--font); }
 body {
   min-height: 100dvh;
-  background-image: radial-gradient(rgba(255,255,255,.05) 1px, transparent 1px);
+  background-image: radial-gradient(var(--dots) 1px, transparent 1px);
   background-size: 12px 12px;
   -webkit-tap-highlight-color: transparent;
 }
@@ -56,9 +134,9 @@ input:focus, select:focus { outline: 2px solid var(--gold); }
 input, select { accent-color: var(--green); }
 /* The open list of a dropdown is drawn by the browser. Firefox (and Chromium on Linux) take colors
    for its entries: night blue, the chosen one emerald. The list's frame itself can't be styled. */
-select { color-scheme: dark; }   /* dark scrollbar inside the list */
+select { color-scheme: var(--scheme); }   /* scrollbar inside the list matches the scheme */
 select option { background: var(--night); color: var(--text); }
-select option:checked, select option:hover { background: var(--green); color: var(--border); }
+select option:checked, select option:hover { background: var(--green); color: var(--ink); }
 /* The "choose file" button inside a file field: the browser draws it itself, but this standard
    pseudo-element (Firefox and Chromium alike) lets it look like our grey .btn. */
 input[type="file"] { cursor: pointer; }
@@ -98,13 +176,13 @@ input[type="checkbox"]:disabled { cursor: default; }
   option { padding: .4rem .6rem; }
   option::checkmark { display: none; }
   option:hover, option:focus-visible { background: var(--panel-light); outline: none; }
-  option:checked { background: var(--green); color: var(--border); font-weight: 700; }
+  option:checked { background: var(--green); color: var(--ink); font-weight: 700; }
 }
 
 /* Our own hint for wrong inputs (showHint() in app.js), instead of the browser's bubble */
 .hint {
   position: fixed; z-index: 50; max-width: 80vw; padding: .4rem .6rem; font-size: .85rem; font-weight: 700;
-  background: var(--gold); color: var(--border); border: var(--pixel) solid var(--border); box-shadow: var(--shadow);
+  background: var(--gold); color: var(--ink); border: var(--pixel) solid var(--border); box-shadow: var(--shadow);
 }
 .hint::before {   /* the little pixel arrow pointing up at the field */
   content: ""; position: absolute; top: -12px; left: 10px;
@@ -113,13 +191,13 @@ input[type="checkbox"]:disabled { cursor: default; }
 
 .btn {
   font: inherit; font-weight: 700; text-transform: uppercase; letter-spacing: .05em;
-  background: var(--green); color: var(--border); border: var(--pixel) solid var(--border);
+  background: var(--green); color: var(--ink); border: var(--pixel) solid var(--border);
   box-shadow: var(--shadow); padding: .55rem .9rem; cursor: pointer; border-radius: 0;
 }
 .btn:active { transform: translate(3px, 3px); box-shadow: 1px 1px 0 var(--border); }
 .btn.big { font-size: 1.1rem; padding: .8rem 1.2rem; }
 .btn.gold { background: var(--gold); }
-.btn.red { background: var(--red); color: var(--text); }
+.btn.red { background: var(--red); color: var(--light); }
 .btn.grey { background: var(--panel-light); color: var(--text); }
 .btn.small { font-size: .75rem; padding: .3rem .5rem; box-shadow: 2px 2px 0 var(--border); }
 /* Dev mode: TEST badge in the header, rows of small tool buttons */
@@ -129,8 +207,8 @@ input[type="checkbox"]:disabled { cursor: default; }
   font-size: .6rem; font-weight: 900; line-height: 1.3; letter-spacing: .08em;
   padding: 0 .3rem; border: 2px solid var(--border);
 }
-.badge.test { background: var(--gold); color: var(--border); }
-.badge.admin { background: var(--red); color: var(--text); }
+.badge.test { background: var(--gold); color: var(--ink); }
+.badge.admin { background: var(--red); color: var(--light); }
 .dev-tools { display: flex; gap: .4rem; flex-wrap: wrap; margin-bottom: .5rem; }
 .dev-tools select { flex: 1; min-width: 8rem; }
 .btn:disabled { opacity: .45; cursor: default; }
@@ -151,7 +229,7 @@ input[type="checkbox"]:disabled { cursor: default; }
 .bar > i { display: block; height: 100%; background: var(--green); transition: width .4s; }
 .bar.hp > i { background: var(--red); }
 .bar.boss > i { background: var(--purple); }
-.bar > b { position: absolute; inset: 0; font-size: 10px; line-height: 10px; text-align: center; color: var(--text); text-shadow: 1px 1px 0 var(--border); }
+.bar > b { position: absolute; inset: 0; font-size: 10px; line-height: 10px; text-align: center; color: var(--light); text-shadow: 1px 1px 0 var(--border); }
 .stats { display: flex; flex-wrap: wrap; gap: .2rem .9rem; font-size: .85rem; font-weight: 700; }
 .stats > span { white-space: nowrap; }          /* "🪙 222" stays together, only whole stats wrap */
 .stats small { font-size: .75em; opacity: .85; }
@@ -182,7 +260,7 @@ main { padding: 1rem; padding-bottom: 6rem; max-width: 640px; margin: 0 auto; }
 .boss-card { display: grid; grid-template-columns: auto 1fr; gap: .4rem 1rem; align-items: center; }
 .boss-card .px { grid-row: span 3; }
 .battle-call {
-  background: var(--red); color: var(--text); border: var(--pixel) solid var(--border); box-shadow: var(--shadow);
+  background: var(--red); color: var(--light); border: var(--pixel) solid var(--border); box-shadow: var(--shadow);
   padding: 1rem; margin-bottom: 1rem; text-align: center; animation: pulse 1.2s infinite;
 }
 .battle-call .btn { margin-top: .6rem; background: var(--gold); }
@@ -201,10 +279,10 @@ main { padding: 1rem; padding-bottom: 6rem; max-width: 640px; margin: 0 auto; }
   width: 34px; height: 34px; flex: none; background: var(--night); border: var(--pixel) solid var(--border);
   color: var(--green); font-size: 1.3rem; font-weight: 900; cursor: pointer; display: grid; place-items: center;
 }
-.quest.done .check { background: var(--green); color: var(--border); }
+.quest.done .check { background: var(--green); color: var(--ink); }
 /* Habits: tapped good habit green, tapped bad habit red; the small ↶ button stays plain */
-.quest.tapped .check:not(.undo) { background: var(--green); color: var(--border); }
-.quest.slipped .check:not(.undo) { background: var(--red); color: var(--text); }
+.quest.tapped .check:not(.undo) { background: var(--green); color: var(--ink); }
+.quest.slipped .check:not(.undo) { background: var(--red); color: var(--light); }
 .quest.slipped { border-color: var(--red); }
 .check.undo { width: 28px; height: 28px; font-size: 1rem; color: var(--muted); margin-left: auto; }
 .quest .title { flex: 1; }
@@ -214,7 +292,7 @@ main { padding: 1rem; padding-bottom: 6rem; max-width: 640px; margin: 0 auto; }
 .quest.stacked > .title {
   font-weight: 700; overflow-wrap: anywhere; text-align: center;
   /* a fine line under the title: thinner and lighter than the row's own dark border */
-  padding-bottom: .35rem; border-bottom: 1px solid rgba(154, 160, 200, .22);
+  padding-bottom: .35rem; border-bottom: 1px solid var(--line);
 }
 /* small gaps and narrow ✎/✕ buttons, so the info next to the check box gets as much room as possible */
 .quest-line { display: flex; align-items: center; gap: .5rem; }
@@ -251,10 +329,10 @@ main { padding: 1rem; padding-bottom: 6rem; max-width: 640px; margin: 0 auto; }
   display: block; text-align: center; padding: .45rem .3rem; border: 2px solid var(--border);
   background: var(--night); cursor: pointer; font-size: .85rem; white-space: nowrap;
 }
-.choice input:checked + span { background: var(--green); color: var(--border); font-weight: 700; }
+.choice input:checked + span { background: var(--green); color: var(--ink); font-weight: 700; }
 .choice.small span { font-size: .75rem; padding: .35rem .1rem; }
 dialog { padding: 0; border: 0; background: none; width: min(420px, 94vw); color: var(--text); }
-dialog::backdrop { background: rgba(14, 16, 36, .8); }
+dialog::backdrop { background: var(--backdrop); }
 dialog .card { display: grid; gap: .8rem; margin: 0; }
 /* ask() popups: the color says how serious it is. info = green, warn = gold, danger = red */
 #ask.info .card { border-color: var(--green); }
@@ -262,7 +340,7 @@ dialog .card { display: grid; gap: .8rem; margin: 0; }
 #ask.warn .card { border-color: var(--gold); }
 #ask.danger .card { border-color: var(--red); box-shadow: 6px 6px 0 var(--red); }
 #ask.danger h2 { color: var(--red); }
-#ask.danger::backdrop { background: rgba(60, 10, 10, .85); }
+#ask.danger::backdrop { background: var(--backdrop-danger); }
 #ask-text { white-space: pre-line; }   /* a question with several parts: one paragraph each (\n in the text) */
 
 /* Inventory */
@@ -273,8 +351,8 @@ dialog .card { display: grid; gap: .8rem; margin: 0; }
 }
 .slot.equipped { border-color: var(--gold); box-shadow: inset 0 0 0 2px var(--gold); }
 .slot.broken img { filter: grayscale(1) opacity(.5); }
-.slot.rare { background: #2d3c6b; }
-.slot.epic { background: #45306b; }
+.slot.rare { background: var(--rare); }
+.slot.epic { background: var(--epic); }
 .slot .durability { width: 100%; height: 5px; background: var(--border); }
 .slot .durability i { display: block; height: 100%; background: var(--green); }
 .slot .durability.low i { background: var(--red); }
@@ -309,17 +387,17 @@ dialog .card { display: grid; gap: .8rem; margin: 0; }
   background: var(--panel); border: var(--pixel) solid var(--border); box-shadow: var(--shadow);
   padding: .6rem .9rem; max-width: 90vw; animation: slide-in .25s ease-out;
 }
-.toast.error { background: var(--red); }
+.toast.error { background: var(--red); color: var(--light); }
 @keyframes slide-in { from { transform: translateY(-20px); opacity: 0; } }
 
 /* ------------------------------------------------------------------ Battle */
 #battle {
-  position: fixed; inset: 0; z-index: 20; background: #0b0d1f; overflow-y: auto;
+  position: fixed; inset: 0; z-index: 20; background: var(--scene); overflow-y: auto;
   display: grid; grid-template-rows: auto 1fr auto; padding: 1rem; padding-top: max(1rem, env(safe-area-inset-top));
 }
 .arena {
   display: grid; grid-template-columns: 1fr 1fr; align-items: end; gap: 1rem; min-height: 260px;
-  background: linear-gradient(#1b1f3a 60%, #13162e 60%); border: var(--pixel) solid var(--border); padding: 1rem;
+  background: linear-gradient(var(--sky) 60%, var(--ground) 60%); border: var(--pixel) solid var(--border); padding: 1rem;
   position: relative; overflow: hidden;
 }
 .fighter { display: grid; justify-items: center; gap: .4rem; position: relative; }
@@ -341,7 +419,7 @@ dialog .card { display: grid; gap: .8rem; margin: 0; }
 .battle-log p:last-child { color: var(--text); }
 
 .slider { position: relative; height: 44px; background: var(--panel); border: var(--pixel) solid var(--border); margin-bottom: .8rem; }
-.slider .zone { position: absolute; top: 0; bottom: 0; background: rgba(47, 191, 113, .45); }
+.slider .zone { position: absolute; top: 0; bottom: 0; background: var(--zone); }
 .slider .core { position: absolute; top: 0; bottom: 0; background: var(--gold); }
 .slider .pointer { position: absolute; top: -6px; bottom: -6px; width: 6px; margin-left: -3px; background: var(--text); box-shadow: 0 0 0 2px var(--border); }
 .battle-buttons { display: grid; gap: .6rem; }
@@ -349,17 +427,18 @@ dialog .card { display: grid; gap: .8rem; margin: 0; }
 .pet-hint {
   position: relative; justify-self: end; display: grid; gap: .3rem; max-width: 100%; margin-bottom: 14px;
   padding: .4rem .6rem; font-size: .75rem; font-weight: 700;
-  background: var(--text); color: var(--border); border: var(--pixel) solid var(--border); box-shadow: var(--shadow);
+  /* always a light bubble with dark writing, in every color scheme, like a comic */
+  background: var(--light); color: #0e1024; border: var(--pixel) solid var(--border); box-shadow: var(--shadow);
 }
 .pet-hint::after {   /* the tail: a light pixel triangle with a dark edge (::before) behind it */
   content: ""; position: absolute; bottom: -12px; right: 25%;
-  border: 9px solid transparent; border-bottom: 0; border-top-color: var(--text);
+  border: 9px solid transparent; border-bottom: 0; border-top-color: var(--light);
 }
 .pet-hint::before {
   content: ""; position: absolute; bottom: -18px; right: calc(25% - 3px);
   border: 12px solid transparent; border-bottom: 0; border-top-color: var(--border);
 }
-.candidate { display: inline-block; margin: .1rem; padding: .1rem .4rem; border: 2px solid var(--border); background: var(--gold); color: var(--border); font-weight: 700; }
+.candidate { display: inline-block; margin: .1rem; padding: .1rem .4rem; border: 2px solid var(--border); background: var(--gold); color: var(--ink); font-weight: 700; }
 .battle-items { display: flex; gap: .5rem; flex-wrap: wrap; }
 .battle-items .btn { display: flex; align-items: center; gap: .4rem; flex: none; }
 .result { text-align: center; }
@@ -384,13 +463,13 @@ dialog .card { display: grid; gap: .8rem; margin: 0; }
 .heat { grid-template-rows: repeat(7, auto); grid-auto-flow: column; }
 .heat-months { font-size: .6rem; color: var(--muted); margin-bottom: 3px; }
 .heat-months span { white-space: nowrap; overflow: visible; }
-.heat i { display: block; aspect-ratio: 1; background: #151933; }
-.heat-legend i { display: inline-block; width: 12px; height: 12px; background: #151933; }
-.heat .l1, .heat-legend .l1 { background: #1d5c40; }
-.heat .l2, .heat-legend .l2 { background: #23824f; }
-.heat .l3, .heat-legend .l3 { background: #29a560; }
+.heat i { display: block; aspect-ratio: 1; background: var(--heat0); }
+.heat-legend i { display: inline-block; width: 12px; height: 12px; background: var(--heat0); }
+.heat .l1, .heat-legend .l1 { background: var(--heat1); }
+.heat .l2, .heat-legend .l2 { background: var(--heat2); }
+.heat .l3, .heat-legend .l3 { background: var(--heat3); }
 .heat .l4, .heat-legend .l4 { background: var(--green); }
-.heat .pause, .heat-legend .pause { background: repeating-linear-gradient(45deg, var(--blue) 0 2px, #151933 2px 4px); }
+.heat .pause, .heat-legend .pause { background: repeating-linear-gradient(45deg, var(--blue) 0 2px, var(--heat0) 2px 4px); }
 .heat .today { outline: 2px solid var(--gold); outline-offset: -1px; }
 .heat-legend { font-size: .7rem; color: var(--muted); margin-top: .4rem; display: flex; gap: 3px; align-items: center; flex-wrap: wrap; }
 .heat-legend span { margin: 0 .3rem; }
@@ -530,7 +609,7 @@ code { background: var(--night); padding: 0 .25em; color: var(--gold); }
   flex: 1; padding: .35rem .1rem; border: 2px solid var(--border); background: var(--night);
   color: var(--text); font: inherit; font-size: .75rem; cursor: pointer; white-space: nowrap;
 }
-.review-pick button.active { background: var(--green); color: var(--border); font-weight: 700; }
+.review-pick button.active { background: var(--green); color: var(--ink); font-weight: 700; }
 .kpi .delta { font-size: .75rem; margin-left: .3rem; color: var(--muted); }
 .kpi .delta.up { color: var(--green); }
 .kpi .delta.down { color: var(--red); }

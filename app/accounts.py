@@ -43,6 +43,7 @@ PREFS = {
     "confirm_delete": (True, False),   # ask before deleting a quest
     "weight": (2, 1, 3),               # weight a new quest starts with in the form
     "sort": ("weight", "created", "title"),   # quest lists: heavy first (server order) / oldest first / A-Z
+    "theme": ("dark", "light", "contrast", "auto"),   # color scheme; auto follows the device's light/dark setting
 }
 
 

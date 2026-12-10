@@ -111,12 +111,13 @@ class TestAccounts(unittest.TestCase):
         accounts.set_prefs(self.db, uid, {"font": "large", "done": "fold"})
         accounts.set_prefs(self.db, uid, {"confirm_delete": False})   # a second change keeps the first
         self.assertEqual(prefs(), {"start": "quests", "font": "large", "calm": False, "rail": False,
-                                   "done": "fold", "confirm_delete": False, "weight": 2, "sort": "weight"})
-        accounts.set_prefs(self.db, uid, {"weight": 3, "sort": "title"})
-        self.assertEqual((prefs()["weight"], prefs()["sort"]), (3, "title"))
+                                   "done": "fold", "confirm_delete": False, "weight": 2, "sort": "weight",
+                                   "theme": "dark"})   # dark is the default: older accounts keep their look
+        accounts.set_prefs(self.db, uid, {"weight": 3, "sort": "title", "theme": "contrast"})
+        self.assertEqual((prefs()["weight"], prefs()["sort"], prefs()["theme"]), (3, "title", "contrast"))
         # Unknown names, wrong values and wrong types (1 instead of true) are refused, and then nothing is saved.
         for bad in ({"colour": "red"}, {"font": "huge"}, {"calm": 1}, {"weight": 4}, {"weight": "3"}, {"weight": True},
-                    {"sort": "random"}, {"font": "small", "start": "x"}, ["font"]):
+                    {"sort": "random"}, {"theme": "pink"}, {"font": "small", "start": "x"}, ["font"]):
             self.assertEqual(self.error(accounts.set_prefs, uid, bad), "error.invalid_input")
         self.assertEqual(prefs()["font"], "large")
 
