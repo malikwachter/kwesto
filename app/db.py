@@ -28,7 +28,8 @@ CREATE TABLE IF NOT EXISTS accounts (
     battle_deadline_hour INTEGER NOT NULL DEFAULT 12,   -- fight yourself until this hour the next day (8-23)
     difficulty      TEXT NOT NULL DEFAULT 'normal',     -- easy, normal, hard, hardcore
     difficulty_next TEXT,                          -- a change waiting for its day (NULL = none) …
-    difficulty_from TEXT                           -- … which is this game day
+    difficulty_from TEXT,                          -- … which is this game day
+    week_starts     TEXT                           -- JSON [[first day, weekday], …] of week-start changes, NULL = Monday
 );
 
 -- One row per account: the hero.
@@ -247,6 +248,9 @@ def upgrade(db):
         db.execute("ALTER TABLE accounts ADD COLUMN difficulty TEXT NOT NULL DEFAULT 'normal'")
         db.execute("ALTER TABLE accounts ADD COLUMN difficulty_next TEXT")
         db.execute("ALTER TABLE accounts ADD COLUMN difficulty_from TEXT")
+    # 2026-12: weeks may start on Sunday. Empty (NULL) = Monday, as before.
+    if "week_starts" not in columns(db, "accounts"):
+        db.execute("ALTER TABLE accounts ADD COLUMN week_starts TEXT")
     # 2026-12: editing quests. Empty (NULL) = nothing planned, so old quests need nothing.
     if "pending" not in columns(db, "quests"):
         db.execute("ALTER TABLE quests ADD COLUMN pending TEXT")

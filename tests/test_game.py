@@ -1271,3 +1271,67 @@ class TestWeekGoal(Basics):
         for goal in (7, -1, "x", True):
             with self.assertRaises(game.GameError):
                 game.add_quest(self.db, UID, self.now, "Run", "habit", 2, week_goal=goal)
+
+
+class TestWeekStart(TestWeekGoal):
+    """Weeks start on Monday or Sunday. A change waits for the next week; Monday and Sunday weeks
+    never fit together, so there is one bridge week of 6 days (to Sunday) or 8 days (to Monday)."""
+    def setUp(self):
+        super().setUp()
+        self.db.execute("INSERT INTO accounts (id, name, password) VALUES (?, 'nora', 'x')", (UID,))
+
+    def week(self, day):
+        return game.week_of(self.db, UID, day)
+
+    def sunday(self):
+        game.set_week_start(self.db, UID, self.now, 6)
+
+    def test_monday_to_sunday_gives_a_6_day_bridge_week(self):
+        self.sunday()
+        self.assertEqual(self.week("2026-12-09"), ("2026-12-07", "2026-12-13"))   # this week stays
+        self.assertEqual(self.week("2026-12-16"), ("2026-12-14", "2026-12-19"))   # Mon to Sat
+        self.assertEqual(self.week("2026-12-20"), ("2026-12-20", "2026-12-26"))   # Sun to Sat
+        s = game.state(self.db, UID, self.now)
+        self.assertEqual((s["week_start"], s["week_start_next"], s["week_start_from"]), (0, 6, "2026-12-14"))
+
+    def test_sunday_to_monday_gives_an_8_day_bridge_week(self):
+        self.sunday()
+        self.later(days=13)   # Sunday 2026-12-20, weeks start on Sunday now
+        game.set_week_start(self.db, UID, self.now, 0)
+        self.assertEqual(self.week("2026-12-26"), ("2026-12-20", "2026-12-26"))
+        self.assertEqual(self.week("2026-12-27"), ("2026-12-27", "2027-01-03"))   # Sun to the Sun after
+        self.assertEqual(self.week("2027-01-04"), ("2027-01-04", "2027-01-10"))
+
+    def test_picking_the_old_start_again_cancels(self):
+        self.sunday()
+        game.set_week_start(self.db, UID, self.now, 0)
+        self.assertIsNone(self.db.execute("SELECT week_starts FROM accounts WHERE id = ?", (UID,)).fetchone()[0])
+        self.assertIsNone(game.state(self.db, UID, self.now)["week_start_next"])
+
+    def test_switching_back_in_the_bridge_week_keeps_it(self):
+        self.sunday()
+        self.later(days=8)   # Tuesday 2026-12-15, in the bridge week
+        game.set_week_start(self.db, UID, self.now, 0)
+        self.assertEqual(self.week("2026-12-15"), ("2026-12-14", "2026-12-19"))   # the running week stays
+        self.assertEqual(self.week("2026-12-22"), ("2026-12-20", "2026-12-27"))   # 8 days back to Monday
+        self.assertEqual(self.week("2026-12-28"), ("2026-12-28", "2027-01-03"))
+        with self.assertRaises(game.GameError):
+            game.set_week_start(self.db, UID, self.now, 3)
+
+    def test_bridge_week_settles_on_its_last_day_with_a_capped_goal(self):
+        self.sunday()
+        game.edit_quest(self.db, UID, self.now, self.h, "Read", 2, week_goal=6)
+        self.next_week()        # Monday 2026-12-14, start of the 6-day bridge week
+        self.tap_days(5)        # Mon to Fri: 5 of 6 days, Saturday missed
+        self.later(days=1)
+        self.assertEqual(self.attacks_on("2026-12-19"), ["Read"])   # 6 days, so only 1 is missing
+        self.assertEqual(json.loads(self.row()["pending"] or "{}"), {})
+        game.edit_quest(self.db, UID, self.now, self.h, "Read", 2, week_goal=2)
+        self.assertEqual(json.loads(self.row()["pending"])["week_from"], "2026-12-27")   # next Sunday
+
+    def test_statistics_follow_the_week_start(self):
+        self.sunday()
+        self.later(days=7)
+        s = game.stats(self.db, UID, self.now)
+        self.assertEqual(date.fromisoformat(s["heatmap"]["first"]).weekday(), 6)
+        self.assertEqual(s["weeks"][-1]["week"], "2026-12-13")   # the Sunday-week today lies in

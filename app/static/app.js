@@ -31,10 +31,10 @@ async function run(path, data = {}) {
 async function load() {
   S = await api("/api/state");
   // The language saved in the account wins over the browser's, so it follows you to every device.
-  if (S.account.language && S.account.language !== LANG) {
-    setLanguage(S.account.language);
-    buildRhythmButtons();
-  }
+  // The weekday buttons follow both the language and the week start (⚙ Settings).
+  const language = S.account.language && S.account.language !== LANG;
+  if (language) setLanguage(S.account.language);
+  if (language || S.week_start !== rhythmWeekStart) buildRhythmButtons();
   if (S.account.role === "admin") S.accounts = (await api("/api/accounts")).accounts;
   draw();
 }
@@ -278,7 +278,7 @@ function habitRow(q) {
                                            : t(q.bad ? "quest.clean" : "quest.streak", { days: q.streak }));
   const p = q.pending || {};
   if ("weight" in p) parts.push(t("quest.pending", { changes: pendingText(p) }));
-  // A new weekly goal waits until next Monday (week_from), so it gets its own date
+  // A new weekly goal waits until the next week starts (week_from), so it gets its own date
   if ("week_goal" in p) parts.push(t(p.week_goal ? "habit.goal_from" : "habit.goal_off_from",
                                      { date: fmtDate(p.week_from), goal: p.week_goal }));
   const meta = stars(q.weight) + " " + parts.map((p) => `<span>${esc(p)}</span>`).join(" · ");
@@ -544,9 +544,11 @@ function drawRhythm(weeks, wd) {
   const bar = (rate, tip, cls = "") => `<i class="${cls}${rate === null ? " empty" : ""}" style="--h:${rate ?? 0}%" title="${esc(tip)}"></i>`;
   const weekBars = weeks.map((w) =>
     bar(w.rate, `${t("stats.week_of", { date: fmtDate(w.week) })}: ${w.rate === null ? "–" : w.rate + " %"}`)).join("");
-  const dayBars = wd.days.map((d, i) =>
-    `<div>${bar(d.rate, t("stats.weekday_tip", { days: d.days }), i === wd.best ? "best" : "")}
-      <b>${d.rate === null ? "–" : d.rate + "%"}</b><span>${weekdayName(i + 1)}</span></div>`).join("");
+  const dayBars = weekOrder().map((n) => {   // the server counts 0 = Monday, so weekday n is wd.days[n - 1]
+    const d = wd.days[n - 1];
+    return `<div>${bar(d.rate, t("stats.weekday_tip", { days: d.days }), n - 1 === wd.best ? "best" : "")}
+      <b>${d.rate === null ? "–" : d.rate + "%"}</b><span>${weekdayName(n)}</span></div>`;
+  }).join("");
   return `<div class="card wide">
       <h2>${t("stats.rhythm")}</h2>
       <h3>${t("stats.weeks")}</h3>
@@ -558,7 +560,8 @@ function drawRhythm(weeks, wd) {
     </div>`;
 }
 
-// Like on GitHub: one column per week (Monday at the top), one square per day.
+// Like on GitHub: one column per week, one square per day. The server starts the map on the
+// account's first weekday (Monday or Sunday), so that day is at the top of every column.
 // The shade (level 0-4) comes from the server, cut at the quarters of your own active days.
 function drawHeatmap(h) {
   const month = new Intl.DateTimeFormat(LANG, { month: "short" });
@@ -694,6 +697,10 @@ function drawGameSettings() {
     `<option value="${d}" ${d === S.difficulty_tomorrow ? "selected" : ""}>${t("difficulty." + d)}</option>`).join("");
   const hours = Array.from({ length: 16 }, (_, i) => i + 8).map((h) =>
     `<option value="${h}" ${h === S.account.battle_deadline_hour ? "selected" : ""}>${h}:00</option>`).join("");
+  const starts = [0, 6].map((d) =>   // 0 = Monday, 6 = Sunday, like Python's weekday()
+    `<option value="${d}" ${d === (S.week_start_next ?? S.week_start) ? "selected" : ""}>${weekdayName(d === 0 ? 1 : 7)}</option>`).join("");
+  const startPlanned = S.week_start_next !== null
+    ? `<p class="muted">${t("settings.week_start_planned", { date: fmtDate(S.week_start_from), weekday: weekdayName(S.week_start_next === 0 ? 1 : 7) })}</p>` : "";
   const planned = S.difficulty_tomorrow !== S.difficulty
     ? `<p class="muted">${t("settings.difficulty_planned", { now: t("difficulty." + S.difficulty), next: t("difficulty." + S.difficulty_tomorrow) })}</p>` : "";
   return `
@@ -704,6 +711,9 @@ function drawGameSettings() {
       <p class="muted">${t("settings.difficulty_hint")}</p>
       <label class="field-line">${t("settings.battle_deadline")} <select data-setting="battle_deadline">${hours}</select></label>
       <p class="muted">${t("settings.battle_deadline_hint")}</p>
+      <label class="field-line">${t("settings.week_start")} <select data-setting="week_start">${starts}</select></label>
+      ${startPlanned}
+      <p class="muted">${t("settings.week_start_hint")}</p>
     </div>`;
 }
 
@@ -804,11 +814,18 @@ $("#login-form").addEventListener("submit", async (e) => {
 const dialog = $("#new-quest");
 const questForm = $("#quest-form");
 
+// Weekday numbers (1 = Monday … 7 = Sunday) in the order the account's week runs.
+function weekOrder() {
+  return S?.week_start === 6 ? [7, 1, 2, 3, 4, 5, 6] : [1, 2, 3, 4, 5, 6, 7];
+}
+
 // Create the buttons for weekdays, days of the month and months, with names in the current language.
+let rhythmWeekStart;   // the week start the weekday buttons were built for
 function buildRhythmButtons() {
+  rhythmWeekStart = S?.week_start;
   const box = (value, label, checked) =>
     `<label><input type="checkbox" value="${value}" ${checked ? "checked" : ""}><span>${label}</span></label>`;
-  $("#weekdays").innerHTML = [1, 2, 3, 4, 5, 6, 7].map((n) => box(n, weekdayName(n), n <= 5)).join("");
+  $("#weekdays").innerHTML = weekOrder().map((n) => box(n, weekdayName(n), n <= 5)).join("");
   $("#month-days").innerHTML = Array.from({ length: 31 }, (_, i) => box(i + 1, i + 1, i === 0)).join("");
   $("#months").innerHTML = Array.from({ length: 12 }, (_, i) => box(i + 1, monthName(i + 1), true)).join("");
 }
@@ -988,7 +1005,7 @@ document.addEventListener("change", async (e) => {
     return;
   }
   if (el.dataset.setting) {   // day change and time zone; refused (at night) = show the old value again
-    const numbers = ["day_change", "battle_deadline"];   // hours go to the server as numbers
+    const numbers = ["day_change", "battle_deadline", "week_start"];   // hours and weekdays go as numbers
     const value = numbers.includes(el.dataset.setting) ? Number(el.value) : el.value;
     if (!(await run("/api/settings", { [el.dataset.setting]: value }))) draw();
     return;

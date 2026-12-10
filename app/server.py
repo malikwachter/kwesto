@@ -253,6 +253,8 @@ def api_settings(db, uid, now, data, g):
         game.set_battle_deadline(db, uid, data["battle_deadline"])
     if "difficulty" in data:
         game.set_difficulty(db, uid, now, data["difficulty"])
+    if "week_start" in data:
+        game.set_week_start(db, uid, now, data["week_start"])
 
 
 def api_ha_token_new(db, uid, now, data, g):

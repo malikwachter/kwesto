@@ -29,18 +29,18 @@ A habit is tapped instead of checked off, as often as it happens. When creating 
 - A good habit fills the budget but does not count as "planned", so it cannot water down tonight's attacks from missed quests.
 - Habits never count for the profile streak 🔥: one quick tap must not save a day.
 - The ↶ button takes one tap back, but only until the day is closed (like dailies). A deleted habit still counts on the day it is deleted. Pause days leave its streak alone.
-- Habits have no checklist and no rhythm. Only title, weight and weekly goal can be edited (weight from tomorrow, weekly goal from next Monday).
+- Habits have no checklist and no rhythm. Only title, weight and weekly goal can be edited (weight from tomorrow, weekly goal from the next week).
 
 #### Weekly goal
 
-A good habit can get a **weekly goal**: on how many days a week (1 to 6) it should be tapped, e.g. "read 3 days a week". Weeks run Monday to Sunday. For every day, plan it firmly instead (see below).
+A good habit can get a **weekly goal**: on how many days a week (1 to 6) it should be tapped, e.g. "read 3 days a week". Weeks run Monday to Sunday, or Sunday to Saturday (⚙ Settings). For every day, plan it firmly instead (see below).
 
-- **Starts next Monday**, also when it is set or changed: a week that has already begun keeps its goal, so lowering it on Saturday takes nothing away.
+- **Starts with the next week**, also when it is set or changed: a week that has already begun keeps its goal, so lowering it on Saturday takes nothing away.
 - **Only days count:** 5 taps on one day are still 1 day.
 - **Goal reached** (the first tap on the goal-th day): a bonus of half a tap's XP and gold for every goal day (3 days × ★★ = +30 XP, +12 gold), and the habit's streak grows by one **week** 🔥. Taking that tap back takes both back. More days in the week give no second bonus.
-- **Goal missed:** at the settlement of Sunday one boss attack for every missing day, at most **3**, worth as much as a missed quest of the habit's weight. The week streak goes back to 0.
-- **Pause days lower the goal:** with 4 days off only 3 days are left, so a goal of 5 needs just 3. A week that was short only because of pause days leaves the streak as it is (no bonus, no 0). If Sunday is a pause day, the last day before it settles the week, so a paused Sunday is no escape.
-- **Deleting the habit counts the missing days** in that day's battle, it is no escape either. To stop a goal without a cost, set it to 0: the week runs out, and from next Monday there is none. (A habit deleted on a pause day is not settled: that day has no battle.)
+- **Goal missed:** at the settlement of the week's last day one boss attack for every missing day, at most **3**, worth as much as a missed quest of the habit's weight. The week streak goes back to 0.
+- **Pause days lower the goal:** with 4 days off only 3 days are left, so a goal of 5 needs just 3. A week that was short only because of pause days leaves the streak as it is (no bonus, no 0). If the week's last day is a pause day, the last day before it settles the week, so a paused week end is no escape.
+- **Deleting the habit counts the missing days** in that day's battle, it is no escape either. To stop a goal without a cost, set it to 0: the week runs out, and from the next week on there is none. (A habit deleted on a pause day is not settled: that day has no battle.)
 - With a weekly goal the streak counts **weeks** in a row, not days. Switching between "no goal" and a goal starts the streak at 0. The best streak counts when the week is settled.
 - Bad habits have no weekly goal.
 
@@ -206,7 +206,7 @@ With the **x-ray glasses** on your pet, it predicts before **every** boss attack
 
 The page only shows, it changes nothing in the game.
 
-- **Activity map:** the last 53 weeks like on GitHub, one square per day (Monday at the top). The shade counts stars: a done daily or to-do with its weight (★ = 1 to ★★★ = 3), a good habit with its weight for at most 3 taps a day (like its reward). Bad habits never count. A habit's plan counts once, as the tap it is. The four shades are cut at the quarters of your own active days, so a small and a big quest list both show colour. Pause days are striped, today has a gold frame.
+- **Activity map:** the last 53 weeks like on GitHub, one square per day (the first day of the week at the top). The shade counts stars: a done daily or to-do with its weight (★ = 1 to ★★★ = 3), a good habit with its weight for at most 3 taps a day (like its reward). Bad habits never count. A habit's plan counts once, as the tap it is. The four shades are cut at the quarters of your own active days, so a small and a big quest list both show colour. Pause days are striped, today has a gold frame.
 - **Totals:** done in total (dailies, to-dos, good habit taps), quests ever created (deleted ones too), bosses defeated and fled.
 - **Streaks and lives:** your streak now and best, the longest streaks in three separate lists (dailies, good habits, and bad habits with their clean streak ✨ like in the quest list), how long you have been alive (since the start or the last death), your longest life and the number of deaths.
 - **Look back:** the last 7 days, 30 days, 6 months or year, up to **yesterday** (today is not settled yet). Shows the share of due quests done (weighted, pause days left out), stars, active days, bosses defeated, deaths, items found, your best day and your **nemesis**: the quest that attacked you most often in those battles (counted per quest, so a renamed quest stays one). Arrows compare with the same number of days before, but only once that span lies completely after your first game day: empty days before you started are no "bad week".
@@ -232,6 +232,7 @@ The page only shows, it changes nothing in the game.
   | Hardcore | × 2 (a fully missed day kills) | × 1.5 | no healing on good days, 60 % instead of 30 % chance to lose an item when you die |
 
   Easier also pays less, so "easy" is never simply the smart choice. Pay covers quests, habits, streak and weekly goal bonuses and the boss reward. Taking a tick back happens on the same day, so it always takes back exactly what was given.
+- **Week start:** Monday (default) or Sunday, for weekly goals, statistics and the order of the weekday buttons. A change counts from the **next week**, so the running week never changes. Monday and Sunday weeks never fit together, so the week in between is a **bridge week** once: 6 days (Monday to Saturday) when switching to Sunday, 8 days (Sunday to the next Sunday) when switching to Monday. It is a normal week for weekly goals; a goal can't need more days than the week has (6 of 6 in a 6-day week). You can switch back any time, even in the bridge week: that only plans the next bridge week. Statistics show older weeks the way weeks start now (only a picture, nothing is settled again).
 - **Display** (only in this browser, no effect on the game): start page, text size, fewer animations. Animations are also off when the system asks for less motion.
 
 ## Input limits
