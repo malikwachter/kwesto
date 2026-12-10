@@ -54,6 +54,15 @@ input:focus, select:focus { outline: 2px solid var(--gold); }
 /* accent-color: the color the browser uses inside its own parts (calendar, checkboxes).
    The calendar popup itself cannot be styled further, only this color. */
 input, select { accent-color: var(--green); }
+/* The "choose file" button inside a file field: the browser draws it itself, but this standard
+   pseudo-element (Firefox and Chromium alike) lets it look like our grey .btn. */
+input[type="file"] { cursor: pointer; }
+input[type="file"]::file-selector-button {
+  font: inherit; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; font-size: .8rem;
+  background: var(--panel-light); color: var(--text); border: var(--pixel) solid var(--border);
+  box-shadow: 3px 3px 0 var(--border); padding: .35rem .7rem; margin-right: .8rem; cursor: pointer; border-radius: 0;
+}
+input[type="file"]::file-selector-button:active { transform: translate(2px, 2px); box-shadow: 1px 1px 0 var(--border); }
 /* Checkboxes are not text fields: without this they would get "width: 100%" from above
    and push their label to the far side of the line. */
 input[type="checkbox"] { width: 1.3rem; height: 1.3rem; flex: none; padding: 0; margin: 0; cursor: pointer; }
