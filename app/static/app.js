@@ -703,14 +703,12 @@ function drawDisplay() {
   const pages = PAGES.map((p) => `<option value="${p}" ${p === prefs.start ? "selected" : ""}>${t("tab." + p)}</option>`).join("");
   const fonts = FONT_SIZES.map((f) =>
     `<label><input type="radio" name="font" value="${f}" data-pref="font" ${f === prefs.font ? "checked" : ""}><span>${t("settings.font_" + f)}</span></label>`).join("");
-  const themes = THEMES.map((m) =>
-    `<label><input type="radio" name="theme" value="${m}" data-pref="theme" ${m === prefs.theme ? "checked" : ""}><span>${t("settings.theme_" + m)}</span></label>`).join("");
+  const themes = THEMES.map((m) => `<option value="${m}" ${m === prefs.theme ? "selected" : ""}>${t("settings.theme_" + m)}</option>`).join("");
   return `
     <div class="card">
       <h2>${t("settings.display")}</h2>
       <label class="field-line">${t("settings.start_page")} <select data-pref="start">${pages}</select></label>
-      <h3>${t("settings.theme")}</h3>
-      <div class="choice">${themes}</div>
+      <label class="field-line">${t("settings.theme")} <select data-pref="theme">${themes}</select></label>
       <h3>${t("settings.font")}</h3>
       <div class="choice">${fonts}</div>
       <label class="check-line"><input type="checkbox" data-pref="calm" ${prefs.calm ? "checked" : ""}> ${t("settings.calm")}</label>
