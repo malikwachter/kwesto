@@ -61,8 +61,8 @@ Tip for trying things out: press "Close day" in the app and a battle starts righ
 | Environment variable | Meaning |
 |---|---|
 | `KW_PASSWORD` | password of the first account `admin`. Only used on the very first start, while there is no account yet |
-| `KW_HA_TOKEN` | token for Home Assistant (empty = HA API off) |
-| `KW_HA_USER` | whose game Home Assistant sees and changes (account name, default `admin`) |
+| `KW_HA_TOKEN` | shared token for Home Assistant, fallback for the per-account tokens from ⚙ Settings (empty = off) |
+| `KW_HA_USER` | whose game Home Assistant plays with `KW_HA_TOKEN` (account name, default `admin`) |
 | `KW_DATA` | folder for the database (default `data`) |
 | `KW_PORT` | port (default `8080`) |
 | `KW_COOKIE_SECURE` | `1` = login cookie only over HTTPS (default, also sends HSTS), `0` for local tests |
@@ -81,7 +81,7 @@ Tip for trying things out: press "Close day" in the app and a battle starts righ
 |---|---|
 | 1 | Copy the source code to the server (without `data/`) |
 | 2 | Build the image: `podman build -t localhost/kwesto:latest .` |
-| 3 | Create the secrets: `kwesto_password` (your choice), `kwesto_ha_token` (random, only for Home Assistant) |
+| 3 | Create the secrets: `kwesto_password` (your choice), `kwesto_ha_token` (random, optional: each account can also make its own token in ⚙ Settings) |
 | 4 | Create the data folder (path as in `deploy/kwesto.container`), copy the Quadlet to `~/.config/containers/systemd/`, `systemctl --user daemon-reload`, start it |
 | 5 | Put a reverse proxy with HTTPS in front (e.g. Caddy, nginx), health check at `/health` |
 | 6 | Backup: save the SQLite file in `data/` (preferably with the container stopped) |

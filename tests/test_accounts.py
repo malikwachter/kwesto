@@ -4,6 +4,7 @@ import sys
 import tempfile
 import time
 import unittest
+from datetime import datetime
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "app"))
@@ -106,6 +107,30 @@ class TestAccounts(unittest.TestCase):
         self.assertTrue(accounts.session_ok(accounts.get(self.db, uid), key))
         accounts.set_password(self.db, uid, "fresh-start")
         self.assertFalse(accounts.session_ok(accounts.get(self.db, uid), key))
+
+    def test_ha_token(self):
+        uid = accounts.create(self.db, "Anna", "secret123")
+        self.assertEqual(self.error(accounts.new_ha_token, uid, "wrong"), "error.wrong_old_password")
+        token = accounts.new_ha_token(self.db, uid, "secret123")
+        self.assertTrue(token.startswith("kw_") and len(token) > 40)
+        self.assertNotIn(token, accounts.get(self.db, uid)["ha_token"])   # only the hash is stored
+        self.assertIsNone(accounts.get(self.db, uid)["ha_token_used"])
+        found = accounts.find_by_ha_token(self.db, token, datetime(2026, 12, 10, 20, 0))
+        self.assertEqual(found["id"], uid)
+        self.assertEqual(accounts.view(accounts.get(self.db, uid))["ha_token_used"], "2026-12-10 20:00")
+        for wrong in ("kw_wrong", token + "x", None, 42, ""):
+            self.assertIsNone(accounts.find_by_ha_token(self.db, wrong))
+        second = accounts.new_ha_token(self.db, uid, "secret123")   # a new one: the old one stops working
+        self.assertIsNone(accounts.find_by_ha_token(self.db, token))
+        accounts.delete_ha_token(self.db, uid)
+        self.assertIsNone(accounts.find_by_ha_token(self.db, second))
+        self.assertFalse(accounts.view(accounts.get(self.db, uid))["ha_token"])
+
+    def test_new_password_deletes_ha_token(self):
+        uid = accounts.create(self.db, "Anna", "secret123")
+        token = accounts.new_ha_token(self.db, uid, "secret123")
+        accounts.set_password(self.db, uid, "fresh-start")   # also the own change goes through here
+        self.assertIsNone(accounts.find_by_ha_token(self.db, token))
 
     def test_last_admin_stays(self):
         admin = accounts.ensure_first_admin(self.db, "test")

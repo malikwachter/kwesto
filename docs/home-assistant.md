@@ -1,7 +1,9 @@
 # Kwesto and Home Assistant
 
-Home Assistant talks to Kwesto via three addresses. Authentication uses the token from the environment variable `KW_HA_TOKEN` (if it is empty, the HA interface is off). Home Assistant plays the game of the account named in `KW_HA_USER` (default `admin`):
-header `Authorization: Bearer <token>`.
+Home Assistant talks to Kwesto via three addresses, with the header `Authorization: Bearer <token>`. There are two kinds of token:
+
+- **Per account (recommended):** in Kwesto under ⚙ Settings → Home Assistant → "Create token". It starts with `kw_` and is shown only once. Home Assistant then plays the game of exactly that account. A new password deletes the token, so you have to make a new one.
+- **Shared fallback:** the environment variable `KW_HA_TOKEN` on the server. Home Assistant then plays the game of the account named in `KW_HA_USER` (default `admin`). Leave it empty if you only use per-account tokens.
 
 | Address | Method | Purpose |
 |---|---|---|
@@ -27,7 +29,7 @@ Every call to `/api/ha/status` also settles past days and starts due auto battle
 
 ## Configuration (example)
 
-`secrets.yaml` in HA (the token only lives there and in `KW_HA_TOKEN` on the server):
+`secrets.yaml` in HA (the token only lives there; the server keeps only its hash, or `KW_HA_TOKEN`):
 
 ```yaml
 kwesto_auth: "Bearer YOUR_TOKEN_HERE"

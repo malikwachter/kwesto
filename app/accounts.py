@@ -27,6 +27,8 @@ NAME_PATTERN = r"[A-Za-z0-9_.-]{1,30}"    # only plain letters: "аdmin" with a 
 PASSWORD_MIN = 8
 PASSWORD_MAX = 256                        # long passphrases are welcome, endless ones are not
 SCRYPT = {"n": 2**14, "r": 8, "p": 1}     # how much work one hash costs: slows down guessing
+HA_TOKEN_BYTES = 32                       # random bytes in a Home Assistant token: far too many to guess
+HA_TOKEN_PREFIX = "kw_"                   # makes the token recognisable (in HA's config, in a leak scanner)
 
 
 # ---------------------------------------------------------------------------
@@ -143,7 +145,8 @@ def set_password(db, uid, password):
     that was logged in into this account has to log in again."""
     get_or_fail(db, uid)
     check_new_password(password)
-    db.execute("UPDATE accounts SET password = ?, session_key = ? WHERE id = ?",
+    # The Home Assistant token goes too: a new password means "every way in is new".
+    db.execute("UPDATE accounts SET password = ?, session_key = ?, ha_token = NULL, ha_token_used = NULL WHERE id = ?",
                (hash_password(password), new_session_key(), uid))
     db.commit()
 
@@ -153,6 +156,46 @@ def change_own_password(db, uid, old, new):
     if not password_ok(str(old or ""), get_or_fail(db, uid)["password"]):
         raise GameError("error.wrong_old_password")
     set_password(db, uid, new)
+
+
+# ---------------------------------------------------------------------------
+# Home Assistant token (one per account)
+# ---------------------------------------------------------------------------
+def ha_token_hash(token):
+    """sha256 is enough here (passwords need the slow scrypt): the token is long and random,
+    so there is nothing to guess even with a fast hash. And fast matters: HA asks often."""
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+def new_ha_token(db, uid, password):
+    """Creates a new token (the old one stops working) and returns it. It is shown only this once:
+    only its hash is stored. The password is asked for, so a stolen cookie can't make itself
+    a lasting way in."""
+    if not password_ok(str(password or ""), get_or_fail(db, uid)["password"]):
+        raise GameError("error.wrong_old_password")
+    token = HA_TOKEN_PREFIX + secrets.token_urlsafe(HA_TOKEN_BYTES)
+    db.execute("UPDATE accounts SET ha_token = ?, ha_token_used = NULL WHERE id = ?", (ha_token_hash(token), uid))
+    db.commit()
+    return token
+
+
+def delete_ha_token(db, uid):
+    db.execute("UPDATE accounts SET ha_token = NULL, ha_token_used = NULL WHERE id = ?", (uid,))
+    db.commit()
+
+
+def find_by_ha_token(db, token, when=None):
+    """The account this token belongs to, or None. Also notes when it was used (to the minute,
+    real time), so the owner can see whether HA is connected, or someone else uses the token."""
+    if not isinstance(token, str) or not token.startswith(HA_TOKEN_PREFIX):
+        return None
+    account = db.execute("SELECT * FROM accounts WHERE ha_token = ?", (ha_token_hash(token),)).fetchone()
+    if account:
+        used = (when or datetime.now()).strftime("%Y-%m-%d %H:%M")
+        if account["ha_token_used"] != used:   # HA may ask every few seconds: write once per minute at most
+            db.execute("UPDATE accounts SET ha_token_used = ? WHERE id = ?", (used, account["id"]))
+            db.commit()
+    return account
 
 
 def set_role(db, uid, role):
@@ -188,7 +231,8 @@ def overview(db):
 def view(account):
     """What the app may know about the logged-in account."""
     return {"name": account["name"], "role": account["role"], "language": account["language"],
-            "test_account": bool(account["test_account"]), "on_leaderboard": bool(account["on_leaderboard"])}
+            "test_account": bool(account["test_account"]), "on_leaderboard": bool(account["on_leaderboard"]),
+            "ha_token": bool(account["ha_token"]), "ha_token_used": account["ha_token_used"]}
 
 
 def now(account):

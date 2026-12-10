@@ -177,6 +177,7 @@ With the **x-ray glasses** on your pet, it predicts before **every** boss attack
 - After 5 wrong passwords in a row for one name, that name is locked for 5 minutes (even the right password waits). A right password clears the count. Every wrong attempt also waits 1.5 seconds.
 - New account names only use plain letters, digits and `_ . -`. Older accounts with other letters keep working.
 - Account names cannot be changed (the name is the login and the link for Home Assistant, `KW_HA_USER`).
+- **Home Assistant token:** everyone can make one token for their own account in ⚙ Settings (the password is asked for, so a stolen login cookie can't make itself a lasting way in). It is shown only once; the server keeps only a fingerprint (hash). A new token replaces the old one. A new password, deleting the token or deleting the account ends it. The settings show when Home Assistant last used it, so you notice if someone else does.
 - On the very first start there is one account, `admin`, with the password from `KW_PASSWORD`. A game from before accounts existed belongs to it.
 - Recommendation: use the admin account only to manage and test. Play with your own user account, so the dev tools never tempt you. The app is meant for people who struggle with discipline, so don't rely on it.
 

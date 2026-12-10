@@ -12,8 +12,8 @@ The game rules live in game.py, accounts in accounts.py.
 
 Settings via environment variables:
   KW_PASSWORD       password of the first account "admin", only used while no account exists yet
-  KW_HA_TOKEN       token for Home Assistant (empty = HA API off)
-  KW_HA_USER        whose game Home Assistant sees and changes (account name, default: admin)
+  KW_HA_TOKEN       shared token for Home Assistant, fallback for the per-account tokens made in ⚙ (empty = off)
+  KW_HA_USER        whose game Home Assistant plays with KW_HA_TOKEN (account name, default: admin)
   KW_DATA           folder for the database (default: data)
   KW_PORT           port (default: 8080)
   KW_COOKIE_SECURE  1 = cookie only over HTTPS (default), 0 for local tests
@@ -246,6 +246,15 @@ def api_settings(db, uid, now, data, g):
         accounts.set_leaderboard(db, uid, data["leaderboard"])
 
 
+def api_ha_token_new(db, uid, now, data, g):
+    """A new Home Assistant token for the own account. The answer is the only time it is ever shown."""
+    return {"token": accounts.new_ha_token(db, uid, data.get("password"))}
+
+
+def api_ha_token_delete(db, uid, now, data, g):
+    accounts.delete_ha_token(db, uid)
+
+
 def api_accounts(db, uid, now, data, g):
     return {"accounts": accounts.overview(db)}
 
@@ -309,9 +318,11 @@ def api_ha_complete(db, uid, now, data, g):
 #   "app"    any logged-in account
 #   "tester" logged-in accounts with the role tester or admin (dev mode)
 #   "admin"  logged-in accounts with the role admin
-#   "ha"     Home Assistant with its token (plays the game of KW_HA_USER)
+#   "ha"     Home Assistant with a token (plays the game of the token's account, or KW_HA_USER)
 ROUTES = [
     ("POST", r"/api/settings", api_settings, "app"),
+    ("POST", r"/api/ha-token", api_ha_token_new, "app"),
+    ("POST", r"/api/ha-token/delete", api_ha_token_delete, "app"),
     ("GET", r"/api/accounts", api_accounts, "admin"),
     ("POST", r"/api/accounts", api_account_new, "admin"),
     ("POST", r"/api/accounts/(\d{1,18})/role", api_account_role, "admin"),
@@ -431,9 +442,22 @@ class Handler(BaseHTTPRequestHandler):
                 return session_account(DB, value)
         return None
 
-    def ha_allowed(self):
+    def ha_account(self):
+        """Whose game Home Assistant plays: the account whose own token it sends (made in ⚙),
+        or else, with the old shared KW_HA_TOKEN, the account KW_HA_USER. Call it inside the LOCK.
+        Returns (account, error key); exactly one of them is None."""
         header = self.headers.get("Authorization") or ""
-        return bool(HA_TOKEN) and hmac.compare_digest(header, f"Bearer {HA_TOKEN}")
+        token = header.removeprefix("Bearer ")
+        account = accounts.find_by_ha_token(DB, token)
+        if account:
+            return account, None
+        if not (HA_TOKEN and hmac.compare_digest(header, f"Bearer {HA_TOKEN}")):
+            return None, "error.bad_token"
+        account = accounts.find(DB, HA_USER)
+        if not account:
+            log.error("home assistant: account %r from KW_HA_USER does not exist", HA_USER)
+            return None, "error.ha_user_missing"
+        return account, None
 
     # --- Dispatching ---
     def handle_request(self, method):
@@ -483,15 +507,14 @@ class Handler(BaseHTTPRequestHandler):
             # a while to send it, and nobody else should have to wait for that.
             data = self.read_json() if method == "POST" else {}
             with database_turn():
-                # Whose game is it? For the app: the account from the cookie. For HA: KW_HA_USER.
+                # Whose game is it? For the app: the account from the cookie. For HA: see ha_account().
                 if who == "ha":
-                    if not self.ha_allowed():
+                    account, problem = self.ha_account()
+                    if problem == "error.bad_token":
                         log.warning("home assistant: wrong or missing token, path=%r ip=%s", path[:200], self.client_ip())
-                        return self.error(401, "error.bad_token")
-                    account = accounts.find(DB, HA_USER)
-                    if not account:
-                        log.error("home assistant: account %r from KW_HA_USER does not exist", HA_USER)
-                        return self.error(400, "error.ha_user_missing", name=HA_USER)
+                        return self.error(401, problem)
+                    if problem:
+                        return self.error(400, problem, name=HA_USER)
                 else:
                     account = self.logged_in()   # None if the account no longer exists or the key changed
                     if not account:
@@ -574,7 +597,7 @@ def main():
     if not uids:
         log.warning("no account yet and KW_PASSWORD is not set, nobody can log in")
     if not HA_TOKEN:
-        log.info("KW_HA_TOKEN is not set, the Home Assistant API is off")
+        log.info("KW_HA_TOKEN is not set: Home Assistant only works with the tokens made in the accounts")
     elif len(HA_TOKEN) < HA_TOKEN_MIN:
         log.warning("KW_HA_TOKEN is shorter than %d characters: easy to guess, better use a long random one",
                     HA_TOKEN_MIN)

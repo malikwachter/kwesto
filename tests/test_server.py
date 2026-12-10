@@ -100,6 +100,18 @@ class TestServer(unittest.TestCase):
         status, body, _ = self.request("/api/ha/status", headers=ha)
         self.assertIn("streak", json.loads(body))
 
+    def test_4_home_assistant_own_token(self):
+        self.log_in()
+        self.assertEqual(self.request("/api/ha-token", {"password": "wrong"})[0], 400)
+        token = json.loads(self.request("/api/ha-token", {"password": "test"})[1])["token"]
+        type(self).cookie = None   # HA has no cookie, only the token
+        self.assertEqual(self.request("/api/ha/status", headers={"Authorization": f"Bearer {token}"})[0], 200)
+        self.log_in()
+        self.assertTrue(json.loads(self.request("/api/state")[1])["account"]["ha_token_used"])
+        self.assertEqual(self.request("/api/ha-token/delete", {})[0], 200)
+        type(self).cookie = None
+        self.assertEqual(self.request("/api/ha/status", headers={"Authorization": f"Bearer {token}"})[0], 401)
+
     def test_5_files(self):
         for path, content_type in [("/", "text/html"), ("/app.js", "javascript"), ("/i18n.js", "javascript"),
                                    ("/manifest.webmanifest", "manifest"), ("/icons/icon-192.png", "image/png"),
@@ -120,7 +132,7 @@ class TestServer(unittest.TestCase):
         self.log_in("anna", "secret123")
         state = json.loads(self.request("/api/state")[1])
         self.assertEqual(state["account"], {"name": "anna", "role": "user", "language": None, "test_account": False,
-                                            "on_leaderboard": True})
+                                            "on_leaderboard": True, "ha_token": False, "ha_token_used": None})
         self.assertIsNone(state["dev"])
         status, body, _ = self.request("/api/dev/enable", {})
         self.assertEqual((status, json.loads(body)["error"]), (403, "error.tester_only"))

@@ -20,7 +20,9 @@ CREATE TABLE IF NOT EXISTS accounts (
     test_account INTEGER NOT NULL DEFAULT 0,       -- 1 = dev mode was switched on (for good)
     time_offset  INTEGER NOT NULL DEFAULT 0,       -- dev mode: minutes this account's clock runs ahead
     session_key  TEXT NOT NULL DEFAULT '',         -- random, part of every login cookie; new key = old cookies die
-    on_leaderboard INTEGER NOT NULL DEFAULT 1      -- 0 = hidden from the other players' leaderboard
+    on_leaderboard INTEGER NOT NULL DEFAULT 1,     -- 0 = hidden from the other players' leaderboard
+    ha_token      TEXT UNIQUE,                     -- sha256 of the account's Home Assistant token, NULL = none
+    ha_token_used TEXT                             -- when Home Assistant last used it ("2026-12-10 20:00")
 );
 
 -- One row per account: the hero.
@@ -238,6 +240,12 @@ def upgrade(db):
     # 2026-12: statistics page. Everybody starts visible on the leaderboard (they can hide in the settings).
     if "on_leaderboard" not in columns(db, "accounts"):
         db.execute("ALTER TABLE accounts ADD COLUMN on_leaderboard INTEGER NOT NULL DEFAULT 1")
+    # 2026-12: a Home Assistant token per account. Empty (NULL) = no token, so old rows need nothing.
+    # (SQLite cannot add a UNIQUE column, so old databases get a unique index instead.)
+    if "ha_token" not in columns(db, "accounts"):
+        db.execute("ALTER TABLE accounts ADD COLUMN ha_token TEXT")
+        db.execute("ALTER TABLE accounts ADD COLUMN ha_token_used TEXT")
+        db.execute("CREATE UNIQUE INDEX IF NOT EXISTS accounts_ha_token ON accounts (ha_token)")
     if not db.execute("SELECT 1 FROM discoveries LIMIT 1").fetchone():
         backfill_discoveries(db)
     db.commit()

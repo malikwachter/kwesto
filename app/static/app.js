@@ -79,6 +79,7 @@ function ask(text, { level = "warn", value = null, maxLength = 30 } = {}) {
   box.showModal();
   // Danger: the cursor starts on "Cancel", so a quick Enter never does the irreversible thing.
   (value !== null ? input : level === "danger" ? $("#ask-cancel") : $("#ask-ok")).focus();
+  if (value) input.select();   // a value to copy (e.g. a token) is selected right away
   return new Promise((resolve) => box.addEventListener("close", () => {
     const ok = box.returnValue === "ok";   // Esc and "Cancel" leave returnValue empty
     resolve(value === null ? ok : (ok && input.value.trim()) || null);
@@ -587,8 +588,28 @@ function drawSettings() {
         <button class="btn">${t("save")}</button>
       </form>
     </div>
+    ${drawHaToken()}
     ${S.account.role !== "user" ? drawDev() : ""}
     ${S.account.role === "admin" ? drawAccounts() : ""}`;
+}
+
+// Home Assistant token of the own account. The server only knows its hash, so the token itself
+// is shown once, right after it was made; here we only show whether there is one and when HA last used it.
+function drawHaToken() {
+  const a = S.account;
+  const status = !a.ha_token ? t("settings.ha_none")
+    : a.ha_token_used ? t("settings.ha_used", { when: a.ha_token_used }) : t("settings.ha_never_used");
+  return `
+    <div class="card">
+      <h2>${t("settings.ha")}</h2>
+      <p>${esc(status)}</p>
+      <form id="ha-token-form">
+        <input name="password" type="password" placeholder="${t("settings.old_password")}" required maxlength="256" autocomplete="current-password">
+        <p class="muted">${t(a.ha_token ? "settings.ha_renew_hint" : "settings.ha_hint")}</p>
+        <button class="btn">${t(a.ha_token ? "settings.ha_renew" : "settings.ha_create")}</button>
+        ${a.ha_token ? `<button type="button" class="btn red" data-action="ha-token-delete">${t("settings.ha_delete")}</button>` : ""}
+      </form>
+    </div>`;
 }
 
 // Only for testers and admins. Before switching on: a warning and one button.
@@ -828,6 +849,11 @@ document.addEventListener("submit", async (e) => {
       toast(t("settings.account_created"));
     }
   }
+  if (e.target.id === "ha-token-form") {
+    e.preventDefault();
+    const r = await run("/api/ha-token", { password: e.target.password.value });
+    if (r) await ask(t("settings.ha_show"), { level: "info", value: r.token, maxLength: 100 });
+  }
   if (e.target.id === "password-form") {
     e.preventDefault();
     if (await run("/api/password", { old: e.target.old.value, new: e.target.new.value })) {
@@ -914,6 +940,9 @@ document.addEventListener("click", async (e) => {
       break;
     case "dev-reset":
       if (await ask(t("confirm.dev_reset"), { level: "danger" })) await run("/api/dev/reset");
+      break;
+    case "ha-token-delete":
+      if (await ask(t("confirm.ha_token_delete"), { level: "danger" })) await run("/api/ha-token/delete");
       break;
     case "logout": await api("/api/logout", {}); showLogin(); break;
     case "board-sort": boardSort = id; drawStats(); break;
