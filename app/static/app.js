@@ -354,9 +354,13 @@ function drawHero() {
   const p = S.player, pt = S.pet;
   const item = byId(S.inventory, selectedItem);
   $("#page-hero").innerHTML = `
-    <div class="card">
-      <h2>${t("hero.title", { level: p.level })}</h2>
-      <p>${t("hero.stats", { attack: p.attack, protection: p.protection, best: p.best_streak })}</p>
+    <div class="card hero-card">
+      <!-- The stage: a big hero. Later, worn items and looks can be stacked on top of it here. -->
+      <div class="hero-stage">${sprite("hero", 8)}</div>
+      <div>
+        <h2>${t("hero.title", { level: p.level })}</h2>
+        <p>${t("hero.stats", { attack: p.attack, protection: p.protection, best: p.best_streak })}</p>
+      </div>
     </div>
     <div class="card">
       <h2>${t("pet.title")}</h2>

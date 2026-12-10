@@ -262,6 +262,14 @@ dialog .card { display: grid; gap: .8rem; margin: 0; }
 
 .pet { display: grid; grid-template-columns: auto 1fr; gap: .3rem 1rem; align-items: center; }
 .pet .px { grid-row: span 4; }
+/* Hero page: the big hero on a small dark stage */
+.hero-card { display: grid; grid-template-columns: auto 1fr; gap: 1rem 1.2rem; align-items: center; }
+.hero-stage {
+  position: relative;   /* so later item layers can lie exactly on top of the hero */
+  background: var(--night); border: var(--pixel) solid var(--border); box-shadow: var(--shadow); padding: 12px;
+}
+.hero-stage .px { width: 96px; height: auto; }
+@media (min-width: 1000px) { .hero-stage .px { width: 128px; } }
 .sad { color: var(--purple); }
 
 /* Shop */
