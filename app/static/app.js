@@ -139,7 +139,7 @@ let doneOpen = false;         // the folded done quests stay open while you work
 function loadPrefs() {
   let saved = {};
   try { saved = JSON.parse(localStorage.getItem(PREFS_STORAGE)) || {}; } catch { /* blocked or broken: defaults */ }
-  return { start: "quests", font: "normal", calm: false, rail: false, done: "normal", confirm_delete: true, ...saved };
+  return { start: "quests", font: "normal", calm: false, rail: false, done: "fold", confirm_delete: true, ...saved };
 }
 
 function cachePrefs() {
@@ -654,20 +654,18 @@ function drawBoard(rows) {
 function drawSettings() {
   const langButtons = Object.entries(LANGUAGES).map(([code, name]) =>
     `<label><input type="radio" name="lang" value="${code}" data-action="language" ${code === LANG ? "checked" : ""}><span>${name}</span></label>`).join("");
-  const group = (key) => `<h2 class="group-title">${t("settings.group_" + key)}</h2>`;
+  // The heading and the group's first card in one box: the columns never split them apart.
+  const group = (key, first) => `<div><h2 class="group-title">${t("settings.group_" + key)}</h2>${first}</div>`;
   const admin = S.account.role !== "user";
   $("#page-settings").innerHTML = `
-    ${group("game")}
-    ${drawGameSettings()}
+    ${group("game", drawGameSettings())}
     ${drawClock()}
-    ${group("display")}
-    <div class="card">
+    ${group("display", `<div class="card">
       <h2>${t("settings.language")}</h2>
       <div class="choice">${langButtons}</div>
-    </div>
+    </div>`)}
     ${drawDisplay()}
-    ${group("account")}
-    <div class="card">
+    ${group("account", `<div class="card">
       <h2>${t("settings.account")}</h2>
       <p>${esc(t("settings.logged_in_as", { name: S.account.name, role: t("role." + S.account.role) }))}</p>
       <label class="check-line"><input type="checkbox" data-action="leaderboard" ${S.account.test_account ? "disabled"
@@ -682,11 +680,9 @@ function drawSettings() {
         <p class="muted">${t("settings.password_logout_hint")}</p>
         <button class="btn">${t("save")}</button>
       </form>
-    </div>
-    ${group("connections")}
-    ${drawHaToken()}
-    ${admin ? group("admin") : ""}
-    ${admin ? drawDev() : ""}
+    </div>`)}
+    ${group("connections", drawHaToken())}
+    ${admin ? group("admin", drawDev()) : ""}
     ${S.account.role === "admin" ? drawAccounts() : ""}`;
 }
 

@@ -39,7 +39,7 @@ PREFS = {
     "font": ("normal", "small", "large"),
     "calm": (False, True),             # fewer animations
     "rail": (False, True),             # desktop sidebar folded to icons
-    "done": ("normal", "end", "fold"),  # done quests: where they are / at the end / folded behind one line
+    "done": ("fold", "normal", "end"),  # done quests: folded behind one line / where they are / at the end
     "confirm_delete": (True, False),   # ask before deleting a quest
 }
 
