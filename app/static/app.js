@@ -560,7 +560,7 @@ function drawBoard(rows) {
       <h2>${t("stats.leaderboard")}</h2>
       ${others ? `<div class="board-scroll"><table class="board"><thead><tr><th>#</th><th>${t("stats.col_name")}</th>${head}</tr></thead>
         <tbody>${body}</tbody></table></div>` : `<p class="muted">${t("stats.board_alone")}</p>`}
-      <p class="muted">${t(S.account.on_leaderboard ? "stats.board_hint" : "stats.board_hidden", { days: 30 })}</p>
+      <p class="muted">${t(S.account.test_account ? "stats.board_test" : S.account.on_leaderboard ? "stats.board_hint" : "stats.board_hidden", { days: 30 })}</p>
     </div>`;
 }
 
@@ -577,8 +577,10 @@ function drawSettings() {
     <div class="card">
       <h2>${t("settings.account")}</h2>
       <p>${esc(t("settings.logged_in_as", { name: S.account.name, role: t("role." + S.account.role) }))}</p>
-      <label class="check-line"><input type="checkbox" data-action="leaderboard" ${S.account.on_leaderboard ? "checked" : ""}>
+      <label class="check-line"><input type="checkbox" data-action="leaderboard" ${S.account.test_account ? "disabled"
+        : S.account.on_leaderboard ? "checked" : ""}>
         ${t("settings.leaderboard")}</label>
+      ${S.account.test_account ? `<p class="muted">${t("settings.leaderboard_test")}</p>` : ""}
       <button class="btn grey" data-action="logout">${t("logout")}</button>
       <form id="password-form">
         <h3>${t("settings.change_password")}</h3>

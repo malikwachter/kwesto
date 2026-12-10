@@ -91,7 +91,9 @@ const STRINGS = {
     "stats.board_alone": "No other players yet.",
     "stats.board_hint": "Only names and numbers are shown, never quests. Test accounts are left out. You can hide yourself in the settings.",
     "stats.board_hidden": "You are hidden from the others' leaderboard (settings).",
+    "stats.board_test": "This is a test account: the others don't see you on their leaderboard.",
     "settings.leaderboard": "Show me on the leaderboard",
+    "settings.leaderboard_test": "Test accounts never appear on the leaderboard.",
     "tab.settings": "Settings",
 
     // Settings page
@@ -542,7 +544,9 @@ const STRINGS = {
     "stats.board_alone": "Noch keine anderen Spieler.",
     "stats.board_hint": "Gezeigt werden nur Namen und Zahlen, nie Quests. Testkonten fehlen. In den Optionen kannst du dich ausblenden.",
     "stats.board_hidden": "Du bist in der Rangliste der anderen ausgeblendet (Optionen).",
+    "stats.board_test": "Das ist ein Testkonto: Die anderen sehen dich nicht in ihrer Rangliste.",
     "settings.leaderboard": "Mich in der Rangliste zeigen",
+    "settings.leaderboard_test": "Testkonten erscheinen nie in der Rangliste.",
     "tab.settings": "Optionen",
 
     "settings.language": "Sprache",

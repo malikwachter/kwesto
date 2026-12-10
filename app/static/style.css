@@ -53,6 +53,8 @@ input, select { accent-color: var(--green); }
    and push their label to the far side of the line. */
 input[type="checkbox"] { width: 1.3rem; height: 1.3rem; flex: none; padding: 0; margin: 0; cursor: pointer; }
 .check-line { cursor: pointer; }
+.check-line:has(input:disabled) { opacity: .45; cursor: default; }   /* greyed out like a disabled button */
+input[type="checkbox"]:disabled { cursor: default; }
 
 /* Dropdown lists in pixel look. "base-select" lets CSS style the open list too.
    Only newer Chromium knows it; other browsers skip this block and show their normal list. */
