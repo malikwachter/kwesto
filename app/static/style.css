@@ -54,6 +54,11 @@ input:focus, select:focus { outline: 2px solid var(--gold); }
 /* accent-color: the color the browser uses inside its own parts (calendar, checkboxes).
    The calendar popup itself cannot be styled further, only this color. */
 input, select { accent-color: var(--green); }
+/* The open list of a dropdown is drawn by the browser. Firefox (and Chromium on Linux) take colors
+   for its entries: night blue, the chosen one emerald. The list's frame itself can't be styled. */
+select { color-scheme: dark; }   /* dark scrollbar inside the list */
+select option { background: var(--night); color: var(--text); }
+select option:checked, select option:hover { background: var(--green); color: var(--border); }
 /* The "choose file" button inside a file field: the browser draws it itself, but this standard
    pseudo-element (Firefox and Chromium alike) lets it look like our grey .btn. */
 input[type="file"] { cursor: pointer; }
