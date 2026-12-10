@@ -13,9 +13,11 @@ import hashlib
 import hmac
 import re
 import secrets
+import zoneinfo
 from datetime import datetime, timedelta
 
 from db import delete_game
+import game
 from game import GameError
 
 # ---------------------------------------------------------------------------
@@ -232,13 +234,27 @@ def view(account):
     """What the app may know about the logged-in account."""
     return {"name": account["name"], "role": account["role"], "language": account["language"],
             "test_account": bool(account["test_account"]), "on_leaderboard": bool(account["on_leaderboard"]),
-            "ha_token": bool(account["ha_token"]), "ha_token_used": account["ha_token_used"]}
+            "ha_token": bool(account["ha_token"]), "ha_token_used": account["ha_token_used"],
+            "day_change_hour": account["day_change_hour"], "timezone": account["timezone"]}
+
+
+def clock(zone):
+    """The wall-clock time in a time zone, without the zone attached ("naive"), like every time in the
+    database. Empty zone = the server's own clock (a container often runs on UTC)."""
+    if not zone:
+        return datetime.now()
+    return datetime.now(zoneinfo.ZoneInfo(zone)).replace(tzinfo=None)
 
 
 def now(account):
-    """The account's game time: the real time plus the dev mode's time travel (0 for normal accounts).
-    Every request uses this instead of datetime.now(), so time travel reaches every rule."""
-    return datetime.now() + timedelta(minutes=account["time_offset"])
+    """The account's game time: its time zone's clock plus the dev mode's time travel (0 for normal
+    accounts). Every request uses this instead of datetime.now(), so both reach every rule."""
+    return clock(account["timezone"]) + timedelta(minutes=account["time_offset"])
+
+
+def time_zones():
+    """All zones the server knows (from the system or Python's tzdata). Sorted for the settings list."""
+    return sorted(zoneinfo.available_timezones())
 
 
 # ---------------------------------------------------------------------------
@@ -256,4 +272,15 @@ def set_language(db, uid, language):
     if language not in LANGUAGES:
         raise GameError("error.bad_language")
     db.execute("UPDATE accounts SET language = ? WHERE id = ?", (language, uid))
+    db.commit()
+
+
+def set_timezone(db, uid, zone):
+    """Like the day change: only while the game day stays the same (see game.keep_game_day)."""
+    if zone != "" and (not isinstance(zone, str) or zone not in zoneinfo.available_timezones()):
+        raise GameError("error.bad_timezone")
+    account = get(db, uid)
+    hour = account["day_change_hour"]
+    game.keep_game_day((now(account), hour), (now(dict(account) | {"timezone": zone}), hour))
+    db.execute("UPDATE accounts SET timezone = ? WHERE id = ?", (zone, uid))
     db.commit()

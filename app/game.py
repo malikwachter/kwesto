@@ -29,7 +29,8 @@ from items import BOSSES, DROP_TABLES, ITEMS, PETS, START_ITEMS, STREAK_MILESTON
 # ---------------------------------------------------------------------------
 # Tuning knobs: make the game easier or harder here.
 # ---------------------------------------------------------------------------
-DAY_CHANGE_HOUR = 4             # the game day ends at 4:00 at night
+DAY_CHANGE_HOUR = 4             # the game day ends at 4:00 at night (default, each account can pick its own …)
+DAY_CHANGE_HOURS = range(0, 7)  # … between midnight and 6:00; later would leave too little time before the battle deadline
 BATTLE_DEADLINE_HOUR = 12       # fight yourself until 12:00 the next day, otherwise auto battle
 HP_MAX = 100
 DAMAGE_FULL_MISSED_DAY = 0.6    # a completely missed day costs 60 % HP
@@ -100,9 +101,36 @@ def msg(key, **params):
 # ---------------------------------------------------------------------------
 # Small helpers
 # ---------------------------------------------------------------------------
-def game_day(now):
-    """Which game day is it? Before 4:00 it is still the previous day."""
-    return (now - timedelta(hours=DAY_CHANGE_HOUR)).date()
+def game_day(now, hour=DAY_CHANGE_HOUR):
+    """Which game day is it? Before the day change (4:00 by default) it is still the previous day."""
+    return (now - timedelta(hours=hour)).date()
+
+
+def day_change_hour(db, uid):
+    """The hour at which this account's game day ends (its own setting)."""
+    row = db.execute("SELECT day_change_hour FROM accounts WHERE id = ?", (uid,)).fetchone()
+    return row["day_change_hour"] if row else DAY_CHANGE_HOUR
+
+
+def today_of(db, uid, now):
+    """Today's game day for this account. Every rule asks this instead of game_day(now)."""
+    return game_day(now, day_change_hour(db, uid))
+
+
+def keep_game_day(before, after):
+    """A clock setting (day change, time zone) may only change while it keeps the game day.
+    before/after are (now, day change hour). Otherwise a day would be skipped (and settled
+    at once) or a settled day would come back and could be fought or ticked twice."""
+    if game_day(*before) != game_day(*after):
+        raise GameError("error.clock_night")
+
+
+def set_day_change(db, uid, now, hour):
+    if type(hour) is not int or hour not in DAY_CHANGE_HOURS:   # bool is an int too, so no isinstance
+        raise GameError("error.invalid_input")
+    keep_game_day((now, day_change_hour(db, uid)), (now, hour))
+    db.execute("UPDATE accounts SET day_change_hour = ? WHERE id = ?", (hour, uid))
+    db.commit()
 
 
 def day_plus(day_text, days):
@@ -178,7 +206,7 @@ def create_if_new(db, uid, now):
     """On the very first start: create the player and the starting equipment."""
     if player(db, uid):
         return
-    yesterday = (game_day(now) - timedelta(days=1)).isoformat()
+    yesterday = (today_of(db, uid, now) - timedelta(days=1)).isoformat()
     db.execute("INSERT INTO player (user_id, settled_until) VALUES (?, ?)", (uid, yesterday))
     for item, equipped in START_ITEMS:
         add_item(db, uid, now, item, equipped)
@@ -260,7 +288,7 @@ def add_item(db, uid, now, key, equipped=False):
     """Every item comes into the inventory through here (start, drop, shop, dev mode),
     so the logbook never misses a first find."""
     db.execute("INSERT INTO inventory (user_id, item, equipped) VALUES (?, ?, ?)", (uid, key, int(equipped)))
-    discover(db, uid, "item", key, game_day(now).isoformat())
+    discover(db, uid, "item", key, today_of(db, uid, now).isoformat())
 
 
 def discover(db, uid, kind, key, day):
@@ -349,7 +377,7 @@ def add_quest(db, uid, now, title, kind, weight=2, rhythm_expr="* * *", due=None
     they count and cause damage when missed. Habits are good or bad (`bad`) and are tapped, not checked.
     With `habit_id` the daily becomes the firm plan of that habit (see plan_parent).
     A good habit can get a `week_goal`; it starts next Monday (see clean_week_goal)."""
-    today = game_day(now).isoformat()
+    today = today_of(db, uid, now).isoformat()
     if habit_id is not None:
         parent = plan_parent(db, uid, today, habit_id)
         kind, title, weight, checklist = "daily", parent["title"], parent["weight"], None
@@ -435,7 +463,7 @@ def is_done(db, quest, day):
 def check_quest(db, uid, now, quest_id, done=None):
     """Checks a quest off or takes the check mark back. done=True/False forces a state
     (for Home Assistant, so calling it twice does no harm)."""
-    today = game_day(now).isoformat()
+    today = today_of(db, uid, now).isoformat()
     q = own_quest(db, uid, quest_id)
     if q["kind"] == "habit":
         raise GameError("error.habit_tap")   # habits are tapped (tap_habit), not checked off
@@ -447,7 +475,7 @@ def check_quest(db, uid, now, quest_id, done=None):
     bonus_xp = bonus_gold = 0
     if q["kind"] == "daily":
         if player(db, uid)["settled_until"] >= today:
-            raise GameError("error.day_closed", hour=DAY_CHANGE_HOUR)
+            raise GameError("error.day_closed", hour=day_change_hour(db, uid))
         if not scheduled_on(q, today):
             raise GameError("error.not_due_today")
         if q["habit_id"]:   # checking a habit's plan is one tap on the habit (its reward, its streak)
@@ -491,10 +519,10 @@ def tap_habit(db, uid, now, quest_id, undo=False):
     Good habit: XP and gold like checking off, but only for the first HABIT_REWARDED_TAPS taps a day.
     Bad habit: no reward; every tap is a boss attack tonight (day_balance), at most HABIT_BAD_MAX_ATTACKS.
     Like dailies, today's taps are locked once the day is closed, so you cannot undo them before the battle."""
-    today = game_day(now).isoformat()
+    today = today_of(db, uid, now).isoformat()
     q = own_quest(db, uid, quest_id, kind="habit")
     if player(db, uid)["settled_until"] >= today:
-        raise GameError("error.day_closed", hour=DAY_CHANGE_HOUR)
+        raise GameError("error.day_closed", hour=day_change_hour(db, uid))
     before = habit_taps(db, q["id"], today)
     if undo and before == 0:
         return []
@@ -557,7 +585,7 @@ def streak_bonus(q):
 def delete_quest(db, uid, now, quest_id):
     # A quest deleted today still counts today. Otherwise you could quickly delete
     # everything unfinished in the evening and escape the boss.
-    tomorrow = (game_day(now) + timedelta(days=1)).isoformat()
+    tomorrow = (today_of(db, uid, now) + timedelta(days=1)).isoformat()
     db.execute("UPDATE quests SET deleted_from = ? WHERE id = ? AND user_id = ? AND deleted_from IS NULL",
                (tomorrow, quest_id, uid))
     # A habit takes its plan along: a plan without its habit could never be done.
@@ -588,11 +616,11 @@ def edit_quest(db, uid, now, quest_id, title, weight, rhythm_expr=None, due=None
     # Only what really differs is planned. Setting a value back cancels its plan.
     changes = {k: v for k, v in wanted.items() if q[k] != v}
     if changes:
-        changes["from"] = (game_day(now) + timedelta(days=1)).isoformat()
+        changes["from"] = (today_of(db, uid, now) + timedelta(days=1)).isoformat()
     old = json.loads(q["pending"]) if q["pending"] else {}
     goal = old.get("week_goal", q["week_goal"]) if week_goal is None else clean_week_goal(week_goal)
     if q["kind"] == "habit" and not q["bad"] and goal != q["week_goal"]:
-        changes |= {"week_goal": goal, "week_from": next_monday(game_day(now).isoformat())}
+        changes |= {"week_goal": goal, "week_from": next_monday(today_of(db, uid, now).isoformat())}
     db.execute("UPDATE quests SET title = ?, pending = ? WHERE id = ?",
                (clean_title(title), json.dumps(changes) if changes else None, q["id"]))
     # The checklist changes right away: it is only a help, the battle only looks at the quest itself.
@@ -639,7 +667,7 @@ def set_checklist(db, quest_id, items):
 def check_item(db, uid, now, item_id):
     """Ticks an item or takes the tick back. The quest follows the list:
     last item ticked -> quest done, an item of a done quest taken back -> quest open again."""
-    today = game_day(now).isoformat()
+    today = today_of(db, uid, now).isoformat()
     row = db.execute("SELECT c.id, c.done_day, c.quest_id FROM checklist c JOIN quests q ON q.id = c.quest_id"
                      " WHERE c.id = ? AND q.user_id = ? AND q.deleted_from IS NULL", (item_id, uid)).fetchone()
     if not row:
@@ -647,7 +675,7 @@ def check_item(db, uid, now, item_id):
     q = db.execute("SELECT * FROM quests WHERE id = ?", (row["quest_id"],)).fetchone()
     if q["kind"] == "daily":   # same locks as for ticking the daily itself
         if player(db, uid)["settled_until"] >= today:
-            raise GameError("error.day_closed", hour=DAY_CHANGE_HOUR)
+            raise GameError("error.day_closed", hour=day_change_hour(db, uid))
         if not scheduled_on(q, today):
             raise GameError("error.not_due_today")
     was = item_done(q, row["done_day"], today)
@@ -694,7 +722,7 @@ def settle(db, uid, now):
     if the server was off for a while (restart, update): missed days are caught up
     on the next request."""
     create_if_new(db, uid, now)
-    today = game_day(now)
+    today = today_of(db, uid, now)
     day = date.fromisoformat(player(db, uid)["settled_until"]) + timedelta(days=1)
     while day < today:
         apply_pending(db, uid, day.isoformat())   # changes planned for this day, before its battle is set up
@@ -708,7 +736,7 @@ def settle(db, uid, now):
 
 def close_day(db, uid, now):
     """Fight earlier in the evening: today is settled right away."""
-    today = game_day(now).isoformat()
+    today = today_of(db, uid, now).isoformat()
     if player(db, uid)["settled_until"] >= today:
         raise GameError("error.already_closed")
     prepare_day(db, uid, today, now)
@@ -1197,7 +1225,7 @@ def death(db, uid, now, battle_day, messages):
     new_level = max(1, p["level"] - 1)
     lost = [msg("battle.you_died", level=new_level)]
     set_player(db, uid, level=new_level, xp=0, gold=p["gold"] // 2, streak=0, hp=HP_MAX,
-               died_on=game_day(now).isoformat())
+               died_on=today_of(db, uid, now).isoformat())
     pt = pet(db, uid)
     if pt:
         days = 1 + round(3 * (1 - care(db, uid, battle_day)))   # 1 day with the best care, 4 with bad care
@@ -1329,7 +1357,7 @@ def rename_pet(db, uid, name):
 def set_pause(db, uid, now, day, on=True):
     """Sick or on holiday: only for coming days, never in hindsight."""
     date.fromisoformat(day)
-    today = game_day(now)
+    today = today_of(db, uid, now)
     if day <= today.isoformat():
         raise GameError("error.pause_tomorrow")
     if day > (today + timedelta(days=PAUSE_MAX_DAYS_AHEAD)).isoformat():
@@ -1432,10 +1460,11 @@ def heatmap(db, uid, today):
 def life_stats(db, uid, today):
     """Deaths come from the chronicle (event.died). A life runs from the start (first chronicle
     entry) or a death up to the next death or today."""
-    deaths = [game_day(datetime.fromisoformat(r[0])) for r in
+    hour = day_change_hour(db, uid)
+    deaths = [game_day(datetime.fromisoformat(r[0]), hour) for r in
               db.execute("SELECT time FROM events WHERE user_id = ? AND key = 'event.died' ORDER BY time", (uid,))]
     first = db.execute("SELECT min(time) FROM events WHERE user_id = ?", (uid,)).fetchone()[0]
-    start = game_day(datetime.fromisoformat(first)) if first else today
+    start = game_day(datetime.fromisoformat(first), hour) if first else today
     marks = [start] + deaths + [today]
     lives = [(b - a).days for a, b in zip(marks, marks[1:])]
     return {"deaths": len(deaths), "started": start.isoformat(), "alive_since": marks[-2].isoformat(),
@@ -1507,7 +1536,8 @@ def reviews(db, uid, today, settled):
     otherwise empty days before your first day would count as a "bad" period."""
     last = today - timedelta(days=1)
     start = db.execute("SELECT min(day) FROM days WHERE user_id = ?", (uid,)).fetchone()[0]
-    events = [(game_day(datetime.fromisoformat(t)).isoformat(), key) for t, key in db.execute(
+    hour = day_change_hour(db, uid)
+    events = [(game_day(datetime.fromisoformat(t), hour).isoformat(), key) for t, key in db.execute(
         "SELECT time, key FROM events WHERE user_id = ? AND key IN ('event.boss_defeated', 'event.died')", (uid,))]
     result = {}
     for name, length in REVIEW_PERIODS.items():
@@ -1547,7 +1577,7 @@ def week_bars(settled, today):
 
 
 def stats(db, uid, now):
-    today = game_day(now)
+    today = today_of(db, uid, now)
     p = player(db, uid)
     settled = settled_days(db, uid)
 
@@ -1614,7 +1644,7 @@ def leaderboard(db, uid, today):
 
 def state(db, uid, now):
     """Everything the app needs for its screens."""
-    today = game_day(now).isoformat()
+    today = today_of(db, uid, now).isoformat()
     p = dict(player(db, uid))
     p.update(hp_max=HP_MAX, xp_needed=xp_needed(p["level"]),
              attack=base_damage(p["level"]) + weapon_bonus(db, uid), protection=protection_percent(db, uid))
@@ -1627,7 +1657,7 @@ def state(db, uid, now):
     b = open_battle(db, uid)
     return {
         "today": today,
-        "day_change_hour": DAY_CHANGE_HOUR,
+        "day_change_hour": day_change_hour(db, uid),
         "streak_today": streak_status(*map(without_habits, day_balance(db, uid, today)[:2])) | {"joker": equipped_joker(db, uid) is not None},
         "closed": p["settled_until"] >= today,
         "player": p,
@@ -1682,7 +1712,7 @@ def battle_view(db, uid, now):
 
 def ha_status(db, uid, now):
     """Compact values for Home Assistant sensors."""
-    today = game_day(now).isoformat()
+    today = today_of(db, uid, now).isoformat()
     p = player(db, uid)
     quests = visible_quests(db, uid, today)
     open_quests = [q for q in quests if q["due_today"] and not q["done"]
@@ -1711,7 +1741,7 @@ def ha_status(db, uid, now):
 def ha_complete(db, uid, now, quest_id=None, title=None):
     """For Home Assistant: check off by id or title. Doing it twice does no harm."""
     if quest_id is None:
-        today = game_day(now).isoformat()
+        today = today_of(db, uid, now).isoformat()
         found = [q for q in visible_quests(db, uid, today)
                  if q["title"].casefold() == clean_title(title).casefold() and not q["done"]
                  and q["kind"] != "habit"]
@@ -1756,10 +1786,10 @@ def dev_note(db, uid, now, messages, key, **params):
     messages.append(msg(key, **params))
 
 
-def dev_minutes(now, step):
+def dev_minutes(db, uid, now, step):
     """How far a time travel step goes. Only forward: going back would settle days twice."""
     if step == "day_change":
-        next_change = datetime.combine(game_day(now) + timedelta(days=1), time(DAY_CHANGE_HOUR))
+        next_change = datetime.combine(today_of(db, uid, now) + timedelta(days=1), time(day_change_hour(db, uid)))
         return math.ceil((next_change - now).total_seconds() / 60)
     if step not in DEV_TIME_STEPS:
         raise GameError("error.bad_dev_tool")
@@ -1788,7 +1818,7 @@ def dev_tool(db, uid, now, tool, item=None, step=None):
         add_item(db, uid, now, item)
         dev_note(db, uid, now, messages, "event.dev_item", item=item)
     elif tool == "time":
-        minutes = dev_minutes(now, step)
+        minutes = dev_minutes(db, uid, now, step)
         db.execute("UPDATE accounts SET time_offset = time_offset + ? WHERE id = ?", (minutes, uid))
         dev_note(db, uid, now, messages, "event.dev_time", minutes=minutes)
         # The days in between are settled by the next request (settle), as after a server pause.

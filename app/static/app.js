@@ -123,6 +123,41 @@ function showHint(el) {
   setTimeout(remove, 4000);
 }
 
+// ------------------------------------------------------------------ Display settings
+// Saved only in this browser, like the language: they change nothing in the game,
+// so the server never needs them. A phone and a desktop may want different ones anyway.
+const PREFS_STORAGE = "kw-prefs";   // key in localStorage
+const PAGES = ["quests", "hero", "shop", "chronicle", "stats", "settings"];
+const FONT_SIZES = ["small", "normal", "large"];
+const prefs = loadPrefs();
+let startPageShown = false;   // the start page opens once per visit, not after every action
+
+function loadPrefs() {
+  let saved = {};
+  try { saved = JSON.parse(localStorage.getItem(PREFS_STORAGE)) || {}; } catch { /* blocked or broken: defaults */ }
+  return { start: "quests", font: "normal", calm: false, ...saved };
+}
+
+function savePref(key, value) {
+  prefs[key] = value;
+  try { localStorage.setItem(PREFS_STORAGE, JSON.stringify(prefs)); } catch { /* see loadPrefs */ }
+  applyPrefs();
+}
+
+// The CSS does the work: html[data-font] sets the text size, html.calm switches animations off.
+function applyPrefs() {
+  document.documentElement.dataset.font = FONT_SIZES.includes(prefs.font) ? prefs.font : "normal";
+  document.documentElement.classList.toggle("calm", prefs.calm === true);
+}
+
+function openTab(page) {
+  const tab = document.querySelector(`#tabs button[data-page="${PAGES.includes(page) ? page : "quests"}"]`);
+  document.querySelectorAll("#tabs button").forEach((b) => b.classList.toggle("active", b === tab));
+  document.querySelectorAll(".page").forEach((p) => (p.hidden = p.id !== "page-" + tab.dataset.page));
+  window.scrollTo(0, 0);
+  if (tab.dataset.page === "stats") loadStats();
+}
+
 // ------------------------------------------------------------------ Drawing
 function draw() {
   $("#login").hidden = true;
@@ -133,7 +168,10 @@ function draw() {
   drawShop();
   drawChronicle();
   drawSettings();
-  if (!$("#page-stats").hidden) loadStats();   // after an action the open statistics page follows
+  if (!startPageShown) {
+    startPageShown = true;
+    openTab(prefs.start);
+  } else if (!$("#page-stats").hidden) loadStats();   // after an action the open statistics page follows
 }
 
 function drawHeader() {
@@ -582,6 +620,8 @@ function drawSettings() {
       <div class="choice">${langButtons}</div>
       <p class="muted">${t("settings.language_hint")}</p>
     </div>
+    ${drawDisplay()}
+    ${drawClock()}
     <div class="card">
       <h2>${t("settings.account")}</h2>
       <p>${esc(t("settings.logged_in_as", { name: S.account.name, role: t("role." + S.account.role) }))}</p>
@@ -601,6 +641,44 @@ function drawSettings() {
     ${drawHaToken()}
     ${S.account.role !== "user" ? drawDev() : ""}
     ${S.account.role === "admin" ? drawAccounts() : ""}`;
+}
+
+// Display settings: only for this browser (see loadPrefs).
+function drawDisplay() {
+  const pages = PAGES.map((p) => `<option value="${p}" ${p === prefs.start ? "selected" : ""}>${t("tab." + p)}</option>`).join("");
+  const fonts = FONT_SIZES.map((f) =>
+    `<label><input type="radio" name="font" value="${f}" data-pref="font" ${f === prefs.font ? "checked" : ""}><span>${t("settings.font_" + f)}</span></label>`).join("");
+  return `
+    <div class="card">
+      <h2>${t("settings.display")}</h2>
+      <label class="field-line">${t("settings.start_page")} <select data-pref="start">${pages}</select></label>
+      <h3>${t("settings.font")}</h3>
+      <div class="choice">${fonts}</div>
+      <label class="check-line"><input type="checkbox" data-pref="calm" ${prefs.calm ? "checked" : ""}> ${t("settings.calm")}</label>
+      <p class="muted">${t("settings.display_hint")}</p>
+    </div>`;
+}
+
+// Day change and time zone live in the account: the server's rules need them.
+// The server refuses a change at night if it would skip or repeat a game day.
+function drawClock() {
+  const a = S.account;
+  const hours = [0, 1, 2, 3, 4, 5, 6].map((h) =>
+    `<option value="${h}" ${h === a.day_change_hour ? "selected" : ""}>${h}:00</option>`).join("");
+  const device = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  let zones = [];
+  try { zones = Intl.supportedValuesOf("timeZone"); } catch { /* old browser: only the zones below */ }
+  zones = [...new Set([device, a.timezone, ...zones].filter(Boolean))].sort();
+  const options = `<option value="">${t("settings.timezone_server")}</option>` + zones.map((z) =>
+    `<option value="${esc(z)}" ${z === a.timezone ? "selected" : ""}>${esc(z.replaceAll("_", " "))}</option>`).join("");
+  return `
+    <div class="card">
+      <h2>${t("settings.clock")}</h2>
+      <label class="field-line">${t("settings.day_change")} <select data-setting="day_change">${hours}</select></label>
+      <p class="muted">${t("settings.day_change_hint")}</p>
+      <label class="field-line">${t("settings.timezone")} <select data-setting="timezone">${options}</select></label>
+      <p class="muted">${esc(t("settings.timezone_hint", { zone: device }))}</p>
+    </div>`;
 }
 
 // Home Assistant token of the own account. The server only knows its hash, so the token itself
@@ -878,7 +956,17 @@ document.addEventListener("submit", async (e) => {
 
 // Role dropdown in the account list: sent as soon as it changes.
 document.addEventListener("change", async (e) => {
-  const id = e.target.dataset.role;
+  const el = e.target;
+  if (el.dataset.pref) {   // display settings: only this browser, no server
+    savePref(el.dataset.pref, el.type === "checkbox" ? el.checked : el.value);
+    return;
+  }
+  if (el.dataset.setting) {   // day change and time zone; refused (at night) = show the old value again
+    const value = el.dataset.setting === "day_change" ? Number(el.value) : el.value;
+    if (!(await run("/api/settings", { [el.dataset.setting]: value }))) draw();
+    return;
+  }
+  const id = el.dataset.role;
   if (id && !(await run(`/api/accounts/${id}/role`, { role: e.target.value }))) draw();   // refused: show the old role again
 });
 
@@ -886,10 +974,7 @@ document.addEventListener("change", async (e) => {
 document.addEventListener("click", async (e) => {
   const tab = e.target.closest("#tabs button");
   if (tab) {
-    document.querySelectorAll("#tabs button").forEach((b) => b.classList.toggle("active", b === tab));
-    document.querySelectorAll(".page").forEach((p) => (p.hidden = p.id !== "page-" + tab.dataset.page));
-    window.scrollTo(0, 0);
-    if (tab.dataset.page === "stats") loadStats();
+    openTab(tab.dataset.page);
     return;
   }
   const el = e.target.closest("[data-action]");
@@ -976,6 +1061,7 @@ document.addEventListener("click", async (e) => {
 });
 
 // ------------------------------------------------------------------ Start
+applyPrefs();
 translatePage();
 buildRhythmButtons();
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js");

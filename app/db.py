@@ -22,7 +22,9 @@ CREATE TABLE IF NOT EXISTS accounts (
     session_key  TEXT NOT NULL DEFAULT '',         -- random, part of every login cookie; new key = old cookies die
     on_leaderboard INTEGER NOT NULL DEFAULT 1,     -- 0 = hidden from the other players' leaderboard
     ha_token      TEXT UNIQUE,                     -- sha256 of the account's Home Assistant token, NULL = none
-    ha_token_used TEXT                             -- when Home Assistant last used it ("2026-12-10 20:00")
+    ha_token_used TEXT,                            -- when Home Assistant last used it ("2026-12-10 20:00")
+    day_change_hour INTEGER NOT NULL DEFAULT 4,    -- the game day ends at this hour (0-6)
+    timezone TEXT NOT NULL DEFAULT ''              -- e.g. "Europe/Berlin"; empty = the server's clock
 );
 
 -- One row per account: the hero.
@@ -229,6 +231,11 @@ def upgrade(db):
     if "session_key" not in columns(db, "accounts"):
         db.execute("ALTER TABLE accounts ADD COLUMN session_key TEXT NOT NULL DEFAULT ''")
     db.execute("UPDATE accounts SET session_key = lower(hex(randomblob(8))) WHERE session_key = ''")
+    # 2026-12: clock settings. Old accounts keep the 4:00 day change and the server's clock.
+    if "day_change_hour" not in columns(db, "accounts"):
+        db.execute("ALTER TABLE accounts ADD COLUMN day_change_hour INTEGER NOT NULL DEFAULT 4")
+    if "timezone" not in columns(db, "accounts"):
+        db.execute("ALTER TABLE accounts ADD COLUMN timezone TEXT NOT NULL DEFAULT ''")
     # 2026-12: editing quests. Empty (NULL) = nothing planned, so old quests need nothing.
     if "pending" not in columns(db, "quests"):
         db.execute("ALTER TABLE quests ADD COLUMN pending TEXT")

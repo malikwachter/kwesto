@@ -75,7 +75,7 @@ Not possible (like cron): "every 3 days across month boundaries". `*/3` starts c
 
 ## Game day and daily battle
 
-- The game day ends at **4:00**. With "Close day" you can fight earlier in the evening; after that the day's dailies are locked.
+- The game day ends at **4:00** (each account can pick 0:00 to 6:00 in ⚙ Settings). With "Close day" you can fight earlier in the evening; after that the day's dailies are locked.
 - The battle for a day goes like this:
   - **The boss** attacks once per missed quest. How hard depends on the quest's weight and stays secret until the hit.
   - **Before every boss hit it's your turn once:** attack (slider) or use an item. After your attack your pet strikes.
@@ -198,7 +198,7 @@ With the **x-ray glasses** on your pet, it predicts before **every** boss attack
 
 - Switched on in ⚙ Settings. From then on the account is a **test account for good** (badge TEST in the header). There is no way back, even if the role is taken away later.
 - Tools: level +1 (like a real level up, with the find for a new highest level), +100 gold, full HP, give any item, reset the game.
-- Time travel: +1 hour, +1 day, or to the next day change (4:00). Only forward, otherwise settled days would count twice. Days you skip are settled as usual, missed quests included.
+- Time travel: +1 hour, +1 day, or to the next day change (the account's own hour). Only forward, otherwise settled days would count twice. Days you skip are settled as usual, missed quests included.
 - Reset deletes the whole game of the account (quests, hero, items, chronicle) and sets the clock back to the real time. Name, password, language and the TEST badge stay.
 - Every use of a tool lands in the chronicle (🧪).
 
@@ -218,6 +218,10 @@ The page only shows, it changes nothing in the game.
 
 - Language: German or English. At first the app follows the browser language (English if it has no translation). Your choice is saved in your account and follows you to every device. Before logging in, the login page uses the browser language.
 - The language changes only texts, never game values.
+- **Day change:** the new game day starts between 0:00 and 6:00, 4:00 by default. Later is not offered, so there is always enough time to fight before the battle deadline (12:00).
+- **Time zone:** the clock of your game. Empty = the server's clock (a container often runs on UTC, so set it there). All times in the game (day change, battle deadline, chronicle) follow it.
+- Day change and time zone can only be changed while they **keep today's game day**. At 2:00 a switch from 4:00 to 0:00 would jump into the next day (yesterday settled at once), the way back would bring a settled day back to tick or fight twice. So such a change is refused at night and works during the day.
+- **Display** (only in this browser, no effect on the game): start page, text size, fewer animations. Animations are also off when the system asks for less motion.
 
 ## Input limits
 

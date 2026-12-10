@@ -173,7 +173,7 @@ def api_quest_new(db, uid, now, data, g, source="app"):
 
 def api_rhythm(db, uid, now, data, g):
     """Preview for the form: is the expression valid, when are the next dates?"""
-    start = data.get("start") or game.game_day(now).isoformat()
+    start = data.get("start") or game.today_of(db, uid, now).isoformat()
     try:
         dates = rhythm.upcoming(data.get("expression", ""), datetime.fromisoformat(start).date())
     except rhythm.RhythmError as e:
@@ -245,6 +245,10 @@ def api_settings(db, uid, now, data, g):
         accounts.set_language(db, uid, data["language"])
     if "leaderboard" in data:
         accounts.set_leaderboard(db, uid, data["leaderboard"])
+    if "day_change" in data:
+        game.set_day_change(db, uid, now, data["day_change"])
+    if "timezone" in data:
+        accounts.set_timezone(db, uid, data["timezone"])
 
 
 def api_ha_token_new(db, uid, now, data, g):

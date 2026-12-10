@@ -53,6 +53,17 @@ input, select { accent-color: var(--green); }
    and push their label to the far side of the line. */
 input[type="checkbox"] { width: 1.3rem; height: 1.3rem; flex: none; padding: 0; margin: 0; cursor: pointer; }
 .check-line { cursor: pointer; }
+.field-line { display: flex; align-items: center; justify-content: space-between; gap: .6rem; margin: .4rem 0; }
+.field-line select { width: auto; max-width: 60%; }
+
+/* Display settings (only this browser, see applyPrefs in app.js) */
+html[data-font="small"], html[data-font="small"] body { font-size: 13px; }
+html[data-font="large"], html[data-font="large"] body { font-size: 17px; }
+/* Calm: no shaking, flashing or flying numbers. Also on when the system asks for less motion. */
+html.calm *, html.calm *::before, html.calm *::after { animation: none !important; transition: none !important; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
 .check-line:has(input:disabled) { opacity: .45; cursor: default; }   /* greyed out like a disabled button */
 input[type="checkbox"]:disabled { cursor: default; }
 

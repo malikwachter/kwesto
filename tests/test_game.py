@@ -128,6 +128,36 @@ class TestDailyRoutine(Basics):
         self.assertEqual(json.loads(event["params"]), {})
 
 
+class TestDayChange(Basics):
+    """Each account picks its own day change (0-6 o'clock), but never so that a day is skipped or repeated."""
+    def setUp(self):
+        super().setUp()
+        self.db.execute("INSERT INTO accounts (id, name, password) VALUES (?, 'nora', 'x')", (UID,))
+
+    def test_midnight(self):
+        game.set_day_change(self.db, UID, self.now, 0)    # Monday 8:00: same day under 4:00 and 0:00
+        self.later(hours=15, minutes=59)                 # Monday 23:59: still Monday
+        self.assertEqual(self.p()["settled_until"], "2026-12-06")
+        self.later(minutes=1)                            # Tuesday 0:00: Monday is settled, not at 4:00
+        self.assertEqual(game.today_of(self.db, UID, self.now).isoformat(), TOMORROW)
+        self.assertEqual(self.p()["settled_until"], "2026-12-07")
+        self.assertEqual(game.state(self.db, UID, self.now)["day_change_hour"], 0)
+
+    def test_not_in_the_night(self):
+        self.later(hours=18)                             # Tuesday 2:00: game day Monday under 4:00, Tuesday under 0:00
+        with self.assertRaises(game.GameError) as e:
+            game.set_day_change(self.db, UID, self.now, 0)
+        self.assertEqual(e.exception.key, "error.clock_night")
+        game.set_day_change(self.db, UID, self.now, 3)   # 3:00 keeps Monday, so it is allowed
+        self.assertEqual(game.day_change_hour(self.db, UID), 3)
+
+    def test_bad_values(self):
+        for value in (7, -1, True, "3", 2.0, None):
+            with self.assertRaises(game.GameError):
+                game.set_day_change(self.db, UID, self.now, value)
+        self.assertEqual(game.day_change_hour(self.db, UID), game.DAY_CHANGE_HOUR)
+
+
 class TestBattle(Basics):
     def test_joker_only_works_equipped_not_in_battle(self):
         game.add_quest(self.db, UID, self.now, "A", "daily", 2, start=TOMORROW)
