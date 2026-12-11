@@ -406,7 +406,12 @@ def drop(db, uid, now, source, messages):
     """A random item, rarity according to DROP_TABLES[source]."""
     table = DROP_TABLES[source]
     rarity = rng.choices(list(table), weights=list(table.values()))[0]
-    key = rng.choice([k for k, v in ITEMS.items() if v["rarity"] == rarity])
+    # An hourglass only moves a deadline: without an open project that has one it would be a dead find
+    # (it cannot be sold), taking the place of a joker or half shield.
+    deadline = db.execute("SELECT 1 FROM quests WHERE user_id = ? AND kind = 'project' AND due IS NOT NULL"
+                          " AND done_day IS NULL AND deleted_from IS NULL LIMIT 1", (uid,)).fetchone()
+    key = rng.choice([k for k, v in ITEMS.items() if v["rarity"] == rarity
+                      and (deadline or v.get("effect") != "deadline")])
     add_item(db, uid, now, key)
     messages.append(msg("msg.found", item=key, rarity=rarity))
     event(db, uid, now, "event.found", item=key)

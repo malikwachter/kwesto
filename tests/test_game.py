@@ -1167,6 +1167,15 @@ class TestProjects(Basics):
         self.assertEqual(e.exception.key, "error.hourglass_missing")
         self.assertEqual(self.row(pid)["due"], "2026-12-10")
 
+    def test_hourglass_is_found_only_with_an_open_deadline(self):
+        for _ in range(200):   # boss drops: half of them rare, the hourglass one of those
+            game.drop(self.db, UID, self.now, "boss", [])
+        self.assertEqual(self.hourglasses(), 0)   # no project with a deadline: it would be a dead find
+        self.project(due="2026-12-10")
+        for _ in range(200):
+            game.drop(self.db, UID, self.now, "boss", [])
+        self.assertGreater(self.hourglasses(), 0)
+
     def test_home_assistant_sees_the_deadline_moved_past_a_pause(self):
         self.project(due="2026-12-08")
         game.set_pause(self.db, UID, self.now, "2026-12-08")   # deadline moves to Wednesday

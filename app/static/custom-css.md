@@ -87,6 +87,9 @@ the sidebar appears on the left.
 | `.note-btn` | the 📝 button of a quest with a note |
 | `#note-dialog`, `#note-text` | the note popup and its formatted text (`h1`–`h3`, `ul`, `table`, `pre`, `code`, `blockquote`) |
 | `.archive-row`, `#archive-dialog`, `.note-text` | a finished project in the archive (a button), its read-only popup and the note inside it |
+| `#week-dialog`, `#week-body` | the week preview popup (📅 below the boss) and its days |
+| `#search-dialog`, `#search-input`, `#search-results` | the search popup (🔍 below the boss), its field and its hits |
+| `#move-field`, `#hourglass-field` | in the edit form: moving a to-do into a project, using an hourglass on a project |
 | `.bar` | progress bars; `.bar.hp` (red), `.bar.boss` (purple), the fill is `.bar > i` |
 | `.boss-card` | the boss on the quest page |
 | `.hero-stage` | the big hero picture on the hero page |
