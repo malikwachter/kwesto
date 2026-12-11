@@ -314,6 +314,7 @@ function openTab(page) {
   window.scrollTo(0, 0);
   if (tab.dataset.page === "stats") loadStats();
   if (tab.dataset.page === "chronicle") loadArchive();
+  if (tab.dataset.page === "settings") loadSessions();
 }
 
 // ------------------------------------------------------------------ Drawing
@@ -1181,7 +1182,7 @@ function drawSettings() {
         <p class="muted">${t("settings.password_logout_hint")}</p>
         <button class="btn">${t("save")}</button>
       </form>
-    </div>`, drawBackup())}
+    </div>`, drawSessions(), drawBackup())}
     ${group("extras", drawOwnCss(), drawHaToken())}
     ${admin ? group("admin", drawDev(), S.account.role === "admin" ? drawAccounts() + drawLegal() : "") : ""}
     <div class="wide">${drawVersion()}</div>`;
@@ -1365,6 +1366,40 @@ function drawGameSettings() {
       <label class="field-line">${t("settings.week_start")} <select data-setting="week_start">${starts}</select></label>
       ${startPlanned}
       <p class="muted">${t("settings.week_start_hint")}</p>
+    </div>`;
+}
+
+// The own logins, one per device (server: sessions.py). Their own address (/api/sessions):
+// only fetched while ⚙ is open. Afterwards only this card is drawn again, not the whole page.
+let devices = null;   // last list from the server, null = not fetched yet
+
+async function loadSessions() {
+  try {
+    devices = (await api("/api/sessions")).sessions;
+    const card = $("#sessions-card");
+    if (card) card.outerHTML = drawSessions();
+  } catch (e) { toast(e.message, "error"); }
+}
+
+function drawSessions() {
+  if (!devices) return `<div class="card" id="sessions-card"><h2>${t("settings.sessions")}</h2></div>`;
+  const when = (iso) => iso ? `${fmtDate(iso)} ${fmtTime(iso)}` : "–";
+  const rows = devices.map((s) => `<div class="shop-row session">
+      <span class="title">${esc(s.name || s.device || t("settings.session_unknown"))}
+        ${s.current ? `<span class="badge here">${t("settings.session_this")}</span>` : ""}
+        <small class="muted">${esc(t("settings.session_seen", { when: when(s.last_seen) }))}</small></span>
+      <button class="btn small" data-action="session-rename" data-id="${s.id}" title="${t("settings.session_rename")}">✏️</button>
+      ${s.current ? "" : `<button class="btn small red" data-action="session-end" data-id="${s.id}" title="${t("settings.session_end")}">🚪</button>`}
+    </div>`).join("");
+  const others = devices.some((s) => !s.current);
+  return `
+    <div class="card" id="sessions-card">
+      <h2>${t("settings.sessions")}</h2>
+      ${rows}
+      ${others ? `<form id="sessions-form">
+        <input name="password" type="password" placeholder="${t("settings.old_password")}" required maxlength="256" autocomplete="current-password">
+        <button class="btn red">${t("settings.sessions_end_others")}</button>
+      </form>` : ""}
     </div>`;
 }
 
@@ -1756,6 +1791,15 @@ document.addEventListener("submit", async (e) => {
     e.preventDefault();
     if (await run("/api/password", { old: e.target.old.value, new: e.target.new.value })) {
       toast(t("settings.password_changed"));
+      loadSessions();   // the other devices are gone from the list now
+    }
+  }
+  if (e.target.id === "sessions-form") {
+    e.preventDefault();
+    const r = await run("/api/sessions/others/delete", { password: e.target.password.value });
+    if (r) {
+      toast(t("settings.sessions_ended", { count: r.count }));
+      loadSessions();
     }
   }
 });
@@ -1884,6 +1928,20 @@ document.addEventListener("click", async (e) => {
     case "dev-reset":
       if (await ask(t("confirm.dev_reset"), { level: "danger" })) await run("/api/dev/reset");
       break;
+    case "session-rename": {
+      const s = byId(devices, id);
+      const name = await ask(t("prompt.session_name", { device: s.device || t("settings.session_unknown") }),
+        { level: "info", value: s.name || s.device, maxLength: 40 });   // 40 = sessions.NAME_MAX
+      if (name && await run(`/api/sessions/${id}/name`, { name })) loadSessions();
+      break;
+    }
+    case "session-end": {
+      const s = byId(devices, id);
+      if (await ask(t("confirm.session_end", { device: s.name || s.device || t("settings.session_unknown") }))) {
+        if (await run(`/api/sessions/${id}/delete`)) loadSessions();
+      }
+      break;
+    }
     case "ha-token-delete":
       if (await ask(t("confirm.ha_token_delete"), { level: "danger" })) await run("/api/ha-token/delete");
       break;

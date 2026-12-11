@@ -11,6 +11,7 @@ import threading
 import unittest
 import urllib.error
 import urllib.request
+from datetime import datetime
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 
@@ -247,14 +248,17 @@ class TestServer(unittest.TestCase):
         self.assertEqual(as_cookie(admin, f"/api/accounts/{bert_id}/password", {"password": "reset-1234"}), 200)
         self.assertEqual(as_cookie(bert, "/api/state"), 401)
 
-        # bert changes it himself: wrong old password fails, the right one gives this device a new cookie.
+        # bert changes it himself: wrong old password fails, the right one logs out his other devices only.
         self.log_in("bert", "reset-1234")
+        phone = self.cookie
+        self.log_in("bert", "reset-1234")
+        new_cookie = self.cookie
         status, body, _ = self.request("/api/password", {"old": "wrong", "new": "mine-1234"})
         self.assertEqual((status, json.loads(body)["error"]), (400, "error.wrong_old_password"))
-        status, _, headers = self.request("/api/password", {"old": "reset-1234", "new": "mine-1234"})
+        status, _, _ = self.request("/api/password", {"old": "reset-1234", "new": "mine-1234"})
         self.assertEqual(status, 200)
-        new_cookie = headers["Set-Cookie"].split(";")[0]
         self.assertEqual(as_cookie(new_cookie, "/api/state"), 200)
+        self.assertEqual(as_cookie(phone, "/api/state"), 401)
         self.assertEqual(as_cookie(new_cookie, f"/api/accounts/{bert_id}/delete", {}), 403)   # not an admin
 
         # Role, last admin, delete.
@@ -286,7 +290,65 @@ class TestServer(unittest.TestCase):
         type(self).cookie = "kw_session=1.9999999999.forged"
         self.assertEqual(self.request("/api/state")[0], 401)
         # A cookie with "ä" is simply not a login (compare_digest refuses such strings with a TypeError)
-        self.assertIsNone(server.session_account(server.DB, "1.ä.9999999999.ä"))
+        self.assertIsNone(server.cookie_session(server.DB, "1.ä.9999999999.ä"))
+
+    def test_9_sessions(self):
+        def as_cookie(cookie, path, data=None):
+            type(self).cookie = cookie
+            return self.request(path, data)
+
+        self.log_in()
+        admin = self.cookie
+        self.request("/api/accounts", {"name": "dora", "password": "secret123", "role": "user"})
+        firefox = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64; rv:133.0) Gecko/20100101 Firefox/133.0"}
+        type(self).cookie = None
+        _, _, headers = self.request("/api/login", {"name": "dora", "password": "secret123"}, firefox)
+        laptop = headers["Set-Cookie"].split(";")[0]
+        self.log_in("dora", "secret123")
+        phone = self.cookie
+
+        # The list: this device first and marked, the other with its guessed name.
+        listed = json.loads(as_cookie(phone, "/api/sessions")[1])["sessions"]
+        self.assertEqual([(s["current"], s["device"]) for s in listed], [(True, ""), (False, "Firefox · Linux")])
+        self.assertTrue(listed[0]["last_seen"].startswith(str(datetime.now().year)))
+        laptop_id = listed[1]["id"]
+        self.assertEqual(self.request(f"/api/sessions/{laptop_id}/name", {"name": "Laptop"})[0], 200)
+        self.assertEqual(json.loads(self.request("/api/sessions")[1])["sessions"][1]["name"], "Laptop")
+
+        # Someone else's session can't be reached: the admin's ids are unknown to dora and the other way round.
+        admin_id = json.loads(as_cookie(admin, "/api/sessions")[1])["sessions"][0]["id"]
+        status, body, _ = as_cookie(phone, f"/api/sessions/{admin_id}/delete", {})
+        self.assertEqual((status, json.loads(body)["error"]), (400, "error.session_missing"))
+        self.assertEqual(as_cookie(admin, f"/api/sessions/{laptop_id}/delete", {})[0], 400)
+        self.assertEqual(as_cookie(admin, "/api/state")[0], 200)
+
+        # Log out one device: no password needed, its cookie stops working.
+        self.assertEqual(as_cookie(phone, f"/api/sessions/{laptop_id}/delete", {})[0], 200)
+        self.assertEqual(as_cookie(laptop, "/api/state")[0], 401)
+
+        # All others: only with the password; this device stays.
+        type(self).cookie = None
+        _, _, headers = self.request("/api/login", {"name": "dora", "password": "secret123"}, firefox)
+        laptop = headers["Set-Cookie"].split(";")[0]
+        status, body, _ = as_cookie(phone, "/api/sessions/others/delete", {"password": "wrong"})
+        self.assertEqual((status, json.loads(body)["error"]), (400, "error.wrong_old_password"))
+        status, body, _ = self.request("/api/sessions/others/delete", {"password": "secret123"})
+        self.assertEqual((status, json.loads(body)["count"]), (200, 1))
+        self.assertEqual(as_cookie(laptop, "/api/state")[0], 401)
+        self.assertEqual(as_cookie(phone, "/api/state")[0], 200)
+
+        # This device from the list: its cookie is cleared, like a logout.
+        own = json.loads(self.request("/api/sessions")[1])["sessions"][0]["id"]
+        _, _, headers = self.request(f"/api/sessions/{own}/delete", {})
+        self.assertIn("Max-Age=0", headers["Set-Cookie"])
+        self.assertEqual(as_cookie(phone, "/api/state")[0], 401)
+
+        # The normal logout ends the session on the server too: a copy of the cookie is worthless.
+        self.log_in("dora", "secret123")
+        copy = self.cookie
+        self.request("/api/logout", {})
+        self.assertEqual(as_cookie(copy, "/api/state")[0], 401)
+        type(self).cookie = admin
 
     def test_9_failed_action_leaves_nothing_behind(self):
         # The quest row is written before the checklist is checked. Without the rollback the

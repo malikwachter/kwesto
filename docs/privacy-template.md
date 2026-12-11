@@ -24,6 +24,7 @@ and the page loads nothing from other servers (no fonts, no analytics, no ads).
 | Password, only as a salted hash (scrypt) | logging in; the password itself is never stored | until it is changed or the account is deleted |
 | The game: quests with their notes, checklists, completions, rewards, pauses, hero, pet, items, battles, chronicle | the app itself | until the account is deleted |
 | Settings: language, time zone, day change, display settings, own CSS, the last version whose news the player has seen | the app itself, the same on every device | until the account is deleted |
+| Logins, one per device: a rough device name guessed from the browser ("Firefox · Linux", the player may rename it), when it was made and last active, and a hash of the cookie's key. Not the full browser string, not the IP address | the list of logged-in devices in ⚙, logging out one device | until logout, 90 days, a new password or the account is deleted |
 | Home Assistant token, only as a hash, and when it was last used | if the player made one in ⚙ | until it is deleted |
 | Name, level, streaks, bosses and projects defeated, completion rate on the leaderboard, visible to the other accounts on this server | the leaderboard; each player can hide in ⚙ | while shown |
 
@@ -33,7 +34,7 @@ the deleted rows with zeros. A player can also export their game as a file (⚙ 
 ## Cookie and browser storage
 
 - `kw_session`: the login cookie. Technically necessary (no login without it), `HttpOnly`, valid for
-  a limited time, deleted on logout.
+  90 days, deleted on logout (the login on the server ends too).
 - The browser's local storage keeps a copy of the language, the display settings and the own CSS,
   so the page looks right before it has loaded. The service worker keeps the app's files for offline use.
   Neither is used for tracking.
@@ -57,7 +58,8 @@ Email: jane@example.org
 
 ## What is stored
 Your account name, a hash of your password, your game and your settings, in a database on this
-server. Nothing is passed on to others. Other players on this server see your name and game progress
+server. For each device you are logged in on: a rough device name (like "Firefox · Linux") and when
+it was last active, so you can log it out in the settings. Nothing is passed on to others. Other players on this server see your name and game progress
 (level, streaks, completion rate) on the leaderboard, unless you hide it in the settings.
 
 ## Log files

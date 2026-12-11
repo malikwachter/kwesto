@@ -39,6 +39,7 @@ The browser looks the key up in `app/static/i18n.js`, so a new item, boss or mes
 | `app/backup.py` | export and import of one account's game (signed file) | what a backup holds, file format |
 | `app/rhythm.py` | cron-style rhythm of dailies | new kinds of rhythm |
 | `app/changes.py` | the running version and the release notes (from `app/changes.json`, made at release time), which ones a player hasn't seen | – |
+| `app/sessions.py` | logins, one per device (table `sessions`, not in any backup): cookie key as hash, rough device name, last active, logging out | how long a login lasts, how often "last active" is written |
 | `app/legal.py` | the server's imprint and privacy notice (table `site`, not in any backup); empty = no link | – |
 | `app/server.py` | web server, login, list of all API addresses (`ROUTES`, with who may call them) | new API addresses |
 | `app/static/i18n.js` | **all visible texts**, one block per language | wording, new languages |

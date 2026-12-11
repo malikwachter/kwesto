@@ -290,6 +290,7 @@ input[type="checkbox"]:disabled { cursor: default; }
 }
 .badge.test { background: var(--gold); color: var(--ink); }
 .badge.admin { background: var(--red); color: var(--light); }
+.badge.here { background: var(--green); color: var(--ink); }   /* ⚙ logged-in devices: the one you're using */
 .dev-tools { display: flex; gap: .4rem; flex-wrap: wrap; margin-bottom: .5rem; }
 .dev-tools select { flex: 1; min-width: 8rem; }
 a.btn { display: inline-block; text-decoration: none; text-align: center; }   /* a link that looks like a button */
@@ -549,6 +550,7 @@ dialog .card { display: grid; gap: .8rem; margin: 0; }
 .shop-row { display: flex; align-items: center; gap: .8rem; padding: .5rem 0; border-bottom: 2px dashed var(--panel-light); }
 .shop-row .title { flex: 1; }
 .shop-row select { flex: 0 0 7rem; width: 7rem; }   /* account list: same width in every row */
+.shop-row.session small { display: block; }          /* logged-in devices: "last active" below the name */
 #password-form { margin-top: 1rem; }
 /* A small red card inside a card: here something can't be undone (deleting the own account). */
 .danger-zone {
