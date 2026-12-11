@@ -291,6 +291,7 @@ function projectCard(p, action) {
     <div class="title">${esc(p.title)}</div>
     ${bar(p.tasks.done, p.tasks.total || 1, "", `${p.tasks.done}/${p.tasks.total}`)}
     <div class="meta">${stars(p.weight)} ${parts.map((x) => `<span>${esc(x)}</span>`).join(" · ")}</div>
+    ${noteBox(p)}
   </div>`;
 }
 
@@ -366,6 +367,7 @@ function questRow(q) {
       <div class="meta">${meta}</div>
       ${q.checklist.length ? checklistButton(q) : ""}
     </div>
+    ${noteBox(q)}
   </div>`;
 }
 
@@ -395,6 +397,7 @@ function habitRow(q) {
       <div class="meta">${meta}</div>
       ${q.taps ? `<button class="check undo" data-action="untap" data-id="${q.id}" title="${t("quest.untap")}" ${locked}>↶</button>` : ""}
     </div>
+    ${noteBox(q)}
   </div>`;
 }
 
@@ -407,6 +410,30 @@ function checklistButton(q) {
   return `<button class="list-btn" data-action="checklist" data-id="${q.id}" title="${t("quest.checklist")}">
     ${sprite("clipboard", 2)}<small>${done}/${total}</small>
     <span class="mini-bar"><i style="width:${(done / total) * 100}%"></i></span></button>`;
+}
+
+// ------------------------------------------------------------------ Note
+// A note folds open under the card (<details> does that without code). The list is drawn anew
+// after every click, so the open notes are remembered here (see the "toggle" listener at the end).
+const openNotes = new Set();
+
+// Text with clickable links. Only http(s): a "javascript:" link would run code when clicked.
+// Every piece goes through esc(), so a note can never become HTML. A dot or bracket at the end
+// usually ends the sentence, not the link.
+function linked(text) {
+  return text.split(/(https?:\/\/[^\s<>"']+)/).map((part, i) => {
+    if (i % 2 === 0) return esc(part);   // split() with a group: every second piece is a link
+    const url = part.replace(/[.,;:!?)\]]+$/, "");
+    return `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(url)}</a>${esc(part.slice(url.length))}`;
+  }).join("");
+}
+
+// data-action="note" has no case in the click handler: so a click on the note opens it
+// instead of the card's edit form.
+function noteBox(q) {
+  if (!q.note) return "";
+  return `<details class="note" data-action="note" data-id="${q.id}" ${openNotes.has(q.id) ? "open" : ""}>
+    <summary>${t("quest.note")}</summary><div class="note-text">${linked(q.note)}</div></details>`;
 }
 
 let checklistId = null;   // quest whose checklist popup is open
@@ -1135,6 +1162,7 @@ function openQuestForm(q, habit = null, project = null, work = null) {
     f.due.value = ("due" in p ? p.due : q.due) || "";
     f.week_goal.value = String(("week_goal" in p ? p.week_goal : q.week_goal) || 0);
     f.milestones.value = String(q.milestones || 1);
+    f.note.value = q.note || "";
     // Plain "every day" goes back to its button, anything else is shown as text.
     f.rmode.value = lastMode = rhythm === "* * *" ? "daily" : "advanced";
     f.expression.value = rhythm;
@@ -1145,6 +1173,7 @@ function openQuestForm(q, habit = null, project = null, work = null) {
     f.due.value = "";
     f.week_goal.value = "0";
     f.milestones.value = "1";
+    f.note.value = "";
   }
   formItems = q ? q.checklist.map(({ id, text }) => ({ id, text })) : [];
   $("#checklist-new").value = "";
@@ -1204,6 +1233,7 @@ questForm.addEventListener("submit", async (e) => {
     due: dated ? f.due.value || null : null,
     week_goal: f.kind.value === "habit" && f.bad.value === "0" ? Number(f.week_goal.value) : null,
     milestones: project ? Number(f.milestones.value) : null,
+    note: f.note.value,   // "" removes the note
   };
   const r = editId
     ? await run(`/api/quests/${editId}/edit`, values)
@@ -1388,7 +1418,10 @@ translatePage();
 buildRhythmButtons();
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js");
 // "toggle" doesn't bubble up, so it is caught on the way down (true = capture).
-document.addEventListener("toggle", (e) => { if (e.target.classList?.contains("done-fold")) doneOpen = e.target.open; }, true);
+document.addEventListener("toggle", (e) => {
+  if (e.target.classList?.contains("done-fold")) doneOpen = e.target.open;
+  if (e.target.classList?.contains("note")) openNotes[e.target.open ? "add" : "delete"](Number(e.target.dataset.id));
+}, true);
 document.addEventListener("visibilitychange", () => { if (!document.hidden && S) load().catch(() => {}); });
 
 api("/api/logged-in").then((r) => (r.logged_in ? load() : showLogin())).catch(() => toast(t("error.server_unreachable"), "error"));

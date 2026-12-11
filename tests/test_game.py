@@ -783,6 +783,25 @@ class TestEditQuest(Basics):
         with self.assertRaises(game.GameError):
             game.edit_quest(self.db, 2, self.now, q, "Mine now", 2, "* * *")
 
+    def test_note_keeps_lines_and_changes_right_away(self):
+        q = game.add_quest(self.db, UID, self.now, "Taxes", "todo", note="  https://example.org \r\n\n\n‮step 2\t ")
+        self.assertEqual(self.quest(q)["note"], "https://example.org\n\nstep 2")   # one empty line, no tricks
+        game.edit_quest(self.db, UID, self.now, q, "Taxes", 2)   # note=None: an old client keeps the note
+        self.assertEqual(self.quest(q)["note"], "https://example.org\n\nstep 2")
+        game.edit_quest(self.db, UID, self.now, q, "Taxes", 2, note=" \n ")
+        self.assertIsNone(self.quest(q)["note"])
+        self.assertIsNone(self.quest(q)["pending"])   # a note never waits for tomorrow
+        for bad in ["x" * (game.NOTE_MAX + 1), ["list"], 5]:
+            with self.assertRaises(game.GameError):
+                game.edit_quest(self.db, UID, self.now, q, "Taxes", 2, note=bad)
+
+    def test_note_of_a_project_task_and_a_plan_is_its_own(self):
+        p = game.add_quest(self.db, UID, self.now, "Move", "project", note="flat")
+        t = game.add_quest(self.db, UID, self.now, "Boxes", "todo", project_id=p, note="ask Bea")
+        w = game.add_quest(self.db, UID, self.now, "", "daily", work_of=p, note="30 minutes")
+        shown = {x["id"]: x for x in game.visible_quests(self.db, UID, game.today_of(self.db, UID, self.now).isoformat())}
+        self.assertEqual((shown[p]["note"], shown[t]["note"], shown[w]["note"]), ("flat", "ask Bea", "30 minutes"))
+
 
 class TestChecklist(Basics):
     def items(self, qid):

@@ -78,7 +78,8 @@ CREATE TABLE IF NOT EXISTS quests (
     extended_day TEXT,                               -- projects only: game day of a late extension (one attack that night)
     crit_used    INTEGER NOT NULL DEFAULT 0,         -- projects only: 1 = its critical hit was put into a battle
     milestones   INTEGER NOT NULL DEFAULT 1,         -- projects only: checks until the deadline (1 = only the deadline)
-    plan_start   TEXT                                -- projects only: day a later deadline was set (empty = created_day)
+    plan_start   TEXT,                               -- projects only: day a later deadline was set (empty = created_day)
+    note         TEXT                                -- free text for the player (links, details), no effect on the game
 );
 
 -- Checklist items of a quest (game.set_checklist). Only a help for the player: no XP of their own.
@@ -228,8 +229,8 @@ def columns(db, table):
 def upgrade(db):
     """Brings older databases up to date. Add new columns here, for example:
 
-        if "note" not in columns(db, "quests"):
-            db.execute("ALTER TABLE quests ADD COLUMN note TEXT")
+        if "color" not in columns(db, "quests"):
+            db.execute("ALTER TABLE quests ADD COLUMN color TEXT")
 
     New databases get the column from SCHEMA, existing ones from here.
     """
@@ -301,6 +302,9 @@ def upgrade(db):
     if "milestones" not in columns(db, "quests"):
         db.execute("ALTER TABLE quests ADD COLUMN milestones INTEGER NOT NULL DEFAULT 1")
         db.execute("ALTER TABLE quests ADD COLUMN plan_start TEXT")
+    # 2026-12: notes on quests. Empty (NULL) = no note, so old rows need nothing.
+    if "note" not in columns(db, "quests"):
+        db.execute("ALTER TABLE quests ADD COLUMN note TEXT")
     # 2026-12: a daily can be the plan of a habit. Empty (NULL) = an ordinary daily, so old rows need nothing.
     if "habit_id" not in columns(db, "quests"):
         db.execute("ALTER TABLE quests ADD COLUMN habit_id INTEGER REFERENCES quests(id)")

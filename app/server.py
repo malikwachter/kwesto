@@ -171,7 +171,8 @@ def api_quest_new(db, uid, now, data, g, source="app"):
     new_id = game.add_quest(db, uid, now, data.get("title"), data.get("kind", "todo"), data.get("weight", 2),
                             data.get("rhythm") or "* * *", data.get("due"), source, data.get("start"),
                             data.get("checklist"), bool(data.get("bad")), data.get("habit_id"),
-                            data.get("week_goal"), data.get("project_id"), data.get("milestones"), data.get("work_of"))
+                            data.get("week_goal"), data.get("project_id"), data.get("milestones"), data.get("work_of"),
+                            data.get("note"))
     return {"id": new_id}
 
 
@@ -198,7 +199,7 @@ def api_tap(db, uid, now, data, g):
 def api_edit(db, uid, now, data, g):
     game.edit_quest(db, uid, now, int(g[0]), data.get("title"), data.get("weight", 2),
                     data.get("rhythm"), data.get("due"), data.get("checklist"), data.get("week_goal"),
-                    data.get("milestones"))
+                    data.get("milestones"), data.get("note"))
 
 
 def api_check_item(db, uid, now, data, g):

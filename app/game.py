@@ -62,6 +62,7 @@ PAUSE_MAX_DAYS_AHEAD = 30
 CHECKLIST_MAX_ITEMS = 30        # a quest's checklist: at most 30 items …
 CHECKLIST_TEXT_MAX = 80         # … of at most 80 characters
 TITLE_MAX = 100                 # longest quest title (the form stops typing there too)
+NOTE_MAX = 2000                 # longest note on a quest (links, details); line breaks count as one character
 REWARD_TITLE_MAX = 60
 REWARD_PRICE_MAX = 100_000
 PET_NAME_MAX = 30
@@ -460,6 +461,20 @@ def clean_title(title):
     return clean_text(title, TITLE_MAX)
 
 
+def clean_note(note):
+    """A quest's note: like clean_text, but line by line, so line breaks stay (a list of links,
+    a few steps). More than one empty line in a row becomes one. Empty = None (no note)."""
+    if note is None:
+        return None
+    if not isinstance(note, str):
+        raise GameError("error.invalid_input")
+    lines = [clean_text(line, NOTE_MAX, missing=None) for line in note.splitlines()]
+    text = "\n".join(line for i, line in enumerate(lines) if line or (i and lines[i - 1])).strip()
+    if len(text) > NOTE_MAX:
+        raise GameError("error.text_too_long", max=NOTE_MAX)
+    return text or None
+
+
 def clean_weight(weight):
     return clean_int(weight, 1, 3, "error.bad_weight")
 
@@ -475,8 +490,8 @@ def clean_rhythm(rhythm_expr):
 
 def add_quest(db, uid, now, title, kind, weight=2, rhythm_expr="* * *", due=None, source="app", start=None,
               checklist=None, bad=False, habit_id=None, week_goal=None, project_id=None, milestones=None,
-              work_of=None):
-    """Creates a quest. Dailies get a rhythm (see rhythm.py) and a date from which
+              work_of=None, note=None):
+    """Creates a quest. Every quest can carry a `note` (see clean_note), even a habit's plan. Dailies get a rhythm (see rhythm.py) and a date from which
     they count and cause damage when missed. Habits are good or bad (`bad`) and are tapped, not checked.
     With `habit_id` the daily becomes the firm plan of that habit (see plan_parent).
     With `work_of` it becomes the "keep working on" daily of that project (see work_parent).
@@ -492,7 +507,7 @@ def add_quest(db, uid, now, title, kind, weight=2, rhythm_expr="* * *", due=None
         parent = work_parent(db, uid, today, work_of)
         kind, title, weight, checklist, project_id = "daily", parent["title"], parent["weight"], None, None
         work_id = parent["id"]
-    title = clean_title(title)
+    title, note = clean_title(title), clean_note(note)
     if kind not in ("daily", "todo", "habit", "project"):
         raise GameError("error.bad_kind")
     project = None
@@ -527,10 +542,10 @@ def add_quest(db, uid, now, title, kind, weight=2, rhythm_expr="* * *", due=None
     pending = json.dumps({"week_goal": goal, "week_from": next_week_start(db, uid, today)}) if goal else None
     cur = db.execute(
         "INSERT INTO quests (user_id, title, kind, weight, rhythm, start_day, due, created_day, source, bad, habit_id,"
-        " pending, project_id, first_due, milestones) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        " pending, project_id, first_due, milestones, note) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         (uid, title, kind, weight, rhythm_expr, start, due or None, today, source, int(bad), habit_id, pending,
          project["id"] if project else work_id, (due or None) if kind == "project" else None,
-         clean_milestones(milestones) if kind == "project" else 1))
+         clean_milestones(milestones) if kind == "project" else 1, note))
     set_checklist(db, cur.lastrowid, checklist)
     db.commit()
     return cur.lastrowid
@@ -796,8 +811,9 @@ def delete_quest(db, uid, now, quest_id):
 
 
 def edit_quest(db, uid, now, quest_id, title, weight, rhythm_expr=None, due=None, checklist=None, week_goal=None,
-               milestones=None):
-    """Changes a quest. The title changes right away (harmless: tonight's battle reads it anyway).
+               milestones=None, note=None):
+    """Changes a quest. The title changes right away (harmless: tonight's battle reads it anyway),
+    and so does the note (it does nothing in the game). note=None keeps it, "" removes it.
     Weight, rhythm and due date only count from tomorrow on. The battle is set up from the
     quest's values at the day change, so changing them today could take the sting out of it:
     a lighter weight, a rhythm that skips today, an overdue to-do pushed into next week.
@@ -823,8 +839,9 @@ def edit_quest(db, uid, now, quest_id, title, weight, rhythm_expr=None, due=None
     goal = old.get("week_goal", q["week_goal"]) if week_goal is None else clean_week_goal(week_goal)
     if q["kind"] == "habit" and not q["bad"] and goal != q["week_goal"]:
         changes |= {"week_goal": goal, "week_from": next_week_start(db, uid, today_of(db, uid, now).isoformat())}
-    db.execute("UPDATE quests SET title = ?, pending = ? WHERE id = ?",
-               (clean_title(title), json.dumps(changes) if changes else None, q["id"]))
+    note = q["note"] if note is None else clean_note(note)
+    db.execute("UPDATE quests SET title = ?, pending = ?, note = ? WHERE id = ?",
+               (clean_title(title), json.dumps(changes) if changes else None, note, q["id"]))
     if q["kind"] == "project":
         set_deadline(db, uid, now, q, due or None, milestones)
     else:   # The checklist changes right away: it is only a help, the battle only looks at the quest itself.
