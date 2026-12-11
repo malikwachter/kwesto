@@ -1395,6 +1395,54 @@ class TestProjects(Basics):
         self.assertIsNone(self.row(a)["pending"])
         self.assertIsNone(self.row(a)["due"])
 
+    def move(self, quest_id, project_id):
+        return game.move_quest(self.db, UID, self.now, quest_id, project_id)[0]
+
+    def test_moving_a_task_out_counts_like_deleting_it(self):
+        pid, tasks = self.project(due="2026-12-10", tasks=3)
+        game.edit_quest(self.db, UID, self.now, tasks[1], "Task 1", 2, note="details")
+        self.check(tasks[0])
+        new = self.move(tasks[1], None)
+        self.assertEqual((self.row(new)["project_id"], self.row(new)["title"], self.row(new)["note"]),
+                         (None, "Task 1", "details"))
+        self.assertEqual(self.row(tasks[1])["deleted_from"], "2026-12-08")
+        self.assertEqual(self.attacks_on(pid, "2026-12-10"), 2)   # still counts in its section, as if deleted
+
+    def test_a_todo_moved_into_a_project_loses_its_due_date_but_still_attacks_today(self):
+        pid, _ = self.project()
+        todo = game.add_quest(self.db, UID, self.now, "Letter", "todo", 2, due="2026-12-07")
+        new = self.move(todo, pid)
+        self.assertEqual((self.row(new)["project_id"], self.row(new)["due"]), (pid, None))
+        self.later(days=1)
+        self.assertIn("Letter", [a["title"] for a in self.plan("2026-12-07")["attacks"]])
+
+    def test_moving_keeps_planned_changes_and_only_older_ticks(self):
+        pid, (a, _) = self.project()
+        todo = game.add_quest(self.db, UID, self.now, "Letter", "todo", 2, checklist=[{"text": "x"}, {"text": "y"}, {"text": "z"}])
+        items = [r["id"] for r in game.checklist_rows(self.db, todo)]
+        game.check_item(self.db, UID, self.now, items[0])
+        self.later(days=1)
+        game.check_item(self.db, UID, self.now, items[1])
+        game.edit_quest(self.db, UID, self.now, todo, "Letter", 3, due="2026-12-20")
+        new = self.move(todo, pid)
+        self.assertEqual(self.row(new)["weight"], 2)   # the heavier weight still waits for tomorrow
+        self.assertEqual(json.loads(self.row(new)["pending"]), {"weight": 3, "from": "2026-12-09"})
+        self.assertEqual([r["done_day"] for r in game.checklist_rows(self.db, new)], ["2026-12-07", None, None])
+
+    def test_done_ones_and_settled_projects_cannot_be_moved(self):
+        pid, (a, b) = self.project()
+        self.check(a)
+        with self.assertRaises(game.GameError):
+            self.move(a, None)
+        self.check(b)   # finished today: moving in opens it again, like a new task
+        todo = game.add_quest(self.db, UID, self.now, "Letter", "todo", 2)
+        self.move(todo, pid)
+        self.assertIsNone(self.row(pid)["done_day"])
+        other, _ = self.project(tasks=1)
+        with self.assertRaises(game.GameError):
+            self.move(todo, other)   # the original is gone already
+        self.assertEqual(self.move(a, pid), a)   # same project: nothing happens
+
 
 class TestWorkOn(Basics):
     """The daily "keep working on" a project: ticks itself with every ticked task or checklist item.

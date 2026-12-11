@@ -859,6 +859,34 @@ def edit_quest(db, uid, now, quest_id, title, weight, rhythm_expr=None, due=None
     db.commit()
 
 
+def move_quest(db, uid, now, quest_id, project_id):
+    """Moves an open to-do into a project, a task into another project, or out of it (project_id=None).
+    It is a copy plus deleting the original, so every rule of deleting holds on its own: the original
+    still counts today (an overdue to-do still attacks tonight) and in its old project's section for up
+    to PROJECT_DELETED_DAYS (moving a task out never escapes a milestone). Only open ones: a project's
+    bonus and critical hit are counted from its done tasks. A task has no deadline of its own (the project
+    sets the pace), so a due date is dropped. Planned changes (`pending`) come along and keep their date:
+    moving must not make a heavier weight count earlier. Returns (new id, messages)."""
+    q = own_quest(db, uid, quest_id, kind="todo")
+    target = None if project_id in (None, "", 0) else clean_int(project_id, 1, ID_MAX, "error.project_not_found")
+    if target == q["project_id"]:
+        return q["id"], []
+    if q["done_day"]:
+        raise GameError("error.move_done")
+    pending = json.loads(q["pending"]) if q["pending"] else {}
+    pending.pop("due", None)
+    new_id = add_quest(db, uid, now, q["title"], "todo", q["weight"], project_id=target, source=q["source"],
+                       note=q["note"])
+    db.execute("UPDATE quests SET pending = ? WHERE id = ?",
+               (json.dumps(pending) if set(pending) - {"from"} else None, new_id))
+    # Ticks from today stay behind: in sync_work one tick must not keep two projects' dailies going.
+    today = today_of(db, uid, now).isoformat()
+    db.execute("INSERT INTO checklist (quest_id, text, position, done_day) SELECT ?, text, position,"
+               " CASE WHEN done_day < ? THEN done_day END FROM checklist WHERE quest_id = ?", (new_id, today, q["id"]))
+    messages = delete_quest(db, uid, now, q["id"])
+    return new_id, messages
+
+
 # ---------------------------------------------------------------------------
 # Projects: a long-term goal made of to-dos ("tasks"), with an optional deadline.
 # The tasks pay like any to-do. Ticking the last one pays a bonus and gives a critical hit

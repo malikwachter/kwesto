@@ -84,6 +84,18 @@ class TestServer(unittest.TestCase):
         status, body, _ = self.request("/api/battle/turn", {"action": "attack", "quality": 1})
         self.assertTrue(json.loads(body)["over"], body)
 
+    def test_2_edit_moves_a_todo_into_a_project(self):
+        self.log_in()
+        new = lambda data: json.loads(self.request("/api/quests", data)[1])["id"]
+        pid = new({"title": "Garden", "kind": "project"})
+        todo = new({"title": "Buy seeds", "kind": "todo"})
+        status, body, _ = self.request(f"/api/quests/{todo}/edit", {"title": "Buy seeds", "weight": 2, "project_id": pid})
+        self.assertEqual(status, 200, body)
+        moved = json.loads(body)["id"]
+        quests = {q["id"]: q for q in json.loads(self.request("/api/state")[1])["quests"]}
+        self.assertEqual(quests[moved]["project_id"], pid)
+        self.assertNotIn(todo, quests)
+
     def test_3_errors_are_keys(self):
         self.log_in()
         status, body, _ = self.request("/api/quests", {"title": "", "kind": "todo"})

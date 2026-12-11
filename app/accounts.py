@@ -42,6 +42,7 @@ PREFS = {
     "done": ("fold", "normal", "end"),  # done quests: folded behind one line / where they are / at the end
     "confirm_delete": (True, False),   # ask before deleting a quest
     "weight": (2, 1, 3),               # weight a new quest starts with in the form
+    "milestones": tuple(range(1, 13)),   # milestones a new project starts with (game.PROJECT_MILESTONES_MAX)
     "sort": ("weight", "created", "title"),   # quest lists: heavy first (server order) / oldest first / A-Z
     "theme": ("dark", "light", "contrast", "auto", "forest", "lava", "ocean"),   # color scheme; auto follows the device's light/dark setting
     "css": (True, False),              # the own CSS (set_custom_css) is used; off keeps the text

@@ -148,7 +148,7 @@ let doneOpen = false;         // the folded done quests stay open while you work
 function loadPrefs() {
   let saved = {};
   try { saved = JSON.parse(localStorage.getItem(PREFS_STORAGE)) || {}; } catch { /* blocked or broken: defaults */ }
-  return { start: "quests", font: "normal", calm: false, rail: false, done: "fold", confirm_delete: true, weight: 2, sort: "weight", theme: "dark", css: true, date: "auto", clock: "24", ...saved };
+  return { start: "quests", font: "normal", calm: false, rail: false, done: "fold", confirm_delete: true, weight: 2, milestones: 1, sort: "weight", theme: "dark", css: true, date: "auto", clock: "24", ...saved };
 }
 
 function cachePrefs() {
@@ -872,6 +872,9 @@ function drawDisplay() {
   const sorts = SORTS.map((m) => `<option value="${m}" ${m === prefs.sort ? "selected" : ""}>${t("settings.sort_" + m)}</option>`).join("");
   const weights = [1, 2, 3].map((w) =>
     `<label><input type="radio" name="pref-weight" value="${w}" data-pref="weight" ${w === prefs.weight ? "checked" : ""}><span>${t("weight." + w)}</span></label>`).join("");
+  // 1 to 12 = game.PROJECT_MILESTONES_MAX, like the field in the quest form
+  const milestones = Array.from({ length: 12 }, (_, i) => i + 1).map((n) =>
+    `<option value="${n}" ${n === prefs.milestones ? "selected" : ""}>${n}</option>`).join("");
   const pages = PAGES.map((p) => `<option value="${p}" ${p === prefs.start ? "selected" : ""}>${t("tab." + p)}</option>`).join("");
   const fonts = FONT_SIZES.map((f) =>
     `<label><input type="radio" name="font" value="${f}" data-pref="font" ${f === prefs.font ? "checked" : ""}><span>${t("settings.font_" + f)}</span></label>`).join("");
@@ -897,6 +900,7 @@ function drawDisplay() {
       <label class="check-line"><input type="checkbox" data-pref="confirm_delete" ${prefs.confirm_delete ? "checked" : ""}> ${t("settings.confirm_delete")}</label>
       <h3>${t("settings.weight")}</h3>
       <div class="choice">${weights}</div>
+      <label class="field-line">${t("settings.milestones")} <select data-pref="milestones">${milestones}</select></label>
     </div>`;
 }
 
@@ -1222,6 +1226,19 @@ function openQuestForm(q, habit = null, project = null, work = null) {
   $("#kind-choice").hidden = !!q || planMode || taskMode;   // kind (and good/bad) stay fixed: no need to show them
   $("#plan-hint").hidden = !planMode;
   $("#quest-plan").hidden = !(q && q.kind === "habit" && !q.bad && !q.has_plan);
+  // Only open to-dos and tasks can move (see game.move_quest). Options via textContent: titles are user text.
+  const movable = !!q && q.kind === "todo" && !q.done;
+  $("#move-field").hidden = !movable;
+  if (movable) {
+    const targets = S.quests.filter((p) => p.kind === "project" && (!p.done || p.id === q.project_id));
+    f.move.replaceChildren(...[{ id: "", title: t("new.no_project") }, ...targets].map((p) => {
+      const o = document.createElement("option");
+      o.value = p.id;
+      o.textContent = p.title;
+      return o;
+    }));
+    f.move.value = q.project_id || "";
+  }
   if (habit || work) {
     f.title.value = work ? questTitle({ kind: "daily", project_id: work.id, title: work.title }) : habit.title;
     f.kind.value = "daily";
@@ -1247,7 +1264,7 @@ function openQuestForm(q, habit = null, project = null, work = null) {
     f.weight.value = String(prefs.weight);   // a new quest starts with the weight chosen in ⚙
     f.due.value = "";
     f.week_goal.value = "0";
-    f.milestones.value = "1";
+    f.milestones.value = String(prefs.milestones);   // like the weight: the number chosen in ⚙
     f.note.value = "";
   }
   formItems = q ? q.checklist.map(({ id, text }) => ({ id, text })) : [];
@@ -1263,7 +1280,8 @@ function updateForm() {
   const f = questForm;
   const daily = f.kind.value === "daily", habit = f.kind.value === "habit", project = f.kind.value === "project";
   $("#daily-fields").hidden = !daily;
-  $("#due-field").hidden = daily || habit || taskMode;
+  const intoProject = !$("#move-field").hidden && !!f.move.value;   // a task has no date of its own
+  $("#due-field").hidden = daily || habit || taskMode || intoProject;
   $("#deadline-hint").hidden = !(project && editId);   // only when there is a deadline to move
   $("#milestones-field").hidden = !project;
   $("#habit-fields").hidden = !habit || !!editId;
@@ -1327,6 +1345,7 @@ questForm.addEventListener("submit", async (e) => {
     milestones: project ? Number(f.milestones.value) : null,
     note: f.note.value,   // "" removes the note
   };
+  if (editId && !$("#move-field").hidden) values.project_id = Number(f.move.value) || null;
   const r = editId
     ? await run(`/api/quests/${editId}/edit`, values)
     : await run("/api/quests", { ...values, kind: f.kind.value, start: daily ? startValue() : null,

@@ -78,6 +78,7 @@ A project is a long-term goal made of to-dos ("tasks"). In the list it is one ca
   - In the battle it counts like a daily (missed = attack, done = hit); the first task done that day adds no second hit. It counts for the profile streak 🔥.
   - It ends with its project (from the day after it was finished) and is deleted with it. A deleted one still counts today, so a new one is possible from tomorrow.
   - It does not make the boss stronger (it only takes the place of a task's hit) and adds no stars on the activity map (the task counts already). An ended one leaves the statistics' streak list.
+- **Moving (field "Project" when editing):** an open to-do goes into a project, a task into another project or out of it. It is a copy plus deleting the original, so the rules of deleting hold: the original still counts today (an overdue to-do still attacks tonight) and in its old project's section for up to 7 days. Title, weight, note and checklist come along; ticks from today stay behind (one tick must not keep two projects' dailies going), and so does a to-do's due date (the project sets the pace). A planned weight change keeps its date. Done to-dos and tasks cannot be moved. Moving into a project finished today opens it again, like a new task.
 - **Deleting a project** deletes its tasks and its daily. As with every quest, everything still counts on the day of deleting. With a deadline it is also **settled pro rata** that day: the goal as of the deleting day (a quarter of the time = a quarter of the tasks, rounded down), one attack per missing task, at most 3.
 
 ### Rhythm of dailies
@@ -277,6 +278,7 @@ The page only shows, it changes nothing in the game.
 - **Ask before deleting a quest** can be switched off. Deleting an account always asks.
 - **Order** of the quest lists: important first (the default, then older first), oldest first, or A–Z. Only the display changes.
 - **New quests start as** light, normal (the default) or important. Only the form's first choice, every quest can still get any weight.
+- **Milestones of new projects** (1–12, default 1): likewise only the form's first value.
 - **Own CSS:** your own style rules (up to 20 000 characters), saved in your account and put on after a tap on "Save CSS". A switch turns them off without losing them. They only change how the app looks for you, never the game, and never the login page. Page broken by a rule? Open the address with **#nocss** at the end, then fix or switch off the CSS. Comes along in a backup with settings. "Guides" next to "Save CSS" offers two: a guide for people who write CSS themselves, and a prompt for an AI (copied: paste it into an AI chat and add your wish).
 - The settings page is sorted into groups, what you change most often first: display (looks, language), game (rules, clock), account (login, backup, deleting the account), for tinkerers (own CSS, Home Assistant), testing & admin.
 
