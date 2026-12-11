@@ -616,6 +616,7 @@ function drawStats() {
     </div>
     ${drawReview(ST.reviews[reviewPeriod], kpi)}
     ${drawRhythm(ST.weeks, ST.weekdays)}
+    ${drawProjectArchive(ST.projects)}
     ${drawLogbook("boss", ST.bosses.logbook)}
     ${drawLogbook("item", ST.items.logbook)}
     ${drawBoard(ST.leaderboard)}`;
@@ -714,6 +715,27 @@ function drawHeatmap(h) {
     <div class="heat-legend"><span>${t("stats.less")}</span>${legend}<span>${t("stats.more")}</span><i class="pause"></i><span>${t("stats.pause_day")}</span></div>`;
 }
 
+// Finished projects, newest first: they leave the quest list the next day, here they stay.
+// One line with title and day, a small one below with what it brought. No card while there are none.
+function drawProjectArchive(projects) {
+  if (!projects.length) return "";
+  const rows = projects.map((p) => {
+    const details = [
+      p.xp === null ? "" : t("stats.project_bonus", { xp: p.xp, gold: p.gold }),   // null: no chronicle entry
+      p.crit ? `💥 ×${p.crit}` : "",
+      p.late ? t("stats.project_late", { percent: p.late }) : "",
+      t("stats.project_days", { n: p.active_days }),
+      t("stats.project_tasks", { n: p.tasks }),
+    ].filter(Boolean).join(" · ");
+    return `<div class="shop-row"><span class="title">🏁 ${esc(p.title)}<br><small class="muted">${details}</small></span>
+      <span>${fmtDate(p.done_day)}</span></div>`;
+  }).join("");
+  return `<div class="card wide">
+      <h2>${t("stats.project_archive")} <span class="muted">${projects.length}</span></h2>
+      ${rows}
+    </div>`;
+}
+
 // A logbook like a collector's album: found entries in colour with the day of the first find,
 // the rest as a black silhouette with "???", so nothing is given away but the count.
 function drawLogbook(kind, entries) {
@@ -732,7 +754,7 @@ function drawLogbook(kind, entries) {
 
 // Only names and numbers of the others. Tap a column title to sort by it.
 function drawBoard(rows) {
-  const cols = [["level", "Lv"], ["streak", "🔥"], ["best_streak", "🏆"], ["bosses", "👹"], ["rate", "%"]];
+  const cols = [["level", "Lv"], ["streak", "🔥"], ["best_streak", "🏆"], ["bosses", "👹"], ["projects", "🏁"], ["rate", "%"]];
   const sorted = [...rows].sort((a, b) => (b[boardSort] ?? -1) - (a[boardSort] ?? -1) || a.name.localeCompare(b.name));
   const others = rows.filter((r) => !r.me).length;
   const head = cols.map(([key, label]) =>

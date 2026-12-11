@@ -1203,6 +1203,50 @@ class TestProjects(Basics):
         self.click_through_battle()   # Tuesday's battle (Monday's ran as an auto battle at Tuesday noon)
         result = game.battle_turn(self.db, UID, self.now, "attack", 1.0)
         self.assertTrue(any(m.get("crit") and m["damage"] > 0 for m in result["messages"]))
+        crit = self.chronicle("event.project_crit")
+        self.assertEqual([(c["title"], c["factor"]) for c in crit], [("Move", 1.47)])
+        self.assertGreater(crit[0]["damage"], 0)
+        # The archive keeps it after it left the quest list
+        self.assertEqual(game.stats(self.db, UID, self.now)["projects"], [
+            {"title": "Move", "created_day": "2026-12-07", "done_day": "2026-12-09", "xp": 30, "gold": 12,
+             "crit": 1.47, "late": 0, "active_days": 3, "tasks": 3}])
+
+    def test_milestones_land_in_the_chronicle(self):
+        _, tasks = self.project(due="2026-12-10", tasks=4, milestones=3)   # checks Tue (1 due), Wed (2), Thu (4)
+        self.check(tasks[0])
+        for _ in range(3):
+            game.close_day(self.db, UID, self.now)
+            self.later(days=1)
+        game.close_day(self.db, UID, self.now)
+        self.assertEqual(self.chronicle("event.milestone_met"), [{"title": "Move", "k": 1, "n": 3}])
+        self.assertEqual(self.chronicle("event.milestone_missed"), [{"title": "Move", "k": 2, "n": 3, "missing": 1}])
+        self.assertEqual(self.chronicle("event.deadline_missed"), [{"title": "Move", "missing": 3}])
+        self.later(days=1)
+        game.close_day(self.db, UID, self.now)   # after the deadline: attacks, but no entry every day
+        self.assertEqual(len(self.chronicle("event.deadline_missed")), 1)
+
+    def test_a_milestone_with_nothing_due_is_no_achievement(self):
+        self.project(due="2026-12-10", tasks=1, milestones=3)   # 1 × 1/3 and 1 × 2/3 round down to 0
+        for _ in range(2):
+            self.later(days=1)
+            game.close_day(self.db, UID, self.now)
+        self.assertEqual(self.chronicle("event.milestone_met") + self.chronicle("event.milestone_missed"), [])
+
+    def test_leaderboard_counts_projects_once_final_and_after_a_move_only_new_ones(self):
+        self.db.execute("INSERT INTO accounts (id, name, password) VALUES (?, 'Anna', 'x')", (UID,))
+        _, (a, b) = self.project()
+        self.check(a), self.check(b)
+
+        def projects():
+            return game.stats(self.db, UID, self.now)["leaderboard"][0]["projects"]
+        self.assertEqual(projects(), 0)   # today it can still be taken back
+        self.later(days=1)
+        self.assertEqual(projects(), 1)
+        game.start_ranking(self.db, UID, game.today_of(self.db, UID, self.now))   # as after importing a changed file
+        _, (c,) = self.project(tasks=1)
+        self.check(c)   # finished on the import day: could come from the file, does not count
+        self.later(days=1)
+        self.assertEqual(projects(), 0)
 
     def test_no_critical_hit_for_a_project_of_one_day(self):
         _, tasks = self.project(tasks=3)

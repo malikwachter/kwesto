@@ -902,18 +902,28 @@ def project_bonus(db, uid, p, day):
     return pay(db, uid, day, weight, PROJECT_BONUS * deadline_factor(p, day))
 
 
+def finished_tasks(db, p):
+    """The done tasks a finished project had on its last day (tasks deleted later still count)."""
+    return db.execute("SELECT weight, done_day FROM quests WHERE project_id = ? AND kind = 'todo'"
+                      " AND done_day IS NOT NULL AND (deleted_from IS NULL OR deleted_from > ?)",
+                      (p["id"], p["done_day"])).fetchall()
+
+
+def active_days(tasks):
+    """Days with at least one done task: the project's real working time."""
+    return len({t["done_day"] for t in tasks})
+
+
 def crit_factor(db, p):
     """The critical hit of a finished project, e.g. 1.65 = 165 % of the highest damage of a turn.
     Size counts (done tasks by weight) and so does time, but as active days (days with a done task),
     not calendar days: waiting is no work. 0 below CRIT_MIN_ACTIVE_DAYS, so tiny projects can't be farmed."""
-    day = p["done_day"]
-    done = [t for t in db.execute("SELECT weight, done_day FROM quests WHERE project_id = ? AND kind = 'todo'"
-                                  " AND done_day IS NOT NULL AND (deleted_from IS NULL OR deleted_from > ?)", (p["id"], day))]
-    active = len({t["done_day"] for t in done})
+    done = finished_tasks(db, p)
+    active = active_days(done)
     if active < CRIT_MIN_ACTIVE_DAYS:
         return 0
     size = CRIT_BASE + CRIT_PER_WEIGHT * sum(t["weight"] for t in done) + CRIT_PER_DAY * active
-    return round(min(CRIT_MAX, size * deadline_factor(p, day)), 2)
+    return round(min(CRIT_MAX, size * deadline_factor(p, p["done_day"])), 2)
 
 
 def update_project(db, uid, now, project_id, messages, adding=False):
@@ -988,18 +998,24 @@ def check_days(db, p):
     return result
 
 
-def shortfall(db, p, since, day, part, whole):
-    """How many tasks are missing on `day` for the share part/whole of the project (rounded down).
-    The goal counts every task the section had: deleting one lowers it only in the next section
-    (at the latest after PROJECT_DELETED_DAYS), a new one raises it at once. Nothing open any more = met."""
-    if not open_tasks_on(db, p, day):
-        return 0
+def milestone_goal(db, p, since, day, part, whole):
+    """(goal, done) on `day` for the share part/whole of the project: goal = tasks that must be done
+    (rounded down), done = tasks done by then. The goal counts every task the section had: deleting one
+    lowers it only in the next section (at the latest after PROJECT_DELETED_DAYS), a new one raises it at once."""
     gone_after = max(since, day_plus(day, -PROJECT_DELETED_DAYS))
     tasks = [t for t in db.execute("SELECT created_day, deleted_from, done_day FROM quests WHERE project_id = ?"
                                    " AND kind = 'todo'", (p["id"],))
              if t["created_day"] <= day and (t["deleted_from"] is None or t["deleted_from"] > gone_after)]
     done = sum(1 for t in tasks if t["done_day"] and t["done_day"] <= day)
-    return max(0, len(tasks) * min(part, whole) // whole - done)
+    return len(tasks) * min(part, whole) // whole, done
+
+
+def shortfall(db, p, since, day, part, whole):
+    """How many tasks are missing on `day` for the share part/whole of the project. Nothing open any more = met."""
+    if not open_tasks_on(db, p, day):
+        return 0
+    goal, done = milestone_goal(db, p, since, day, part, whole)
+    return max(0, goal - done)
 
 
 def project_attacks(db, p, day):
@@ -1032,6 +1048,28 @@ def settle_projects(db, uid, day):
     for p in db.execute("SELECT * FROM quests WHERE user_id = ? AND kind = 'project'", (uid,)).fetchall():
         if counts_on(p, day) and overdue(db, p, day) and day > deadline_day(db, uid, p["due"]):
             db.execute("UPDATE quests SET late = MIN(100, late + ?) WHERE id = ?", (PROJECT_LATE_PER_DAY, p["id"]))
+
+
+def note_milestones(db, uid, day, now):
+    """At the day change: a check day of an open project goes into the chronicle. Met only when at
+    least one task was due (a goal of 0 is no achievement), missed with the number of missing tasks.
+    The deadline itself can only be missed (finished = no check any more); the days after it are
+    not noted, one entry a day would flood the chronicle. A project deleted today is settled
+    pro rata (see project_attacks), that is no milestone: no entry."""
+    for p in db.execute("SELECT * FROM quests WHERE user_id = ? AND kind = 'project' AND due IS NOT NULL"
+                        " AND deleted_from IS NULL AND created_day <= ? AND (done_day IS NULL OR done_day > ?)",
+                        (uid, day, day)).fetchall():
+        check = next((c for c in check_days(db, p) if c[1] == day), None)
+        if not check or not open_tasks_on(db, p, day):
+            continue
+        since, _, k, n = check
+        goal, done = milestone_goal(db, p, since, day, k, n)
+        if k == n:
+            event(db, uid, now, "event.deadline_missed", title=p["title"], missing=max(1, goal - done))
+        elif done < goal:
+            event(db, uid, now, "event.milestone_missed", title=p["title"], k=k, n=n, missing=goal - done)
+        elif goal:
+            event(db, uid, now, "event.milestone_met", title=p["title"], k=k, n=n)
 
 
 def project_crits(db, uid, day):
@@ -1399,6 +1437,7 @@ def prepare_day(db, uid, day, now):
     settle_habit_streaks(db, uid, day)   # before the early return: a clean day without a battle counts too
     settle_week_goals(db, uid, day)
     settle_projects(db, uid, day)
+    note_milestones(db, uid, day, now)
     if not attacks and not hits:
         return
 
@@ -1592,6 +1631,7 @@ def hero_turn(db, uid, now, day, plan, st, boss, action, quality, inventory_id, 
                 boss_hp -= damage
                 messages.append({"who": "you", "damage": damage, "crit": True,
                                  **msg("battle.crit", project=c["title"], factor=c["factor"], damage=damage)})
+                event(db, uid, now, "event.project_crit", title=c["title"], factor=c["factor"], damage=damage)
         if pet(db, uid) and boss_hp > 0:
             pd = pet_damage(db, uid, day, plan["turns"])
             boss_hp -= pd
@@ -2096,6 +2136,25 @@ def week_bars(settled, today, start_day):
     return bars
 
 
+def project_archive(db, uid):
+    """Finished projects, newest first: they leave the quest list the day after, here they stay.
+    Deleted ones too (the total "projects finished" counts them as well). The bonus comes from the
+    chronicle (it depended on that day's difficulty, so it can't be worked out again); None if missing."""
+    bonus = {}
+    for r in db.execute("SELECT params FROM events WHERE user_id = ? AND key = 'event.project_done' ORDER BY id", (uid,)):
+        params = json.loads(r["params"])
+        bonus[params.get("id")] = params
+    archive = []
+    for p in db.execute("SELECT * FROM quests WHERE user_id = ? AND kind = 'project' AND done_day IS NOT NULL"
+                        " ORDER BY done_day DESC, id DESC", (uid,)).fetchall():
+        tasks = finished_tasks(db, p)
+        paid = bonus.get(p["id"], {})
+        archive.append({"title": p["title"], "created_day": p["created_day"], "done_day": p["done_day"],
+                        "xp": paid.get("xp"), "gold": paid.get("gold"), "crit": crit_factor(db, p),
+                        "late": p["late"], "active_days": active_days(tasks), "tasks": len(tasks)})
+    return archive
+
+
 def stats(db, uid, now):
     today = today_of(db, uid, now)
     p = player(db, uid)
@@ -2151,6 +2210,7 @@ def stats(db, uid, now):
         "reviews": reviews(db, uid, today, settled),
         "weekdays": weekdays(settled),
         "weeks": week_bars(settled, today, week_start_day(db, uid, today.isoformat())),
+        "projects": project_archive(db, uid),
         "leaderboard": leaderboard(db, uid, today),
     }
 
@@ -2188,17 +2248,22 @@ def leaderboard(db, uid, today):
     after the role changed back, their numbers come from time travel), and nobody who hid themselves.
     The rate: of everything due in the last days, how much was done (pause days left out).
     A moved account (ranked_from, see start_ranking) counts only from its import day: level as
-    the levels gained since, "since" tells the app to show that."""
+    the levels gained since, "since" tells the app to show that.
+    Projects count once final: their day is settled (until then the last tick can be taken back) and
+    over. A moved account counts only those finished after its import day, so a changed file brings none."""
     since = (today - timedelta(days=LEADERBOARD_RATE_DAYS)).isoformat()
     rows = db.execute("""
         SELECT a.id, a.name, a.ranked_from, a.ranked_level, a.ranked_best, p.level, p.streak, p.best_streak,
                (SELECT count(*) FROM bosses b WHERE b.user_id = a.id AND b.status = 'defeated'
                 AND b.start_day >= coalesce(a.ranked_from, '')) AS bosses,
+               (SELECT count(*) FROM quests q WHERE q.user_id = a.id AND q.kind = 'project'
+                AND q.done_day <= p.settled_until AND q.done_day < ?
+                AND q.done_day > coalesce(a.ranked_from, '')) AS projects,
                (SELECT sum(done) / sum(planned) FROM days d
                 WHERE d.user_id = a.id AND d.day > ? AND d.day >= coalesce(a.ranked_from, '')
                 AND d.pause = 0 AND d.planned > 0) AS rate
         FROM accounts a JOIN player p ON p.user_id = a.id
-        WHERE a.test_account = 0 AND a.on_leaderboard = 1 ORDER BY a.name COLLATE NOCASE""", (since,))
+        WHERE a.test_account = 0 AND a.on_leaderboard = 1 ORDER BY a.name COLLATE NOCASE""", (today.isoformat(), since))
     board = []
     for r in rows:
         level, streak, best = r["level"], r["streak"], r["best_streak"]
@@ -2207,7 +2272,7 @@ def leaderboard(db, uid, today):
             streak = streak_since_ranking(r, streak, today)
             best = max(r["ranked_best"], streak)
         board.append({"name": r["name"], "level": level, "streak": streak, "best_streak": best,
-                      "bosses": r["bosses"], "rate": None if r["rate"] is None else round(r["rate"] * 100),
+                      "bosses": r["bosses"], "projects": r["projects"], "rate": None if r["rate"] is None else round(r["rate"] * 100),
                       "since": r["ranked_from"], "me": r["id"] == uid})
     return board
 
