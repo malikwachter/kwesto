@@ -250,11 +250,17 @@ function drawQuests() {
     ${S.battle_open ? `<div class="battle-call wide"><strong>${t("quests.battle_waiting")}</strong>
         <div class="muted" style="color:inherit">${t("quests.battle_deadline", { date: fmtDate(S.battle_deadline), time: fmtTime(S.battle_deadline) })}</div>
         <button class="btn" data-action="battle">${t("quests.to_battle")}</button></div>` : ""}
-    <div class="card boss-card wide">
-      ${sprite(b.image, 4)}
-      <h2>${esc(t("boss." + b.key))}</h2>
-      ${bar(b.hp, b.hp_max, "boss", `${b.hp}/${b.hp_max}`)}
-      <span class="muted">${t("boss.flees_in", { days: daysLeft })}</span>
+    <div class="boss-side wide">
+      <div class="card boss-card">
+        ${sprite(b.image, 4)}
+        <h2>${esc(t("boss." + b.key))}</h2>
+        ${bar(b.hp, b.hp_max, "boss", `${b.hp}/${b.hp_max}`)}
+        <span class="muted">${t("boss.flees_in", { days: daysLeft })}</span>
+      </div>
+      <div class="row quest-tools">
+        <button class="btn" data-action="week">${t("week.open")}</button>
+        <button class="btn" data-action="search">${t("search.open")}</button>
+      </div>
     </div>
     <div class="card">
       <h2>${t("quests.dailies")}</h2>
@@ -274,8 +280,6 @@ function drawQuests() {
     </div>
     <div class="row wide">
       <button class="btn gold big" data-action="new">${t("quests.add")}</button>
-      <button class="btn" data-action="search">${t("search.open")}</button>
-      <button class="btn" data-action="week">${t("week.open")}</button>
       ${S.closed ? `<button class="btn grey" disabled>${t("quests.day_closed", { hour: S.day_change_hour })}</button>`
                  : `<button class="btn grey" data-action="close-day">${t("quests.close_day")}</button>`}
     </div>`;
