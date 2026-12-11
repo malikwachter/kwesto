@@ -415,7 +415,9 @@ main { padding: 1rem; padding-bottom: 6rem; max-width: 640px; margin: 0 auto; }
 #checklist-items .quest { margin-bottom: .35rem; }
 /* Note button: like the clipboard, the emoji gets the same height as the 2× pixel clipboard */
 .note-icon { font-size: 1.25rem; line-height: 1.6rem; }
-/* A project card has no check box line: its note button sits at the right end of the info line */
+/* .quest.project = a project card, .note-btn = the 📝 button. No rules of their own: the classes are
+   there for own CSS (custom-css.md).
+   A project card has no check box line: its note button sits at the right end of the info line */
 .note-line { display: flex; align-items: center; gap: .5rem; }
 .note-line > .meta { flex: 1; }
 /* The note popup: wider than the other dialogs when there is room, a long note reads better that way. pre-wrap keeps its line breaks, anywhere breaks long links. */

@@ -37,6 +37,7 @@ const STRINGS = {
     "stats.dailies_done": "dailies done",
     "stats.todos_done": "to-dos done",
     "stats.habit_taps": "good habit taps",
+    "stats.projects_done": "projects finished",
     "stats.bosses_defeated": "bosses defeated",
     "stats.life": "Streaks and lives",
     "stats.streak_now": "streak now",
@@ -482,6 +483,8 @@ const STRINGS = {
     "event.battle_over": "Battle for {day}: {result}",
     "event.auto_battle": "Auto battle for {day} (deadline missed).",
     "event.reward_bought": "Reward bought: {title} ({price} gold). Enjoy!",
+    "event.project_done": "🏁 Project {title} finished: +{xp} XP, +{gold} gold.",
+    "event.project_extended": "⏳ Deadline of {title} moved later: −{percent} % on bonus and critical hit.",
 
     // Errors from the server
     "error.server_unreachable": "Server not reachable.",
@@ -631,6 +634,7 @@ const STRINGS = {
     "stats.dailies_done": "Dailies erledigt",
     "stats.todos_done": "To-dos erledigt",
     "stats.habit_taps": "gute Habit-Tipps",
+    "stats.projects_done": "Projekte geschafft",
     "stats.bosses_defeated": "Bosse besiegt",
     "stats.life": "Serien und Leben",
     "stats.streak_now": "Serie jetzt",
@@ -1066,6 +1070,8 @@ const STRINGS = {
     "event.battle_over": "Kampf um den {day}: {result}",
     "event.auto_battle": "Auto-Kampf um den {day} (Frist verpasst).",
     "event.reward_bought": "Belohnung gekauft: {title} ({price} Gold). Viel Spaß!",
+    "event.project_done": "🏁 Projekt {title} geschafft: +{xp} XP, +{gold} Gold.",
+    "event.project_extended": "⏳ Frist von {title} verschoben: −{percent} % auf Bonus und Kritischen Treffer.",
 
     "error.server_unreachable": "Server nicht erreichbar.",
     "error.http": "Fehler {status}",

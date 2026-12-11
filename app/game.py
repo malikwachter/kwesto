@@ -931,8 +931,12 @@ def update_project(db, uid, now, project_id, messages, adding=False):
     sign = 1 if finished else -1
     if finished:
         messages.append(msg("msg.project_done", title=p["title"], xp=xp, gold=gold))
+        event(db, uid, now, "event.project_done", id=p["id"], title=p["title"], xp=xp, gold=gold)
         if crit_factor(db, p) and not p["crit_used"]:
             messages.append(msg("msg.project_crit", factor=crit_factor(db, p)))
+    else:   # opened again on the same day: the chronicle must not keep a finish that isn't one any more
+        db.execute("DELETE FROM events WHERE id = (SELECT max(id) FROM events WHERE user_id = ?"
+                   " AND key = 'event.project_done' AND json_extract(params, '$.id') = ?)", (uid, project_id))
     set_player(db, uid, gold=max(0, player(db, uid)["gold"] + sign * gold))
     give_xp(db, uid, now, sign * xp, messages)
 
@@ -1068,6 +1072,7 @@ def set_deadline(db, uid, now, p, due, milestones=None):
         check = next_check(db, p, today)
         left = days_until(today, check[1] if check else p["due"])
         late = min(100, late + extension_penalty(left))
+        event(db, uid, now, "event.project_extended", title=p["title"], percent=extension_penalty(left))
         if left <= PROJECT_EXTEND_ATTACK_DAYS:
             extended = today
     elif first and due:
@@ -1666,8 +1671,9 @@ def make_hint(db, uid, day, plan, st, quality):
         return {"reason": "sad"}
     level = hint_level(db, uid, day, quality)
     nxt = rest[0]
-    others = rng.sample(rest[1:], min(len(rest) - 1, HINT_CANDIDATES[level] - 1))
-    candidates = [a["title"] for a in [nxt] + others]
+    # A project or bad habit can attack several times: each title only once, otherwise a double would give it away.
+    titles = list(dict.fromkeys(a["title"] for a in rest[1:] if a["title"] != nxt["title"]))
+    candidates = [nxt["title"]] + rng.sample(titles, min(len(titles), HINT_CANDIDATES[level] - 1))
     rng.shuffle(candidates)
     cards = [] if len(candidates) == 1 else [{"kind": k, "value": nxt.get(k, 0)} for k in HINT_CARDS[:level]]
     return {"level": level, "candidates": candidates, "cards": cards}
@@ -2090,7 +2096,9 @@ def stats(db, uid, now):
         return db.execute(sql, (uid,)).fetchone()[0]
 
     done = {
-        "dailies": count("SELECT count(*) FROM completions c JOIN quests q ON q.id = c.quest_id WHERE q.user_id = ?"),
+        # A "keep working on" daily ticks itself with a task, which counts as a to-do already: not twice.
+        "dailies": count("SELECT count(*) FROM completions c JOIN quests q ON q.id = c.quest_id WHERE q.user_id = ?"
+                         " AND q.project_id IS NULL"),
         "todos": count("SELECT count(*) FROM quests WHERE user_id = ? AND kind = 'todo' AND done_day IS NOT NULL"),
         "habit_taps": count("SELECT coalesce(sum(t.taps), 0) FROM habit_taps t JOIN quests q ON q.id = t.quest_id"
                             " WHERE q.user_id = ? AND q.bad = 0"),
@@ -2113,7 +2121,10 @@ def stats(db, uid, now):
     return {
         "heatmap": heatmap(db, uid, today),
         "totals": {"created": count("SELECT count(*) FROM quests WHERE user_id = ?"),
-                   "done": sum(done.values()), **done},
+                   "done": sum(done.values()), **done,
+                   # not part of "done": a project is finished by its tasks, which are counted already
+                   "projects": count("SELECT count(*) FROM quests WHERE user_id = ? AND kind = 'project'"
+                                     " AND done_day IS NOT NULL")},
         "streak": {"now": p["streak"], "best": p["best_streak"],
                    # Separate lists: a bad habit's streak counts clean days, that is not the same as a done daily.
                    "dailies": top("daily", 0), "good_habits": top("habit", 0), "bad_habits": top("habit", 1),
@@ -2263,8 +2274,10 @@ def ha_status(db, uid, now):
     today = today_of(db, uid, now).isoformat()
     p = player(db, uid)
     quests = visible_quests(db, uid, today)
+    def due(q):   # a project's deadline as the app shows it: moved past pause days ("deadline", not "due")
+        return q.get("deadline") or q["due"]
     open_quests = [q for q in quests if q["due_today"] and not q["done"]
-                   and (q["kind"] == "daily" or (q["due"] and q["due"] <= today))]
+                   and (q["kind"] == "daily" or (due(q) and due(q) <= today))]
     pt = pet(db, uid)
     boss = active_boss(db, uid, today, now)
     db.commit()
@@ -2292,7 +2305,7 @@ def ha_complete(db, uid, now, quest_id=None, title=None):
         today = today_of(db, uid, now).isoformat()
         found = [q for q in visible_quests(db, uid, today)
                  if q["title"].casefold() == clean_title(title).casefold() and not q["done"]
-                 and q["kind"] not in ("habit", "project")]   # both can't be checked off
+                 and q["kind"] not in ("habit", "project") and not is_work(q)]   # none of them can be checked off
         if not found:
             raise GameError("error.no_open_quest", title=title)
         quest_id = found[0]["id"]

@@ -82,7 +82,10 @@ the sidebar appears on the left.
 | `.card` | every box on every page |
 | `.btn` | buttons; also `.btn.gold`, `.btn.red`, `.btn.grey`, `.btn.small`, `.btn.big` |
 | `.quest` | one quest row; `.quest.done` (ticked), `.quest.overdue`, `.quest.not-today` |
-| `.check` | the tick box in a quest row |
+| `.check` | the tick box in a quest row; `.check.linked` (dashed: ticks itself, the "keep working on" daily) |
+| `.quest.project` | a project card (progress bar, opens the project's tasks) |
+| `.note-btn` | the 📝 button of a quest with a note |
+| `#note-dialog`, `#note-text` | the note popup and its formatted text (`h1`–`h3`, `ul`, `table`, `pre`, `code`, `blockquote`) |
 | `.bar` | progress bars; `.bar.hp` (red), `.bar.boss` (purple), the fill is `.bar > i` |
 | `.boss-card` | the boss on the quest page |
 | `.hero-stage` | the big hero picture on the hero page |

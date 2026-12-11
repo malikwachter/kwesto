@@ -286,7 +286,7 @@ function projectCard(p, action) {
   if (m) parts.push(t(m.missing ? "project.milestone" : "project.milestone_met", { ...m, date: fmtDate(m.day) }));
   if (p.factor !== 1) parts.push(t("project.factor", { factor: p.factor }));   // early boost or delay penalty
   if (p.pending) parts.push(t("quest.pending", { changes: pendingText(p.pending) }));
-  const classes = ["quest", "stacked", p.done && "done", p.overdue && "overdue"].filter(Boolean).join(" ");
+  const classes = ["quest", "project", "stacked", p.done && "done", p.overdue && "overdue"].filter(Boolean).join(" ");
   return `<div class="${classes}" data-action="${action}" data-id="${p.id}">
     <div class="title">${esc(p.title)}</div>
     ${bar(p.tasks.done, p.tasks.total || 1, "", `${p.tasks.done}/${p.tasks.total}`)}
@@ -595,6 +595,7 @@ function drawStats() {
         ${kpi(tot.dailies, t("stats.dailies_done"))}
         ${kpi(tot.todos, t("stats.todos_done"))}
         ${kpi(tot.habit_taps, t("stats.habit_taps"))}
+        ${kpi(tot.projects, t("stats.projects_done"))}
         ${kpi(ST.bosses.defeated, t("stats.bosses_defeated"))}
       </div>
     </div>

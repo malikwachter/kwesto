@@ -644,6 +644,12 @@ class TestJesterAndHints(Basics):
         first = game.read_plan(game.open_battle(self.db, UID))["attacks"][0]
         self.assertEqual(first["quest_id"], self.ids[3])   # streak 0 before weight, then the lightest
 
+    def test_a_quest_attacking_several_times_is_only_once_a_candidate(self):
+        self.pet_with_glasses()
+        plan = {"attacks": [{"title": "Move"}, {"title": "Q1"}, {"title": "Move"}, {"title": "Move"}]}
+        hint = game.make_hint(self.db, UID, "2026-12-08", plan, {"attack_i": 0}, 0.0)   # level 1: up to 3 names
+        self.assertEqual(sorted(hint["candidates"]), ["Move", "Q1"])   # "Move" twice would give it away
+
     def test_glasses_go_on_the_pet_slot(self):
         a, b = self.give("xray_glasses", equip=True), self.give("xray_glasses", equip=True)
         on = [r["id"] for r in self.db.execute("SELECT id FROM inventory WHERE equipped = 1 AND item = 'xray_glasses'")]
@@ -888,7 +894,8 @@ class TestStats(Basics):
         self.assertEqual(today["level"], 1)   # the only active day
         self.assertEqual(s["heatmap"]["first"], (game.game_day(self.now) - timedelta(
             days=game.game_day(self.now).weekday(), weeks=game.HEATMAP_WEEKS - 1)).isoformat())
-        self.assertEqual(s["totals"], {"created": 4, "done": 1 + 1 + 5, "dailies": 1, "todos": 1, "habit_taps": 5})
+        self.assertEqual(s["totals"], {"created": 4, "done": 1 + 1 + 5, "dailies": 1, "todos": 1, "habit_taps": 5,
+                                       "projects": 0})
 
     def test_habit_plan_counts_once(self):
         habit = game.add_quest(self.db, UID, self.now, "Read", "habit", 2)
@@ -1083,6 +1090,31 @@ class TestProjects(Basics):
         self.check(b)   # taken back on the same day
         self.assertIsNone(self.row(pid)["done_day"])
         self.assertEqual(self.p()["gold"], 8)
+
+    def chronicle(self, key):
+        return [json.loads(r[0]) for r in self.db.execute("SELECT params FROM events WHERE key = ?", (key,))]
+
+    def test_a_finish_lands_in_the_chronicle_and_leaves_it_when_taken_back(self):
+        pid, (a, b) = self.project()
+        self.check(a), self.check(b)
+        self.assertEqual(self.chronicle("event.project_done"), [{"id": pid, "title": "Move", "xp": 20, "gold": 8}])
+        self.assertEqual(game.stats(self.db, UID, self.now)["totals"]["projects"], 1)
+        self.check(b)   # taken back on the same day: it wasn't a finish after all
+        self.assertEqual(self.chronicle("event.project_done"), [])
+        self.assertEqual(game.stats(self.db, UID, self.now)["totals"]["projects"], 0)
+
+    def test_extending_lands_in_the_chronicle_earlier_does_not(self):
+        pid, _ = self.project(due="2026-12-27")   # 20 days left: -10 %
+        game.edit_quest(self.db, UID, self.now, pid, "Move", 2, due="2027-01-31")
+        game.edit_quest(self.db, UID, self.now, pid, "Move", 2, due="2026-12-10")   # earlier: free, no entry
+        self.assertEqual(self.chronicle("event.project_extended"), [{"title": "Move", "percent": 10}])
+
+    def test_home_assistant_sees_the_deadline_moved_past_a_pause(self):
+        self.project(due="2026-12-08")
+        game.set_pause(self.db, UID, self.now, "2026-12-08")   # deadline moves to Wednesday
+        tuesday = self.now + timedelta(days=1)
+        self.assertNotIn("Move", game.ha_status(self.db, UID, tuesday)["open_titles"])
+        self.assertIn("Move", game.ha_status(self.db, UID, tuesday + timedelta(days=1))["open_titles"])
 
     def test_project_itself_cannot_be_checked(self):
         pid, _ = self.project()
@@ -1293,6 +1325,16 @@ class TestWorkOn(Basics):
         self.assertFalse(self.work_done())
         with self.assertRaises(game.GameError):   # never by hand
             self.check(self.work)
+
+    def test_home_assistant_by_title_finds_the_task_not_the_daily(self):
+        task = game.add_quest(self.db, UID, self.now, "Move", "todo", 2, project_id=self.pid)   # same title as the daily
+        game.ha_complete(self.db, UID, self.now, title="Move")
+        self.assertIsNotNone(self.row(task)["done_day"])
+
+    def test_statistics_count_a_task_once_not_also_as_a_daily(self):
+        self.check(self.tasks[0])
+        totals = game.stats(self.db, UID, self.now)["totals"]
+        self.assertEqual((totals["dailies"], totals["todos"], totals["done"]), (0, 1, 1))
 
     def test_a_checklist_item_of_a_task_counts_too(self):
         game.edit_quest(self.db, UID, self.now, self.tasks[0], "Task 0", 2, checklist=[{"text": "a"}, {"text": "b"}])

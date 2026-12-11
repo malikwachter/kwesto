@@ -66,7 +66,8 @@ A project is a long-term goal made of to-dos ("tasks"). In the list it is one ca
 - **Finished** = at least one task and every task done (deleting the last open task counts too). The project cannot be checked off itself.
   - **Bonus:** half of what all its tasks paid, once more, times the deadline factor (below). No item drop.
   - **Critical hit:** one extra strike right after your first attack in the next battle (on a day with completed quests): the highest damage of a turn × (1.2 + 0.02 per weight point of the done tasks + 0.05 per active day), at most × 3. Active day = a day on which a task of the project was done. **Only from 3 active days on**, and only once per project.
-  - Taking the last tick back on the same day (or adding a new task) opens the project again and takes the bonus back. Once the day is closed, the project is final: no new tasks, no ticks taken back, and it disappears from the list the next day.
+  - The finish is written into the chronicle (with the bonus), and so is every move of the deadline that costs a delay penalty.
+  - Taking the last tick back on the same day (or adding a new task) opens the project again and takes the bonus back (and its chronicle entry). Once the day is closed, the project is final: no new tasks, no ticks taken back, and it disappears from the list the next day.
 - **Deadline factor** = 1 + early boost − delay penalty, never below 0:
   - **Early boost:** finished before the deadline: + the share of the time that was still left (20 % left = +20 %), **at most +50 %**. Measured against the earliest deadline; only if the project had its deadline from the start. Without a deadline at the end, no boost.
   - **Delay penalty:** −5 % for every overdue day, and −5 % / −10 % / −25 % for moving the deadline later or choosing fewer milestones (more than 30 / more than 7 / 7 or fewer days before the **next check**, a milestone or the deadline). Removing the deadline counts as moving it later. Within 7 days of the next check it also costs **one attack** that night. Adds up, at most 100 %.
@@ -153,6 +154,7 @@ With the **x-ray glasses** on your pet, it predicts before **every** boss attack
 - After an **item** turn the pet watched you, not the boss: no prediction. A **sad** pet forgets the glasses 70 % of the time. The bubble says why.
 - The boss always **opens with the least important quest**: lowest streak (0 first), then the lightest. So the free first prediction does not make it too easy.
 - The prediction is decided once; reloading the page does not change it.
+- A quest that attacks several times (a project, a bad habit) is named only once among the candidates.
 
 ## Boss
 
@@ -233,7 +235,7 @@ With the **x-ray glasses** on your pet, it predicts before **every** boss attack
 The page only shows, it changes nothing in the game.
 
 - **Activity map:** the last 53 weeks like on GitHub, one square per day (the first day of the week at the top). The shade counts stars: a done daily or to-do with its weight (★ = 1 to ★★★ = 3), a good habit with its weight for at most 3 taps a day (like its reward). Bad habits never count. A habit's plan counts once, as the tap it is. The four shades are cut at the quarters of your own active days, so a small and a big quest list both show colour. Pause days are striped, today has a gold frame.
-- **Totals:** done in total (dailies, to-dos, good habit taps), quests ever created (deleted ones too), bosses defeated and fled.
+- **Totals:** done in total (dailies, to-dos, good habit taps), quests ever created (deleted ones too), projects finished, bosses defeated and fled. A "keep working on" daily is not counted as a done daily: its task counts already as a to-do.
 - **Streaks and lives:** your streak now and best, the longest streaks in three separate lists (dailies, good habits, and bad habits with their clean streak ✨ like in the quest list), how long you have been alive (since the start or the last death), your longest life and the number of deaths.
 - **Look back:** the last 7 days, 30 days, 6 months or year, up to **yesterday** (today is not settled yet). Shows the share of due quests done (weighted, pause days left out), stars, active days, bosses defeated, deaths, items found, your best day and your **nemesis**: the quest that attacked you most often in those battles (counted per quest, so a renamed quest stays one). Arrows compare with the same number of days before, but only once that span lies completely after your first game day: empty days before you started are no "bad week".
 - **Rhythm:** one bar per week for the last 52 weeks (share done; a week without settled days stays empty instead of 0 %) and the share done per weekday. The best weekday is only named among weekdays with at least 3 settled days, so one lucky Monday does not win. Bad habits have no extra "clean streak" here: their own streak already counts the clean days.
