@@ -632,7 +632,12 @@ dialog .card { display: grid; gap: .8rem; margin: 0; }
     width: auto; height: auto; max-width: none; max-height: none; margin: 0;
   }
   /* overscroll-behavior: scrolling to the end of the popup doesn't scroll the page behind it */
-  dialog.sheet .card { height: 100%; max-height: none; border: 0; box-shadow: none; overscroll-behavior: contain; }
+  /* align-content: start = rows as tall as their content. Without it the grid spreads the free height
+     over all rows and everything floats apart. */
+  dialog.sheet .card { height: 100%; max-height: none; border: 0; box-shadow: none; overscroll-behavior: contain; align-content: start; }
+  /* Checklist: title and progress on top, the items fill the middle and scroll, "close" at the bottom */
+  #checklist-dialog .card { grid-template-rows: auto auto minmax(0, 1fr) auto; align-content: stretch; overflow: hidden; }
+  #checklist-items { overflow-y: auto; align-self: start; max-height: 100%; }
   #quest-form textarea[name=note] { resize: vertical; max-width: 100%; }   /* wider makes no sense here */
 }
 
