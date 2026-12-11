@@ -481,6 +481,8 @@ function goToQuest(id) {
   if (fold) fold.open = true;
   el.scrollIntoView({ block: "center" });
   el.classList.add("found");
+  // Take the class off once it has blinked: a hidden page restarts its animations when it is shown again.
+  el.addEventListener("animationend", () => el.classList.remove("found"), { once: true });
 }
 $("#search-input").addEventListener("input", drawSearch);
 
