@@ -265,7 +265,7 @@ function drawQuests() {
     </div>
     ${projects.length ? `<div class="card">
       <h2>${t("quests.projects")}</h2>
-      ${sorted(projects).map((p) => projectCard(p, "open-project")).join("")}
+      ${questList(projects, "", (p) => projectCard(p, "open-project"))}
     </div>` : ""}
     <div class="card">
       <h2>${t("quests.habits")}</h2>
@@ -319,15 +319,16 @@ const questTitle = (q) => isWork(q) ? t("work.title", { title: q.title }) : q.ti
 
 // Done quests as chosen in ⚙: where they are ("normal"), at the end ("end") or folded behind
 // one line ("fold"). Folded, not hidden: a tick set by mistake can still be taken back.
-function questList(list, empty) {
+// `row` draws one entry: a quest row by default, the project list passes its cards.
+function questList(list, empty, row = questRow) {
   list = sorted(list);
   const open = list.filter((q) => !q.done);
   const done = list.filter((q) => q.done);
   if (!list.length) return `<p class="muted">${empty}</p>`;
-  if (prefs.done === "normal") return list.map(questRow).join("");
-  if (prefs.done === "end" || !done.length) return [...open, ...done].map(questRow).join("");
-  return open.map(questRow).join("") + `<details class="done-fold" ${doneOpen ? "open" : ""}>
-    <summary>${t("quests.done_folded", { count: done.length })}</summary>${done.map(questRow).join("")}</details>`;
+  if (prefs.done === "normal") return list.map(row).join("");
+  if (prefs.done === "end" || !done.length) return [...open, ...done].map(row).join("");
+  return open.map(row).join("") + `<details class="done-fold" ${doneOpen ? "open" : ""}>
+    <summary>${t("quests.done_folded", { count: done.length })}</summary>${done.map(row).join("")}</details>`;
 }
 
 // Order as chosen in ⚙. The server already sends heavy quests first, then the older ones ("weight").
@@ -628,7 +629,7 @@ function drawStats() {
 function streakList(title, quests, icon) {
   if (!quests.length) return "";
   return `<h3>${t(title)}</h3>
-    ${quests.map((q) => `<div class="shop-row"><span class="title">${esc(q.title)}</span>
+    ${quests.map((q) => `<div class="shop-row"><span class="title">${esc(questTitle(q))}</span>
       <span>${icon} ${q.streak}${q.week_goal ? " " + t("stats.weeks_unit") : ""}
         <span class="muted">(${t("stats.best_short", { n: q.best_streak })})</span></span></div>`).join("")}`;
 }
@@ -1367,9 +1368,12 @@ document.addEventListener("click", async (e) => {
     case "item-check": await run(`/api/checklist/${id}/check`); drawChecklist(); break;
     case "checklist-add": addFormItem(); break;
     case "checklist-remove": formItems.splice(Number(id), 1); drawChecklistEdit(); break;
-    case "delete-quest":   // the red button in the edit form
-      if ((!prefs.confirm_delete || await ask(t("confirm.delete"))) && await run(`/api/quests/${editId}/delete`)) dialog.close();
+    case "delete-quest": {   // the red button in the edit form
+      // A project takes its tasks and its daily with it: that deserves its own question.
+      const question = byId(S.quests, editId)?.kind === "project" ? "confirm.delete_project" : "confirm.delete";
+      if ((!prefs.confirm_delete || await ask(t(question))) && await run(`/api/quests/${editId}/delete`)) dialog.close();
       break;
+    }
     case "close-day":
       if (await ask(t("confirm.close_day"))) {
         await run("/api/close-day");

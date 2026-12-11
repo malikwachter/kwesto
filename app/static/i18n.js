@@ -262,6 +262,7 @@ const STRINGS = {
     "confirm.check_all": "Only {done} of {total} items are ticked. Tick them all and complete the quest?",
     "quest.pending": "from tomorrow: {changes}",
     "confirm.delete": "Delete quest? It still counts today.",
+    "confirm.delete_project": "Delete the project with all its tasks and its daily? Today it still counts pro rata.",
     "confirm.close_day": "Close the day now? Everything open counts as missed, then it's off to battle.",
 
     // Rhythm (text built from the parts the server sends)
@@ -857,6 +858,7 @@ const STRINGS = {
     "confirm.check_all": "Erst {done} von {total} Punkten abgehakt. Alles abhaken und die Quest erledigen?",
     "quest.pending": "ab morgen: {changes}",
     "confirm.delete": "Quest löschen? Heute zählt sie noch.",
+    "confirm.delete_project": "Projekt mit allen Aufgaben und Weiterarbeiten löschen? Heute zählt es noch anteilig.",
     "confirm.close_day": "Tag jetzt abschließen? Alles Offene gilt als versäumt, dann geht's in den Kampf.",
 
     "rhythm.daily": "täglich",

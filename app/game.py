@@ -1436,9 +1436,13 @@ def prepare_day(db, uid, day, now):
 # Boss and pet
 # ---------------------------------------------------------------------------
 def boss_hp_for(db, uid, level, day):
-    """Boss HP so that it falls within a week at about 75 % completed quests."""
-    per_day = sum(q["weight"] * rhythm.frequency(q["rhythm"], date.fromisoformat(day))
-                  for q in db.execute("SELECT * FROM quests WHERE kind = 'daily' AND deleted_from IS NULL AND user_id = ?", (uid,)))
+    """Boss HP so that it falls within a week at about 75 % completed quests.
+    A habit's plan counts with its habit's weight (with_parent): its own stored one goes stale when the habit is
+    reweighted. A "keep working on" daily is left out: in battle it only takes the place of a task's hit,
+    so it adds no damage, and tasks are covered by the +1 for to-dos."""
+    per_day = sum(with_parent(db, q)["weight"] * rhythm.frequency(q["rhythm"], date.fromisoformat(day))
+                  for q in db.execute("SELECT * FROM quests WHERE kind = 'daily' AND project_id IS NULL"
+                                      " AND deleted_from IS NULL AND user_id = ?", (uid,)))
     per_day = max(3, per_day + 1)   # +1 for to-dos
     return max(60, round(7 * per_day * (base_damage(level) + 2) * 0.55))
 
@@ -1918,10 +1922,11 @@ def stars_by_day(db, uid, first, last):
     """Stars earned per game day, for the activity map: dailies and to-dos with their weight,
     good habits for at most HABIT_REWARDED_TAPS taps a day (like their reward, so tapping 50 times
     gives no darker square). Bad habits never count: the map only shows what went well.
-    A habit's plan counts once, as the tap it is (it has no completions row of its own)."""
+    A habit's plan counts once, as the tap it is (it has no completions row of its own).
+    A "keep working on" daily ticks itself with a task, which counts as the to-do it is: not twice."""
     rows = db.execute("""
         SELECT c.day, q.weight FROM completions c JOIN quests q ON q.id = c.quest_id
-        WHERE q.user_id = ? AND c.day BETWEEN ? AND ?
+        WHERE q.user_id = ? AND q.project_id IS NULL AND c.day BETWEEN ? AND ?
         UNION ALL
         SELECT done_day, weight FROM quests WHERE user_id = ? AND kind = 'todo' AND done_day BETWEEN ? AND ?
         UNION ALL
@@ -2103,11 +2108,16 @@ def stats(db, uid, now):
         "habit_taps": count("SELECT coalesce(sum(t.taps), 0) FROM habit_taps t JOIN quests q ON q.id = t.quest_id"
                             " WHERE q.user_id = ? AND q.bad = 0"),
     }
-    def top(kind, bad):   # the longest streaks of one kind; a habit's plan has the habit's streak, so it is left out
-        return [dict(r) for r in db.execute(
-            "SELECT title, streak, best_streak, week_goal FROM quests WHERE user_id = ? AND deleted_from IS NULL"
+    def top(kind, bad):
+        """The longest streaks of one kind. A habit's plan has the habit's streak, so it is left out.
+        A "keep working on" daily ends with its project (see work_ended): from then on it is gone here too.
+        Its title comes from the project (with_parent), so a renamed project shows its new name."""
+        return [{k: q[k] for k in ("kind", "project_id", "title", "streak", "best_streak", "week_goal")}
+                for q in (with_parent(db, r) for r in db.execute(
+            "SELECT * FROM quests WHERE user_id = ? AND deleted_from IS NULL"
             " AND kind = ? AND bad = ? AND habit_id IS NULL AND best_streak > 0"
-            " ORDER BY streak DESC, best_streak DESC LIMIT ?", (uid, kind, bad, STATS_TOP_STREAKS))]
+            " AND NOT EXISTS (SELECT 1 FROM quests p WHERE p.id = quests.project_id AND p.done_day < ?)"
+            " ORDER BY streak DESC, best_streak DESC LIMIT ?", (uid, kind, bad, today.isoformat(), STATS_TOP_STREAKS)))]
     owned = {r[0]: r[1] for r in db.execute("SELECT item, count(*) FROM inventory WHERE user_id = ? GROUP BY item",
                                             (uid,))}
     items = logbook(db, uid, "item", ITEMS)

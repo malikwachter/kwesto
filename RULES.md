@@ -76,6 +76,7 @@ A project is a long-term goal made of to-dos ("tasks"). In the list it is one ca
   - Title and weight come from the project, the streak is its own. It pays **only its streak bonus** (the task already pays its reward).
   - In the battle it counts like a daily (missed = attack, done = hit); the first task done that day adds no second hit. It counts for the profile streak 🔥.
   - It ends with its project (from the day after it was finished) and is deleted with it. A deleted one still counts today, so a new one is possible from tomorrow.
+  - It does not make the boss stronger (it only takes the place of a task's hit) and adds no stars on the activity map (the task counts already). An ended one leaves the statistics' streak list.
 - **Deleting a project** deletes its tasks and its daily. As with every quest, everything still counts on the day of deleting. With a deadline it is also **settled pro rata** that day: the goal as of the deleting day (a quarter of the time = a quarter of the tasks, rounded down), one attack per missing task, at most 3.
 
 ### Rhythm of dailies
@@ -158,7 +159,7 @@ With the **x-ray glasses** on your pet, it predicts before **every** boss attack
 
 ## Boss
 
-- Every boss stays for **7 days**. Its HP depends on your dailies and your level: with about 75 % completion you beat it.
+- Every boss stays for **7 days**. Its HP depends on your dailies and your level: with about 75 % completion you beat it. A habit's plan counts with the habit's weight.
 - **Victory:** +60 XP, +40 gold, one find (rather rare/epic). Remaining attacks that day are dropped. The next boss comes the next day. Good weeks therefore bring more loot.
 - Not defeated after 7 days: it **flees without loot**.
 
