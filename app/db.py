@@ -32,7 +32,10 @@ CREATE TABLE IF NOT EXISTS accounts (
     week_starts     TEXT,                          -- JSON [[first day, weekday], …] of week-start changes, NULL = Monday
     prefs           TEXT,                          -- JSON {"font": "large", …} display settings (accounts.PREFS), NULL = never saved
     custom_css      TEXT,                          -- the player's own CSS (accounts.set_custom_css), NULL = none
-    clock_next      TEXT                           -- JSON {"day_change_hour": 5, "timezone": "…"} waiting for the next game day (accounts.set_clock)
+    clock_next      TEXT,                          -- JSON {"day_change_hour": 5, "timezone": "…"} waiting for the next game day (accounts.set_clock)
+    ranked_from     TEXT,                          -- game day of an import this server couldn't check: the leaderboard counts from here (NULL = all)
+    ranked_level    INTEGER,                       -- the level right after that import: the leaderboard shows only what came after
+    ranked_best     INTEGER NOT NULL DEFAULT 0     -- best streak since that import
 );
 
 -- One row per account: the hero.
@@ -274,6 +277,11 @@ def upgrade(db):
     # 2026-12: the player's own CSS. Free text does not fit the fixed choices in prefs, so it has its own column.
     if "custom_css" not in columns(db, "accounts"):
         db.execute("ALTER TABLE accounts ADD COLUMN custom_css TEXT")
+    # 2026-12: moving from another server. NULL = never moved, the leaderboard counts everything as before.
+    if "ranked_from" not in columns(db, "accounts"):
+        db.execute("ALTER TABLE accounts ADD COLUMN ranked_from TEXT")
+        db.execute("ALTER TABLE accounts ADD COLUMN ranked_level INTEGER")
+        db.execute("ALTER TABLE accounts ADD COLUMN ranked_best INTEGER NOT NULL DEFAULT 0")
     # 2026-12: editing quests. Empty (NULL) = nothing planned, so old quests need nothing.
     if "pending" not in columns(db, "quests"):
         db.execute("ALTER TABLE quests ADD COLUMN pending TEXT")

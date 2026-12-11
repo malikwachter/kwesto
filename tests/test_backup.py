@@ -2,7 +2,7 @@
 import json
 import sys
 import unittest
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "app"))
@@ -11,6 +11,7 @@ import accounts  # noqa: E402
 import backup  # noqa: E402
 import db as database  # noqa: E402
 import game  # noqa: E402
+from items import BOSSES  # noqa: E402
 
 KEY = b"this server's secret"
 MONDAY = datetime(2026, 12, 7, 8, 0)
@@ -74,13 +75,15 @@ class TestBackup(unittest.TestCase):
         last = self.db.execute("SELECT key FROM events WHERE user_id = ? ORDER BY id DESC", (self.anna,)).fetchone()
         self.assertEqual(last["key"], "event.imported")
 
-    def test_another_account_gets_new_ids_and_becomes_test(self):
+    def test_another_account_gets_new_ids_and_a_fresh_leaderboard(self):
         """Anna's file in Ben's account: the quest ids are Anna's, so Ben's copies get new ones,
-        and the battle's attacks point at Ben's quests. The signature is Anna's: Ben becomes TEST."""
+        and the battle's attacks point at Ben's quests. The signature is Anna's: Ben's leaderboard
+        starts over today (no test account any more)."""
         game.settle(self.db, self.ben, self.now)
         messages = self.import_(self.export(), uid=self.ben, password="secret456")
-        self.assertIn(game.msg("msg.imported_test"), messages)
-        self.assertTrue(accounts.get(self.db, self.ben)["test_account"])
+        self.assertIn(game.msg("msg.imported_ranked"), messages)
+        self.assertFalse(accounts.get(self.db, self.ben)["test_account"])
+        self.assertEqual(accounts.get(self.db, self.ben)["ranked_from"], "2026-12-08")
         anna, ben = self.quests(self.anna), self.quests(self.ben)
         self.assertEqual(ben.keys(), anna.keys())
         self.assertNotEqual(ben["habit", "Read"]["id"], anna["habit", "Read"]["id"])
@@ -92,13 +95,43 @@ class TestBackup(unittest.TestCase):
         self.assertEqual([c["text"] for c in checklist], ["forms"])
         self.assertEqual(len(self.quests(self.anna)), 4)   # Anna's game is untouched
 
-    def test_edited_or_foreign_file_makes_a_test_account(self):
+    def test_edited_or_foreign_file_is_not_trusted(self):
         edited = self.export().replace('"gold": ', '"gold": 9')
         self.assertFalse(backup.read(self.db, self.anna, KEY, edited)[1]["trusted"])
-        self.import_(edited)
-        self.assertTrue(accounts.get(self.db, self.anna)["test_account"])
         other_server = self.export(uid=self.ben, key=b"another server")
         self.assertFalse(backup.read(self.db, self.ben, KEY, other_server)[1]["trusted"])
+
+    def test_own_trusted_file_keeps_the_leaderboard(self):
+        self.import_(self.export())
+        self.assertIsNone(accounts.get(self.db, self.anna)["ranked_from"])
+
+    def test_made_up_past_is_worth_nothing_on_the_leaderboard(self):
+        """A file changed by hand: level 50, a streak of 400, perfect days and a beaten boss in the
+        future, time travel. The game takes it, the leaderboard shows none of it."""
+        content = json.loads(self.export())
+        content["tables"]["player"][0].update(level=50, streak=400, best_streak=400)
+        content["tables"]["days"].append({"day": "2026-12-20", "planned": 3, "done": 3, "pause": 0})
+        content["tables"].setdefault("bosses", []).append({
+            "id": 999, "key": next(iter(BOSSES)), "strength": 1, "hp_max": 10, "hp": 0,
+            "start_day": "2026-12-20", "end_day": "2026-12-21", "status": "defeated"})
+        content["account"] = {"test_account": 0, "time_offset": 600}
+        self.import_(json.dumps(content))
+        account = accounts.get(self.db, self.anna)
+        self.assertFalse(account["test_account"])
+        self.assertEqual(account["time_offset"], 0)                       # no time travel without TEST
+        self.assertEqual(game.player(self.db, self.anna)["level"], 50)    # the game is the player's own business
+        self.assertIsNone(self.db.execute("SELECT 1 FROM days WHERE user_id = ? AND day >= '2026-12-08'",
+                                          (self.anna,)).fetchone())
+        today = date(2026, 12, 8)
+        me = next(r for r in game.leaderboard(self.db, self.anna, today) if r["me"])
+        self.assertEqual((me["level"], me["streak"], me["best_streak"], me["bosses"], me["rate"], me["since"]),
+                         (0, 0, 0, 0, None, "2026-12-08"))
+        # Five days later with the streak kept up: only those five days count, and the level gained.
+        later = today + timedelta(days=5)
+        game.set_player(self.db, self.anna, level=52, streak=405)
+        game.note_ranked_best(self.db, self.anna, 405, later)
+        me = next(r for r in game.leaderboard(self.db, self.anna, later) if r["me"])
+        self.assertEqual((me["level"], me["streak"], me["best_streak"]), (2, 5, 5))
 
     def test_test_account_stays_test(self):
         self.db.execute("UPDATE accounts SET test_account = 1 WHERE id = ?", (self.anna,))

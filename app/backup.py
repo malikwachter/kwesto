@@ -179,14 +179,23 @@ def import_file(db, uid, now, key, text, password):
         raise game.GameError("error.import_bad_file") from None   # the server rolls everything back
     data = content.get("account") if isinstance(content.get("account"), dict) else {}
     offset = data.get("time_offset", 0)
-    test = account["test_account"] or bool(data.get("test_account")) or not facts["trusted"]
-    db.execute("UPDATE accounts SET test_account = ?, time_offset = ? WHERE id = ?",
-               (int(test), offset if type(offset) is int else 0, uid))
+    # A test account (dev mode here, or the file says so) stays one. A file this server can't check
+    # does NOT make a test account any more (that punished honest moves to another server):
+    # the leaderboard just starts over from today (game.start_ranking).
+    test = account["test_account"] or bool(data.get("test_account"))
+    moved = not facts["trusted"] and not test
+    # Time travel only for test accounts: otherwise a changed file could set the clock ahead.
+    offset = offset if test and type(offset) is int else 0
+    db.execute("UPDATE accounts SET test_account = ?, time_offset = ? WHERE id = ?", (int(test), offset, uid))
+    if moved:
+        game.start_ranking(db, uid, game.today_of(db, uid, now))
     game.event(db, uid, now, "event.imported", day=facts["day"], test=test)
     db.commit()
     messages = [game.msg("msg.imported")]
     if test and not account["test_account"]:
         messages.append(game.msg("msg.imported_test"))
+    if moved:
+        messages.append(game.msg("msg.imported_ranked"))
     if facts["settings"]:
         messages += apply_settings(db, uid, now, content["settings"])
     return messages

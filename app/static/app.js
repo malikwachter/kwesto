@@ -662,8 +662,11 @@ function drawBoard(rows) {
   const others = rows.filter((r) => !r.me).length;
   const head = cols.map(([key, label]) =>
     `<th><button class="sort ${key === boardSort ? "active" : ""}" data-action="board-sort" data-id="${key}" title="${t("stats.col_" + key)}">${label}</button></th>`).join("");
-  const body = sorted.map((r, i) => `<tr class="${r.me ? "me" : ""}"><td>${i + 1}</td><td class="name">${esc(r.name)}</td>
-      ${cols.map(([key]) => `<td>${r[key] ?? "–"}</td>`).join("")}</tr>`).join("");
+  // Moved from another server (r.since): the server counts only from that day; level = levels gained since.
+  const moved = (r) => r.since ? ` <span title="${esc(t("stats.moved", { date: fmtDate(r.since) }))}">✈</span>` : "";
+  const cell = (r, key) => key === "level" && r.since ? `+${r.level}` : r[key] ?? "–";
+  const body = sorted.map((r, i) => `<tr class="${r.me ? "me" : ""}"><td>${i + 1}</td><td class="name">${esc(r.name)}${moved(r)}</td>
+      ${cols.map(([key]) => `<td>${cell(r, key)}</td>`).join("")}</tr>`).join("");
   return `<div class="card wide">
       <h2>${t("stats.leaderboard")}</h2>
       ${others ? `<div class="board-scroll"><table class="board"><thead><tr><th>#</th><th>${t("stats.col_name")}</th>${head}</tr></thead>

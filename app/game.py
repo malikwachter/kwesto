@@ -985,6 +985,7 @@ def settle_profile_streak(db, uid, now, plan, result, messages):
     if status["met"] or result == "victory":
         days = p["streak"] + 1
         set_player(db, uid, streak=days, best_streak=max(days, p["best_streak"]))
+        note_ranked_best(db, uid, days, today_of(db, uid, now))   # only does something after a move
         extra = [msg("battle.streak", days=days)]
         if days in STREAK_MILESTONES:
             drop(db, uid, now, "streak", extra)
@@ -1722,21 +1723,61 @@ def stats(db, uid, now):
     }
 
 
+def start_ranking(db, uid, today):
+    """After importing a file this server can't check (from another server, or changed by hand):
+    the game is all yours, but the leaderboard only counts what happens here from today on.
+    So a made-up past is worth nothing there, and an honest move needs no test badge.
+    Days and bosses dated after today can't come from a real game: they would count as
+    "since the import" at once, so they go."""
+    day = today.isoformat()
+    db.execute("DELETE FROM days WHERE user_id = ? AND day >= ?", (uid, day))   # today isn't settled yet either
+    db.execute("DELETE FROM bosses WHERE user_id = ? AND start_day > ?", (uid, day))
+    db.execute("UPDATE accounts SET ranked_from = ?, ranked_best = 0, ranked_level = "
+               "(SELECT level FROM player WHERE user_id = ?) WHERE id = ?", (day, uid, uid))
+
+
+def streak_since_ranking(account, streak, today):
+    """A streak can't be longer here than the days since the import: the part before doesn't count."""
+    if not account["ranked_from"]:
+        return streak
+    return min(streak, (today - date.fromisoformat(account["ranked_from"])).days)
+
+
+def note_ranked_best(db, uid, streak, today):
+    """Keeps the best streak since the import (the player's own best_streak may include the past)."""
+    account = db.execute("SELECT ranked_from FROM accounts WHERE id = ?", (uid,)).fetchone()
+    if account and account["ranked_from"]:
+        db.execute("UPDATE accounts SET ranked_best = MAX(ranked_best, ?) WHERE id = ?",
+                   (streak_since_ranking(account, streak, today), uid))
+
+
 def leaderboard(db, uid, today):
     """Only names and numbers, never quest titles. Never test accounts (test_account stays 1 even
     after the role changed back, their numbers come from time travel), and nobody who hid themselves.
-    The rate: of everything due in the last days, how much was done (pause days left out)."""
+    The rate: of everything due in the last days, how much was done (pause days left out).
+    A moved account (ranked_from, see start_ranking) counts only from its import day: level as
+    the levels gained since, "since" tells the app to show that."""
     since = (today - timedelta(days=LEADERBOARD_RATE_DAYS)).isoformat()
     rows = db.execute("""
-        SELECT a.id, a.name, p.level, p.streak, p.best_streak,
-               (SELECT count(*) FROM bosses b WHERE b.user_id = a.id AND b.status = 'defeated') AS bosses,
+        SELECT a.id, a.name, a.ranked_from, a.ranked_level, a.ranked_best, p.level, p.streak, p.best_streak,
+               (SELECT count(*) FROM bosses b WHERE b.user_id = a.id AND b.status = 'defeated'
+                AND b.start_day >= coalesce(a.ranked_from, '')) AS bosses,
                (SELECT sum(done) / sum(planned) FROM days d
-                WHERE d.user_id = a.id AND d.day > ? AND d.pause = 0 AND d.planned > 0) AS rate
+                WHERE d.user_id = a.id AND d.day > ? AND d.day >= coalesce(a.ranked_from, '')
+                AND d.pause = 0 AND d.planned > 0) AS rate
         FROM accounts a JOIN player p ON p.user_id = a.id
         WHERE a.test_account = 0 AND a.on_leaderboard = 1 ORDER BY a.name COLLATE NOCASE""", (since,))
-    return [{"name": r["name"], "level": r["level"], "streak": r["streak"], "best_streak": r["best_streak"],
-             "bosses": r["bosses"], "rate": None if r["rate"] is None else round(r["rate"] * 100),
-             "me": r["id"] == uid} for r in rows]
+    board = []
+    for r in rows:
+        level, streak, best = r["level"], r["streak"], r["best_streak"]
+        if r["ranked_from"]:
+            level = max(0, level - (r["ranked_level"] or level))
+            streak = streak_since_ranking(r, streak, today)
+            best = max(r["ranked_best"], streak)
+        board.append({"name": r["name"], "level": level, "streak": streak, "best_streak": best,
+                      "bosses": r["bosses"], "rate": None if r["rate"] is None else round(r["rate"] * 100),
+                      "since": r["ranked_from"], "me": r["id"] == uid})
+    return board
 
 
 def state(db, uid, now):
