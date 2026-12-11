@@ -97,6 +97,11 @@ class TestServer(unittest.TestCase):
         status, body, _ = self.request("/api/ha/quest", {"title": "Hang up laundry", "kind": "todo"}, ha)
         self.assertEqual(status, 200, body)
         self.assertEqual(self.request("/api/ha/complete", {"title": "hang up LAUNDRY"}, ha)[0], 200)
+        # A task into a project, found by its title (HA knows no ids)
+        self.assertEqual(self.request("/api/ha/quest", {"title": "Garden", "kind": "project"}, ha)[0], 200)
+        status, body, _ = self.request("/api/ha/quest", {"title": "Cut hedge", "project": "garden"}, ha)
+        self.assertEqual(status, 200, body)
+        self.assertEqual(self.request("/api/ha/quest", {"title": "X", "project": "Nope"}, ha)[0], 400)
         status, body, _ = self.request("/api/ha/status", headers=ha)
         self.assertIn("streak", json.loads(body))
 

@@ -43,6 +43,11 @@ OWN_TABLES = ["player", "quests", "days", "pauses", "battles", "bosses", "pet", 
 QUEST_TABLES = ["completions", "checklist", "habit_taps"]
 # Their own id is only a number in this database: on import they get new ones.
 NEW_IDS = ["quests", "checklist", "bosses", "inventory", "rewards", "events"]
+# Texts the player typed: cleaned like in the app (see fit). (table, column) -> (longest, may be empty)
+TEXTS = {("quests", "title"): (game.TITLE_MAX, False),
+         ("quests", "note"): (game.NOTE_MAX, True),
+         ("checklist", "text"): (game.CHECKLIST_TEXT_MAX, False),
+         ("rewards", "title"): (game.REWARD_TITLE_MAX, False)}
 
 
 def signature(key, uid, content):
@@ -287,6 +292,8 @@ def write_tables(db, uid, tables):
                 if isinstance(v, bool) or not isinstance(v, (int, float, str, type(None))) \
                         or (isinstance(v, str) and len(v) > TEXT_MAX):
                     raise ValueError("bad value")
+            for column in values.keys() & {c for t, c in TEXTS if t == table}:
+                values[column] = fit(values[column], table, column)
             old_id = values.pop("id", None) if table in NEW_IDS else None
             if table == "quests":
                 values["habit_id"] = values["project_id"] = None   # set below, when all quests have their new ids
@@ -312,6 +319,30 @@ def write_tables(db, uid, tables):
         for attack in plan.get("attacks", []):
             attack["quest_id"] = quest_ids.get(attack.get("quest_id"))
         db.execute("UPDATE battles SET plan = ? WHERE user_id = ? AND day = ?", (json.dumps(plan), uid, day))
+    # A project's finish in the chronicle remembers the project: taking the last task back on the
+    # same day deletes the entry by that id (see game.update_project).
+    for row in db.execute("SELECT id, params FROM events WHERE user_id = ? AND key = 'event.project_done'",
+                          (uid,)).fetchall():
+        params = json.loads(row["params"])
+        params["id"] = quest_ids.get(params.get("id"))
+        db.execute("UPDATE events SET params = ? WHERE id = ?", (json.dumps(params), row["id"]))
+
+
+def fit(value, table, column):
+    """A text from the file, cleaned like the app cleans what is typed (no invisible characters,
+    one Unicode form). Too long is cut instead of refused: a later version may lower a limit, and
+    old backups must still work then. An empty title is a broken file (ValueError)."""
+    longest, may_be_empty = TEXTS[(table, column)]
+    if value is None and may_be_empty:
+        return None
+    if not isinstance(value, str):
+        raise ValueError("bad text")
+    if column == "note":
+        return (game.clean_note(value, TEXT_MAX) or "")[:longest].rstrip() or None
+    text = game.clean_text(value, TEXT_MAX, missing=None)[:longest].rstrip()
+    if not text:
+        raise ValueError("empty text")
+    return text
 
 
 def apply_settings(db, uid, now, settings):

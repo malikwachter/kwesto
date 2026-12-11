@@ -354,6 +354,8 @@ def api_ha_status(db, uid, now, data, g):
 
 
 def api_ha_quest(db, uid, now, data, g):
+    if data.get("project") is not None:   # HA knows titles, not ids: "project": "Move" makes a task in it
+        data = data | {"project_id": game.ha_project_id(db, uid, now, data["project"])}
     return api_quest_new(db, uid, now, data, g, source="ha")
 
 

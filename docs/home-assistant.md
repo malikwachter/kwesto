@@ -8,7 +8,7 @@ Home Assistant talks to Kwesto via three addresses, with the header `Authorizati
 | Address | Method | Purpose |
 |---|---|---|
 | `/api/ha/status` | GET | all values for sensors |
-| `/api/ha/quest` | POST | create a quest: `{"title": "…", "kind": "todo" or "daily", "weight": 1–3, "due": "YYYY-MM-DD"}`; dailies additionally `"rhythm": "* * 1-5"` and `"start": "YYYY-MM-DD"` (default: today); a good habit (`"kind": "habit"`) optionally `"week_goal": 1–6` (from next Monday) |
+| `/api/ha/quest` | POST | create a quest: `{"title": "…", "kind": "todo" or "daily", "weight": 1–3, "due": "YYYY-MM-DD"}`; dailies additionally `"rhythm": "* * 1-5"` and `"start": "YYYY-MM-DD"` (default: today); a good habit (`"kind": "habit"`) optionally `"week_goal": 1–6` (from next Monday). A project: `"kind": "project"`, optional `"due"` (deadline) and `"milestones": 1–12`. A task in a project: `"project": "Project title"` (no `kind` or `due` needed, a task has neither). Every quest can carry a `"note"` (Markdown, up to 2000 characters) |
 | `/api/ha/complete` | POST | check off a quest: `{"title": "…"}` or `{"id": 5}`. Checking it off twice does no harm. Habits, projects and "keep working on" dailies can't be checked off (by title they are skipped) |
 
 Values of `/api/ha/status`:
@@ -79,6 +79,13 @@ rest_command:
       Authorization: !secret kwesto_auth
     content_type: application/json
     payload: '{"title": "{{ title }}", "kind": "{{ kind | default(''todo'') }}", "weight": {{ weight | default(2) }}}'
+  kwesto_task:
+    url: https://YOUR-ADDRESS/api/ha/quest
+    method: POST
+    headers:
+      Authorization: !secret kwesto_auth
+    content_type: application/json
+    payload: '{"title": "{{ title }}", "project": "{{ project }}", "weight": {{ weight | default(2) }}}'
   kwesto_complete:
     url: https://YOUR-ADDRESS/api/ha/complete
     method: POST
@@ -93,6 +100,7 @@ rest_command:
 | Trigger | Action |
 |---|---|
 | Washing machine done (power measurement) | `rest_command.kwesto_quest` with `title: Hang up laundry`, `weight: 2` |
+| Plant sensor reports dry soil | `rest_command.kwesto_task` with `title: Water the tomatoes`, `project: Garden` (a task in the open project "Garden") |
 | NFC tag scanned | `rest_command.kwesto_complete` with `title: Get up` |
 | Dishwasher finished | `rest_command.kwesto_complete` with `title: Dishwasher` |
 | 20:00, `open_today` > 0, at home | push to the phone with the open titles, repeat every 30 min |

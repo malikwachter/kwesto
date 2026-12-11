@@ -464,10 +464,11 @@ def visible_only(text):
     return "".join(c for c in text if c in KEEP_FORMAT or unicodedata.category(c) not in ("Cc", "Cf", "Cs"))
 
 
-def clean_note(note):
+def clean_note(note, max_len=NOTE_MAX):
     """A quest's note, written in Markdown (shown by static/markdown.js). Unlike clean_text it keeps
     line breaks and spaces: an indented line in a code block needs them. A tab becomes four spaces,
-    spaces at a line's end go, more than one empty line in a row becomes one. Empty = None (no note)."""
+    spaces at a line's end go, more than one empty line in a row becomes one. Empty = None (no note).
+    max_len is only raised by the import, which cuts instead (see backup.fit)."""
     if note is None:
         return None
     if not isinstance(note, str):
@@ -478,8 +479,8 @@ def clean_note(note):
         if line or (lines and lines[-1]):
             lines.append(line)
     text = "\n".join(lines).strip()
-    if len(text) > NOTE_MAX:
-        raise GameError("error.text_too_long", max=NOTE_MAX)
+    if len(text) > max_len:
+        raise GameError("error.text_too_long", max=max_len)
     return text or None
 
 
@@ -1308,15 +1309,18 @@ def settle_week_goals(db, uid, day):
         db.execute("UPDATE quests SET goal_week = ? WHERE id = ?", (week_start(db, uid, day), q["id"]))
 
 
-def without_habits(quests):
-    """Habits don't count for the profile streak: one quick tap on "drank water" must not save it."""
-    return [q for q in quests if q["kind"] != "habit"]
+def streak_quests(quests):
+    """What counts for the profile streak. Habits don't: one quick tap on "drank water" must not save it
+    (and a missed weekly goal must not sink it). Nor do a project's attacks (missed check day, passed
+    deadline): the boss punishes them already, and up to 3 at once, then one every day after the
+    deadline, would make every following day's streak harder. A project's done tasks still count."""
+    return [q for q in quests if q["kind"] not in ("habit", "project")]
 
 
 def streak_status(attacks, hits):
     """Profile streak: how many quests are needed for the day to count, and how many are done.
     needed = 0 means nothing was due and nothing done: the day does not count either way.
-    Callers pass only quests, no habits (see without_habits)."""
+    Callers pass only what counts for it (see streak_quests)."""
     due = len(attacks) + len(hits)
     # round(…, 6) first: 30 * 0.1 is 3.0000000000000004 in floating point and would round up to 4
     needed = max(1, math.ceil(round(due * STREAK_MIN_SHARE, 6))) if due else 0
@@ -1421,7 +1425,7 @@ def prepare_day(db, uid, day, now):
         "done": [q["title"] for q in hits],
         # Critical hits of finished projects: only on a day with hits, else the highest damage would be 0.
         "crits": project_crits(db, uid, day) if hits else [],
-        "streak": streak_status(without_habits(attacks), without_habits(hits)),   # share reached? The profile streak is decided after the battle
+        "streak": streak_status(streak_quests(attacks), streak_quests(hits)),   # share reached? The profile streak is decided after the battle
     }
     state = {"attack_i": 0, "turn_i": 0, "shield": None, "blocked": 0,
              "was_hit": False, "log": [], "result": None}
@@ -2227,7 +2231,7 @@ def state(db, uid, now):
         "difficulty": difficulty_on(db, uid, today),
         "difficulty_tomorrow": difficulty_on(db, uid, day_plus(today, 1)),   # differs = a change is planned
         **week_start_view(db, uid, today),
-        "streak_today": streak_status(*map(without_habits, day_balance(db, uid, today)[:2])) | {"joker": equipped_joker(db, uid) is not None},
+        "streak_today": streak_status(*map(streak_quests, day_balance(db, uid, today)[:2])) | {"joker": equipped_joker(db, uid) is not None},
         "closed": p["settled_until"] >= today,
         "player": p,
         "pet": pt,
@@ -2320,6 +2324,18 @@ def ha_complete(db, uid, now, quest_id=None, title=None):
             raise GameError("error.no_open_quest", title=title)
         quest_id = found[0]["id"]
     return check_quest(db, uid, now, quest_id, done=True)
+
+
+def ha_project_id(db, uid, now, title):
+    """For Home Assistant, which knows no ids: the project with this title, for a new task in it.
+    A finished project is found only on the day it was finished, like in the app (adding the task
+    opens it again); an open one with the same title goes first."""
+    today = today_of(db, uid, now).isoformat()
+    wanted = clean_title(title).casefold()
+    found = [q for q in visible_quests(db, uid, today) if q["kind"] == "project" and q["title"].casefold() == wanted]
+    if not found:
+        raise GameError("error.no_project", title=title)
+    return min(found, key=lambda q: q["done_day"] is not None)["id"]   # False (open) sorts before True
 
 
 # ---------------------------------------------------------------------------

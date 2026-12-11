@@ -1116,6 +1116,15 @@ class TestProjects(Basics):
         self.assertNotIn("Move", game.ha_status(self.db, UID, tuesday)["open_titles"])
         self.assertIn("Move", game.ha_status(self.db, UID, tuesday + timedelta(days=1))["open_titles"])
 
+    def test_home_assistant_finds_a_project_by_title(self):
+        pid, (a, b) = self.project()
+        self.assertEqual(game.ha_project_id(self.db, UID, self.now, "move"), pid)
+        self.check(a), self.check(b)   # finished today: still found, a new task opens it again
+        self.assertEqual(game.ha_project_id(self.db, UID, self.now, "Move"), pid)
+        self.later(days=1)   # gone the next day, like in the app
+        with self.assertRaises(game.GameError):
+            game.ha_project_id(self.db, UID, self.now, "Move")
+
     def test_project_itself_cannot_be_checked(self):
         pid, _ = self.project()
         with self.assertRaises(game.GameError):
@@ -1153,6 +1162,14 @@ class TestProjects(Basics):
         game.close_day(self.db, UID, self.now)
         self.assertEqual(self.project_attacks("2026-12-08"), 1)
         self.assertEqual(self.row(pid)["late"], 5)   # one overdue day
+
+    def test_project_attacks_dont_count_for_the_profile_streak(self):
+        _, (a, _b, _c) = self.project(due="2026-12-07", tasks=3)
+        self.check(a)   # 2 open tasks: 2 attacks, but the done task still counts
+        game.close_day(self.db, UID, self.now)
+        self.assertEqual(self.project_attacks("2026-12-07"), 2)
+        streak = self.plan("2026-12-07")["streak"]
+        self.assertEqual((streak["done"], streak["needed"], streak["met"]), (1, 1, True))
 
     def test_two_open_tasks_two_attacks_and_a_finished_project_none(self):
         self.project(due="2026-12-07", tasks=2)

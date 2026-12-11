@@ -217,6 +217,37 @@ class TestBackup(unittest.TestCase):
         with self.assertRaises(game.GameError) as e:
             self.import_(json.dumps(bad_row))
         self.assertEqual(e.exception.key, "error.import_bad_file")
+        for empty in ("", " ‮ ", 5):   # no title (only a direction marker) or no text at all
+            bad_row["tables"]["quests"][0] |= {"weight": 2, "title": empty}
+            with self.assertRaises(game.GameError) as e:
+                self.import_(json.dumps(bad_row))
+            self.assertEqual(e.exception.key, "error.import_bad_file")
+
+    def test_texts_are_cleaned_and_cut_like_in_the_app(self):
+        content = json.loads(self.export())
+        tax = next(q for q in content["tables"]["quests"] if q["title"] == "Tax")
+        tax |= {"title": "Tax‮" + "x" * 300, "note": "Line\t1  \n\n\n\nLine 2" + "y" * 5000}
+        content["tables"]["checklist"][0]["text"] = "forms\x00" + "z" * 500
+        self.import_(json.dumps(content))
+        tax = next(q for (kind, title), q in self.quests(self.anna).items() if title.startswith("Tax"))
+        self.assertEqual(tax["title"], "Tax" + "x" * (game.TITLE_MAX - 3))   # marker gone, cut to the limit
+        self.assertEqual(len(tax["note"]), game.NOTE_MAX)
+        self.assertTrue(tax["note"].startswith("Line    1\n\nLine 2y"))   # tab → spaces, one empty line
+        text = self.db.execute("SELECT text FROM checklist WHERE quest_id = ?", (tax["id"],)).fetchone()["text"]
+        self.assertEqual(text, "forms" + "z" * (game.CHECKLIST_TEXT_MAX - 5))
+
+    def test_a_finish_in_the_chronicle_follows_the_project_to_its_new_id(self):
+        """Otherwise taking the last task back on the same day would leave the finish in the chronicle."""
+        game.settle(self.db, self.ben, self.now)
+        move = game.add_quest(self.db, self.ben, self.now, "Garden", "project")
+        task = game.add_quest(self.db, self.ben, self.now, "Dig", "todo", project_id=move)
+        game.check_quest(self.db, self.ben, self.now, task)   # finished today
+        text = backup.export(self.db, self.ben, self.now, KEY, False)
+        self.import_(text)   # into Anna's account: every quest gets a new id
+        new = self.quests(self.anna)
+        game.check_quest(self.db, self.anna, self.now, new["todo", "Dig"]["id"])   # taken back
+        self.assertIsNone(self.db.execute("SELECT 1 FROM events WHERE user_id = ? AND key = 'event.project_done'",
+                                          (self.anna,)).fetchone())
 
     def test_unknown_things_are_listed_and_skipped(self):
         content = json.loads(self.export())
