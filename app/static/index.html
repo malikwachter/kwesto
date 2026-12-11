@@ -254,6 +254,8 @@
       </div>
       <!-- Only when editing a good habit without a plan: opens this form as a new daily for it. -->
       <button type="button" class="btn" id="quest-plan" data-action="plan-habit" data-i18n="habit.plan" hidden></button>
+      <!-- Only when editing: turns the form into a new quest with the same values (see startCopy in app.js). -->
+      <button type="button" class="btn grey" id="quest-duplicate" data-action="duplicate-quest" data-i18n="quest.duplicate" hidden></button>
       <div class="row">
         <button type="button" class="btn grey" data-action="close-dialog" data-i18n="cancel"></button>
         <button class="btn" value="ok" id="quest-form-ok" data-i18n="create"></button>

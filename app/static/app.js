@@ -186,12 +186,8 @@ async function saveDraft(el, send) {
 async function leaveDrafts(page) {
   const lost = () => DRAFTS.filter((d) => d.page !== page && isDirty(d.el()));
   if (!lost().length) return true;
-  const box = $("#unsaved");
-  $("#unsaved-text").textContent = t("unsaved.text", { list: lost().map((d) => d.name()).join(", ") });
-  box.returnValue = "";   // Esc keeps the last answer otherwise
-  box.showModal();
-  await new Promise((resolve) => box.addEventListener("close", resolve, { once: true }));
-  if (box.returnValue === "discard") {
+  const answer = await askUnsaved(lost().map((d) => d.name()));
+  if (answer === "discard") {
     for (const d of lost()) {
       const el = d.el();
       if (d.page) setFields(el, JSON.parse(el.savedState)[0]);   // back to what is saved
@@ -199,12 +195,22 @@ async function leaveDrafts(page) {
     }
     return true;
   }
-  if (box.returnValue !== "save") return false;
+  if (answer !== "save") return false;
   // One after the other: a save redraws the page, so each draft is looked up again.
   for (const d of lost()) {
     if (!(await d.save())) return false;   // refused: stay, its error shows as a toast
   }
   return true;
+}
+
+// The question itself: "save", "discard" or "" (cancel, also Esc). `names` = where the changes are.
+async function askUnsaved(names) {
+  const box = $("#unsaved");
+  $("#unsaved-text").textContent = t("unsaved.text", { list: names.join(", ") });
+  box.returnValue = "";   // Esc keeps the last answer otherwise
+  box.showModal();
+  await new Promise((resolve) => box.addEventListener("close", resolve, { once: true }));
+  return box.returnValue;
 }
 
 // Closing or reloading the page: the browser's own question (it allows no own text or buttons).
@@ -1554,6 +1560,7 @@ let planMode = false;   // the form shows a habit's plan (new or existing): titl
 let taskOf = null;      // project id when the form makes a new task for it
 let taskMode = false;   // the form shows a project's task (new or existing): a to-do without a date
 let workOf = null;      // project when the form makes its "keep working on" daily
+let copyMode = false;   // the form makes a copy of a quest (see startCopy): kind and good/bad stay hidden
 
 // One form for both: new quest (q = null) or editing q. Editing keeps the kind and
 // the start date, and fills in the planned values if there are any (they win tomorrow).
@@ -1568,6 +1575,7 @@ function openQuestForm(q, habit = null, project = null, work = null) {
   planMode = !!habit || !!(q && q.habit_id) || working;
   taskOf = project;
   taskMode = !!project || !!(q && q.project_id && q.kind === "todo");
+  copyMode = false;
   const set = (el, key) => { el.dataset.i18n = key; el.textContent = t(key); };
   set($("#quest-form-title"), habit ? "plan.title" : work ? "work.new" : q ? "edit.title" : "new.title");
   set($("#plan-hint"), working ? "work.hint" : "plan.hint");
@@ -1576,6 +1584,8 @@ function openQuestForm(q, habit = null, project = null, work = null) {
   $("#edit-hint").hidden = !q;
   $("#start-fields").hidden = !!q;
   $("#quest-delete").hidden = !q;   // deleting only makes sense for an existing quest
+  // A project would need its tasks and deadline copied too; a plan or "keep working on" exists only once.
+  $("#quest-duplicate").hidden = !q || q.kind === "project" || planMode;
   f.querySelectorAll("[name=kind], [name=bad]").forEach((r) => (r.disabled = !!q || planMode));   // kind and good/bad stay
   f.querySelectorAll("[name=weight]").forEach((r) => (r.disabled = planMode));
   $("#weight-choice").hidden = planMode;   // the plan's weight is the habit's
@@ -1638,6 +1648,39 @@ function openQuestForm(q, habit = null, project = null, work = null) {
   f.title.focus();
   markSaved(f);   // filled in: anything different from now on is unsaved (see DRAFTS)
 }
+
+// "Duplicate" in the edit form: the same form becomes a new quest with q's values, so every rule of
+// creating a quest holds (add_quest on the server). `values` = form fields and checklist as they were
+// typed (saved just before), otherwise q's saved values. A task stays in its project, the checklist
+// loses its ticks, the streak and done days stay behind: the copy starts like a new quest.
+function startCopy(q, values = null) {
+  const f = questForm;
+  openQuestForm(q);
+  if (values) {
+    setFields(f, values.fields);
+    formItems = values.items;
+  }
+  const moving = !$("#move-field").hidden;   // read before hiding it: the project chosen in the form
+  taskOf = q.kind === "todo" ? (moving ? Number(f.move.value) || null : q.project_id) : null;
+  taskMode = !!taskOf;
+  editId = null;
+  copyMode = true;
+  formItems = formItems.map(({ text }) => ({ text }));   // no ids: new items, not the original's
+  const set = (el, key) => { el.dataset.i18n = key; el.textContent = t(key); };
+  set($("#quest-form-title"), "copy.title");
+  set($("#quest-form-ok"), "create");
+  for (const id of ["#edit-hint", "#quest-delete", "#quest-duplicate", "#quest-plan", "#move-field", "#hourglass-field"]) {
+    $(id).hidden = true;
+  }
+  $("#start-fields").hidden = false;
+  f.startmode.value = "today";   // like a new quest
+  drawChecklistEdit();
+  updateForm();
+  f.title.focus();
+  f.title.select();   // most copies get a new name
+  markSaved(f);
+}
+
 function updateForm() {
   const f = questForm;
   const daily = f.kind.value === "daily", habit = f.kind.value === "habit", project = f.kind.value === "project";
@@ -1646,7 +1689,7 @@ function updateForm() {
   $("#due-field").hidden = daily || habit || taskMode || intoProject;
   $("#deadline-hint").hidden = !(project && editId);   // only when there is a deadline to move
   $("#milestones-field").hidden = !project;
-  $("#habit-fields").hidden = !habit || !!editId;
+  $("#habit-fields").hidden = !habit || !!editId || copyMode;
   $("#goal-field").hidden = !habit || f.bad.value === "1";   // only good habits have a weekly goal
   $("#checklist-fields").hidden = habit || planMode || project;   // a habit is a single tap; a project's steps are its tasks
   const mode = f.rmode.value;
@@ -1885,6 +1928,15 @@ document.addEventListener("click", async (e) => {
     case "item-check": await run(`/api/checklist/${id}/check`); drawChecklist(); break;
     case "checklist-add": addFormItem(); break;
     case "checklist-remove": formItems.splice(Number(id), 1); drawChecklistEdit(); break;
+    case "duplicate-quest": {   // unsaved changes ask first: save them (and copy them), or copy what is saved
+      const q = byId(S.quests, editId);
+      if (!isDirty(questForm)) { startCopy(q); break; }
+      const typed = { fields: fieldValues(questForm), items: formItems.map(({ text }) => ({ text })) };
+      const answer = await askUnsaved([questTitle(q)]);
+      if (answer === "discard") startCopy(q);
+      else if (answer === "save" && await saveQuest()) startCopy(q, typed);
+      break;
+    }
     case "delete-quest": {   // the red button in the edit form
       // A project takes its tasks and its daily with it: that deserves its own question.
       const question = byId(S.quests, editId)?.kind === "project" ? "confirm.delete_project" : "confirm.delete";
