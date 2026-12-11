@@ -866,6 +866,20 @@ def edit_quest(db, uid, now, quest_id, title, weight, rhythm_expr=None, due=None
     db.commit()
 
 
+def check_move(db, uid, now, quest_id, project_id):
+    """Everything that can stop move_quest, checked before anything is saved. The edit form saves its
+    changes and moves in one go: a move that fails afterwards would leave the edit half done.
+    Returns (quest, target project id or None)."""
+    q = own_quest(db, uid, quest_id, kind="todo")
+    target = None if project_id in (None, "", 0) else clean_int(project_id, 1, ID_MAX, "error.project_not_found")
+    if target != q["project_id"]:
+        if q["done_day"]:
+            raise GameError("error.move_done")
+        if target is not None:   # the same check add_quest makes for a new task
+            open_project(db, uid, today_of(db, uid, now).isoformat(), target, finished_ok=True)
+    return q, target
+
+
 def move_quest(db, uid, now, quest_id, project_id):
     """Moves an open to-do into a project, a task into another project, or out of it (project_id=None).
     It is a copy plus deleting the original, so every rule of deleting holds on its own: the original
@@ -874,12 +888,9 @@ def move_quest(db, uid, now, quest_id, project_id):
     bonus and critical hit are counted from its done tasks. A task has no deadline of its own (the project
     sets the pace), so a due date is dropped. Planned changes (`pending`) come along and keep their date:
     moving must not make a heavier weight count earlier. Returns (new id, messages)."""
-    q = own_quest(db, uid, quest_id, kind="todo")
-    target = None if project_id in (None, "", 0) else clean_int(project_id, 1, ID_MAX, "error.project_not_found")
+    q, target = check_move(db, uid, now, quest_id, project_id)
     if target == q["project_id"]:
         return q["id"], []
-    if q["done_day"]:
-        raise GameError("error.move_done")
     pending = json.loads(q["pending"]) if q["pending"] else {}
     pending.pop("due", None)
     new_id = add_quest(db, uid, now, q["title"], "todo", q["weight"], project_id=target, source=q["source"],
@@ -2458,7 +2469,8 @@ def state(db, uid, now):
         "pauses": [r["day"] for r in db.execute("SELECT day FROM pauses WHERE user_id = ? AND day > ? ORDER BY day",
                                                  (uid, today))],
         "events": [{"time": e["time"], "key": e["key"], "params": json.loads(e["params"])}
-                   for e in db.execute("SELECT * FROM events WHERE user_id = ? ORDER BY id DESC LIMIT 30", (uid,))],        "dev": dev_view(db, uid, now),
+                   for e in db.execute("SELECT * FROM events WHERE user_id = ? ORDER BY id DESC LIMIT 30", (uid,))],
+        "dev": dev_view(db, uid, now),
     }
 
 

@@ -212,6 +212,8 @@ def api_tap(db, uid, now, data, g):
 
 
 def api_edit(db, uid, now, data, g):
+    if "project_id" in data:   # all or nothing: a move that would fail stops the edit too
+        game.check_move(db, uid, now, int(g[0]), data["project_id"])
     game.edit_quest(db, uid, now, int(g[0]), data.get("title"), data.get("weight", 2),
                     data.get("rhythm"), data.get("due"), data.get("checklist"), data.get("week_goal"),
                     data.get("milestones"), data.get("note"), data.get("hourglass") is True)

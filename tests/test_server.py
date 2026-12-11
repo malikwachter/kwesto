@@ -95,6 +95,11 @@ class TestServer(unittest.TestCase):
         quests = {q["id"]: q for q in json.loads(self.request("/api/state")[1])["quests"]}
         self.assertEqual(quests[moved]["project_id"], pid)
         self.assertNotIn(todo, quests)
+        # A move that fails leaves the edit undone too (all or nothing)
+        status, body, _ = self.request(f"/api/quests/{moved}/edit", {"title": "Renamed", "weight": 2, "project_id": 999999})
+        self.assertEqual((status, json.loads(body)["error"]), (400, "error.project_not_found"))
+        quests = {q["id"]: q for q in json.loads(self.request("/api/state")[1])["quests"]}
+        self.assertEqual(quests[moved]["title"], "Buy seeds")
 
     def test_3_errors_are_keys(self):
         self.log_in()
