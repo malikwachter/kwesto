@@ -351,15 +351,18 @@ function questRow(q) {
   if (q.kind === "daily" && q.streak > 0) parts.push(t("quest.streak", { days: q.streak }));
   if (q.pending) parts.push(t("quest.pending", { changes: pendingText(q.pending) }));
   const meta = stars(q.weight) + " " + parts.map((p) => `<span>${esc(p)}</span>`).join(" · ");
-  // A "keep working on" daily ticks itself with the project's tasks, so its box is never pressed.
-  const locked = !q.due_today || (q.kind === "daily" && S.closed) || isWork(q);
+  const locked = !q.due_today || (q.kind === "daily" && S.closed);
+  // A "keep working on" daily ticks itself with the project's tasks: its box leads to the project instead.
+  const box = isWork(q)
+    ? `<button class="check linked" data-action="open-project" data-id="${q.project_id}" title="${t("work.open")}">${q.done ? "✓" : ""}</button>`
+    : `<button class="check" data-action="check" data-id="${q.id}" ${locked ? "disabled" : ""}>${q.done ? "✓" : ""}</button>`;
   // Title on its own line across the full width, so long titles don't get squeezed by the buttons.
   // A click anywhere on the card opens the edit form; check box and clipboard have their own
   // data-action and win, because the click handler looks for the closest one (see below).
   return `<div class="${classes} stacked" data-action="edit" data-id="${q.id}" title="${t("quest.edit")}">
     <div class="title">${esc(questTitle(q))}</div>
     <div class="quest-line">
-      <button class="check" data-action="check" data-id="${q.id}" ${locked ? "disabled" : ""}>${q.done ? "✓" : ""}</button>
+      ${box}
       <div class="meta">${meta}</div>
       ${q.checklist.length ? checklistButton(q) : ""}
     </div>

@@ -371,6 +371,8 @@ main { padding: 1rem; padding-bottom: 6rem; max-width: 640px; margin: 0 auto; }
   color: var(--green); font-size: 1.3rem; font-weight: 900; cursor: pointer; display: grid; place-items: center;
 }
 .quest.done .check { background: var(--green); color: var(--ink); }
+/* "Keep working on" daily: not off, but filled by the project's tasks. Dashed = fed from elsewhere. */
+.check.linked { border-style: dashed; }
 /* Habits: tapped good habit green, tapped bad habit red; the small ↶ button stays plain */
 .quest.tapped .check:not(.undo) { background: var(--green); color: var(--ink); }
 .quest.slipped .check:not(.undo) { background: var(--red); color: var(--light); }
