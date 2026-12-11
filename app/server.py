@@ -159,6 +159,16 @@ def api_stats(db, uid, now, data, g):
     return game.stats(db, uid, now)
 
 
+def api_archive(db, uid, now, data, g):
+    """The archive in the chronicle. Its own address: it grows with every done to-do, so it is only
+    read when the page is opened, and without notes (see api_archive_quest)."""
+    return game.archive(db, uid, now)
+
+
+def api_archive_quest(db, uid, now, data, g):
+    return {"quest": game.archived_quest(db, uid, now, int(g[0]))}
+
+
 def api_battle(db, uid, now, data, g):
     return {"battle": game.battle_view(db, uid, now)}
 
@@ -386,6 +396,8 @@ ROUTES = [
     ("POST", r"/api/dev/(\w+)", api_dev_tool, "tester"),
     ("GET", r"/api/state", api_state, "app"),
     ("GET", r"/api/stats", api_stats, "app"),
+    ("GET", r"/api/archive", api_archive, "app"),
+    ("GET", r"/api/archive/(\d{1,18})", api_archive_quest, "app"),
     ("GET", r"/api/battle", api_battle, "app"),
     ("POST", r"/api/battle/turn", api_battle_turn, "app"),
     ("POST", r"/api/quests", api_quest_new, "app"),

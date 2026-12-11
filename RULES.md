@@ -68,7 +68,7 @@ A project is a long-term goal made of to-dos ("tasks"). In the list it is one ca
   - **Bonus:** half of what all its tasks paid, once more, times the deadline factor (below). No item drop.
   - **Critical hit:** one extra strike right after your first attack in the next battle (on a day with completed quests): the highest damage of a turn × (1.2 + 0.02 per weight point of the done tasks + 0.05 per active day), at most × 3. Active day = a day on which a task of the project was done. **Only from 3 active days on**, and only once per project.
   - The finish is written into the chronicle (with the bonus), and so is every move of the deadline that costs a delay penalty, every critical hit (with its damage) and, at the day change, every milestone: reached (only if at least one task was due) or missed (with the missing tasks). A missed deadline is noted once, not every day after it.
-  - Taking the last tick back on the same day (or adding a new task) opens the project again and takes the bonus back (and its chronicle entry). Once the day is closed, the project is final: no new tasks, no ticks taken back, and it disappears from the list the next day. It stays in the **project archive** of the statistics.
+  - Taking the last tick back on the same day (or adding a new task) opens the project again and takes the bonus back (and its chronicle entry). Once the day is closed, the project is final: no new tasks, no ticks taken back, and it disappears from the list the next day. It stays in the **archive** of the chronicle (📜).
 - **Deadline factor** = 1 + early boost − delay penalty, never below 0:
   - **Early boost:** finished before the deadline: + the share of the time that was still left (20 % left = +20 %), **at most +50 %**. Measured against the earliest deadline; only if the project had its deadline from the start. Without a deadline at the end, no boost.
   - **Delay penalty:** −5 % for every overdue day, and −5 % / −10 % / −25 % for moving the deadline later or choosing fewer milestones (more than 30 / more than 7 / 7 or fewer days before the **next check**, a milestone or the deadline). Removing the deadline counts as moving it later. Within 7 days of the next check it also costs **one attack** that night. Adds up, at most 100 %.
@@ -201,8 +201,16 @@ With the **x-ray glasses** on your pet, it predicts before **every** boss attack
 
 ## Pause (sick, holiday)
 
+- Set in the settings (⚙, group "Game").
 - Can only be set **from tomorrow on**, never for today or in hindsight, at most 30 days in advance.
 - There is no battle on pause days. The streak stays where it is.
+
+## Chronicle and archive (📜)
+
+- **Chronicle:** the latest 30 events (level up, finds, battles, projects, purchases …), newest first.
+- **Archive:** what left the quest list, **read only**, newest first. A done to-do or project leaves the list the day after; from then on it is final, so it lands in the archive then (not on the day itself). Tap an entry to see everything about it, nothing can be ticked or changed there.
+  - **Finished projects** (deleted ones too: they were finished) with the day, bonus, critical hit factor, delay penalty, active days and number of tasks. Inside: its note and its done tasks, each one opens like a to-do.
+  - **To-do archive:** done to-dos outside projects, with weight, the day they were created and, with a due date, how many days early or late they were done. Inside: note and checklist. Deleted to-dos are not in it (deleting means throwing away).
 
 ## Shop
 
@@ -241,7 +249,6 @@ The page only shows, it changes nothing in the game.
 - **Streaks and lives:** your streak now and best, the longest streaks in three separate lists (dailies, good habits, and bad habits with their clean streak ✨ like in the quest list), how long you have been alive (since the start or the last death), your longest life and the number of deaths.
 - **Look back:** the last 7 days, 30 days, 6 months or year, up to **yesterday** (today is not settled yet). Shows the share of due quests done (weighted, pause days left out), stars, active days, bosses defeated, deaths, items found, your best day and your **nemesis**: the quest that attacked you most often in those battles (counted per quest, so a renamed quest stays one). Arrows compare with the same number of days before, but only once that span lies completely after your first game day: empty days before you started are no "bad week".
 - **Rhythm:** one bar per week for the last 52 weeks (share done; a week without settled days stays empty instead of 0 %) and the share done per weekday. The best weekday is only named among weekdays with at least 3 settled days, so one lucky Monday does not win. Bad habits have no extra "clean streak" here: their own streak already counts the clean days.
-- **Project archive:** every finished project, newest first (deleted ones too), with the day it was finished, its bonus, critical hit factor, delay penalty, active days and number of tasks. Shown only once there is one.
 - **Logbooks:** every boss you met and every item you found, with the day of the first find. Used-up potions stay in. Not yet found: a black silhouette and "???", only the count ("3 / 5") gives away how many there are. Games from before the logbooks got them filled in from the chronicle, the bosses and the inventory; potions bought and used up before that are missing.
 - **Leaderboard:** all accounts with level, streak, best streak, bosses defeated, projects finished (counted the day after, once final; a moved account only those finished after its import day) and the share of due quests done in the last 30 days (pause days left out). Only names and numbers, never quests. Test accounts are never on it (also after their role changed back). Accounts that moved here from another server (✈) count from their import day (see Backup). Everyone can hide themselves in the settings. Tap a column title to sort by it.
 

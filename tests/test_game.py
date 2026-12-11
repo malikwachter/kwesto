@@ -1206,10 +1206,51 @@ class TestProjects(Basics):
         crit = self.chronicle("event.project_crit")
         self.assertEqual([(c["title"], c["factor"]) for c in crit], [("Move", 1.47)])
         self.assertGreater(crit[0]["damage"], 0)
-        # The archive keeps it after it left the quest list
-        self.assertEqual(game.stats(self.db, UID, self.now)["projects"], [
-            {"title": "Move", "created_day": "2026-12-07", "done_day": "2026-12-09", "xp": 30, "gold": 12,
+        # The archive takes it the day after, when it left the quest list
+        self.assertEqual(game.archive(self.db, UID, self.now)["projects"], [])
+        self.later(days=1)
+        self.assertEqual(game.archive(self.db, UID, self.now)["projects"], [
+            {"id": pid, "kind": "project", "title": "Move", "weight": 2, "created_day": "2026-12-07",
+             "done_day": "2026-12-09", "due": None, "note": False, "xp": 30, "gold": 12,
              "crit": 1.47, "late": 0, "active_days": 3, "tasks": 3}])
+
+    def test_archive_lists_done_todos_from_the_next_day_without_deleted_ones_and_tasks(self):
+        early = game.add_quest(self.db, UID, self.now, "Taxes", "todo", 3, due="2026-12-10",
+                               checklist=[{"text": "Forms"}], note="Ask **Bob**")
+        late = game.add_quest(self.db, UID, self.now, "Call", "todo", 1, due="2026-12-07")
+        thrown = game.add_quest(self.db, UID, self.now, "Thrown away", "todo")
+        _, (task,) = self.project(tasks=1)
+        self.check(early), self.check(thrown), self.check(task)
+        game.delete_quest(self.db, UID, self.now, thrown)
+        self.assertEqual(game.archive(self.db, UID, self.now)["todos"], [])   # still in the list today
+        self.later(days=1)
+        self.check(late)   # one day after its due date
+        self.later(days=1)
+        todos = game.archive(self.db, UID, self.now)["todos"]
+        self.assertEqual([(t["title"], t["early"], t["note"], t["checklist"]) for t in todos],
+                         [("Call", -1, False, False), ("Taxes", 3, True, True)])
+        detail = game.archived_quest(self.db, UID, self.now, early)
+        self.assertEqual((detail["note"], detail["checklist"], detail["weight"]), ("Ask **Bob**", ["Forms"], 3))
+
+    def test_archived_project_shows_its_tasks_and_nothing_else_is_reachable(self):
+        pid, (a, b) = self.project()
+        self.check(a)
+        open_todo = game.add_quest(self.db, UID, self.now, "Open", "todo")
+        with self.assertRaises(game.GameError):
+            game.archived_quest(self.db, UID, self.now, a)   # its project isn't finished
+        self.check(b)
+        with self.assertRaises(game.GameError):
+            game.archived_quest(self.db, UID, self.now, pid)   # finished today: not in the archive yet
+        self.later(days=1)
+        detail = game.archived_quest(self.db, UID, self.now, pid)
+        self.assertEqual([t["title"] for t in detail["tasks"]], ["Task 0", "Task 1"])
+        self.assertEqual(game.archived_quest(self.db, UID, self.now, a)["project"], "Move")
+        for quest_id in (open_todo, 10**6, "x"):
+            with self.assertRaises(game.GameError):
+                game.archived_quest(self.db, UID, self.now, quest_id)
+        with self.assertRaises(game.GameError):   # someone else's archive
+            game.settle(self.db, 2, self.now)
+            game.archived_quest(self.db, 2, self.now, pid)
 
     def test_milestones_land_in_the_chronicle(self):
         _, tasks = self.project(due="2026-12-10", tasks=4, milestones=3)   # checks Tue (1 due), Wed (2), Thu (4)

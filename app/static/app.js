@@ -191,6 +191,7 @@ function openTab(page) {
   document.querySelectorAll(".page").forEach((p) => (p.hidden = p.id !== "page-" + tab.dataset.page));
   window.scrollTo(0, 0);
   if (tab.dataset.page === "stats") loadStats();
+  if (tab.dataset.page === "chronicle") loadArchive();
 }
 
 // ------------------------------------------------------------------ Drawing
@@ -551,17 +552,99 @@ function drawShop() {
     </div>`;
 }
 
+// ------------------------------------------------------------------ Chronicle and archive
+// The archive has its own address (/api/archive): it grows with every done to-do, so it is only
+// fetched while this page is open. Notes and checklists come one at a time, when an entry is tapped.
+let AR = null;   // last archive from the server: {projects, todos}
+
+async function loadArchive() {
+  try {
+    AR = await api("/api/archive");
+    drawChronicle();
+  } catch (e) { toast(e.message, "error"); }
+}
+
 function drawChronicle() {
+  // Chronicle on the left, the archive stacked on the right (on a phone: one below the other).
   $("#page-chronicle").innerHTML = `
     <div class="card">
+      <h2>${t("chronicle.title")}</h2>
+      <ul class="chronicle">${S.events.map((e) => `<li><time>${fmtDate(e.time)} ${fmtTime(e.time)}</time>${esc(tm(e))}</li>`).join("")}</ul>
+    </div>
+    <div class="stack">
+      ${archiveCard("archive.projects", AR?.projects)}
+      ${archiveCard("archive.todos", AR?.todos)}
+    </div>`;
+}
+
+// One archive list. No card while it is empty (or not loaded yet).
+function archiveCard(title, entries) {
+  if (!entries?.length) return "";
+  return `<div class="card">
+      <h2>${t(title)} <span class="muted">${entries.length}</span></h2>
+      ${entries.map(archiveRow).join("")}
+    </div>`;
+}
+
+// One entry as a button: title and day, a small line below with what it brought. 📝 / ☑ = more inside.
+function archiveRow(q) {
+  const marks = (q.note ? " 📝" : "") + (q.checklist ? " ☑" : "");
+  return `<button type="button" class="shop-row archive-row" data-action="archive-open" data-id="${q.id}">
+      <span class="title">${q.kind === "project" ? "🏁 " : ""}${esc(q.title)}${marks}<br><small class="muted">${archiveDetails(q)}</small></span>
+      <span>${fmtDate(q.done_day)}</span></button>`;
+}
+
+// The small line. A project: what finishing it brought. A to-do: weight, created, deadline and
+// how many days before (or after) it, as the server counted them.
+function archiveDetails(q) {
+  const parts = q.kind === "project" ? [
+    q.xp === null ? "" : t("archive.bonus", { xp: q.xp, gold: q.gold }),   // null: no chronicle entry
+    q.crit ? `💥 ×${q.crit}` : "",
+    q.late ? t("archive.late", { percent: q.late }) : "",
+    t("archive.active_days", { n: q.active_days }),
+    t("archive.task_count", { n: q.tasks }),
+  ] : [
+    "★".repeat(q.weight),
+    t("archive.created", { date: fmtDate(q.created_day) }),
+    q.due ? t("archive.due", { date: fmtDate(q.due) }) : "",
+    q.early === null ? "" : q.early > 0 ? t("archive.early", { n: q.early })
+      : q.early < 0 ? t("archive.overdue", { n: -q.early }) : t("archive.on_time"),
+  ];
+  return parts.filter(Boolean).join(" · ");
+}
+
+// Read only: no check boxes to tap, no edit button. A project lists its tasks as buttons;
+// from a task, "back" returns to its project.
+let archiveBack = null;   // id of the project to return to, or null
+
+async function openArchived(id) {
+  let q;
+  try {
+    q = (await api(`/api/archive/${id}`)).quest;
+  } catch (e) { toast(e.message, "error"); return; }
+  if (q.kind === "project") archiveBack = q.id;
+  else if (!q.project) archiveBack = null;
+  const dialog = $("#archive-dialog");
+  $("#archive-title").textContent = (q.kind === "project" ? "🏁 " : "") + q.title;
+  $("#archive-body").innerHTML = `
+    ${q.project ? `<p class="muted">${esc(t("archive.in_project", { project: q.project }))}</p>` : ""}
+    <p class="muted">${t("archive.done", { date: fmtDate(q.done_day) })} · ${archiveDetails(q)}</p>
+    ${q.checklist?.length ? `<div class="checklist-read">${q.checklist.map((text) => `<div class="quest done">
+      <button type="button" class="check" disabled>✓</button><div class="title">${esc(text)}</div></div>`).join("")}</div>` : ""}
+    ${q.note ? `<div class="note-text">${markdown(q.note)}</div>` : ""}
+    ${q.tasks ? `<h3>${t("archive.tasks")}</h3>${q.tasks.map(archiveRow).join("")}` : ""}`;   // markdown() escapes every piece
+  $("#archive-back").hidden = !(q.project && archiveBack);
+  if (!dialog.open) dialog.showModal();
+  $("#archive-body").scrollTop = 0;
+}
+
+// The pause days: a setting of the game (see drawSettings), not part of the chronicle.
+function drawPause() {
+  return `<div class="card">
       <h2>${t("pause.title")}</h2>
       <p class="muted">${t("pause.hint")}</p>
       <form id="pause-form" class="row"><input type="date" name="day" required style="flex:2"><button class="btn small">${t("pause.add")}</button></form>
       ${S.pauses.map((d) => `<div class="shop-row"><span class="title">${fmtDate(d)}</span><button class="x" data-action="pause-remove" data-id="${d}">✕</button></div>`).join("")}
-    </div>
-    <div class="card">
-      <h2>${t("chronicle.title")}</h2>
-      <ul class="chronicle">${S.events.map((e) => `<li><time>${fmtDate(e.time)} ${fmtTime(e.time)}</time>${esc(tm(e))}</li>`).join("")}</ul>
     </div>`;
 }
 
@@ -616,7 +699,6 @@ function drawStats() {
     </div>
     ${drawReview(ST.reviews[reviewPeriod], kpi)}
     ${drawRhythm(ST.weeks, ST.weekdays)}
-    ${drawProjectArchive(ST.projects)}
     ${drawLogbook("boss", ST.bosses.logbook)}
     ${drawLogbook("item", ST.items.logbook)}
     ${drawBoard(ST.leaderboard)}`;
@@ -715,27 +797,6 @@ function drawHeatmap(h) {
     <div class="heat-legend"><span>${t("stats.less")}</span>${legend}<span>${t("stats.more")}</span><i class="pause"></i><span>${t("stats.pause_day")}</span></div>`;
 }
 
-// Finished projects, newest first: they leave the quest list the next day, here they stay.
-// One line with title and day, a small one below with what it brought. No card while there are none.
-function drawProjectArchive(projects) {
-  if (!projects.length) return "";
-  const rows = projects.map((p) => {
-    const details = [
-      p.xp === null ? "" : t("stats.project_bonus", { xp: p.xp, gold: p.gold }),   // null: no chronicle entry
-      p.crit ? `💥 ×${p.crit}` : "",
-      p.late ? t("stats.project_late", { percent: p.late }) : "",
-      t("stats.project_days", { n: p.active_days }),
-      t("stats.project_tasks", { n: p.tasks }),
-    ].filter(Boolean).join(" · ");
-    return `<div class="shop-row"><span class="title">🏁 ${esc(p.title)}<br><small class="muted">${details}</small></span>
-      <span>${fmtDate(p.done_day)}</span></div>`;
-  }).join("");
-  return `<div class="card wide">
-      <h2>${t("stats.project_archive")} <span class="muted">${projects.length}</span></h2>
-      ${rows}
-    </div>`;
-}
-
 // A logbook like a collector's album: found entries in colour with the day of the first find,
 // the rest as a black silhouette with "???", so nothing is given away but the count.
 function drawLogbook(kind, entries) {
@@ -789,7 +850,7 @@ function drawSettings() {
       <h2>${t("settings.language")}</h2>
       <div class="choice">${langButtons}</div>
     </div>`)}
-    ${group("game", drawGameSettings(), drawClock())}
+    ${group("game", drawGameSettings(), drawPause(), drawClock())}
     ${group("account", `<div class="card">
       <h2>${t("settings.account")}</h2>
       <p>${esc(t("settings.logged_in_as", { name: S.account.name, role: t("role." + S.account.role) }))}</p>
@@ -1386,6 +1447,8 @@ document.addEventListener("click", async (e) => {
     case "close-checklist": $("#checklist-dialog").close(); break;
     case "note": openNote(byId(S.quests, Number(id))); break;
     case "close-note": $("#note-dialog").close(); break;
+    case "archive-open": await openArchived(id); break;
+    case "archive-back": await openArchived(archiveBack); break;
     case "md": mdTool(questForm.note, el.dataset.md); break;
     case "item-check": await run(`/api/checklist/${id}/check`); drawChecklist(); break;
     case "checklist-add": addFormItem(); break;

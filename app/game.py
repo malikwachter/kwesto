@@ -904,9 +904,9 @@ def project_bonus(db, uid, p, day):
 
 def finished_tasks(db, p):
     """The done tasks a finished project had on its last day (tasks deleted later still count)."""
-    return db.execute("SELECT weight, done_day FROM quests WHERE project_id = ? AND kind = 'todo'"
-                      " AND done_day IS NOT NULL AND (deleted_from IS NULL OR deleted_from > ?)",
-                      (p["id"], p["done_day"])).fetchall()
+    return db.execute("SELECT * FROM quests WHERE project_id = ? AND kind = 'todo'"
+                      " AND done_day IS NOT NULL AND (deleted_from IS NULL OR deleted_from > ?)"
+                      " ORDER BY done_day, id", (p["id"], p["done_day"])).fetchall()
 
 
 def active_days(tasks):
@@ -2136,23 +2136,77 @@ def week_bars(settled, today, start_day):
     return bars
 
 
-def project_archive(db, uid):
-    """Finished projects, newest first: they leave the quest list the day after, here they stay.
-    Deleted ones too (the total "projects finished" counts them as well). The bonus comes from the
-    chronicle (it depended on that day's difficulty, so it can't be worked out again); None if missing."""
+# ---------------------------------------------------------------------------
+# Archive (shown in the chronicle): what left the quest list, read only.
+# A finished to-do or project leaves the list the day after; from then on it is final
+# (nothing can be taken back), so the archive only shows what was done before today.
+# ---------------------------------------------------------------------------
+def project_bonuses(db, uid):
+    """Project id → its finishing bonus. Read from the chronicle: it depended on that day's
+    difficulty, so it can't be worked out again later."""
     bonus = {}
     for r in db.execute("SELECT params FROM events WHERE user_id = ? AND key = 'event.project_done' ORDER BY id", (uid,)):
         params = json.loads(r["params"])
         bonus[params.get("id")] = params
-    archive = []
-    for p in db.execute("SELECT * FROM quests WHERE user_id = ? AND kind = 'project' AND done_day IS NOT NULL"
-                        " ORDER BY done_day DESC, id DESC", (uid,)).fetchall():
-        tasks = finished_tasks(db, p)
-        paid = bonus.get(p["id"], {})
-        archive.append({"title": p["title"], "created_day": p["created_day"], "done_day": p["done_day"],
-                        "xp": paid.get("xp"), "gold": paid.get("gold"), "crit": crit_factor(db, p),
-                        "late": p["late"], "active_days": active_days(tasks), "tasks": len(tasks)})
-    return archive
+    return bonus
+
+
+def project_summary(db, p, bonus):
+    """One finished project for the archive. xp/gold None = no chronicle entry (very old game)."""
+    tasks = finished_tasks(db, p)
+    paid = bonus.get(p["id"], {})
+    return {"id": p["id"], "kind": "project", "title": p["title"], "weight": p["weight"],
+            "created_day": p["created_day"], "done_day": p["done_day"], "due": p["due"], "note": bool(p["note"]),
+            "xp": paid.get("xp"), "gold": paid.get("gold"), "crit": crit_factor(db, p),
+            "late": p["late"], "active_days": active_days(tasks), "tasks": len(tasks)}
+
+
+def todo_summary(db, q):
+    """One done to-do for the archive. early = days done before its due date (negative = late)."""
+    return {"id": q["id"], "kind": "todo", "title": q["title"], "weight": q["weight"],
+            "created_day": q["created_day"], "done_day": q["done_day"], "due": q["due"],
+            "early": days_until(q["done_day"], q["due"]) if q["due"] else None, "note": bool(q["note"]),
+            "checklist": bool(db.execute("SELECT 1 FROM checklist WHERE quest_id = ?", (q["id"],)).fetchone())}
+
+
+def archive(db, uid, now):
+    """Finished projects (deleted ones too: they were finished, the total in the statistics counts them)
+    and done to-dos outside projects (not deleted ones: deleting means "throw away"; a project's tasks
+    are in its own view), newest first. Without notes and checklists: those come with archived_quest,
+    so a long archive stays a small answer."""
+    today = today_of(db, uid, now).isoformat()
+    bonus = project_bonuses(db, uid)
+    return {
+        "projects": [project_summary(db, p, bonus) for p in db.execute(
+            "SELECT * FROM quests WHERE user_id = ? AND kind = 'project' AND done_day < ?"
+            " ORDER BY done_day DESC, id DESC", (uid, today)).fetchall()],
+        "todos": [todo_summary(db, q) for q in db.execute(
+            "SELECT * FROM quests WHERE user_id = ? AND kind = 'todo' AND project_id IS NULL"
+            " AND deleted_from IS NULL AND done_day < ? ORDER BY done_day DESC, id DESC", (uid, today)).fetchall()],
+    }
+
+
+def archived_quest(db, uid, now, quest_id):
+    """One entry of the archive with everything: note, checklist (all ticked: a to-do keeps its ticks),
+    for a project its tasks. Only what the archive lists, anything else is "not found"."""
+    today = today_of(db, uid, now).isoformat()
+    quest_id = clean_int(quest_id, 1, ID_MAX, "error.quest_not_found")
+    q = db.execute("SELECT * FROM quests WHERE id = ? AND user_id = ? AND kind IN ('todo', 'project')"
+                   " AND done_day < ?", (quest_id, uid, today)).fetchone()
+    parent = q and q["project_id"] and db.execute("SELECT * FROM quests WHERE id = ?", (q["project_id"],)).fetchone()
+    if not q or (q["kind"] == "todo" and not q["project_id"] and q["deleted_from"]) \
+            or (q["project_id"] and not (parent["done_day"] and parent["done_day"] < today
+                                         and q["id"] in {t["id"] for t in finished_tasks(db, parent)})):
+        raise GameError("error.quest_not_found")
+    if q["kind"] == "project":
+        result = project_summary(db, q, project_bonuses(db, uid))
+        result["tasks"] = [todo_summary(db, t) for t in finished_tasks(db, q)]
+    else:
+        result = todo_summary(db, q)
+        result["checklist"] = [r["text"] for r in checklist_rows(db, q["id"])]
+        result["project"] = parent["title"] if parent else None
+    result["note"] = q["note"] or ""
+    return result
 
 
 def stats(db, uid, now):
@@ -2210,7 +2264,6 @@ def stats(db, uid, now):
         "reviews": reviews(db, uid, today, settled),
         "weekdays": weekdays(settled),
         "weeks": week_bars(settled, today, week_start_day(db, uid, today.isoformat())),
-        "projects": project_archive(db, uid),
         "leaderboard": leaderboard(db, uid, today),
     }
 

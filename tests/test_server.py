@@ -59,9 +59,10 @@ class TestServer(unittest.TestCase):
         type(self).cookie = headers["Set-Cookie"].split(";")[0]
 
     def test_1_locked_without_login(self):
-        status, body, _ = self.request("/api/state")
-        self.assertEqual(status, 401)
-        self.assertEqual(json.loads(body)["error"], "error.login_required")
+        for path in ("/api/state", "/api/archive", "/api/archive/1"):
+            status, body, _ = self.request(path)
+            self.assertEqual(status, 401, path)
+            self.assertEqual(json.loads(body)["error"], "error.login_required")
 
     def test_1_security_headers_everywhere(self):
         for path in ("/", "/app.js", "/api/state"):   # page, file and API error alike

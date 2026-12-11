@@ -11,7 +11,7 @@ Runs as an installable web app (PWA) on phone and desktop.
 - Dailies, to-dos and good or bad habits, with checklists, notes, rhythms and streaks
 - Projects: many to-dos with a deadline, a bonus and a critical hit at the end
 - An evening battle: every missed quest is a hit from the boss, items and a pet help you
-- Statistics, logbooks and a leaderboard for several accounts
+- Statistics, logbooks and a leaderboard for several accounts; a chronicle with an archive of everything done
 - German and English, seven color schemes, your own CSS
 - Export and import of your game, optional [Home Assistant](docs/home-assistant.md) connection
 - Small and simple: Python standard library and SQLite, no other dependencies
