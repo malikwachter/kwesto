@@ -111,6 +111,7 @@ const STRINGS = {
     "settings.leaderboard": "Show me on the leaderboard",
     "settings.leaderboard_test": "Test accounts never appear on the leaderboard.",
     "tab.settings": "Settings",
+    "tab.more": "More",
 
     // Settings page
     "settings.language": "Language",
@@ -753,6 +754,7 @@ const STRINGS = {
     "settings.leaderboard": "Mich in der Rangliste zeigen",
     "settings.leaderboard_test": "Testkonten erscheinen nie in der Rangliste.",
     "tab.settings": "Optionen",
+    "tab.more": "Mehr",
 
     "settings.language": "Sprache",
     "settings.account": "Konto",

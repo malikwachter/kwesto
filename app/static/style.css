@@ -333,6 +333,19 @@ main { padding: 1rem; padding-bottom: 6rem; max-width: 640px; margin: 0 auto; }
   font-family: "Noto Color Emoji", "Apple Color Emoji", "Segoe UI Emoji", sans-serif;
 }
 #tabs button.active { color: var(--gold); background: var(--panel-light); }
+/* Phone: only four buttons in the bar, so they get bigger. The desktop sets its own sizes. */
+#tabs > button .tab-icon { font-size: 1.7rem; }
+#tabs > button span { font-size: .7rem; }
+/* ☰ glows while one of its pages is open (:has = "contains"), also when it is the start page */
+#tabs:has(#more-menu .active) #more-btn { color: var(--gold); background: var(--panel-light); }
+/* The ☰ menu: a small card right above ☰. --tabs-h = the bar's height (measured in app.js). */
+#more-menu {
+  inset: auto .5rem calc(var(--tabs-h, 4rem) + .5rem) auto; margin: 0; padding: .4rem;
+  background: var(--panel); color: var(--text); border: var(--pixel) solid var(--border); box-shadow: var(--shadow);
+}
+#more-menu:popover-open { display: grid; gap: .3rem; }
+#more-menu button { display: flex; align-items: center; gap: .6rem; padding: .5rem 1.2rem .5rem .6rem; text-align: left; }
+#more-menu button span { font-size: .85rem; }
 
 /* Boss card */
 .boss-card { display: grid; grid-template-columns: auto 1fr; gap: .4rem 1rem; align-items: center; }
@@ -598,7 +611,8 @@ dialog .card { display: grid; gap: .8rem; margin: 0; }
 .candidate { display: inline-block; margin: .1rem; padding: .1rem .4rem; border: 2px solid var(--border); background: var(--gold); color: var(--ink); font-weight: 700; }
 .battle-items { display: flex; gap: .5rem; flex-wrap: wrap; }
 .battle-items .btn { display: flex; align-items: center; gap: .4rem; flex: none; }
-.result { text-align: center; }
+/* The result card is alone on the battle screen: across all three grid rows, in their middle */
+.result { text-align: center; grid-row: 1 / -1; align-self: center; }
 .result h1 { font-size: 2rem; }
 .sad-image { filter: grayscale(.8) brightness(.7); }
 
@@ -608,6 +622,19 @@ dialog .card { display: grid; gap: .8rem; margin: 0; }
    ================================================================ */
 #sidebar { display: contents; }   /* phone: the tabs behave like a separate element (fixed at the bottom) */
 .brand, #rail-toggle { display: none; }
+
+/* --- Phone only: some popups (.sheet) fill the space between header and tab bar, edge to edge.
+   Both bars stay usable (showSheet in app.js); --header-h and --tabs-h are measured there.
+   #note-dialog.sheet: stronger than the note popup's own width further up. */
+@media (max-width: 719.98px) {
+  dialog.sheet, #note-dialog.sheet {
+    position: fixed; inset: var(--header-h, 0) 0 var(--tabs-h, 0) 0; z-index: 4;
+    width: auto; height: auto; max-width: none; max-height: none; margin: 0;
+  }
+  /* overscroll-behavior: scrolling to the end of the popup doesn't scroll the page behind it */
+  dialog.sheet .card { height: 100%; max-height: none; border: 0; box-shadow: none; overscroll-behavior: contain; }
+  #quest-form textarea[name=note] { resize: vertical; max-width: 100%; }   /* wider makes no sense here */
+}
 
 /* --- Statistics page --- */
 /* Activity map: one column per week, 7 squares (Mon-Sun) each. Scrolls sideways on a phone. */
@@ -723,6 +750,11 @@ dialog .card { display: grid; gap: .8rem; margin: 0; }
   }
   #tabs button span { font-size: .9rem; }
   #tabs button.active { border-color: var(--border); box-shadow: 3px 3px 0 var(--border); }
+  #tabs button .tab-icon { font-size: 1.3rem; }   /* as before the bigger phone bar */
+  /* No ☰ here: the menu box vanishes (display: contents), its three buttons join the sidebar.
+     The rule beats the browser's own "display: none" for a closed popover. */
+  #more-menu { display: contents; }
+  #more-btn { display: none; }
 
   main { padding: 2rem 2.5rem; margin: 0 auto; width: 100%; }
   .page { gap: 1.5rem; }

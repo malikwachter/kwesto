@@ -94,6 +94,30 @@ function ask(text, { level = "warn", value = null, maxLength = 30, extra = null 
 }
 $("#ask-cancel").addEventListener("click", () => $("#ask").close(""));
 
+// Phone popups (dialog.sheet): they fill the space between header and tab bar (style.css) and
+// leave both usable, so a tab tap leads straight to another page (openTab closes the popup).
+// That needs show() instead of showModal(): a modal popup locks the rest of the page.
+// A modal popup closes with the back button by itself, a plain one doesn't: the CloseWatcher
+// (a browser feature) catches back and Esc for it. Without CloseWatcher, or on a wider screen,
+// the popup stays modal as before.
+const PHONE = matchMedia("(max-width: 719.98px)");   // the same width as in style.css
+function showSheet(box) {
+  if (box.open) return;   // "plan it" switches the open quest form, it is shown already
+  if (!PHONE.matches || !("CloseWatcher" in window)) return box.showModal();
+  box.show();
+  const watcher = new CloseWatcher();
+  watcher.onclose = () => box.close();
+  box.addEventListener("close", () => watcher.destroy(), { once: true });
+}
+// style.css needs to know how tall header and tab bar are (they change with font size and wrapping)
+const barSizes = new ResizeObserver(() => {
+  const root = document.documentElement.style;
+  root.setProperty("--header-h", $("#header").offsetHeight + "px");
+  root.setProperty("--tabs-h", $("#tabs").offsetHeight + "px");
+});
+barSizes.observe($("#header"));
+barSizes.observe($("#tabs"));
+
 // Our own hint instead of the browser's bubble ("Please fill out this field"), in the app's
 // look and language. The browser still checks the rules (required, min, minlength …);
 // we only catch its "invalid" event, stop the bubble and show our text.
@@ -189,6 +213,10 @@ function openTab(page) {
   const tab = document.querySelector(`#tabs button[data-page="${PAGES.includes(page) ? page : "quests"}"]`);
   document.querySelectorAll("#tabs button").forEach((b) => b.classList.toggle("active", b === tab));
   document.querySelectorAll(".page").forEach((p) => (p.hidden = p.id !== "page-" + tab.dataset.page));
+  // A tab tap while a phone popup is open: the popup closes, back on that page it stays closed.
+  document.querySelectorAll("dialog.sheet[open]").forEach((d) => d.close());
+  const menu = $("#more-menu");   // a tap inside the ☰ menu doesn't close it by itself
+  if (menu.matches(":popover-open")) menu.hidePopover();
   window.scrollTo(0, 0);
   if (tab.dataset.page === "stats") loadStats();
   if (tab.dataset.page === "chronicle") loadArchive();
@@ -436,7 +464,7 @@ function noteButton(q) {
 function openNote(q) {
   $("#note-title").textContent = questTitle(q);
   $("#note-text").innerHTML = markdown(q.note);   // safe: markdown() escapes every piece
-  $("#note-dialog").showModal();
+  showSheet($("#note-dialog"));
 }
 
 // ------------------------------------------------------------------ Search
@@ -1361,7 +1389,7 @@ function openQuestForm(q, habit = null, project = null, work = null) {
                                    && S.inventory.some((i) => i.item === "hourglass"));
   // A note field dragged bigger last time starts small again (and so does the form, see below)
   f.note.style.width = f.note.style.height = dialog.style.width = "";
-  if (!dialog.open) dialog.showModal();   // "plan it" switches the open form, so it may already be shown
+  showSheet(dialog);
   f.title.focus();
 }
 function updateForm() {
@@ -1501,7 +1529,7 @@ document.addEventListener("change", async (e) => {
 
 // ------------------------------------------------------------------ Clicks
 document.addEventListener("click", async (e) => {
-  const tab = e.target.closest("#tabs button");
+  const tab = e.target.closest("#tabs button[data-page]");   // not ☰: it only opens the menu (popovertarget)
   if (tab) {
     openTab(tab.dataset.page);
     return;
@@ -1546,7 +1574,7 @@ document.addEventListener("click", async (e) => {
     }
     case "tap": await run(`/api/quests/${id}/tap`); break;
     case "untap": await run(`/api/quests/${id}/tap`, { undo: true }); break;
-    case "checklist": checklistId = Number(id); drawChecklist(); $("#checklist-dialog").showModal(); break;
+    case "checklist": checklistId = Number(id); drawChecklist(); showSheet($("#checklist-dialog")); break;
     case "close-checklist": $("#checklist-dialog").close(); break;
     case "note": openNote(byId(S.quests, Number(id))); break;
     case "close-note": $("#note-dialog").close(); break;

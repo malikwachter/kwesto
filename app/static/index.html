@@ -36,9 +36,15 @@
         <button data-page="quests" class="active" data-i18n-title="tab.quests"><i class="tab-icon">⚔️</i><span data-i18n="tab.quests"></span></button>
         <button data-page="hero" data-i18n-title="tab.hero"><i class="tab-icon">🛡️</i><span data-i18n="tab.hero"></span></button>
         <button data-page="shop" data-i18n-title="tab.shop"><i class="tab-icon">🪙</i><span data-i18n="tab.shop"></span></button>
-        <button data-page="chronicle" data-i18n-title="tab.chronicle"><i class="tab-icon">📜</i><span data-i18n="tab.chronicle"></span></button>
-        <button data-page="stats" data-i18n-title="tab.stats"><i class="tab-icon">📊</i><span data-i18n="tab.stats"></span></button>
-        <button data-page="settings" data-i18n-title="tab.settings"><i class="tab-icon">⚙️</i><span data-i18n="tab.settings"></span></button>
+        <!-- Below 1000px these three sit in a menu behind ☰. popover="auto" is the browser's own:
+             a tap beside it, Esc and the back button close it. On the desktop the box itself
+             disappears (display: contents), so the buttons stand in the sidebar like the others. -->
+        <div id="more-menu" popover>
+          <button data-page="chronicle" data-i18n-title="tab.chronicle"><i class="tab-icon">📜</i><span data-i18n="tab.chronicle"></span></button>
+          <button data-page="stats" data-i18n-title="tab.stats"><i class="tab-icon">📊</i><span data-i18n="tab.stats"></span></button>
+          <button data-page="settings" data-i18n-title="tab.settings"><i class="tab-icon">⚙️</i><span data-i18n="tab.settings"></span></button>
+        </div>
+        <button id="more-btn" popovertarget="more-menu" data-i18n-title="tab.more"><i class="tab-icon">☰</i><span data-i18n="tab.more"></span></button>
       </nav>
       <button id="rail-toggle" data-action="rail" data-i18n-title="sidebar.toggle"><i class="tab-icon">◀</i></button>
     </aside>
@@ -58,8 +64,10 @@
   <!-- Battle (full screen on top) -->
   <div id="battle" hidden></div>
 
+  <!-- .sheet: on a phone these popups fill the space between header and tab bar and leave both
+       usable (showSheet in app.js). Elsewhere they are normal popups. -->
   <!-- A quest's checklist: tick items here, add or delete them in the edit form. -->
-  <dialog id="checklist-dialog">
+  <dialog id="checklist-dialog" class="sheet">
     <form method="dialog" class="card">
       <h2 id="checklist-title"></h2>
       <div id="checklist-progress"></div>
@@ -71,7 +79,7 @@
   </dialog>
 
   <!-- A quest's note, opened with the 📝 button on its card. Changed in the edit form. -->
-  <dialog id="note-dialog">
+  <dialog id="note-dialog" class="sheet">
     <form method="dialog" class="card">
       <h2 id="note-title"></h2>
       <div id="note-text"></div>
@@ -116,7 +124,7 @@
   </dialog>
 
   <!-- New quest -->
-  <dialog id="new-quest">
+  <dialog id="new-quest" class="sheet">
     <form id="quest-form" method="dialog" class="card">
       <h2 id="quest-form-title" data-i18n="new.title"></h2>
       <!-- Only shown when editing: the same form is used for new and existing quests (app.js). -->
