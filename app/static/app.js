@@ -910,7 +910,9 @@ let legalShown = [];   // which ones are filled in: from /api/logged-in, for adm
 let legalTexts = null;   // admins only: both texts for the form in ⚙ (null = fetch them in the next load())
 
 const legalLinks = () => legalShown.map((kind) =>
-  `<button class="link" data-action="legal" data-kind="${kind}">${t("legal." + kind)}</button>`).join(" · ");
+  // type="button": on the login page these sit inside the login form, and a plain button there
+  // would submit it (the browser then complains about the empty name field first).
+  `<button type="button" class="link" data-action="legal" data-kind="${kind}">${t("legal." + kind)}</button>`).join(" · ");
 
 async function openLegal(kind) {
   try {

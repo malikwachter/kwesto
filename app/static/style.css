@@ -138,6 +138,7 @@ html[data-theme="lava"] {   /* volcano cave: the main color glows orange instead
   --line: rgba(192, 154, 144, .22);
   --dots: rgba(255, 200, 150, .04);
   --backdrop: rgba(20, 8, 8, .8);
+  --backdrop-danger: rgba(150, 10, 35, .75);   /* the cave is dark red already: a brighter crimson still stands out */
   --rare: #2a2f55;
   --epic: #4a2650;
   --scene: #120a0b;
