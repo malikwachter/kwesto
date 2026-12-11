@@ -64,6 +64,7 @@ def create(db, uid, agent):
     db.execute("""DELETE FROM sessions WHERE user_id = ? AND id NOT IN
                   (SELECT id FROM sessions WHERE user_id = ? ORDER BY last_seen DESC, id DESC LIMIT ?)""",
                (uid, uid, PER_ACCOUNT_MAX))
+    seen(db, uid, now)
     db.commit()
     return key, expires
 
@@ -78,22 +79,32 @@ def find(db, uid, key, agent=""):
     if session and (session["last_seen"] or 0) < now - SEEN_MINUTES * 60:
         db.execute("UPDATE sessions SET last_seen = ?, device = ? WHERE id = ?",
                    (now, session["device"] or device_name(agent), session["id"]))
+        seen(db, uid, now)
         db.commit()
     return session
 
 
+def seen(db, uid, now):
+    """Also on the account, for the admin's list: unlike a session, it stays after logging out."""
+    db.execute("UPDATE accounts SET last_active = ? WHERE id = ?", (now, uid))
+
+
+def shown(ts, zone):
+    """A unix time as text in a time zone ("2026-12-11T16:30"), like every other time the app shows.
+    No zone = the server's."""
+    if not ts:
+        return None
+    return datetime.fromtimestamp(ts, zoneinfo.ZoneInfo(zone) if zone else None).strftime("%Y-%m-%dT%H:%M")
+
+
 def overview(db, uid, current, zone):
     """The account's logins for ⚙, newest use first, this device on top. Times as text in the
-    account's time zone ("2026-12-11T16:30"), like every other time the app shows."""
-    def shown(ts):
-        if not ts:
-            return None
-        return datetime.fromtimestamp(ts, zoneinfo.ZoneInfo(zone) if zone else None).strftime("%Y-%m-%dT%H:%M")
+    account's time zone."""
     rows = db.execute("SELECT * FROM sessions WHERE user_id = ? AND expires > ? ORDER BY last_seen DESC, id DESC",
                       (uid, int(time.time()))).fetchall()
     rows.sort(key=lambda s: s["id"] != current)   # sort keeps the order otherwise: this device first
     return [{"id": s["id"], "name": s["name"], "device": s["device"], "current": s["id"] == current,
-             "created": shown(s["created"]), "last_seen": shown(s["last_seen"])} for s in rows]
+             "created": shown(s["created"], zone), "last_seen": shown(s["last_seen"], zone)} for s in rows]
 
 
 def get_or_fail(db, uid, sid):

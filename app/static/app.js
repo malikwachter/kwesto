@@ -1396,7 +1396,7 @@ function drawSessions() {
         <small class="muted">${esc(t("settings.session_seen", { when: when(s.last_seen) }))}</small></span>
       <button class="btn small" data-action="session-rename" data-id="${s.id}" title="${t("settings.session_rename")}">✏️</button>
       ${s.current ? "" : `<button class="btn small red" data-action="session-end" data-id="${s.id}" title="${t("settings.session_end")}">🚪</button>`}
-    </div>`).join("");
+    </div>`).join("") + drawHaDevice(when);
   const others = devices.some((s) => !s.current);
   return `
     <div class="card" id="sessions-card">
@@ -1409,21 +1409,33 @@ function drawSessions() {
     </div>`;
 }
 
-// Home Assistant token of the own account. The server only knows its hash, so the token itself
-// is shown once, right after it was made; here we only show whether there is one and when HA last used it.
+// The own Home Assistant token as one more "device" in the list: it is a way into the game too.
+// Not a session (HA sends the token, no cookie), so it comes from the account, not from /api/sessions.
+// "Used" is stored as "2026-12-10 20:00"; with a "T" it reads like the other times.
+function drawHaDevice(when) {
+  const a = S.account;
+  if (!a.ha_token) return "";
+  const used = a.ha_token_used ? t("settings.ha_used", { when: when(a.ha_token_used.replace(" ", "T")) })
+    : t("settings.ha_never_used");
+  return `<div class="shop-row session">
+      <span class="title">🏠 ${t("settings.ha")} <small class="muted">${esc(used)}</small></span>
+      <button class="btn small red" data-action="ha-token-delete" title="${t("settings.ha_delete")}">🗑</button>
+    </div>`;
+}
+
+// Home Assistant token of the own account: make or renew it. The server only knows its hash, so the
+// token itself is shown once, right after it was made. Whether there is one, when HA last used it
+// and deleting it: in the list of logged-in devices (drawHaDevice).
 function drawHaToken() {
   const a = S.account;
-  const status = !a.ha_token ? t("settings.ha_none")
-    : a.ha_token_used ? t("settings.ha_used", { when: a.ha_token_used }) : t("settings.ha_never_used");
   return `
     <div class="card">
       <h2>${t("settings.ha")}</h2>
-      <p>${esc(status)}</p>
+      ${a.ha_token ? "" : `<p>${t("settings.ha_none")}</p>`}
       <form id="ha-token-form">
         <input name="password" type="password" placeholder="${t("settings.old_password")}" required maxlength="256" autocomplete="current-password">
         <p class="muted">${t(a.ha_token ? "settings.ha_renew_hint" : "settings.ha_hint")}</p>
         <button class="btn">${t(a.ha_token ? "settings.ha_renew" : "settings.ha_create")}</button>
-        ${a.ha_token ? `<button type="button" class="btn red" data-action="ha-token-delete">${t("settings.ha_delete")}</button>` : ""}
       </form>
     </div>`;
 }
@@ -1460,8 +1472,10 @@ function accountRow(a) {
   const roles = ["user", "tester", "admin"].map((r) =>
     `<option value="${r}" ${r === a.role ? "selected" : ""}>${t("role." + r)}</option>`).join("");
   const test = a.test_account ? `<span class="badge test">TEST</span>` : "";
-  return `<div class="shop-row">
-      <span class="title">${esc(a.name)} ${test}</span>
+  const seen = a.last_active ? t("settings.account_seen", { when: `${fmtDate(a.last_active)} ${fmtTime(a.last_active)}` })
+    : t("settings.account_never_seen");
+  return `<div class="shop-row session">
+      <span class="title">${esc(a.name)} ${test} <small class="muted">${esc(seen)}</small></span>
       <select data-role="${a.id}" aria-label="${t("settings.role")}">${roles}</select>
       <button class="btn small" data-action="account-password" data-id="${a.id}" title="${t("settings.reset_password")}">🔑</button>
       <button class="btn small red" data-action="account-delete" data-id="${a.id}" title="${t("settings.delete_account")}">🗑</button>
@@ -1584,6 +1598,12 @@ function openQuestForm(q, habit = null, project = null, work = null) {
   $("#edit-hint").hidden = !q;
   $("#start-fields").hidden = !!q;
   $("#quest-delete").hidden = !q;   // deleting only makes sense for an existing quest
+  // The id, for checking off from Home Assistant: only if HA can play this game, and only for
+  // what HA can check off (not habits, projects, "keep working on").
+  const idTag = $("#quest-id");
+  idTag.hidden = !(q && S.account.ha_linked && q.kind !== "habit" && q.kind !== "project" && !working);
+  idTag.textContent = q ? t("edit.quest_id", { id: q.id }) : "";
+  idTag.title = q ? t("edit.quest_id_tip", { id: q.id }) : "";
   // A project would need its tasks and deadline copied too; a plan or "keep working on" exists only once.
   $("#quest-duplicate").hidden = !q || q.kind === "project" || planMode;
   f.querySelectorAll("[name=kind], [name=bad]").forEach((r) => (r.disabled = !!q || planMode));   // kind and good/bad stay
@@ -1670,7 +1690,7 @@ function startCopy(q, values = null) {
   const set = (el, key) => { el.dataset.i18n = key; el.textContent = t(key); };
   set($("#quest-form-title"), "copy.title");
   set($("#quest-form-ok"), "create");
-  for (const id of ["#edit-hint", "#quest-delete", "#quest-duplicate", "#quest-plan", "#move-field", "#hourglass-field"]) {
+  for (const id of ["#quest-id", "#edit-hint", "#quest-delete", "#quest-duplicate", "#quest-plan", "#move-field", "#hourglass-field"]) {
     $(id).hidden = true;
   }
   $("#start-fields").hidden = false;

@@ -186,8 +186,12 @@ class TestServer(unittest.TestCase):
         self.log_in()
         status, body, _ = self.request("/api/accounts", {"name": "anna", "password": "secret123", "role": "user"})
         self.assertEqual(status, 200, body)
-        names = [a["name"] for a in json.loads(self.request("/api/accounts")[1])["accounts"]]
-        self.assertEqual(sorted(names), ["admin", "anna"])
+        listed = {a["name"]: a for a in json.loads(self.request("/api/accounts")[1])["accounts"]}
+        self.assertEqual(sorted(listed), ["admin", "anna"])
+        self.assertTrue(listed["admin"]["last_active"])   # logged in: active
+        self.assertIsNone(listed["anna"]["last_active"])  # never logged in
+        # admin is KW_HA_USER of the shared token: Home Assistant can play, so the app shows quest ids
+        self.assertTrue(json.loads(self.request("/api/state")[1])["account"]["ha_linked"])
 
         self.log_in("anna", "secret123")
         state = json.loads(self.request("/api/state")[1])
@@ -195,7 +199,7 @@ class TestServer(unittest.TestCase):
                                             "on_leaderboard": True, "ha_token": False, "ha_token_used": None,
                                             "day_change_hour": 4, "timezone": "", "battle_deadline_hour": 12,
                                             "prefs": None, "custom_css": "", "clock_next": None,
-                                        "version": server.changes.CURRENT, "news": []})
+                                        "version": server.changes.CURRENT, "news": [], "ha_linked": False})
         self.assertIsNone(state["dev"])
         status, body, _ = self.request("/api/dev/enable", {})
         self.assertEqual((status, json.loads(body)["error"]), (403, "error.tester_only"))

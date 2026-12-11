@@ -225,12 +225,13 @@ def delete_ha_token(db, uid):
 
 def find_by_ha_token(db, token, when=None):
     """The account this token belongs to, or None. Also notes when it was used (to the minute,
-    real time), so the owner can see whether HA is connected, or someone else uses the token."""
+    real time in the account's time zone, not the server's: in a container that is often UTC),
+    so the owner can see whether HA is connected, or someone else uses the token."""
     if not isinstance(token, str) or not token.startswith(HA_TOKEN_PREFIX):
         return None
     account = db.execute("SELECT * FROM accounts WHERE ha_token = ?", (ha_token_hash(token),)).fetchone()
     if account:
-        used = (when or datetime.now()).strftime("%Y-%m-%d %H:%M")
+        used = (when or clock(account["timezone"])).strftime("%Y-%m-%d %H:%M")
         if account["ha_token_used"] != used:   # HA may ask every few seconds: write once per minute at most
             db.execute("UPDATE accounts SET ha_token_used = ? WHERE id = ?", (used, account["id"]))
             db.commit()
@@ -274,9 +275,11 @@ def all_ids(db):
     return [row["id"] for row in db.execute("SELECT id FROM accounts ORDER BY id")]
 
 
-def overview(db):
-    """The list for the admin. Without password hashes, of course."""
-    return [dict(r) for r in db.execute("SELECT id, name, role, test_account FROM accounts ORDER BY name")]
+def overview(db, zone=None):
+    """The list for the admin. Without password hashes, of course. "Last active" in the admin's
+    time zone (`zone`): to the admin, 20:00 should mean 20:00 on their own clock."""
+    rows = db.execute("SELECT id, name, role, test_account, last_active FROM accounts ORDER BY name")
+    return [dict(r) | {"last_active": sessions.shown(r["last_active"], zone)} for r in rows]
 
 
 def view(account):

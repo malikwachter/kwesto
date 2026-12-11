@@ -160,7 +160,18 @@ def name_of(db, uid):
 
 
 def api_state(db, uid, now, data, g):
-    return game.state(db, uid, now) | {"account": accounts.view(accounts.get(db, uid))}
+    account = accounts.get(db, uid)
+    return game.state(db, uid, now) | {"account": accounts.view(account) | {"ha_linked": ha_linked(db, account)}}
+
+
+def ha_linked(db, account):
+    """Can Home Assistant play this game? With its own token, or as KW_HA_USER of the shared one.
+    Then the app shows quest ids (HA can check off by id). Here and not in accounts.view:
+    only the server knows KW_HA_TOKEN."""
+    if account["ha_token"]:
+        return True
+    shared = accounts.find(db, HA_USER) if HA_TOKEN else None
+    return bool(shared and shared["id"] == account["id"])
 
 
 def api_stats(db, uid, now, data, g):
@@ -314,7 +325,7 @@ def api_ha_token_delete(db, uid, now, data, g):
 
 
 def api_accounts(db, uid, now, data, g):
-    return {"accounts": accounts.overview(db)}
+    return {"accounts": accounts.overview(db, accounts.get(db, uid)["timezone"])}
 
 
 def api_account_new(db, uid, now, data, g):

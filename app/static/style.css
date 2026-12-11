@@ -550,7 +550,10 @@ dialog .card { display: grid; gap: .8rem; margin: 0; }
 .shop-row { display: flex; align-items: center; gap: .8rem; padding: .5rem 0; border-bottom: 2px dashed var(--panel-light); }
 .shop-row .title { flex: 1; }
 .shop-row select { flex: 0 0 7rem; width: 7rem; }   /* account list: same width in every row */
-.shop-row.session small { display: block; }          /* logged-in devices: "last active" below the name */
+.shop-row.session small { display: block; }          /* logged-in devices, admin's accounts: "last active" below the name */
+/* Quest form: title on the left, the quest's id for Home Assistant small on the right */
+.form-head { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+.badge.quest-id { background: transparent; color: inherit; flex-shrink: 0; }
 #password-form { margin-top: 1rem; }
 /* A small red card inside a card: here something can't be undone (deleting the own account). */
 .danger-zone {

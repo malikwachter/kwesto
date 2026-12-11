@@ -154,7 +154,11 @@
   <!-- New quest -->
   <dialog id="new-quest" class="sheet">
     <form id="quest-form" method="dialog" class="card">
-      <h2 id="quest-form-title" data-i18n="new.title"></h2>
+      <!-- The id only when editing and Home Assistant can play this game: HA checks off by id (app.js). -->
+      <div class="form-head">
+        <h2 id="quest-form-title" data-i18n="new.title"></h2>
+        <span class="badge quest-id" id="quest-id" hidden></span>
+      </div>
       <!-- Only shown when editing: the same form is used for new and existing quests (app.js). -->
       <p class="muted" id="edit-hint" data-i18n="edit.hint" hidden></p>
       <!-- Only for a habit's plan: title, weight and streak come from the habit (game.with_habit). -->

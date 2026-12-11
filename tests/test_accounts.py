@@ -5,7 +5,7 @@ import tempfile
 import time
 import unittest
 from unittest import mock
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "app"))
@@ -252,6 +252,31 @@ class TestAccounts(unittest.TestCase):
         with mock.patch("sessions.time.time", return_value=start + sessions.SEEN_MINUTES * 60 + 1):
             sessions.find(self.db, uid, key)
         self.assertEqual(seen(), int(start + sessions.SEEN_MINUTES * 60 + 1))
+        self.assertEqual(accounts.get(self.db, uid)["last_active"], seen())   # the account learns it too
+
+    def test_last_active_stays_after_logging_out(self):
+        """The admin's list: a session ends with logging out, "last active" on the account stays."""
+        uid = accounts.create(self.db, "Anna", "secret123")
+        self.assertIsNone(accounts.overview(self.db)[0]["last_active"])   # never logged in
+        with mock.patch("sessions.time.time", return_value=datetime(2026, 12, 11, 12, 0, tzinfo=timezone.utc).timestamp()):
+            key, _ = sessions.create(self.db, uid, "")
+            sessions.end(self.db, uid, sessions.find(self.db, uid, key)["id"])
+        self.assertEqual(accounts.overview(self.db, "Europe/Berlin")[0]["last_active"], "2026-12-11T13:00")   # admin's zone
+        self.assertNotIn("password", accounts.overview(self.db)[0])
+
+    def test_last_active_filled_from_sessions_on_update(self):
+        """A database from before the column: "last active" comes from the newest session there is."""
+        path = Path(tempfile.mkdtemp()) / "before-last-active.db"
+        db = database.connect(path)
+        uid = accounts.create(db, "Anna", "secret123")
+        db.execute("INSERT INTO sessions (user_id, key_hash, created, last_seen, expires) VALUES (?, 'a', 1, 500, 9e9), (?, 'b', 1, 700, 9e9)",
+                   (uid, uid))
+        db.execute("ALTER TABLE accounts DROP COLUMN last_active")
+        db.commit()
+        db.close()
+        db = database.connect(path)
+        self.assertEqual(accounts.get(db, uid)["last_active"], 700)
+        db.close()
 
     def test_deleting_an_account_ends_its_sessions(self):
         accounts.ensure_first_admin(self.db, "test")
@@ -277,6 +302,16 @@ class TestAccounts(unittest.TestCase):
         accounts.delete_ha_token(self.db, uid)
         self.assertIsNone(accounts.find_by_ha_token(self.db, second))
         self.assertFalse(accounts.view(accounts.get(self.db, uid))["ha_token"])
+
+    def test_ha_token_used_in_the_accounts_time_zone(self):
+        """Not the server's clock (often UTC in a container): the player reads it on their own clock."""
+        uid = accounts.create(self.db, "Anna", "secret123")
+        self.db.execute("UPDATE accounts SET timezone = 'Pacific/Kiritimati' WHERE id = ?", (uid,))   # UTC+14
+        token = accounts.new_ha_token(self.db, uid, "secret123")
+        before = accounts.clock("Pacific/Kiritimati").strftime("%Y-%m-%d %H:%M")
+        accounts.find_by_ha_token(self.db, token)
+        after = accounts.clock("Pacific/Kiritimati").strftime("%Y-%m-%d %H:%M")
+        self.assertIn(accounts.get(self.db, uid)["ha_token_used"], (before, after))
 
     def test_new_password_deletes_ha_token(self):
         uid = accounts.create(self.db, "Anna", "secret123")

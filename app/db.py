@@ -35,6 +35,7 @@ CREATE TABLE IF NOT EXISTS accounts (
     prefs           TEXT,                          -- JSON {"font": "large", …} display settings (accounts.PREFS), NULL = never saved
     custom_css      TEXT,                          -- the player's own CSS (accounts.set_custom_css), NULL = none
     news_seen       TEXT,                          -- last version whose news the player closed ("0.4.0", changes.py), NULL = none yet
+    last_active     INTEGER,                       -- unix time of the last use of any login (sessions.py), NULL = unknown
     clock_next      TEXT,                          -- JSON {"day_change_hour": 5, "timezone": "…"} waiting for the next game day (accounts.set_clock)
     ranked_from     TEXT,                          -- game day of an import this server couldn't check: the leaderboard counts from here (NULL = all)
     ranked_level    INTEGER,                       -- the level right after that import: the leaderboard shows only what came after
@@ -349,6 +350,12 @@ def upgrade(db):
     # 2026-12: news after an update. Empty (NULL) = never seen any, which shows only the newest version once.
     if "news_seen" not in columns(db, "accounts"):
         db.execute("ALTER TABLE accounts ADD COLUMN news_seen TEXT")
+    # 2026-12: "last active" for the admin's account list. Filled once from the sessions there are;
+    # accounts without one stay empty (NULL = unknown) until they are used again.
+    if "last_active" not in columns(db, "accounts"):
+        db.execute("ALTER TABLE accounts ADD COLUMN last_active INTEGER")
+        db.execute("""UPDATE accounts SET last_active =
+                      (SELECT MAX(last_seen) FROM sessions WHERE sessions.user_id = accounts.id)""")
     if not db.execute("SELECT 1 FROM discoveries LIMIT 1").fetchone():
         backfill_discoveries(db)
     db.commit()

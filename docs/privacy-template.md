@@ -21,6 +21,7 @@ and the page loads nothing from other servers (no fonts, no analytics, no ads).
 | What | Why | How long |
 |---|---|---|
 | Account name and role | logging in, admin rights | until the account is deleted |
+| When the account was last active (any device, to within about 10 minutes), visible to admins in their account list | managing accounts, e.g. noticing ones nobody uses any more | until the account is deleted |
 | Password, only as a salted hash (scrypt) | logging in; the password itself is never stored | until it is changed or the account is deleted |
 | The game: quests with their notes, checklists, completions, rewards, pauses, hero, pet, items, battles, chronicle | the app itself | until the account is deleted |
 | Settings: language, time zone, day change, display settings, own CSS, the last version whose news the player has seen | the app itself, the same on every device | until the account is deleted |
