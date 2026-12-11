@@ -586,12 +586,14 @@ function archiveCard(title, entries) {
     </div>`;
 }
 
-// One entry as a button: title and day, a small line below with what it brought. 📝 / ☑ = more inside.
+// One entry: title and day, a small line below with everything worth knowing. Only a project is
+// a button (it opens its tasks); a to-do shows all it has right here.
 function archiveRow(q) {
-  const marks = (q.note ? " 📝" : "") + (q.checklist ? " ☑" : "");
-  return `<button type="button" class="shop-row archive-row" data-action="archive-open" data-id="${q.id}">
-      <span class="title">${q.kind === "project" ? "🏁 " : ""}${esc(q.title)}${marks}<br><small class="muted">${archiveDetails(q)}</small></span>
-      <span>${fmtDate(q.done_day)}</span></button>`;
+  const inner = `<span class="title">${q.kind === "project" ? "🏁 " : ""}${esc(q.title)}<br><small class="muted">${archiveDetails(q)}</small></span>
+      <span>${fmtDate(q.done_day)}</span>`;
+  return q.kind === "project"
+    ? `<button type="button" class="shop-row archive-row" data-action="archive-open" data-id="${q.id}">${inner}</button>`
+    : `<div class="shop-row">${inner}</div>`;
 }
 
 // The small line. A project: what finishing it brought. A to-do: weight, created, deadline and
@@ -613,28 +615,20 @@ function archiveDetails(q) {
   return parts.filter(Boolean).join(" · ");
 }
 
-// Read only: no check boxes to tap, no edit button. A project lists its tasks as buttons;
-// from a task, "back" returns to its project.
-let archiveBack = null;   // id of the project to return to, or null
-
-async function openArchived(id) {
-  let q;
+// A finished project, read only: what it brought, its note and its tasks as plain rows
+// (like the to-do archive, nothing to tap or tick).
+async function openArchivedProject(id) {
+  let p;
   try {
-    q = (await api(`/api/archive/${id}`)).quest;
+    p = (await api(`/api/archive/${id}`)).project;
   } catch (e) { toast(e.message, "error"); return; }
-  if (q.kind === "project") archiveBack = q.id;
-  else if (!q.project) archiveBack = null;
-  const dialog = $("#archive-dialog");
-  $("#archive-title").textContent = (q.kind === "project" ? "🏁 " : "") + q.title;
+  $("#archive-title").textContent = "🏁 " + p.title;
   $("#archive-body").innerHTML = `
-    ${q.project ? `<p class="muted">${esc(t("archive.in_project", { project: q.project }))}</p>` : ""}
-    <p class="muted">${t("archive.done", { date: fmtDate(q.done_day) })} · ${archiveDetails(q)}</p>
-    ${q.checklist?.length ? `<div class="checklist-read">${q.checklist.map((text) => `<div class="quest done">
-      <button type="button" class="check" disabled>✓</button><div class="title">${esc(text)}</div></div>`).join("")}</div>` : ""}
-    ${q.note ? `<div class="note-text">${markdown(q.note)}</div>` : ""}
-    ${q.tasks ? `<h3>${t("archive.tasks")}</h3>${q.tasks.map(archiveRow).join("")}` : ""}`;   // markdown() escapes every piece
-  $("#archive-back").hidden = !(q.project && archiveBack);
-  if (!dialog.open) dialog.showModal();
+    <p class="muted">${t("archive.done", { date: fmtDate(p.done_day) })} · ${archiveDetails(p)}</p>
+    ${p.note ? `<div class="note-text">${markdown(p.note)}</div>` : ""}
+    <h3>${t("archive.tasks")}</h3>
+    ${p.tasks.map(archiveRow).join("")}`;   // markdown() escapes every piece
+  $("#archive-dialog").showModal();
   $("#archive-body").scrollTop = 0;
 }
 
@@ -1447,8 +1441,8 @@ document.addEventListener("click", async (e) => {
     case "close-checklist": $("#checklist-dialog").close(); break;
     case "note": openNote(byId(S.quests, Number(id))); break;
     case "close-note": $("#note-dialog").close(); break;
-    case "archive-open": await openArchived(id); break;
-    case "archive-back": await openArchived(archiveBack); break;
+    case "archive-open": await openArchivedProject(id); break;
+    case "close-archive": $("#archive-dialog").close(); break;
     case "md": mdTool(questForm.note, el.dataset.md); break;
     case "item-check": await run(`/api/checklist/${id}/check`); drawChecklist(); break;
     case "checklist-add": addFormItem(); break;

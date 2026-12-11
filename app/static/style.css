@@ -429,8 +429,7 @@ main { padding: 1rem; padding-bottom: 6rem; max-width: 640px; margin: 0 auto; }
 #archive-body { overflow-y: auto; }
 #archive-body > * + * { margin-top: .6rem; }
 #archive-dialog .row { border-top: 1px solid var(--line); padding-top: .8rem; }
-.checklist-read .quest { margin-bottom: .35rem; }
-/* Archive entries are buttons (they open the read-only view), but look like the other list rows */
+/* A finished project in the archive is a button (it opens its tasks), but looks like the other list rows */
 .archive-row { width: 100%; background: none; border: 0; border-bottom: 2px dashed var(--panel-light);
   color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .archive-row:hover, .archive-row:focus-visible { background: var(--panel-light); }

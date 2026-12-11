@@ -1227,30 +1227,24 @@ class TestProjects(Basics):
         self.check(late)   # one day after its due date
         self.later(days=1)
         todos = game.archive(self.db, UID, self.now)["todos"]
-        self.assertEqual([(t["title"], t["early"], t["note"], t["checklist"]) for t in todos],
-                         [("Call", -1, False, False), ("Taxes", 3, True, True)])
-        detail = game.archived_quest(self.db, UID, self.now, early)
-        self.assertEqual((detail["note"], detail["checklist"], detail["weight"]), ("Ask **Bob**", ["Forms"], 3))
+        self.assertEqual([(t["title"], t["weight"], t["early"]) for t in todos], [("Call", 1, -1), ("Taxes", 3, 3)])
 
-    def test_archived_project_shows_its_tasks_and_nothing_else_is_reachable(self):
+    def test_archived_project_shows_its_note_and_tasks_and_nothing_else_is_reachable(self):
         pid, (a, b) = self.project()
-        self.check(a)
-        open_todo = game.add_quest(self.db, UID, self.now, "Open", "todo")
+        game.edit_quest(self.db, UID, self.now, pid, "Move", 2, note="Boxes from **Bob**")
+        self.check(a), self.check(b)
         with self.assertRaises(game.GameError):
-            game.archived_quest(self.db, UID, self.now, a)   # its project isn't finished
-        self.check(b)
-        with self.assertRaises(game.GameError):
-            game.archived_quest(self.db, UID, self.now, pid)   # finished today: not in the archive yet
+            game.archived_project(self.db, UID, self.now, pid)   # finished today: not in the archive yet
         self.later(days=1)
-        detail = game.archived_quest(self.db, UID, self.now, pid)
+        detail = game.archived_project(self.db, UID, self.now, pid)
+        self.assertEqual(detail["note"], "Boxes from **Bob**")
         self.assertEqual([t["title"] for t in detail["tasks"]], ["Task 0", "Task 1"])
-        self.assertEqual(game.archived_quest(self.db, UID, self.now, a)["project"], "Move")
-        for quest_id in (open_todo, 10**6, "x"):
+        for quest_id in (a, 10**6, "x"):   # a task is no project
             with self.assertRaises(game.GameError):
-                game.archived_quest(self.db, UID, self.now, quest_id)
+                game.archived_project(self.db, UID, self.now, quest_id)
         with self.assertRaises(game.GameError):   # someone else's archive
             game.settle(self.db, 2, self.now)
-            game.archived_quest(self.db, 2, self.now, pid)
+            game.archived_project(self.db, 2, self.now, pid)
 
     def test_milestones_land_in_the_chronicle(self):
         _, tasks = self.project(due="2026-12-10", tasks=4, milestones=3)   # checks Tue (1 due), Wed (2), Thu (4)

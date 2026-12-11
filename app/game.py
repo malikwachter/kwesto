@@ -2161,18 +2161,17 @@ def project_summary(db, p, bonus):
             "late": p["late"], "active_days": active_days(tasks), "tasks": len(tasks)}
 
 
-def todo_summary(db, q):
+def todo_summary(q):
     """One done to-do for the archive. early = days done before its due date (negative = late)."""
     return {"id": q["id"], "kind": "todo", "title": q["title"], "weight": q["weight"],
             "created_day": q["created_day"], "done_day": q["done_day"], "due": q["due"],
-            "early": days_until(q["done_day"], q["due"]) if q["due"] else None, "note": bool(q["note"]),
-            "checklist": bool(db.execute("SELECT 1 FROM checklist WHERE quest_id = ?", (q["id"],)).fetchone())}
+            "early": days_until(q["done_day"], q["due"]) if q["due"] else None}
 
 
 def archive(db, uid, now):
     """Finished projects (deleted ones too: they were finished, the total in the statistics counts them)
     and done to-dos outside projects (not deleted ones: deleting means "throw away"; a project's tasks
-    are in its own view), newest first. Without notes and checklists: those come with archived_quest,
+    are in its own view), newest first. A project's note and tasks come with archived_project,
     so a long archive stays a small answer."""
     today = today_of(db, uid, now).isoformat()
     bonus = project_bonuses(db, uid)
@@ -2180,33 +2179,23 @@ def archive(db, uid, now):
         "projects": [project_summary(db, p, bonus) for p in db.execute(
             "SELECT * FROM quests WHERE user_id = ? AND kind = 'project' AND done_day < ?"
             " ORDER BY done_day DESC, id DESC", (uid, today)).fetchall()],
-        "todos": [todo_summary(db, q) for q in db.execute(
+        "todos": [todo_summary(q) for q in db.execute(
             "SELECT * FROM quests WHERE user_id = ? AND kind = 'todo' AND project_id IS NULL"
             " AND deleted_from IS NULL AND done_day < ? ORDER BY done_day DESC, id DESC", (uid, today)).fetchall()],
     }
 
 
-def archived_quest(db, uid, now, quest_id):
-    """One entry of the archive with everything: note, checklist (all ticked: a to-do keeps its ticks),
-    for a project its tasks. Only what the archive lists, anything else is "not found"."""
+def archived_project(db, uid, now, project_id):
+    """One finished project of the archive with its note and its done tasks, read only.
+    Only what the archive lists (finished before today), anything else is "not found"."""
     today = today_of(db, uid, now).isoformat()
-    quest_id = clean_int(quest_id, 1, ID_MAX, "error.quest_not_found")
-    q = db.execute("SELECT * FROM quests WHERE id = ? AND user_id = ? AND kind IN ('todo', 'project')"
-                   " AND done_day < ?", (quest_id, uid, today)).fetchone()
-    parent = q and q["project_id"] and db.execute("SELECT * FROM quests WHERE id = ?", (q["project_id"],)).fetchone()
-    if not q or (q["kind"] == "todo" and not q["project_id"] and q["deleted_from"]) \
-            or (q["project_id"] and not (parent["done_day"] and parent["done_day"] < today
-                                         and q["id"] in {t["id"] for t in finished_tasks(db, parent)})):
-        raise GameError("error.quest_not_found")
-    if q["kind"] == "project":
-        result = project_summary(db, q, project_bonuses(db, uid))
-        result["tasks"] = [todo_summary(db, t) for t in finished_tasks(db, q)]
-    else:
-        result = todo_summary(db, q)
-        result["checklist"] = [r["text"] for r in checklist_rows(db, q["id"])]
-        result["project"] = parent["title"] if parent else None
-    result["note"] = q["note"] or ""
-    return result
+    project_id = clean_int(project_id, 1, ID_MAX, "error.project_not_found")
+    p = db.execute("SELECT * FROM quests WHERE id = ? AND user_id = ? AND kind = 'project' AND done_day < ?",
+                   (project_id, uid, today)).fetchone()
+    if not p:
+        raise GameError("error.project_not_found")
+    return project_summary(db, p, project_bonuses(db, uid)) | {
+        "note": p["note"] or "", "tasks": [todo_summary(t) for t in finished_tasks(db, p)]}
 
 
 def stats(db, uid, now):

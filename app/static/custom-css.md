@@ -86,7 +86,7 @@ the sidebar appears on the left.
 | `.quest.project` | a project card (progress bar, opens the project's tasks) |
 | `.note-btn` | the 📝 button of a quest with a note |
 | `#note-dialog`, `#note-text` | the note popup and its formatted text (`h1`–`h3`, `ul`, `table`, `pre`, `code`, `blockquote`) |
-| `.archive-row`, `#archive-dialog`, `.note-text` | an entry of the archive (a button), its read-only popup and the note inside it |
+| `.archive-row`, `#archive-dialog`, `.note-text` | a finished project in the archive (a button), its read-only popup and the note inside it |
 | `.bar` | progress bars; `.bar.hp` (red), `.bar.boss` (purple), the fill is `.bar > i` |
 | `.boss-card` | the boss on the quest page |
 | `.hero-stage` | the big hero picture on the hero page |
