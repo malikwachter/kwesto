@@ -7,6 +7,7 @@ After=network-online.target
 [Container]
 ContainerName=kwesto
 # The released image. Built it yourself instead? Use Image=localhost/kwesto:latest and drop AutoUpdate.
+# Run `python3 tools/changes.py` in a git clone before building, or the app shows the version "dev" and no news.
 Image=ghcr.io/malikwachter/kwesto:latest
 # `podman auto-update` (or its systemd timer) pulls new releases and restarts the container
 AutoUpdate=registry
