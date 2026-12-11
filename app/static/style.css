@@ -375,6 +375,7 @@ main { padding: 1rem; padding-bottom: 6rem; max-width: 640px; margin: 0 auto; }
 .quest.done .title { text-decoration: line-through; }
 .quest.not-today { opacity: .35; }
 .quest.overdue { border-color: var(--red); box-shadow: inset 4px 0 0 var(--red); }
+.quest.due-today { border-color: var(--gold); box-shadow: inset 4px 0 0 var(--gold); }   /* last chance, not late yet */
 .check {
   width: 34px; height: 34px; flex: none; background: var(--night); border: var(--pixel) solid var(--border);
   color: var(--green); font-size: 1.3rem; font-weight: 900; cursor: pointer; display: grid; place-items: center;
@@ -634,9 +635,9 @@ dialog .card { display: grid; gap: .8rem; margin: 0; }
 
 /* --- Phone only: some popups (.sheet) fill the space between header and tab bar, edge to edge.
    Both bars stay usable (showSheet in app.js); --header-h and --tabs-h are measured there.
-   #note-dialog.sheet: stronger than the note popup's own width further up. */
+   #note-dialog.sheet, #changes-dialog.sheet: stronger than their own width further up. */
 @media (max-width: 719.98px) {
-  dialog.sheet, #note-dialog.sheet {
+  dialog.sheet, #note-dialog.sheet, #changes-dialog.sheet {
     position: fixed; inset: var(--header-h, 0) 0 var(--tabs-h, 0) 0; z-index: 4;
     width: auto; height: auto; max-width: none; max-height: none; margin: 0;
   }

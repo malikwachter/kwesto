@@ -415,15 +415,19 @@ function drawQuests() {
     </div>`;
 }
 
+// The date line of a to-do or project: overdue, due today (the server decides both) or just the date.
+const dueText = (q, date) => q.overdue ? t("quest.overdue_since", { date: fmtDate(date) })
+  : q.due_is_today ? t("quest.due_today") : t("quest.due", { date: fmtDate(date) });
+
 // A project as a card with its progress. In the list a tap opens its view, in its view the edit form.
 function projectCard(p, action) {
   const parts = [t("project.tasks", p.tasks)];
-  parts.push(p.deadline ? t(p.overdue ? "quest.overdue_since" : "quest.due", { date: fmtDate(p.deadline) }) : t("project.no_deadline"));
+  parts.push(p.deadline ? dueText(p, p.deadline) : t("project.no_deadline"));
   const m = p.milestone;   // the next milestone before the deadline, with what is still missing for it
   if (m) parts.push(t(m.missing ? "project.milestone" : "project.milestone_met", { ...m, date: fmtDate(m.day) }));
   if (p.factor !== 1) parts.push(t("project.factor", { factor: p.factor }));   // early boost or delay penalty
   if (p.pending) parts.push(t("quest.pending", { changes: pendingText(p.pending) }));
-  const classes = ["quest", "project", "stacked", p.done && "done", p.overdue && "overdue"].filter(Boolean).join(" ");
+  const classes = ["quest", "project", "stacked", p.done && "done", p.overdue && "overdue", p.due_is_today && "due-today"].filter(Boolean).join(" ");
   return `<div class="${classes}" data-action="${action}" data-id="${p.id}">
     <div class="title">${esc(p.title)}</div>
     ${bar(p.tasks.done, p.tasks.total || 1, "", `${p.tasks.done}/${p.tasks.total}`)}
@@ -477,14 +481,14 @@ function sorted(list) {
 }
 
 function questRow(q) {
-  const classes = ["quest", q.done && "done", !q.due_today && "not-today", q.overdue && "overdue"].filter(Boolean).join(" ");
+  const classes = ["quest", q.done && "done", !q.due_today && "not-today", q.overdue && "overdue", q.due_is_today && "due-today"].filter(Boolean).join(" ");
   // The info as separate pieces: each one stays together, a line only breaks between them (CSS .meta > span).
   const parts = [];
   if (q.kind === "daily") {
     if (q.starts_later) parts.push(t("quest.from", { date: fmtDate(q.start_day) }));
     parts.push(rhythmText(q.rhythm_parts));
   } else if (!q.project_id) {   // a project's task has no date of its own, the project's deadline counts
-    parts.push(q.due ? t(q.overdue ? "quest.overdue_since" : "quest.due", { date: fmtDate(q.due) }) : t("quest.no_date"));
+    parts.push(q.due ? dueText(q, q.due) : t("quest.no_date"));
   }
   if (q.source === "ha") parts.push("HA");
   if (q.habit_id) parts.push(t("quest.plan_of"));   // a habit's plan: checking it taps the habit
@@ -869,7 +873,7 @@ function showChanges(title, list, news = false) {
     <h3 class="release">v${esc(e.version)} <span class="muted">${e.date ? fmtDate(e.date) : ""}</span></h3>
     <div class="note-text">${releaseNotes(e.text)}</div>`).join("");
   newsOpen = news;
-  $("#changes-dialog").showModal();
+  showSheet($("#changes-dialog"));   // a long text: on a phone it gets the whole space between the bars
   $("#changes-body").scrollTop = 0;
 }
 

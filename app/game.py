@@ -2062,6 +2062,9 @@ def visible_quests(db, uid, today):
         d["starts_later"] = q["kind"] == "daily" and (q["start_day"] or "") > today
         d["overdue"] = q["kind"] in ("todo", "project") and not d["done"] and bool(q["due"]) \
             and q["due"] < today and (q["kind"] == "todo" or d["deadline"] < today)
+        # Due today: last chance before it counts as overdue (a project's deadline skips pause days)
+        d["due_is_today"] = q["kind"] in ("todo", "project") and not d["done"] and bool(q["due"]) \
+            and (q["due"] if q["kind"] == "todo" else d["deadline"]) == today
         d["checklist"] = [{"id": r["id"], "text": r["text"], "done": item_done(q, r["done_day"], today)}
                           for r in checklist_rows(db, q["id"])]
         d["pending"] = json.loads(q["pending"]) if q["pending"] else None   # changes from tomorrow on
