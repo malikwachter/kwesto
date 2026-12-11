@@ -776,7 +776,8 @@ dialog .card { display: grid; gap: .8rem; margin: 0; }
   /* No ☰ here: the menu box vanishes (display: contents), its three buttons join the sidebar.
      The rule beats the browser's own "display: none" for a closed popover. */
   #more-menu { display: contents; }
-  #more-btn { display: none; }
+  /* "#tabs" in front: "#tabs button { display: flex }" above is stronger than "#more-btn" alone (id + element beats id) */
+  #tabs #more-btn { display: none; }
 
   main { padding: 2rem 2.5rem; margin: 0 auto; width: 100%; }
   .page { gap: 1.5rem; }
