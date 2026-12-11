@@ -420,7 +420,11 @@ main { padding: 1rem; padding-bottom: 6rem; max-width: 640px; margin: 0 auto; }
 .note-line > .meta { flex: 1; }
 /* The note popup: wider than the other dialogs when there is room, a long note reads better that way. pre-wrap keeps its line breaks, anywhere breaks long links. */
 #note-dialog { width: min(760px, 94vw); }
-#note-text { white-space: pre-wrap; overflow-wrap: anywhere; margin: .5rem 0 1rem; }
+/* Only the text scrolls: title on top, close button in its own box at the bottom stay put.
+   minmax(0, 1fr) lets the middle row shrink below its content, otherwise it would never scroll. */
+#note-dialog .card { grid-template-rows: auto minmax(0, 1fr) auto; overflow: hidden; }
+#note-text { white-space: pre-wrap; overflow-wrap: anywhere; overflow-y: auto; }
+#note-dialog .row { border-top: 1px solid var(--line); padding-top: .8rem; }
 #note-text a { color: var(--gold); }
 .x { background: none; border: 0; color: var(--muted); font-size: 1rem; cursor: pointer; padding: .3rem; }
 
