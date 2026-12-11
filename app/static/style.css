@@ -305,6 +305,7 @@ a.btn { display: inline-block; text-decoration: none; text-align: center; }   /*
 .btn:disabled { opacity: .45; cursor: default; }
 .row { display: flex; gap: .6rem; flex-wrap: wrap; align-items: center; }
 #pause-form { align-items: stretch; }   /* the button as tall as the date field beside it */
+#pause-form input { min-width: 0; }      /* may shrink with its card; the button wraps below if needed */
 .row > .btn { flex: 1; }
 
 /* Header with stats */
@@ -669,6 +670,9 @@ dialog .card { display: grid; gap: .8rem; margin: 0; }
   main { max-width: 1100px; padding: 1.5rem; padding-bottom: 6rem; }
   .page { display: grid; grid-template-columns: 1fr 1fr; gap: 1.2rem; align-items: start; }
   .page > * { margin-bottom: 0; }
+  /* minmax(0, …): both columns really half. A plain 1fr never gets narrower than its widest
+     unbreakable content, so the pause card's date field made "game" wider than "display". */
+  #page-settings { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .wide { grid-column: 1 / -1; }
   #page-hero { align-items: stretch; }   /* hero and pet side by side: both cards as tall as the taller one */
   /* Settings: one group per grid cell, filled row by row (left, right, next row), so the order of
