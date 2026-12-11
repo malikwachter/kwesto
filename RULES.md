@@ -208,7 +208,7 @@ With the **x-ray glasses** on your pet, it predicts before **every** boss attack
 ## Chronicle and archive (📜)
 
 - **Chronicle:** the latest 30 events (level up, finds, battles, projects, purchases …), newest first.
-- **Archive:** what left the quest list, **read only**, newest first. A done to-do or project leaves the list the day after; from then on it is final, so it lands in the archive then (not on the day itself). Nothing can be ticked or changed there.
+- **Archive:** what left the quest list, **read only**, newest first: the last 15 finished projects and the last 15 done to-dos (older ones stay saved, they are just not shown). A done to-do or project leaves the list the day after; from then on it is final, so it lands in the archive then (not on the day itself). Nothing can be ticked or changed there.
   - **Finished projects** (deleted ones too: they were finished) with the day, bonus, critical hit factor, delay penalty, active days and number of tasks. Tap one to see its note and its done tasks (listed like the to-do archive).
   - **To-do archive:** done to-dos outside projects, with weight, the day they were created and done and, with a due date, how many days early or late. Deleted to-dos are not in it (deleting means throwing away).
 

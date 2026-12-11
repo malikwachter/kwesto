@@ -1229,6 +1229,15 @@ class TestProjects(Basics):
         todos = game.archive(self.db, UID, self.now)["todos"]
         self.assertEqual([(t["title"], t["weight"], t["early"]) for t in todos], [("Call", 1, -1), ("Taxes", 3, 3)])
 
+    def test_archive_shows_only_the_newest_entries_and_keeps_the_rest_saved(self):
+        with mock.patch.object(game, "ARCHIVE_SIZE", 2):
+            for i in range(3):
+                self.check(game.add_quest(self.db, UID, self.now, f"Done {i}", "todo"))
+            self.later(days=1)
+            todos = game.archive(self.db, UID, self.now)["todos"]
+        self.assertEqual([t["title"] for t in todos], ["Done 2", "Done 1"])   # newest first, the oldest left out
+        self.assertEqual(self.db.execute("SELECT count(*) FROM quests WHERE done_day IS NOT NULL").fetchone()[0], 3)
+
     def test_archived_project_shows_its_note_and_tasks_and_nothing_else_is_reachable(self):
         pid, (a, b) = self.project()
         game.edit_quest(self.db, UID, self.now, pid, "Move", 2, note="Boxes from **Bob**")

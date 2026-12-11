@@ -69,6 +69,7 @@ PET_NAME_MAX = 30
 RHYTHM_MAX = 100                # a rhythm expression is short ("1-5 * *"); more is never needed
 HEATMAP_WEEKS = 53              # statistics: the activity map shows the last 53 weeks (one year)
 STATS_TOP_STREAKS = 5           # statistics: the quests with the longest streaks
+ARCHIVE_SIZE = 15               # chronicle: newest finished projects and done to-dos shown (older ones stay in the database)
 LEADERBOARD_RATE_DAYS = 30      # leaderboard: completion rate over the last 30 days
 REVIEW_PERIODS = {"week": 7, "month": 30, "half_year": 182, "year": 365}   # statistics: look-backs in days
 STATS_WEEKS = 52                # statistics: one bar per week for the last 52 weeks
@@ -2171,17 +2172,18 @@ def todo_summary(q):
 def archive(db, uid, now):
     """Finished projects (deleted ones too: they were finished, the total in the statistics counts them)
     and done to-dos outside projects (not deleted ones: deleting means "throw away"; a project's tasks
-    are in its own view), newest first. A project's note and tasks come with archived_project,
+    are in its own view), newest first, at most ARCHIVE_SIZE of each. A project's note and tasks come with archived_project,
     so a long archive stays a small answer."""
     today = today_of(db, uid, now).isoformat()
     bonus = project_bonuses(db, uid)
     return {
         "projects": [project_summary(db, p, bonus) for p in db.execute(
             "SELECT * FROM quests WHERE user_id = ? AND kind = 'project' AND done_day < ?"
-            " ORDER BY done_day DESC, id DESC", (uid, today)).fetchall()],
+            " ORDER BY done_day DESC, id DESC LIMIT ?", (uid, today, ARCHIVE_SIZE)).fetchall()],
         "todos": [todo_summary(q) for q in db.execute(
             "SELECT * FROM quests WHERE user_id = ? AND kind = 'todo' AND project_id IS NULL"
-            " AND deleted_from IS NULL AND done_day < ? ORDER BY done_day DESC, id DESC", (uid, today)).fetchall()],
+            " AND deleted_from IS NULL AND done_day < ? ORDER BY done_day DESC, id DESC LIMIT ?",
+            (uid, today, ARCHIVE_SIZE)).fetchall()],
     }
 
 
