@@ -598,13 +598,14 @@ function archiveRow(q) {
 
 // The small line. A project: what finishing it brought. A to-do: weight, created, deadline and
 // how many days before (or after) it, as the server counted them.
-function archiveDetails(q) {
+// count = false: no "tasks: n" (in the project's popup its tasks are listed right below).
+function archiveDetails(q, count = true) {
   const parts = q.kind === "project" ? [
     q.xp === null ? "" : t("archive.bonus", { xp: q.xp, gold: q.gold }),   // null: no chronicle entry
     q.crit ? `💥 ×${q.crit}` : "",
     q.late ? t("archive.late", { percent: q.late }) : "",
     t("archive.active_days", { n: q.active_days }),
-    t("archive.task_count", { n: q.tasks }),
+    count ? t("archive.task_count", { n: q.tasks }) : "",
   ] : [
     "★".repeat(q.weight),
     t("archive.created", { date: fmtDate(q.created_day) }),
@@ -624,10 +625,10 @@ async function openArchivedProject(id) {
   } catch (e) { toast(e.message, "error"); return; }
   $("#archive-title").textContent = "🏁 " + p.title;
   $("#archive-body").innerHTML = `
-    <p class="muted">${t("archive.done", { date: fmtDate(p.done_day) })} · ${archiveDetails(p)}</p>
+    <p class="muted">${t("archive.done", { date: fmtDate(p.done_day) })} · ${archiveDetails(p, false)}</p>
     ${p.note ? `<div class="note-text">${markdown(p.note)}</div>` : ""}
     <h3>${t("archive.tasks")}</h3>
-    ${p.tasks.map(archiveRow).join("")}`;   // markdown() escapes every piece
+    ${p.task_list.map(archiveRow).join("")}`;   // markdown() escapes every piece
   $("#archive-dialog").showModal();
   $("#archive-body").scrollTop = 0;
 }

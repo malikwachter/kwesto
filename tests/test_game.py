@@ -1238,7 +1238,8 @@ class TestProjects(Basics):
         self.later(days=1)
         detail = game.archived_project(self.db, UID, self.now, pid)
         self.assertEqual(detail["note"], "Boxes from **Bob**")
-        self.assertEqual([t["title"] for t in detail["tasks"]], ["Task 0", "Task 1"])
+        self.assertEqual([t["title"] for t in detail["task_list"]], ["Task 0", "Task 1"])
+        self.assertEqual(detail["tasks"], 2)   # still the number, like in the list
         for quest_id in (a, 10**6, "x"):   # a task is no project
             with self.assertRaises(game.GameError):
                 game.archived_project(self.db, UID, self.now, quest_id)

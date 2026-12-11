@@ -2195,7 +2195,7 @@ def archived_project(db, uid, now, project_id):
     if not p:
         raise GameError("error.project_not_found")
     return project_summary(db, p, project_bonuses(db, uid)) | {
-        "note": p["note"] or "", "tasks": [todo_summary(t) for t in finished_tasks(db, p)]}
+        "note": p["note"] or "", "task_list": [todo_summary(t) for t in finished_tasks(db, p)]}
 
 
 def stats(db, uid, now):
