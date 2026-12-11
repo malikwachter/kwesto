@@ -279,7 +279,7 @@ function drawQuests() {
       ${sorted(habits).map(habitRow).join("") || `<p class="muted">${t("quests.no_habits")}</p>`}
     </div>
     <div class="row wide">
-      <button class="btn gold big" data-action="new">${t("quests.add")}</button>
+      <button class="btn gold" data-action="new">${t("quests.add")}</button>
       ${S.closed ? `<button class="btn grey" disabled>${t("quests.day_closed", { hour: S.day_change_hour })}</button>`
                  : `<button class="btn grey" data-action="close-day">${t("quests.close_day")}</button>`}
     </div>`;
