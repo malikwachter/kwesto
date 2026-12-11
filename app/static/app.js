@@ -105,10 +105,24 @@ function showSheet(box) {
   if (box.open) return;   // "plan it" switches the open quest form, it is shown already
   if (!PHONE.matches || !("CloseWatcher" in window)) return box.showModal();
   box.show();
-  const watcher = new CloseWatcher();
-  watcher.onclose = () => box.close();
-  box.addEventListener("close", () => watcher.destroy(), { once: true });
+  box.watcher = new CloseWatcher();
+  box.watcher.onclose = () => box.close();
 }
+document.querySelectorAll("dialog.sheet").forEach((box) => box.addEventListener("close", () => {
+  // The "close" event comes a moment later: if the popup was opened again meanwhile (see below),
+  // its new watcher must stay.
+  if (box.open) return;
+  box.watcher?.destroy();
+  box.watcher = null;
+}));
+// The browser fixes modal or not when a popup opens. When the window crosses the phone width
+// while one is open, close it and open it again in the right way. Its form keeps what was typed.
+PHONE.addEventListener("change", () => document.querySelectorAll("dialog.sheet[open]").forEach((box) => {
+  box.watcher?.destroy();   // the old one goes now: the close listener above keeps hands off
+  box.watcher = null;
+  box.close();
+  showSheet(box);
+}));
 // style.css needs to know how tall header and tab bar are (they change with font size and wrapping)
 const barSizes = new ResizeObserver(() => {
   const root = document.documentElement.style;
