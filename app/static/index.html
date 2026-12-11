@@ -92,6 +92,17 @@
     </form>
   </dialog>
 
+  <!-- The week preview: what comes in the next 7 days (filled from /api/week). -->
+  <dialog id="week-dialog">
+    <form method="dialog" class="card">
+      <h2 data-i18n="week.title"></h2>
+      <div id="week-body"></div>
+      <div class="row">
+        <button type="button" class="btn grey" data-action="close-week" data-i18n="close"></button>
+      </div>
+    </form>
+  </dialog>
+
   <!-- Search through the active quests (titles and notes). A hit leads to its quest in the list. -->
   <dialog id="search-dialog">
     <form method="dialog" class="card">

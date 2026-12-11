@@ -275,6 +275,7 @@ function drawQuests() {
     <div class="row wide">
       <button class="btn gold big" data-action="new">${t("quests.add")}</button>
       <button class="btn" data-action="search">${t("search.open")}</button>
+      <button class="btn" data-action="week">${t("week.open")}</button>
       ${S.closed ? `<button class="btn grey" disabled>${t("quests.day_closed", { hour: S.day_change_hour })}</button>`
                  : `<button class="btn grey" data-action="close-day">${t("quests.close_day")}</button>`}
     </div>`;
@@ -485,6 +486,31 @@ function goToQuest(id) {
   el.addEventListener("animationend", () => el.classList.remove("found"), { once: true });
 }
 $("#search-input").addEventListener("input", drawSearch);
+
+// ------------------------------------------------------------------ Week preview
+// The server says which quest is due on which day (it knows the rhythms, pauses and changes from
+// tomorrow on); the titles come from S.quests, which holds every active quest already.
+async function openWeek() {
+  const week = await api("/api/week");
+  $("#week-body").innerHTML = week.days.map(weekDay).join("");
+  $("#week-dialog").showModal();
+}
+
+// One day: deadlines, checks and weekly goals written out, the dailies only counted (unfold for titles).
+function weekDay(d) {
+  const title = (id) => { const q = byId(S.quests, id); return q ? esc(questTitle(q)) : "?"; };
+  const lines = [
+    ...d.checks.map((c) => `🏁 ${title(c.id)} · ${t(c.k === c.n ? "week.deadline" : "week.milestone", c)}`),
+    ...d.todos.map((id) => `📅 ${title(id)} · ${t("week.todo")}`),
+    ...d.week_goals.map((g) => `🎯 ${title(g.id)} · ${t("week.goal", g)}`),
+  ];
+  const dailies = d.dailies.length ? `<details><summary>${t("week.dailies", { n: d.dailies.length })}</summary>
+      <ul>${d.dailies.map((id) => `<li>${title(id)}</li>`).join("")}</ul></details>` : "";
+  const empty = !lines.length && !dailies ? `<p class="muted">${t(d.pause ? "week.pause" : "week.nothing")}</p>` : "";
+  const weekday = weekdayName(new Date(d.day + "T12:00:00").getDay() || 7);
+  return `<section class="week-day"><h3>${weekday} ${fmtDate(d.day)}</h3>
+      ${lines.map((l) => `<p>${l}</p>`).join("")}${dailies}${empty}</section>`;
+}
 
 let checklistId = null;   // quest whose checklist popup is open
 
@@ -1523,6 +1549,8 @@ document.addEventListener("click", async (e) => {
     case "search": openSearch(); break;
     case "search-go": goToQuest(id); break;
     case "close-search": $("#search-dialog").close(); break;
+    case "week": await openWeek(); break;
+    case "close-week": $("#week-dialog").close(); break;
     case "archive-open": await openArchivedProject(id); break;
     case "close-archive": $("#archive-dialog").close(); break;
     case "md": mdTool(questForm.note, el.dataset.md); break;

@@ -431,6 +431,11 @@ main { padding: 1rem; padding-bottom: 6rem; max-width: 640px; margin: 0 auto; }
 #archive-body { overflow-y: auto; }
 #search-dialog .card { grid-template-rows: auto auto minmax(0, 1fr) auto; overflow: hidden; }
 #search-results { overflow-y: auto; }
+/* Week preview: like the archive popup, only the days scroll. One day per block, a dashed line between. */
+#week-dialog .card { grid-template-rows: auto minmax(0, 1fr) auto; overflow: hidden; }
+#week-body { overflow-y: auto; }
+.week-day + .week-day { border-top: 2px dashed var(--panel-light); padding-top: .4rem; margin-top: .4rem; }
+.week-day h3, .week-day p, .week-day ul { margin: .2rem 0; }
 /* The quest a search hit leads to blinks twice in gold (no blinking with "calm", see above) */
 .quest.found { animation: found .6s 2; }
 @keyframes found { 50% { box-shadow: 0 0 0 4px var(--gold); } }

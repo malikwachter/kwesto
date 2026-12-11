@@ -70,6 +70,7 @@ RHYTHM_MAX = 100                # a rhythm expression is short ("1-5 * *"); more
 HEATMAP_WEEKS = 53              # statistics: the activity map shows the last 53 weeks (one year)
 STATS_TOP_STREAKS = 5           # statistics: the quests with the longest streaks
 ARCHIVE_SIZE = 15               # chronicle: newest finished projects and done to-dos shown (older ones stay in the database)
+PREVIEW_DAYS = 7                # week preview: the next 7 days from tomorrow on (today is in the quest list already)
 LEADERBOARD_RATE_DAYS = 30      # leaderboard: completion rate over the last 30 days
 REVIEW_PERIODS = {"week": 7, "month": 30, "half_year": 182, "year": 365}   # statistics: look-backs in days
 STATS_WEEKS = 52                # statistics: one bar per week for the last 52 weeks
@@ -1961,6 +1962,53 @@ def set_pause(db, uid, now, day, on=True):
 # ---------------------------------------------------------------------------
 # Overviews for the app and Home Assistant
 # ---------------------------------------------------------------------------
+def planned(q, day):
+    """The quest as it will be on `day`: changes waiting in `pending` (see edit_quest) count from their date on.
+    Without this a rhythm changed today would show the old days in the week preview."""
+    d = dict(q)
+    if q["pending"]:
+        changes = json.loads(q["pending"])
+        starts = {"week_goal": changes.pop("week_from", None)}
+        general = changes.pop("from", None)
+        d.update({k: v for k, v in changes.items() if (starts.get(k, general) or day) <= day})
+    return d
+
+
+def week_preview(db, uid, now):
+    """What comes in the next PREVIEW_DAYS days: per day the dailies due, to-do deadlines, project checks
+    (the deadline is the last one) and weekly goals settled that day. Only ids and numbers: the app has
+    every active quest with its title already. No attacks are foretold: which tasks are missing changes
+    every day, so a check shows its goal and the tasks done as of today."""
+    today = today_of(db, uid, now).isoformat()
+    rows = db.execute("SELECT * FROM quests WHERE user_id = ? AND deleted_from IS NULL ORDER BY weight DESC, id",
+                      (uid,)).fetchall()
+    pauses = {r["day"] for r in db.execute("SELECT day FROM pauses WHERE user_id = ? AND day > ?", (uid, today))}
+    days = [day_plus(today, i) for i in range(1, PREVIEW_DAYS + 1)]
+    result = {d: {"day": d, "pause": d in pauses, "dailies": [], "todos": [], "checks": [], "week_goals": []}
+              for d in days}
+    for q in rows:
+        if q["kind"] == "todo" and q["due"] and not q["done_day"]:
+            due = deadline_day(db, uid, q["due"])   # no battle on a pause day: the deadline moves on
+            if due in result:
+                result[due]["todos"].append(q["id"])
+        elif q["kind"] == "project" and not q["done_day"]:
+            for since, day, k, n in check_days(db, q):
+                if day in result:
+                    goal, done = milestone_goal(db, q, since, day, k, n)
+                    result[day]["checks"].append({"id": q["id"], "k": k, "n": n, "goal": goal, "done": done})
+        for d in days:
+            if d in pauses:
+                continue   # nothing is due on a pause day
+            p = planned(q, d)
+            if q["kind"] == "daily" and scheduled_on(p, d) and not (is_work(q) and work_ended(db, q, d)):
+                result[d]["dailies"].append(q["id"])
+            elif q["kind"] == "habit" and week_check_day(db, p, d):
+                missing = week_goal_missing(db, p, d)
+                done = tapped_days(db, q, d)
+                result[d]["week_goals"].append({"id": q["id"], "done": done, "goal": done + missing})
+    return {"days": list(result.values())}
+
+
 def visible_quests(db, uid, today):
     result = []
     rows = db.execute("SELECT * FROM quests WHERE user_id = ? AND deleted_from IS NULL"

@@ -165,6 +165,11 @@ def api_archive(db, uid, now, data, g):
     return game.archive(db, uid, now)
 
 
+def api_week(db, uid, now, data, g):
+    """The week preview: only read when its popup opens, the state stays small."""
+    return game.week_preview(db, uid, now)
+
+
 def api_archive_project(db, uid, now, data, g):
     return {"project": game.archived_project(db, uid, now, int(g[0]))}
 
@@ -401,6 +406,7 @@ ROUTES = [
     ("GET", r"/api/stats", api_stats, "app"),
     ("GET", r"/api/archive", api_archive, "app"),
     ("GET", r"/api/archive/(\d{1,18})", api_archive_project, "app"),
+    ("GET", r"/api/week", api_week, "app"),
     ("GET", r"/api/battle", api_battle, "app"),
     ("POST", r"/api/battle/turn", api_battle_turn, "app"),
     ("POST", r"/api/quests", api_quest_new, "app"),

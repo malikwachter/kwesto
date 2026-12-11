@@ -1956,3 +1956,42 @@ class TestWeekStart(TestWeekGoal):
         s = game.stats(self.db, UID, self.now)
         self.assertEqual(date.fromisoformat(s["heatmap"]["first"]).weekday(), 6)
         self.assertEqual(s["weeks"][-1]["week"], "2026-12-13")   # the Sunday-week today lies in
+
+
+class TestWeekPreview(Basics):
+    """The week preview: Tuesday 2026-12-08 to Monday 2026-12-14, seen on Monday 2026-12-07."""
+
+    def preview(self):
+        return {d["day"]: d for d in game.week_preview(self.db, UID, self.now)["days"]}
+
+    def test_shows_the_coming_days_as_they_will_be(self):
+        gym = game.add_quest(self.db, UID, self.now, "Gym", "daily", 2, "* * *")
+        game.edit_quest(self.db, UID, self.now, gym, "Gym", 2, "* * 3")   # from tomorrow on: Wednesdays only
+        tax = game.add_quest(self.db, UID, self.now, "Tax", "todo", 2, due="2026-12-10")
+        pid = game.add_quest(self.db, UID, self.now, "Move", "project", 2, due="2026-12-14", milestones=2)
+        task = game.add_quest(self.db, UID, self.now, "Box", "todo", 2, project_id=pid)
+        game.add_quest(self.db, UID, self.now, "Pack", "todo", 2, project_id=pid)
+        game.check_quest(self.db, UID, self.now, task)
+        read = game.add_quest(self.db, UID, self.now, "Read", "habit", 2)
+        self.db.execute("UPDATE quests SET week_goal = 3 WHERE id = ?", (read,))   # counts this week already
+        game.tap_habit(self.db, UID, self.now, read)
+        game.set_pause(self.db, UID, self.now, "2026-12-10")   # Thursday off: the to-do and the check move on
+        days = self.preview()
+        self.assertEqual(list(days), [game.day_plus("2026-12-07", i) for i in range(1, 8)])
+        self.assertEqual([d for d, v in days.items() if gym in v["dailies"]], ["2026-12-09"])   # the new rhythm
+        self.assertTrue(days["2026-12-10"]["pause"])
+        self.assertEqual(days["2026-12-11"]["todos"], [tax])
+        self.assertEqual(days["2026-12-11"]["checks"], [{"id": pid, "k": 1, "n": 2, "goal": 1, "done": 1}])
+        self.assertEqual(days["2026-12-14"]["checks"], [{"id": pid, "k": 2, "n": 2, "goal": 2, "done": 1}])
+        self.assertEqual(days["2026-12-13"]["week_goals"], [{"id": read, "done": 1, "goal": 3}])
+        self.assertEqual(sum(len(v["week_goals"]) for v in days.values()), 1)   # only on the week's last day
+
+    def test_leaves_out_what_is_done(self):
+        pid = game.add_quest(self.db, UID, self.now, "Move", "project", 2, due="2026-12-09", milestones=1)
+        game.add_quest(self.db, UID, self.now, "Work", "daily", 2, work_of=pid)
+        task = game.add_quest(self.db, UID, self.now, "Box", "todo", 2, project_id=pid)
+        game.check_quest(self.db, UID, self.now, task)   # the project is done today
+        todo = game.add_quest(self.db, UID, self.now, "Tax", "todo", 2, due="2026-12-09")
+        game.check_quest(self.db, UID, self.now, todo)
+        days = self.preview().values()
+        self.assertFalse(any(v["dailies"] or v["todos"] or v["checks"] for v in days))
