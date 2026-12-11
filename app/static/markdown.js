@@ -1,7 +1,7 @@
 // Kwesto – a small Markdown reader for quest notes, and the toolbar that writes it.
 // No package on purpose (no build step, nothing foreign to trust). It knows what a note needs:
 // # headings (1–3), **bold**, *italic*, ~~struck~~, `code`, ``` code blocks, [links](https://…),
-// bare https:// links, - lists, 1. lists, - [ ] tasks, > quotes and --- lines.
+// bare https:// links, - lists, 1. lists, - [ ] tasks, > quotes, | tables | and --- lines.
 //
 // Safety: every piece of the note goes through esc() (app.js) before a tag is put around it,
 // so a note can never bring its own HTML. Links only open http(s) addresses: a "javascript:"
@@ -47,8 +47,11 @@ function markdown(text) {
   let code = null;    // the lines of an open ``` block
   const flush = () => {
     if (!block) return;
-    const inner = block.tag === "ul" || block.tag === "ol" ? block.lines.join("") : block.lines.join("<br>");
-    out.push(`<${block.tag}>${inner}</${block.tag}>`);
+    if (block.tag === "table") out.push(mdTable(block.lines));
+    else {
+      const inner = block.tag === "ul" || block.tag === "ol" ? block.lines.join("") : block.lines.join("<br>");
+      out.push(`<${block.tag}>${inner}</${block.tag}>`);
+    }
     block = null;
   };
   const add = (tag, html) => {
@@ -71,12 +74,23 @@ function markdown(text) {
     }
     else if ((m = line.match(/^\s*[-*+]\s+(.*)/))) add("ul", `<li>${mdInline(m[1])}</li>`);
     else if ((m = line.match(/^\s*\d+[.)]\s+(.*)/))) add("ol", `<li>${mdInline(m[1])}</li>`);
+    else if (/^\s*\|/.test(line)) add("table", line.trim());   // the raw rows: mdTable reads them at the end
     else if (line.trim()) add("p", mdInline(line));
     else flush();   // an empty line ends the block
   }
   if (code) out.push(`<pre><code>${esc(code.join("\n"))}</code></pre>`);   // a ``` block nobody closed
   flush();
   return out.join("");
+}
+
+// A table: rows like "| a | b |". A second row of only - | : (like "|---|---|") makes the first
+// one the header. The outer box scrolls sideways, so a wide table doesn't break the popup.
+function mdTable(rows) {
+  const cells = (row) => row.replace(/^\||\|$/g, "").split("|").map((c) => mdInline(c.trim()));
+  const head = rows.length > 1 && /^[\s|:-]+$/.test(rows[1]) && rows[1].includes("-");
+  const tr = (row, tag) => `<tr>${cells(row).map((c) => `<${tag}>${c}</${tag}>`).join("")}</tr>`;
+  const body = (head ? rows.slice(2) : rows).map((r) => tr(r, "td")).join("");
+  return `<div class="md-table"><table>${head ? `<thead>${tr(rows[0], "th")}</thead>` : ""}<tbody>${body}</tbody></table></div>`;
 }
 
 // ------------------------------------------------------------------ Toolbar
@@ -99,8 +113,10 @@ function mdTool(field, kind) {
     const label = selected || t("md.link_text");
     field.setRangeText(`[${label}](https://)`, a, b);
     field.setSelectionRange(a + label.length + 3, a + label.length + 11);
-  } else if (kind === "rule") {
-    field.setRangeText(`${a && value[a - 1] !== "\n" ? "\n" : ""}---\n`, a, b, "end");
+  } else if (kind === "rule" || kind === "table") {   // on a line of its own
+    const block = kind === "rule" ? "---\n"
+      : `| ${t("md.column", { n: 1 })} | ${t("md.column", { n: 2 })} |\n|---|---|\n|  |  |\n`;
+    field.setRangeText(`${a && value[a - 1] !== "\n" ? "\n" : ""}${block}`, a, b, "end");
   } else if (MD_LINE[kind]) {
     // Whole lines: from the start of the first selected one to the end of the last
     const start = a ? value.lastIndexOf("\n", a - 1) + 1 : 0;
