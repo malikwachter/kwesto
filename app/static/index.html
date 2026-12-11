@@ -106,7 +106,7 @@
 
   <!-- Release notes: once after an update ("New in …"), or all versions after a tap on the version.
        The texts come from the git tags and are always English (lang="en"). -->
-  <dialog id="changes-dialog">
+  <dialog id="changes-dialog" class="sheet">
     <form method="dialog" class="card">
       <h2 id="changes-title"></h2>
       <div id="changes-body" lang="en"></div>
@@ -154,7 +154,11 @@
   <!-- New quest -->
   <dialog id="new-quest" class="sheet">
     <form id="quest-form" method="dialog" class="card">
-      <h2 id="quest-form-title" data-i18n="new.title"></h2>
+      <!-- The id only when editing and Home Assistant can play this game: HA checks off by id (app.js). -->
+      <div class="form-head">
+        <h2 id="quest-form-title" data-i18n="new.title"></h2>
+        <span class="badge quest-id" id="quest-id" hidden></span>
+      </div>
       <!-- Only shown when editing: the same form is used for new and existing quests (app.js). -->
       <p class="muted" id="edit-hint" data-i18n="edit.hint" hidden></p>
       <!-- Only for a habit's plan: title, weight and streak come from the habit (game.with_habit). -->
@@ -254,6 +258,8 @@
       </div>
       <!-- Only when editing a good habit without a plan: opens this form as a new daily for it. -->
       <button type="button" class="btn" id="quest-plan" data-action="plan-habit" data-i18n="habit.plan" hidden></button>
+      <!-- Only when editing: turns the form into a new quest with the same values (see startCopy in app.js). -->
+      <button type="button" class="btn grey" id="quest-duplicate" data-action="duplicate-quest" data-i18n="quest.duplicate" hidden></button>
       <div class="row">
         <button type="button" class="btn grey" data-action="close-dialog" data-i18n="cancel"></button>
         <button class="btn" value="ok" id="quest-form-ok" data-i18n="create"></button>

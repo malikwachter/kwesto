@@ -123,6 +123,16 @@ class TestDailyRoutine(Basics):
         self.later(days=1)
         self.assertEqual(len(json.loads(game.open_battle(self.db, UID)["plan"])["attacks"]), 1)
 
+    def test_due_today_is_not_overdue_yet(self):
+        game.add_quest(self.db, UID, self.now, "Taxes", "todo", 3, due="2026-12-07")
+        q = game.state(self.db, UID, self.now)["quests"][0]
+        self.assertTrue(q["due_is_today"])
+        self.assertFalse(q["overdue"])
+        self.later(days=1)   # the next day it is overdue and no longer "today"
+        q = game.state(self.db, UID, self.now)["quests"][0]
+        self.assertFalse(q["due_is_today"])
+        self.assertTrue(q["overdue"])
+
     def test_events_store_key_and_values(self):
         event = self.db.execute("SELECT * FROM events ORDER BY id LIMIT 1").fetchone()
         self.assertEqual(event["key"], "event.welcome")

@@ -83,7 +83,7 @@ the sidebar appears on the left.
 | `h1`, `h2`, `h3` | headings (uppercase, gold) |
 | `.card` | every box on every page |
 | `.btn` | buttons; also `.btn.gold`, `.btn.red`, `.btn.grey`, `.btn.small`, `.btn.big` |
-| `.quest` | one quest row; `.quest.done` (ticked), `.quest.overdue`, `.quest.not-today` |
+| `.quest` | one quest row; `.quest.done` (ticked), `.quest.overdue`, `.quest.due-today`, `.quest.not-today` |
 | `.check` | the tick box in a quest row; `.check.linked` (dashed: ticks itself, the "keep working on" daily) |
 | `.quest.project` | a project card (progress bar, opens the project's tasks) |
 | `.note-btn` | the 📝 button of a quest with a note |

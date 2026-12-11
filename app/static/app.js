@@ -99,9 +99,10 @@ function ask(text, { level = "warn", value = null, maxLength = 30, extra = null 
   // Danger: the cursor starts on "Cancel", so a quick Enter never does the irreversible thing.
   (value !== null ? input : level === "danger" ? $("#ask-cancel") : $("#ask-ok")).focus();
   if (value) input.select();   // a value to copy (e.g. a token) is selected right away
+  // With an input: the typed text, "" if OK with an empty field, null if cancelled.
   return new Promise((resolve) => box.addEventListener("close", () => {
     const ok = box.returnValue === "ok";   // Esc and "Cancel" leave returnValue empty
-    resolve(value === null ? ok : (ok && input.value.trim()) || null);
+    resolve(value === null ? ok : ok ? input.value.trim() : null);
   }, { once: true }));
 }
 $("#ask-cancel").addEventListener("click", () => $("#ask").close(""));
@@ -186,12 +187,8 @@ async function saveDraft(el, send) {
 async function leaveDrafts(page) {
   const lost = () => DRAFTS.filter((d) => d.page !== page && isDirty(d.el()));
   if (!lost().length) return true;
-  const box = $("#unsaved");
-  $("#unsaved-text").textContent = t("unsaved.text", { list: lost().map((d) => d.name()).join(", ") });
-  box.returnValue = "";   // Esc keeps the last answer otherwise
-  box.showModal();
-  await new Promise((resolve) => box.addEventListener("close", resolve, { once: true }));
-  if (box.returnValue === "discard") {
+  const answer = await askUnsaved(lost().map((d) => d.name()));
+  if (answer === "discard") {
     for (const d of lost()) {
       const el = d.el();
       if (d.page) setFields(el, JSON.parse(el.savedState)[0]);   // back to what is saved
@@ -199,12 +196,22 @@ async function leaveDrafts(page) {
     }
     return true;
   }
-  if (box.returnValue !== "save") return false;
+  if (answer !== "save") return false;
   // One after the other: a save redraws the page, so each draft is looked up again.
   for (const d of lost()) {
     if (!(await d.save())) return false;   // refused: stay, its error shows as a toast
   }
   return true;
+}
+
+// The question itself: "save", "discard" or "" (cancel, also Esc). `names` = where the changes are.
+async function askUnsaved(names) {
+  const box = $("#unsaved");
+  $("#unsaved-text").textContent = t("unsaved.text", { list: names.join(", ") });
+  box.returnValue = "";   // Esc keeps the last answer otherwise
+  box.showModal();
+  await new Promise((resolve) => box.addEventListener("close", resolve, { once: true }));
+  return box.returnValue;
 }
 
 // Closing or reloading the page: the browser's own question (it allows no own text or buttons).
@@ -314,6 +321,7 @@ function openTab(page) {
   window.scrollTo(0, 0);
   if (tab.dataset.page === "stats") loadStats();
   if (tab.dataset.page === "chronicle") loadArchive();
+  if (tab.dataset.page === "settings") loadSessions();
 }
 
 // ------------------------------------------------------------------ Drawing
@@ -415,15 +423,19 @@ function drawQuests() {
     </div>`;
 }
 
+// The date line of a to-do or project: overdue, due today (the server decides both) or just the date.
+const dueText = (q, date) => q.overdue ? t("quest.overdue_since", { date: fmtDate(date) })
+  : q.due_is_today ? t("quest.due_today") : t("quest.due", { date: fmtDate(date) });
+
 // A project as a card with its progress. In the list a tap opens its view, in its view the edit form.
 function projectCard(p, action) {
   const parts = [t("project.tasks", p.tasks)];
-  parts.push(p.deadline ? t(p.overdue ? "quest.overdue_since" : "quest.due", { date: fmtDate(p.deadline) }) : t("project.no_deadline"));
+  parts.push(p.deadline ? dueText(p, p.deadline) : t("project.no_deadline"));
   const m = p.milestone;   // the next milestone before the deadline, with what is still missing for it
   if (m) parts.push(t(m.missing ? "project.milestone" : "project.milestone_met", { ...m, date: fmtDate(m.day) }));
   if (p.factor !== 1) parts.push(t("project.factor", { factor: p.factor }));   // early boost or delay penalty
   if (p.pending) parts.push(t("quest.pending", { changes: pendingText(p.pending) }));
-  const classes = ["quest", "project", "stacked", p.done && "done", p.overdue && "overdue"].filter(Boolean).join(" ");
+  const classes = ["quest", "project", "stacked", p.done && "done", p.overdue && "overdue", p.due_is_today && "due-today"].filter(Boolean).join(" ");
   return `<div class="${classes}" data-action="${action}" data-id="${p.id}">
     <div class="title">${esc(p.title)}</div>
     ${bar(p.tasks.done, p.tasks.total || 1, "", `${p.tasks.done}/${p.tasks.total}`)}
@@ -477,14 +489,14 @@ function sorted(list) {
 }
 
 function questRow(q) {
-  const classes = ["quest", q.done && "done", !q.due_today && "not-today", q.overdue && "overdue"].filter(Boolean).join(" ");
+  const classes = ["quest", q.done && "done", !q.due_today && "not-today", q.overdue && "overdue", q.due_is_today && "due-today"].filter(Boolean).join(" ");
   // The info as separate pieces: each one stays together, a line only breaks between them (CSS .meta > span).
   const parts = [];
   if (q.kind === "daily") {
     if (q.starts_later) parts.push(t("quest.from", { date: fmtDate(q.start_day) }));
     parts.push(rhythmText(q.rhythm_parts));
   } else if (!q.project_id) {   // a project's task has no date of its own, the project's deadline counts
-    parts.push(q.due ? t(q.overdue ? "quest.overdue_since" : "quest.due", { date: fmtDate(q.due) }) : t("quest.no_date"));
+    parts.push(q.due ? dueText(q, q.due) : t("quest.no_date"));
   }
   if (q.source === "ha") parts.push("HA");
   if (q.habit_id) parts.push(t("quest.plan_of"));   // a habit's plan: checking it taps the habit
@@ -869,7 +881,7 @@ function showChanges(title, list, news = false) {
     <h3 class="release">v${esc(e.version)} <span class="muted">${e.date ? fmtDate(e.date) : ""}</span></h3>
     <div class="note-text">${releaseNotes(e.text)}</div>`).join("");
   newsOpen = news;
-  $("#changes-dialog").showModal();
+  showSheet($("#changes-dialog"));   // a long text: on a phone it gets the whole space between the bars
   $("#changes-body").scrollTop = 0;
 }
 
@@ -1177,7 +1189,7 @@ function drawSettings() {
         <p class="muted">${t("settings.password_logout_hint")}</p>
         <button class="btn">${t("save")}</button>
       </form>
-    </div>`, drawBackup())}
+    </div>`, drawSessions(), drawBackup())}
     ${group("extras", drawOwnCss(), drawHaToken())}
     ${admin ? group("admin", drawDev(), S.account.role === "admin" ? drawAccounts() + drawLegal() : "") : ""}
     <div class="wide">${drawVersion()}</div>`;
@@ -1364,21 +1376,68 @@ function drawGameSettings() {
     </div>`;
 }
 
-// Home Assistant token of the own account. The server only knows its hash, so the token itself
-// is shown once, right after it was made; here we only show whether there is one and when HA last used it.
+// The own logins, one per device (server: sessions.py). Their own address (/api/sessions):
+// only fetched while ⚙ is open. Afterwards only this card is drawn again, not the whole page.
+let devices = null;   // last list from the server, null = not fetched yet
+
+async function loadSessions() {
+  try {
+    devices = (await api("/api/sessions")).sessions;
+    const card = $("#sessions-card");
+    if (card) card.outerHTML = drawSessions();
+  } catch (e) { toast(e.message, "error"); }
+}
+
+// Before the list has arrived (or if it couldn't be fetched) the Home Assistant row still shows:
+// it comes from the account, so its 🗑 always works.
+function drawSessions() {
+  const when = (iso) => iso ? `${fmtDate(iso)} ${fmtTime(iso)}` : "–";
+  const rows = (devices ?? []).map((s) => `<div class="shop-row session">
+      <span class="title">${esc(s.name || s.device || t("settings.session_unknown"))}
+        ${s.current ? `<span class="badge here">${t("settings.session_this")}</span>` : ""}
+        <small class="muted">${esc(t("settings.session_seen", { when: when(s.last_seen) }))}</small></span>
+      <button class="btn small" data-action="session-rename" data-id="${s.id}" title="${t("settings.session_rename")}">✏️</button>
+      ${s.current ? "" : `<button class="btn small red" data-action="session-end" data-id="${s.id}" title="${t("settings.session_end")}">🚪</button>`}
+    </div>`).join("") + drawHaDevice(when);
+  const others = (devices ?? []).some((s) => !s.current);
+  return `
+    <div class="card" id="sessions-card">
+      <h2>${t("settings.sessions")}</h2>
+      ${rows}
+      ${others ? `<form id="sessions-form">
+        <input name="password" type="password" placeholder="${t("settings.old_password")}" required maxlength="256" autocomplete="current-password">
+        <button class="btn red">${t("settings.sessions_end_others")}</button>
+      </form>` : ""}
+    </div>`;
+}
+
+// The own Home Assistant token as one more "device" in the list: it is a way into the game too.
+// Not a session (HA sends the token, no cookie), so it comes from the account, not from /api/sessions.
+// "Used" is stored as "2026-12-10 20:00"; with a "T" it reads like the other times.
+function drawHaDevice(when) {
+  const a = S.account;
+  if (!a.ha_token) return "";
+  const used = a.ha_token_used ? t("settings.ha_used", { when: when(a.ha_token_used.replace(" ", "T")) })
+    : t("settings.ha_never_used");
+  return `<div class="shop-row session">
+      <span class="title">🏠 ${t("settings.ha")} <small class="muted">${esc(used)}</small></span>
+      <button class="btn small red" data-action="ha-token-delete" title="${t("settings.ha_delete")}">🗑</button>
+    </div>`;
+}
+
+// Home Assistant token of the own account: make or renew it. The server only knows its hash, so the
+// token itself is shown once, right after it was made. Whether there is one, when HA last used it
+// and deleting it: in the list of logged-in devices (drawHaDevice).
 function drawHaToken() {
   const a = S.account;
-  const status = !a.ha_token ? t("settings.ha_none")
-    : a.ha_token_used ? t("settings.ha_used", { when: a.ha_token_used }) : t("settings.ha_never_used");
   return `
     <div class="card">
       <h2>${t("settings.ha")}</h2>
-      <p>${esc(status)}</p>
+      ${a.ha_token ? "" : `<p>${t("settings.ha_none")}</p>`}
       <form id="ha-token-form">
         <input name="password" type="password" placeholder="${t("settings.old_password")}" required maxlength="256" autocomplete="current-password">
         <p class="muted">${t(a.ha_token ? "settings.ha_renew_hint" : "settings.ha_hint")}</p>
         <button class="btn">${t(a.ha_token ? "settings.ha_renew" : "settings.ha_create")}</button>
-        ${a.ha_token ? `<button type="button" class="btn red" data-action="ha-token-delete">${t("settings.ha_delete")}</button>` : ""}
       </form>
     </div>`;
 }
@@ -1415,8 +1474,10 @@ function accountRow(a) {
   const roles = ["user", "tester", "admin"].map((r) =>
     `<option value="${r}" ${r === a.role ? "selected" : ""}>${t("role." + r)}</option>`).join("");
   const test = a.test_account ? `<span class="badge test">TEST</span>` : "";
-  return `<div class="shop-row">
-      <span class="title">${esc(a.name)} ${test}</span>
+  const seen = a.last_active ? t("settings.account_seen", { when: `${fmtDate(a.last_active)} ${fmtTime(a.last_active)}` })
+    : t("settings.account_never_seen");
+  return `<div class="shop-row session">
+      <span class="title">${esc(a.name)} ${test} <small class="muted">${esc(seen)}</small></span>
       <select data-role="${a.id}" aria-label="${t("settings.role")}">${roles}</select>
       <button class="btn small" data-action="account-password" data-id="${a.id}" title="${t("settings.reset_password")}">🔑</button>
       <button class="btn small red" data-action="account-delete" data-id="${a.id}" title="${t("settings.delete_account")}">🗑</button>
@@ -1515,6 +1576,14 @@ let planMode = false;   // the form shows a habit's plan (new or existing): titl
 let taskOf = null;      // project id when the form makes a new task for it
 let taskMode = false;   // the form shows a project's task (new or existing): a to-do without a date
 let workOf = null;      // project when the form makes its "keep working on" daily
+let copyMode = false;   // the form makes a copy of a quest (see startCopy): kind and good/bad stay hidden
+
+// A text from i18n.js that changes with the form's mode. data-i18n remembers the key,
+// so a change of language translates it too.
+function setKey(el, key) {
+  el.dataset.i18n = key;
+  el.textContent = t(key);
+}
 
 // One form for both: new quest (q = null) or editing q. Editing keeps the kind and
 // the start date, and fills in the planned values if there are any (they win tomorrow).
@@ -1529,14 +1598,22 @@ function openQuestForm(q, habit = null, project = null, work = null) {
   planMode = !!habit || !!(q && q.habit_id) || working;
   taskOf = project;
   taskMode = !!project || !!(q && q.project_id && q.kind === "todo");
-  const set = (el, key) => { el.dataset.i18n = key; el.textContent = t(key); };
-  set($("#quest-form-title"), habit ? "plan.title" : work ? "work.new" : q ? "edit.title" : "new.title");
-  set($("#plan-hint"), working ? "work.hint" : "plan.hint");
-  set($("#quest-form-ok"), q ? "save" : "create");
-  set($("#edit-hint"), q && q.kind === "project" ? "edit.hint_project" : "edit.hint");
+  copyMode = false;
+  setKey($("#quest-form-title"), habit ? "plan.title" : work ? "work.new" : q ? "edit.title" : "new.title");
+  setKey($("#plan-hint"), working ? "work.hint" : "plan.hint");
+  setKey($("#quest-form-ok"), q ? "save" : "create");
+  setKey($("#edit-hint"), q && q.kind === "project" ? "edit.hint_project" : "edit.hint");
   $("#edit-hint").hidden = !q;
   $("#start-fields").hidden = !!q;
   $("#quest-delete").hidden = !q;   // deleting only makes sense for an existing quest
+  // The id, for checking off from Home Assistant: only if HA can play this game, and only for
+  // what HA can check off (not habits, projects, "keep working on").
+  const idTag = $("#quest-id");
+  idTag.hidden = !(q && S.account.ha_linked && q.kind !== "habit" && q.kind !== "project" && !working);
+  idTag.textContent = q ? t("edit.quest_id", { id: q.id }) : "";
+  idTag.title = q ? t("edit.quest_id_tip", { id: q.id }) : "";
+  // A project would need its tasks and deadline copied too; a plan or "keep working on" exists only once.
+  $("#quest-duplicate").hidden = !q || q.kind === "project" || planMode;
   f.querySelectorAll("[name=kind], [name=bad]").forEach((r) => (r.disabled = !!q || planMode));   // kind and good/bad stay
   f.querySelectorAll("[name=weight]").forEach((r) => (r.disabled = planMode));
   $("#weight-choice").hidden = planMode;   // the plan's weight is the habit's
@@ -1599,6 +1676,39 @@ function openQuestForm(q, habit = null, project = null, work = null) {
   f.title.focus();
   markSaved(f);   // filled in: anything different from now on is unsaved (see DRAFTS)
 }
+
+// "Duplicate" in the edit form: the same form becomes a new quest with q's values, so every rule of
+// creating a quest holds (add_quest on the server). `values` = form fields and checklist as they were
+// typed (saved just before), otherwise q's saved values. A task stays in its project, the checklist
+// loses its ticks, the streak and done days stay behind: the copy starts like a new quest.
+function startCopy(q, values = null) {
+  const f = questForm;
+  openQuestForm(q);
+  if (values) {
+    setFields(f, values.fields);
+    formItems = values.items;
+  }
+  const moving = !$("#move-field").hidden;   // read before hiding it: the project chosen in the form
+  taskOf = q.kind === "todo" ? (moving ? Number(f.move.value) || null : q.project_id) : null;
+  taskMode = !!taskOf;
+  editId = null;
+  copyMode = true;
+  formItems = formItems.map(({ text }) => ({ text }));   // no ids: new items, not the original's
+  if (f.due.value && f.due.value < S.today) f.due.value = "";   // an overdue original: a new quest can't be due in the past
+  setKey($("#quest-form-title"), "copy.title");
+  setKey($("#quest-form-ok"), "create");
+  for (const id of ["#quest-id", "#edit-hint", "#quest-delete", "#quest-duplicate", "#quest-plan", "#move-field", "#hourglass-field"]) {
+    $(id).hidden = true;
+  }
+  $("#start-fields").hidden = false;
+  f.startmode.value = "today";   // like a new quest
+  drawChecklistEdit();
+  updateForm();
+  f.title.focus();
+  f.title.select();   // most copies get a new name
+  markSaved(f);
+}
+
 function updateForm() {
   const f = questForm;
   const daily = f.kind.value === "daily", habit = f.kind.value === "habit", project = f.kind.value === "project";
@@ -1607,7 +1717,7 @@ function updateForm() {
   $("#due-field").hidden = daily || habit || taskMode || intoProject;
   $("#deadline-hint").hidden = !(project && editId);   // only when there is a deadline to move
   $("#milestones-field").hidden = !project;
-  $("#habit-fields").hidden = !habit || !!editId;
+  $("#habit-fields").hidden = !habit || !!editId || copyMode;
   $("#goal-field").hidden = !habit || f.bad.value === "1";   // only good habits have a weekly goal
   $("#checklist-fields").hidden = habit || planMode || project;   // a habit is a single tap; a project's steps are its tasks
   const mode = f.rmode.value;
@@ -1752,6 +1862,15 @@ document.addEventListener("submit", async (e) => {
     e.preventDefault();
     if (await run("/api/password", { old: e.target.old.value, new: e.target.new.value })) {
       toast(t("settings.password_changed"));
+      loadSessions();   // the other devices are gone from the list now
+    }
+  }
+  if (e.target.id === "sessions-form") {
+    e.preventDefault();
+    const r = await run("/api/sessions/others/delete", { password: e.target.password.value });
+    if (r) {
+      toast(t("settings.sessions_ended", { count: r.count }));
+      loadSessions();
     }
   }
 });
@@ -1837,6 +1956,15 @@ document.addEventListener("click", async (e) => {
     case "item-check": await run(`/api/checklist/${id}/check`); drawChecklist(); break;
     case "checklist-add": addFormItem(); break;
     case "checklist-remove": formItems.splice(Number(id), 1); drawChecklistEdit(); break;
+    case "duplicate-quest": {   // unsaved changes ask first: save them (and copy them), or copy what is saved
+      const q = byId(S.quests, editId);
+      if (!isDirty(questForm)) { startCopy(q); break; }
+      const typed = { fields: fieldValues(questForm), items: formItems.map(({ text }) => ({ text })) };
+      const answer = await askUnsaved([questTitle(q)]);
+      if (answer === "discard") startCopy(q);
+      else if (answer === "save" && await saveQuest()) startCopy(q, typed);
+      break;
+    }
     case "delete-quest": {   // the red button in the edit form
       // A project takes its tasks and its daily with it: that deserves its own question.
       const question = byId(S.quests, editId)?.kind === "project" ? "confirm.delete_project" : "confirm.delete";
@@ -1880,6 +2008,21 @@ document.addEventListener("click", async (e) => {
     case "dev-reset":
       if (await ask(t("confirm.dev_reset"), { level: "danger" })) await run("/api/dev/reset");
       break;
+    case "session-rename": {
+      const s = byId(devices, id);
+      const name = await ask(t("prompt.session_name", { device: s.device || t("settings.session_unknown") }),
+        { level: "info", value: s.name || s.device, maxLength: 40 });   // 40 = sessions.NAME_MAX
+      // Empty = no own name: the guessed one shows again (the server stores NULL).
+      if (name !== null && await run(`/api/sessions/${id}/name`, { name })) loadSessions();
+      break;
+    }
+    case "session-end": {
+      const s = byId(devices, id);
+      if (await ask(t("confirm.session_end", { device: s.name || s.device || t("settings.session_unknown") }))) {
+        if (await run(`/api/sessions/${id}/delete`)) loadSessions();
+      }
+      break;
+    }
     case "ha-token-delete":
       if (await ask(t("confirm.ha_token_delete"), { level: "danger" })) await run("/api/ha-token/delete");
       break;

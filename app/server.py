@@ -46,6 +46,7 @@ import db as database
 import game
 import legal
 import rhythm
+import sessions
 
 DATA = Path(os.environ.get("KW_DATA", "data"))
 PASSWORD = os.environ.get("KW_PASSWORD", "")
@@ -63,7 +64,6 @@ log = logging.getLogger("kwesto")
 STATIC = (Path(__file__).parent / "static").resolve()
 BODY_MAX = 100_000                 # biggest request the app sends (a quest with a long checklist) …
 BODY_MAX_IMPORT = 2 * backup.IMPORT_MAX_BYTES   # … except an imported file (sent as text, its quotes and line breaks get escaped)
-SESSION_SECONDS = 90 * 24 * 3600   # stay logged in for 90 days
 LOGIN_DELAY_SECONDS = 1.5          # wait after every wrong password
 LOGIN_MAX_FAILS = 5                # wrong passwords in a row for one name ...
 LOGIN_LOCK_SECONDS = 300           # ... then that name has to wait 5 minutes
@@ -118,28 +118,35 @@ mimetypes.add_type("text/markdown", ".md")   # static/custom-css.md: the guide f
 # Login
 # ---------------------------------------------------------------------------
 # The cookie is "account id.session key.expiry time.signature". The signature (HMAC) is made with the
-# secret KEY, so nobody can change the id to log in as someone else. The session key comes from
-# the account (accounts.new_session_key): a new password gives a new key, and old cookies stop working.
+# secret KEY, so nobody can change the id to log in as someone else. The session key belongs to one
+# device's login (sessions.py): when that session is deleted (logged out, new password), the cookie
+# stops working. Cookies from before the session list look the same: their key became a session.
 def sign(text):
     return hmac.new(KEY, text.encode(), hashlib.sha256).hexdigest()
 
 
-def create_session(account):
-    content = f"{account['id']}.{account['session_key']}.{int(time.time()) + SESSION_SECONDS}"
+def create_session(db, uid, agent):
+    """A new login for this device (agent = its User-Agent): the cookie's value."""
+    key, expires = sessions.create(db, uid, agent)
+    content = f"{uid}.{key}.{expires}"
     return f"{content}.{sign(content)}"
 
 
-def session_account(db, value):
-    """The account from a valid cookie, otherwise None (also for old cookies without a session key)."""
+def cookie_session(db, value, agent=""):
+    """The session (a row of the table) from a valid cookie, otherwise None."""
     try:
         uid, key, expires, signature = value.split(".")
         if hmac.compare_digest(signature, sign(f"{uid}.{key}.{expires}")) and int(expires) > time.time():
-            account = accounts.get(db, int(uid))
-            if accounts.session_ok(account, key):
-                return account
+            return sessions.find(db, int(uid), key, agent)
     except (ValueError, AttributeError, TypeError):   # TypeError: compare_digest refuses characters like "ä"
         pass
     return None
+
+
+# Which session the request that is running right now came with. Most API functions don't need it,
+# only those about logins ("this device"). Every request runs in its own thread; threading.local
+# gives each thread its own value, so two requests can never mix them up.
+this_request = threading.local()
 
 
 # ---------------------------------------------------------------------------
@@ -153,7 +160,18 @@ def name_of(db, uid):
 
 
 def api_state(db, uid, now, data, g):
-    return game.state(db, uid, now) | {"account": accounts.view(accounts.get(db, uid))}
+    account = accounts.get(db, uid)
+    return game.state(db, uid, now) | {"account": accounts.view(account) | {"ha_linked": ha_linked(db, account)}}
+
+
+def ha_linked(db, account):
+    """Can Home Assistant play this game? With its own token, or as KW_HA_USER of the shared one.
+    Then the app shows quest ids (HA can check off by id). Here and not in accounts.view:
+    only the server knows KW_HA_TOKEN."""
+    if account["ha_token"]:
+        return True
+    shared = accounts.find(db, HA_USER) if HA_TOKEN else None
+    return bool(shared and shared["id"] == account["id"])
 
 
 def api_stats(db, uid, now, data, g):
@@ -307,7 +325,7 @@ def api_ha_token_delete(db, uid, now, data, g):
 
 
 def api_accounts(db, uid, now, data, g):
-    return {"accounts": accounts.overview(db)}
+    return {"accounts": accounts.overview(db, accounts.get(db, uid)["timezone"])}
 
 
 def api_account_new(db, uid, now, data, g):
@@ -324,10 +342,9 @@ def api_account_role(db, uid, now, data, g):
 
 
 def api_account_password(db, uid, now, data, g):
-    accounts.set_password(db, int(g[0]), data.get("password"))
+    keep = this_request.session if int(g[0]) == uid else None   # the admin's own account: keep this device logged in
+    accounts.set_password(db, int(g[0]), data.get("password"), keep_session=keep)
     log.info("password reset: %r by %r", name_of(db, int(g[0])), name_of(db, uid))
-    if int(g[0]) == uid:   # the admin's own account: keep this device logged in
-        return {"_session": create_session(accounts.get(db, uid))}
 
 
 def api_account_delete(db, uid, now, data, g):
@@ -355,10 +372,35 @@ def api_legal_save(db, uid, now, data, g):
 
 
 def api_password(db, uid, now, data, g):
-    """Change your own password. All other devices are logged out, this one gets a new cookie."""
-    accounts.change_own_password(db, uid, data.get("old"), data.get("new"))
+    """Change your own password. All other devices are logged out, this one stays."""
+    accounts.change_own_password(db, uid, data.get("old"), data.get("new"), this_request.session)
     log.info("password changed: %r", name_of(db, uid))
-    return {"_session": create_session(accounts.get(db, uid))}
+
+
+def api_sessions(db, uid, now, data, g):
+    """The own logins for ⚙ Account. Only read when that page is opened."""
+    zone = accounts.get(db, uid)["timezone"]
+    return {"sessions": sessions.overview(db, uid, this_request.session, zone)}
+
+
+def api_session_name(db, uid, now, data, g):
+    sessions.rename(db, uid, int(g[0]), data.get("name"))
+
+
+def api_session_end(db, uid, now, data, g):
+    """Log out one device. No password: the worst a stolen cookie can do with it is log someone out.
+    If it is this device, its cookie is cleared as well (like the normal logout)."""
+    sid = int(g[0])
+    sessions.end(db, uid, sid)
+    log.info("device logged out: %r session %s", name_of(db, uid), sid)
+    if sid == this_request.session:
+        return {"_session": ""}
+
+
+def api_sessions_end_others(db, uid, now, data, g):
+    count = accounts.log_out_others(db, uid, data.get("password"), this_request.session)
+    log.info("all other devices logged out: %r (%d)", name_of(db, uid), count)
+    return {"count": count}
 
 
 def api_dev_enable(db, uid, now, data, g):
@@ -424,6 +466,10 @@ ROUTES = [
     ("POST", r"/api/accounts/(\d{1,18})/delete", api_account_delete, "admin"),
     ("POST", r"/api/password", api_password, "app"),
     ("POST", r"/api/account/delete", api_delete_own_account, "app"),
+    ("GET", r"/api/sessions", api_sessions, "app"),
+    ("POST", r"/api/sessions/(\d{1,18})/name", api_session_name, "app"),
+    ("POST", r"/api/sessions/(\d{1,18})/delete", api_session_end, "app"),
+    ("POST", r"/api/sessions/others/delete", api_sessions_end_others, "app"),
     ("POST", r"/api/export", api_export, "app"),
     ("POST", r"/api/import/check", api_import_check, "app"),
     ("POST", r"/api/import", api_import, "app"),
@@ -539,13 +585,18 @@ class Handler(BaseHTTPRequestHandler):
         data = json.loads(self.rfile.read(length), parse_constant=reject_constant)
         return data if isinstance(data, dict) else {}
 
-    def logged_in(self):
-        """The logged-in account, or None. Call it inside the LOCK (it reads the database)."""
+    def session(self):
+        """This device's session (sessions.py), or None. Call it inside the LOCK (it reads the database)."""
         for part in (self.headers.get("Cookie") or "").split(";"):
             name, _, value = part.strip().partition("=")
             if name == "kw_session":
-                return session_account(DB, value)
+                return cookie_session(DB, value, self.headers.get("User-Agent"))
         return None
+
+    def logged_in(self):
+        """The logged-in account, or None. Call it inside the LOCK."""
+        session = self.session()
+        return accounts.get(DB, session["user_id"]) if session else None
 
     def ha_account(self):
         """Whose game Home Assistant plays: the account whose own token it sends (made in ⚙),
@@ -597,9 +648,10 @@ class Handler(BaseHTTPRequestHandler):
             return self.login()
         if path == "/api/logout" and method == "POST":
             with database_turn():
-                account = self.logged_in()
-            if account:
-                log.info("logout: %r ip=%s", account["name"], self.client_ip())
+                session = self.session()
+                if session:   # gone on the server too: a copy of the cookie is worthless now
+                    sessions.end(DB, session["user_id"], session["id"])
+                    log.info("logout: %r ip=%s", name_of(DB, session["user_id"]), self.client_ip())
             return self.respond(200, {}, headers={"Set-Cookie": self.cookie("", 0)})
         if path == "/api/logged-in":
             # The version goes along for the login page. Anybody may see it: the code is public anyway.
@@ -617,6 +669,9 @@ class Handler(BaseHTTPRequestHandler):
             limit = BODY_MAX_IMPORT if path.startswith("/api/import") else BODY_MAX
             data = self.read_json(limit) if method == "POST" else {}
             with database_turn():
+                # Fresh for every request: a thread might serve more than one, and a value left over
+                # from the last one must never count as "this device".
+                this_request.session = None
                 if who == "public":   # no account, no game: nothing to settle
                     return self.respond(200, {"ok": True, **(function(DB, None, None, data, match.groups()) or {})})
                 # Whose game is it? For the app: the account from the cookie. For HA: see ha_account().
@@ -628,9 +683,11 @@ class Handler(BaseHTTPRequestHandler):
                     if problem:
                         return self.error(400, problem, name=HA_USER)
                 else:
-                    account = self.logged_in()   # None if the account no longer exists or the key changed
+                    session = self.session()   # None if this device was logged out (or the account deleted)
+                    account = session and accounts.get(DB, session["user_id"])
                     if not account:
                         return self.error(401, "error.login_required")
+                    this_request.session = session["id"]
                     if who in ("admin", "tester") and not accounts.may(account, who):
                         log.warning("forbidden: %r (%s) tried %r ip=%s", account["name"], account["role"],
                                     path[:200], self.client_ip())
@@ -643,7 +700,7 @@ class Handler(BaseHTTPRequestHandler):
             # A function may hand out a new login cookie (after a password change),
             # or an empty one that ends the login (after deleting the own account).
             session = result.pop("_session", None)
-            headers = {} if session is None else {"Set-Cookie": self.cookie(session, SESSION_SECONDS if session else 0)}
+            headers = {} if session is None else {"Set-Cookie": self.cookie(session, sessions.lifetime() if session else 0)}
             return self.respond(200, {"ok": True, **result}, headers=headers)
         self.error(404, "error.not_found")
 
@@ -662,7 +719,7 @@ class Handler(BaseHTTPRequestHandler):
             fails, locked_until = FAILED_LOGINS.get(name, (0, 0))
             locked = locked_until > now
             uid = None if locked else accounts.log_in(DB, data.get("name"), data.get("password"))
-            session = uid and create_session(accounts.get(DB, uid))
+            session = uid and create_session(DB, uid, self.headers.get("User-Agent"))
             ip, shown = self.client_ip(), name[:60]
             if session:
                 FAILED_LOGINS.pop(name, None)
@@ -680,7 +737,7 @@ class Handler(BaseHTTPRequestHandler):
                         del FAILED_LOGINS[old]
         if session:
             return self.respond(200, {"ok": True},
-                                headers={"Set-Cookie": self.cookie(session, SESSION_SECONDS)})
+                                headers={"Set-Cookie": self.cookie(session, sessions.lifetime())})
         if locked:
             return self.error(429, "error.too_many_logins", minutes=LOGIN_LOCK_SECONDS // 60)
         time.sleep(LOGIN_DELAY_SECONDS)   # outside the lock, so others don't wait

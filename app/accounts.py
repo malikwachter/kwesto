@@ -21,6 +21,7 @@ import changes
 from db import delete_game
 import game
 from game import GameError
+import sessions
 
 # ---------------------------------------------------------------------------
 # Tuning knobs
@@ -88,8 +89,8 @@ def create(db, name, password, role="user", check_password=True):
         raise GameError("error.account_exists")
     uid = last_account_id(db) + 1   # never an id that a deleted account had
     # A new player starts on the running version: "new in …" only shows after the next update.
-    db.execute("INSERT INTO accounts (id, name, password, role, session_key, news_seen) VALUES (?, ?, ?, ?, ?, ?)",
-               (uid, name, hash_password(password), role, new_session_key(), changes.seen_now()))
+    db.execute("INSERT INTO accounts (id, name, password, role, news_seen) VALUES (?, ?, ?, ?, ?)",
+               (uid, name, hash_password(password), role, changes.seen_now()))
     db.execute("INSERT OR REPLACE INTO counters (name, value) VALUES ('last_account_id', ?)", (uid,))
     db.commit()
     return uid
@@ -117,18 +118,6 @@ def check_new_password(password):
         raise GameError("error.password_too_short", min=PASSWORD_MIN)
     if len(password) > PASSWORD_MAX:
         raise GameError("error.password_too_long", max=PASSWORD_MAX)
-
-
-def new_session_key():
-    """A random value that every login cookie of the account carries (see server.py).
-    A new key makes all old cookies worthless: that is how "log out everywhere" works.
-    It also protects against reused ids: SQLite may give a deleted account's id to a new one,
-    but the new account gets a different key, so the old cookie doesn't fit."""
-    return secrets.token_hex(8)
-
-
-def session_ok(account, key):
-    return bool(account) and hmac.compare_digest(account["session_key"], str(key))
 
 
 def find(db, name):
@@ -172,15 +161,16 @@ def is_last_admin(db, account):
     return db.execute("SELECT COUNT(*) FROM accounts WHERE role = 'admin'").fetchone()[0] <= 1
 
 
-def set_password(db, uid, password):
-    """New password (own change or admin reset). Also a new session key: every device
-    that was logged in into this account has to log in again."""
+def set_password(db, uid, password, keep_session=None):
+    """New password (own change or admin reset). Every device that was logged in into this account
+    has to log in again, except keep_session: the device the change was made on."""
     get_or_fail(db, uid)
     check_new_password(password)
     # The Home Assistant token goes too: a new password means "every way in is new".
-    db.execute("UPDATE accounts SET password = ?, session_key = ?, ha_token = NULL, ha_token_used = NULL WHERE id = ?",
-               (hash_password(password), new_session_key(), uid))
-    db.commit()
+    db.execute("UPDATE accounts SET password = ?, ha_token = NULL, ha_token_used = NULL WHERE id = ?",
+               (hash_password(password), uid))
+    sessions.end_all(db, uid, keep=keep_session)
+    db.commit()   # both together: never a new password with the old logins still alive
 
 
 def require_password(db, uid, password):
@@ -192,10 +182,20 @@ def require_password(db, uid, password):
     return account
 
 
-def change_own_password(db, uid, old, new):
-    """The old password is asked for, so someone at an unlocked phone can't take over the account."""
+def log_out_others(db, uid, password, this_session):
+    """"Log out all other devices": with the password, so someone with a stolen cookie can't
+    throw the owner out of all their devices. Returns how many were logged out."""
+    require_password(db, uid, password)
+    count = sessions.end_all(db, uid, keep=this_session)
+    db.commit()
+    return count
+
+
+def change_own_password(db, uid, old, new, this_session=None):
+    """The old password is asked for, so someone at an unlocked phone can't take over the account.
+    This device stays logged in, all others are logged out."""
     require_password(db, uid, old)
-    set_password(db, uid, new)
+    set_password(db, uid, new, keep_session=this_session)
 
 
 # ---------------------------------------------------------------------------
@@ -225,12 +225,13 @@ def delete_ha_token(db, uid):
 
 def find_by_ha_token(db, token, when=None):
     """The account this token belongs to, or None. Also notes when it was used (to the minute,
-    real time), so the owner can see whether HA is connected, or someone else uses the token."""
+    real time in the account's time zone, not the server's: in a container that is often UTC),
+    so the owner can see whether HA is connected, or someone else uses the token."""
     if not isinstance(token, str) or not token.startswith(HA_TOKEN_PREFIX):
         return None
     account = db.execute("SELECT * FROM accounts WHERE ha_token = ?", (ha_token_hash(token),)).fetchone()
     if account:
-        used = (when or datetime.now()).strftime("%Y-%m-%d %H:%M")
+        used = (when or clock(account["timezone"])).strftime("%Y-%m-%d %H:%M")
         if account["ha_token_used"] != used:   # HA may ask every few seconds: write once per minute at most
             db.execute("UPDATE accounts SET ha_token_used = ? WHERE id = ?", (used, account["id"]))
             db.commit()
@@ -254,6 +255,7 @@ def delete(db, uid):
     if is_last_admin(db, account):
         raise GameError("error.last_admin")
     delete_game(db, uid)
+    sessions.end_all(db, uid)   # not in delete_game: the dev reset and an import keep you logged in
     db.execute("DELETE FROM accounts WHERE id = ?", (uid,))
     db.commit()
     # With WAL, changes first go to a second file (kwesto.db-wal) and old page copies can stay
@@ -273,9 +275,11 @@ def all_ids(db):
     return [row["id"] for row in db.execute("SELECT id FROM accounts ORDER BY id")]
 
 
-def overview(db):
-    """The list for the admin. Without password hashes, of course."""
-    return [dict(r) for r in db.execute("SELECT id, name, role, test_account FROM accounts ORDER BY name")]
+def overview(db, zone=None):
+    """The list for the admin. Without password hashes, of course. "Last active" in the admin's
+    time zone (`zone`): to the admin, 20:00 should mean 20:00 on their own clock."""
+    rows = db.execute("SELECT id, name, role, test_account, last_active FROM accounts ORDER BY name")
+    return [dict(r) | {"last_active": sessions.shown(r["last_active"], zone)} for r in rows]
 
 
 def view(account):

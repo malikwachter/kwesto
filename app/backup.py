@@ -1,7 +1,7 @@
 """Export and import of one account's game: for backups and for moving to another server.
 
 The file is JSON. Two kinds: "game" (the game state only) and "all" (game state plus settings).
-Never in it: password hash, Home Assistant token, session key. The account's name isn't either,
+Never in it: password hash, Home Assistant token, logins (sessions). The account's name isn't either,
 so a file can be imported into an account with another name.
 
 Protection against editing: the server signs the file with an HMAC (like the login cookie), made

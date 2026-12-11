@@ -7,7 +7,9 @@ Every account has its own game. That's why almost every table has a `user_id` co
 (the id from `accounts`). `completions` doesn't need one: it belongs to a quest,
 and the quest belongs to an account.
 """
+import hashlib
 import sqlite3
+import time
 
 SCHEMA = """
 -- Who may log in. The password is stored only as a hash (see accounts.py).
@@ -19,7 +21,7 @@ CREATE TABLE IF NOT EXISTS accounts (
     language TEXT,                                 -- empty = the app follows the browser
     test_account INTEGER NOT NULL DEFAULT 0,       -- 1 = dev mode was switched on (for good)
     time_offset  INTEGER NOT NULL DEFAULT 0,       -- dev mode: minutes this account's clock runs ahead
-    session_key  TEXT NOT NULL DEFAULT '',         -- random, part of every login cookie; new key = old cookies die
+    session_key  TEXT NOT NULL DEFAULT '',         -- no longer used (always ''): logins live in "sessions"
     on_leaderboard INTEGER NOT NULL DEFAULT 1,     -- 0 = hidden from the other players' leaderboard
     ha_token      TEXT UNIQUE,                     -- sha256 of the account's Home Assistant token, NULL = none
     ha_token_used TEXT,                            -- when Home Assistant last used it ("2026-12-10 20:00")
@@ -33,6 +35,7 @@ CREATE TABLE IF NOT EXISTS accounts (
     prefs           TEXT,                          -- JSON {"font": "large", …} display settings (accounts.PREFS), NULL = never saved
     custom_css      TEXT,                          -- the player's own CSS (accounts.set_custom_css), NULL = none
     news_seen       TEXT,                          -- last version whose news the player closed ("0.4.0", changes.py), NULL = none yet
+    last_active     INTEGER,                       -- unix time of the last use of any login (sessions.py), NULL = unknown
     clock_next      TEXT,                          -- JSON {"day_change_hour": 5, "timezone": "…"} waiting for the next game day (accounts.set_clock)
     ranked_from     TEXT,                          -- game day of an import this server couldn't check: the leaderboard counts from here (NULL = all)
     ranked_level    INTEGER,                       -- the level right after that import: the leaderboard shows only what came after
@@ -208,6 +211,20 @@ CREATE TABLE IF NOT EXISTS site (
     key   TEXT PRIMARY KEY,
     value TEXT NOT NULL
 );
+
+-- Logins: one row per logged-in device (sessions.py). The cookie carries a random key, only its hash
+-- is stored here. The browser only ever sees "id" (to log a device out). Not in the backup file:
+-- a login belongs to this server. Times are Unix time (seconds), real time without time travel.
+CREATE TABLE IF NOT EXISTS sessions (
+    id        INTEGER PRIMARY KEY,
+    user_id   INTEGER NOT NULL,
+    key_hash  TEXT NOT NULL UNIQUE,
+    device    TEXT NOT NULL DEFAULT '',   -- guessed from the browser: "Firefox · Linux"; '' = not known (yet)
+    name      TEXT,                       -- the player's own name for it; NULL = show the guessed one
+    created   INTEGER NOT NULL,
+    last_seen INTEGER,                    -- written at most every sessions.SEEN_MINUTES
+    expires   INTEGER NOT NULL
+);
 """
 
 # Before accounts existed there was only one player. Their data now belongs to account 1.
@@ -265,11 +282,11 @@ def upgrade(db):
         for column in names:
             if column not in columns(db, table):
                 db.execute(f"ALTER TABLE {table} ADD COLUMN {column} INTEGER NOT NULL DEFAULT 0")
-    # 2026-12: user management. Every account gets a random session key (16 hex characters).
-    # Old cookies don't contain it, so everybody logs in once after this update.
+    # 2026-12: user management. Every account had one random session key in every cookie.
+    # The column stays (old databases have it), but since the session list it is always empty.
     if "session_key" not in columns(db, "accounts"):
         db.execute("ALTER TABLE accounts ADD COLUMN session_key TEXT NOT NULL DEFAULT ''")
-    db.execute("UPDATE accounts SET session_key = lower(hex(randomblob(8))) WHERE session_key = ''")
+    take_over_session_keys(db)
     # 2026-12: clock settings. Old accounts keep the 4:00 day change and the server's clock.
     if "day_change_hour" not in columns(db, "accounts"):
         db.execute("ALTER TABLE accounts ADD COLUMN day_change_hour INTEGER NOT NULL DEFAULT 4")
@@ -333,9 +350,28 @@ def upgrade(db):
     # 2026-12: news after an update. Empty (NULL) = never seen any, which shows only the newest version once.
     if "news_seen" not in columns(db, "accounts"):
         db.execute("ALTER TABLE accounts ADD COLUMN news_seen TEXT")
+    # 2026-12: "last active" for the admin's account list. Filled once from the sessions there are;
+    # accounts without one stay empty (NULL = unknown) until they are used again.
+    if "last_active" not in columns(db, "accounts"):
+        db.execute("ALTER TABLE accounts ADD COLUMN last_active INTEGER")
+        db.execute("""UPDATE accounts SET last_active =
+                      (SELECT MAX(last_seen) FROM sessions WHERE sessions.user_id = accounts.id)""")
     if not db.execute("SELECT 1 FROM discoveries LIMIT 1").fetchone():
         backfill_discoveries(db)
     db.commit()
+
+
+def take_over_session_keys(db):
+    """2026-12, session list: the old key of each account becomes its first session, so nobody is
+    logged out by the update. The old cookies look exactly like the new ones ("id.key.expiry.signature"),
+    so they simply find this session. Which device it is shows up with its next request (sessions.find).
+    Runs once: afterwards the old keys are empty. Hash and lifetime as in sessions.py (key_hash,
+    LIFETIME_DAYS); not imported from there, because sessions.py needs game.py, which needs this file."""
+    now = int(time.time())
+    for row in db.execute("SELECT id, session_key FROM accounts WHERE session_key != ''").fetchall():
+        db.execute("INSERT OR IGNORE INTO sessions (user_id, key_hash, created, expires) VALUES (?, ?, ?, ?)",
+                   (row["id"], hashlib.sha256(row["session_key"].encode()).hexdigest(), now, now + 90 * 24 * 3600))
+    db.execute("UPDATE accounts SET session_key = '' WHERE session_key != ''")
 
 
 def backfill_discoveries(db):

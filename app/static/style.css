@@ -290,6 +290,7 @@ input[type="checkbox"]:disabled { cursor: default; }
 }
 .badge.test { background: var(--gold); color: var(--ink); }
 .badge.admin { background: var(--red); color: var(--light); }
+.badge.here { background: var(--green); color: var(--ink); }   /* ⚙ logged-in devices: the one you're using */
 .dev-tools { display: flex; gap: .4rem; flex-wrap: wrap; margin-bottom: .5rem; }
 .dev-tools select { flex: 1; min-width: 8rem; }
 a.btn { display: inline-block; text-decoration: none; text-align: center; }   /* a link that looks like a button */
@@ -375,6 +376,7 @@ main { padding: 1rem; padding-bottom: 6rem; max-width: 640px; margin: 0 auto; }
 .quest.done .title { text-decoration: line-through; }
 .quest.not-today { opacity: .35; }
 .quest.overdue { border-color: var(--red); box-shadow: inset 4px 0 0 var(--red); }
+.quest.due-today { border-color: var(--gold); box-shadow: inset 4px 0 0 var(--gold); }   /* last chance, not late yet */
 .check {
   width: 34px; height: 34px; flex: none; background: var(--night); border: var(--pixel) solid var(--border);
   color: var(--green); font-size: 1.3rem; font-weight: 900; cursor: pointer; display: grid; place-items: center;
@@ -548,6 +550,10 @@ dialog .card { display: grid; gap: .8rem; margin: 0; }
 .shop-row { display: flex; align-items: center; gap: .8rem; padding: .5rem 0; border-bottom: 2px dashed var(--panel-light); }
 .shop-row .title { flex: 1; }
 .shop-row select { flex: 0 0 7rem; width: 7rem; }   /* account list: same width in every row */
+.shop-row.session small { display: block; }          /* logged-in devices, admin's accounts: "last active" below the name */
+/* Quest form: title on the left, the quest's id for Home Assistant small on the right */
+.form-head { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+.badge.quest-id { background: transparent; color: inherit; flex-shrink: 0; }
 #password-form { margin-top: 1rem; }
 /* A small red card inside a card: here something can't be undone (deleting the own account). */
 .danger-zone {
@@ -634,9 +640,9 @@ dialog .card { display: grid; gap: .8rem; margin: 0; }
 
 /* --- Phone only: some popups (.sheet) fill the space between header and tab bar, edge to edge.
    Both bars stay usable (showSheet in app.js); --header-h and --tabs-h are measured there.
-   #note-dialog.sheet: stronger than the note popup's own width further up. */
+   #note-dialog.sheet, #changes-dialog.sheet: stronger than their own width further up. */
 @media (max-width: 719.98px) {
-  dialog.sheet, #note-dialog.sheet {
+  dialog.sheet, #note-dialog.sheet, #changes-dialog.sheet {
     position: fixed; inset: var(--header-h, 0) 0 var(--tabs-h, 0) 0; z-index: 4;
     width: auto; height: auto; max-width: none; max-height: none; margin: 0;
   }

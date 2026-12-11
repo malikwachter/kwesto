@@ -2062,6 +2062,9 @@ def visible_quests(db, uid, today):
         d["starts_later"] = q["kind"] == "daily" and (q["start_day"] or "") > today
         d["overdue"] = q["kind"] in ("todo", "project") and not d["done"] and bool(q["due"]) \
             and q["due"] < today and (q["kind"] == "todo" or d["deadline"] < today)
+        # Due today: last chance before it counts as overdue (a project's deadline skips pause days)
+        d["due_is_today"] = q["kind"] in ("todo", "project") and not d["done"] and bool(q["due"]) \
+            and (q["due"] if q["kind"] == "todo" else d["deadline"]) == today
         d["checklist"] = [{"id": r["id"], "text": r["text"], "done": item_done(q, r["done_day"], today)}
                           for r in checklist_rows(db, q["id"])]
         d["pending"] = json.loads(q["pending"]) if q["pending"] else None   # changes from tomorrow on
@@ -2539,7 +2542,9 @@ def ha_status(db, uid, now):
 
 
 def ha_complete(db, uid, now, quest_id=None, title=None):
-    """For Home Assistant: check off by id or title. Doing it twice does no harm."""
+    """For Home Assistant: check off by id or title. By id, doing it twice does no harm.
+    By title, the first open quest of that name is checked off: if two are open with the same
+    title (a copy, say), a second call checks off the other one too. Hence the id in the app."""
     if quest_id is None:
         today = today_of(db, uid, now).isoformat()
         found = [q for q in visible_quests(db, uid, today)

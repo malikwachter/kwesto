@@ -8,8 +8,10 @@ Home Assistant talks to Kwesto via three addresses, with the header `Authorizati
 | Address | Method | Purpose |
 |---|---|---|
 | `/api/ha/status` | GET | all values for sensors |
-| `/api/ha/quest` | POST | create a quest: `{"title": "…", "kind": "todo" or "daily", "weight": 1–3, "due": "YYYY-MM-DD"}`; dailies additionally `"rhythm": "* * 1-5"` and `"start": "YYYY-MM-DD"` (default: today); a good habit (`"kind": "habit"`) optionally `"week_goal": 1–6` (from next Monday). A project: `"kind": "project"`, optional `"due"` (deadline) and `"milestones": 1–12`. A task in a project: `"project": "Project title"` (no `kind` or `due` needed, a task has neither). Every quest can carry a `"note"` (Markdown, up to 2000 characters) |
-| `/api/ha/complete` | POST | check off a quest: `{"title": "…"}` or `{"id": 5}`. Checking it off twice does no harm. Habits, projects and "keep working on" dailies can't be checked off (by title they are skipped) |
+| `/api/ha/quest` | POST | create a quest: `{"title": "…", "kind": "todo" or "daily", "weight": 1–3, "due": "YYYY-MM-DD"}`; dailies additionally `"rhythm": "* * 1-5"` and `"start": "YYYY-MM-DD"` (default: today); a good habit (`"kind": "habit"`) optionally `"week_goal": 1–6` (from next Monday). A project: `"kind": "project"`, optional `"due"` (deadline) and `"milestones": 1–12`. A task in a project: `"project": "Project title"` (no `kind` or `due` needed, a task has neither). Every quest can carry a `"note"` (Markdown, up to 2000 characters). Answers `{"id": 42}`, the new quest's id |
+| `/api/ha/complete` | POST | check off a quest: `{"id": 42}` or `{"title": "…"}`. By id, checking it off twice does no harm. By title, the first open quest of that name is checked off: with two open quests of the same name (a copy, say), a second call checks off the other one too. Habits, projects and "keep working on" dailies can't be checked off (by title they are skipped) |
+
+**Which id?** In the app, the edit form of a quest shows it at the top right ("ID 42"), as long as Home Assistant can play this account's game (its own token, or `KW_HA_USER` of the shared one). For a to-do that Home Assistant creates itself, it can remember the answer's id (see "Remembering the id" below).
 
 Values of `/api/ha/status`:
 
@@ -93,6 +95,48 @@ rest_command:
       Authorization: !secret kwesto_auth
     content_type: application/json
     payload: '{"title": "{{ title }}"}'
+  kwesto_complete_id:
+    url: https://YOUR-ADDRESS/api/ha/complete
+    method: POST
+    headers:
+      Authorization: !secret kwesto_auth
+    content_type: application/json
+    payload: '{"id": {{ id | int }}}'
+```
+
+## Remembering the id
+
+A to-do that Home Assistant creates can be checked off later by its id, so a quest with the same title can't get in the way. A helper keeps the id in between (`configuration.yaml`):
+
+```yaml
+input_number:
+  kwesto_laundry_id:
+    name: Kwesto laundry quest
+    min: 0
+    max: 1000000000
+    mode: box
+```
+
+Creating it (e.g. washing machine done): `response_variable` catches the answer `{"id": 42}`.
+
+```yaml
+- action: rest_command.kwesto_quest
+  data:
+    title: Hang up laundry
+  response_variable: answer
+- action: input_number.set_value
+  target:
+    entity_id: input_number.kwesto_laundry_id
+  data:
+    value: "{{ answer.content.id }}"
+```
+
+Checking it off (e.g. dryer started):
+
+```yaml
+- action: rest_command.kwesto_complete_id
+  data:
+    id: "{{ states('input_number.kwesto_laundry_id') }}"
 ```
 
 ## Ideas for automations
@@ -108,4 +152,4 @@ rest_command:
 | `died_today` on | a hard consequence, e.g. no streaming today |
 | Light for overdue to-dos | living room light briefly red when `overdue` > 0 |
 
-Tip: the titles must match the quest in the app exactly (upper and lower case don't matter).
+Tip: the titles must match the quest in the app exactly (upper and lower case don't matter). If two quests share a title, use the id.
