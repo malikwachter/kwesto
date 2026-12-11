@@ -19,7 +19,7 @@ import hashlib
 import hmac
 import json
 import sqlite3
-from datetime import date
+from datetime import date, timedelta
 
 import accounts
 import game
@@ -33,6 +33,7 @@ FORMAT = 1                  # the file layout; raise it when the meaning of stor
 OLDEST_FORMAT = 1           # older files are refused: raise it only if old files can no longer be read right
 IMPORT_MAX_BYTES = 5_000_000   # a year of playing is well below 1 MB
 TEXT_MAX = 200_000          # longest single value (a battle's plan and log are the longest)
+IMPORT_MAX_AGE_DAYS = 400   # older backups are refused: every day in between is caught up (battles, pet), which takes a while
 
 # Tables with a user_id column. The order matters for the import: quests first, the
 # tables below point at them.
@@ -47,8 +48,13 @@ NEW_IDS = ["quests", "checklist", "bosses", "inventory", "rewards", "events"]
 def signature(key, uid, content):
     """HMAC over the file's content in a fixed form (sorted keys, no spaces), plus the account id.
     The key is derived from the server's secret, so an export signature can never be used as a cookie."""
+    return sign_text(key, uid, json.dumps(content, sort_keys=True, separators=(",", ":")))
+
+
+def sign_text(key, uid, text):
+    """signature() for content already turned into text. origin() tries many account ids on the same
+    file: turning a big file into text once instead of once per account saves most of the work."""
     export_key = hmac.new(key, b"kwesto export", hashlib.sha256).digest()
-    text = json.dumps(content, sort_keys=True, separators=(",", ":"))
     return hmac.new(export_key, f"{uid}\n{text}".encode(), hashlib.sha256).hexdigest()
 
 
@@ -64,15 +70,18 @@ def origin(db, uid, key, content, sent):
     own (signature fits this account), other_account (fits another account of this server,
     deleted ones too), edited (from this server, but no signature fits), other_server,
     unknown (an older file without server mark: edited or foreign can't be told apart)."""
+    if not isinstance(sent, str) or not sent.isascii():   # compare_digest refuses other characters
+        sent = ""
+    text = json.dumps(content, sort_keys=True, separators=(",", ":"))   # the form signature() uses
+
     def fits(account_id):
-        return isinstance(sent, str) and hmac.compare_digest(sent, signature(key, account_id, content))
+        return hmac.compare_digest(sent, sign_text(key, account_id, text))
     if fits(uid):
         return "own"
     mark = content.get("server")
     if mark is not None and mark != server_id(key):
         return "other_server"
-    last = db.execute("""SELECT max(coalesce((SELECT value FROM counters WHERE name = 'last_account_id'), 0),
-                                    coalesce((SELECT max(id) FROM accounts), 0))""").fetchone()[0]
+    last = accounts.last_account_id(db)
     if any(fits(i) for i in range(1, last + 1) if i != uid):   # a few hundred HMACs at most: quick
         return "other_account"
     return "edited" if mark is not None else "unknown"
@@ -127,7 +136,7 @@ def settings_of(db, account):
 # ---------------------------------------------------------------------------
 # Import
 # ---------------------------------------------------------------------------
-def read(db, uid, key, text):
+def read(db, uid, now, key, text):
     """Reads and checks a file. Returns (content, facts): facts are what the player sees before
     importing (date, kind, signature fits, unknown things)."""
     if not isinstance(text, str) or len(text) > IMPORT_MAX_BYTES:
@@ -142,9 +151,11 @@ def read(db, uid, key, text):
     if content["kwesto"] < OLDEST_FORMAT:
         raise game.GameError("error.import_too_old")
     try:
-        date.fromisoformat(content.get("day"))   # the game day of the backup, shown before importing
+        day = date.fromisoformat(content.get("day"))   # the game day of the backup, shown before importing
     except (TypeError, ValueError):
         raise game.GameError("error.import_bad_file") from None
+    if (game.today_of(db, uid, now) - day).days > IMPORT_MAX_AGE_DAYS:
+        raise game.GameError("error.import_too_old_backup", days=IMPORT_MAX_AGE_DAYS)
     sent = content.pop("signature", None)
     where = origin(db, uid, key, content, sent)
     facts = {
@@ -196,10 +207,51 @@ def unknown_key(table, row):
 def import_file(db, uid, now, key, text, password):
     """Replaces the account's whole game with the file's. Asks for the password: a stolen cookie
     must not be enough to wipe a game. Returns messages for the app."""
-    account = accounts.get_or_fail(db, uid)
-    if not accounts.password_ok(str(password or ""), account["password"]):
-        raise game.GameError("error.wrong_old_password")
-    content, facts = read(db, uid, key, text)
+    account = accounts.require_password(db, uid, password)
+    content, facts = read(db, uid, now, key, text)
+    trial_run(db, uid, now, content, facts, account)
+    test, moved = replace_game(db, uid, now, content, facts, account)
+    messages = [game.msg("msg.imported")]
+    if test and not account["test_account"]:
+        messages.append(game.msg("msg.imported_test"))
+    if moved:
+        messages.append(game.msg("msg.imported_ranked"))
+    if facts["settings"]:
+        messages += apply_settings(db, uid, now, content["settings"])
+    return messages
+
+
+def trial_run(db, uid, now, content, facts, account):
+    """Imports into a copy of the database in memory first and catches up the days there, like the
+    next request would. A file that only breaks then (a date that is no date, a game whose last
+    settled day is decades ago) is refused before the real game is touched. Without this, such a
+    game would fail on every request, keep the server busy for minutes, or even stop it from starting
+    (main() in server.py catches up every account). The copy is needed because settle() saves
+    (commit) along the way, which a rollback could not take back."""
+    db.commit()   # backup() waits forever for changes that are not saved yet
+    copy = sqlite3.connect(":memory:")
+    copy.row_factory = sqlite3.Row
+    try:
+        db.backup(copy)   # the whole database: small, and importing is rare
+        replace_game(copy, uid, now, content, facts, account)
+        row = game.player(copy, uid)
+        if row and (game.today_of(copy, uid, now) - date.fromisoformat(row["settled_until"])).days \
+                > IMPORT_MAX_AGE_DAYS + 1:   # +1: a backup's last settled day is the day before it
+            raise ValueError("too many days to catch up")
+        # The next request's time: the same clock, with the time travel the file brought along
+        travel = accounts.get(copy, uid)["time_offset"] - account["time_offset"]
+        game.settle(copy, uid, now + timedelta(minutes=travel))
+    except game.GameError:
+        raise
+    except Exception:   # any other failure means: this file does not work here
+        raise game.GameError("error.import_bad_file") from None
+    finally:
+        copy.close()
+
+
+def replace_game(db, uid, now, content, facts, account):
+    """Puts the file's game in place of the account's game. Returns (test, moved): the account is
+    a test account now / its leaderboard starts over from today."""
     delete_game(db, uid)
     try:
         write_tables(db, uid, content["tables"])
@@ -219,14 +271,7 @@ def import_file(db, uid, now, key, text, password):
         game.start_ranking(db, uid, game.today_of(db, uid, now))
     game.event(db, uid, now, "event.imported", day=facts["day"], test=test)
     db.commit()
-    messages = [game.msg("msg.imported")]
-    if test and not account["test_account"]:
-        messages.append(game.msg("msg.imported_test"))
-    if moved:
-        messages.append(game.msg("msg.imported_ranked"))
-    if facts["settings"]:
-        messages += apply_settings(db, uid, now, content["settings"])
-    return messages
+    return test, moved
 
 
 def write_tables(db, uid, tables):

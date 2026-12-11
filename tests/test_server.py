@@ -226,6 +226,8 @@ class TestServer(unittest.TestCase):
         self.assertEqual((status, json.loads(body)["error"]), (401, "error.wrong_password"))
         type(self).cookie = "kw_session=1.9999999999.forged"
         self.assertEqual(self.request("/api/state")[0], 401)
+        # A cookie with "ä" is simply not a login (compare_digest refuses such strings with a TypeError)
+        self.assertIsNone(server.session_account(server.DB, "1.ä.9999999999.ä"))
 
     def test_9_failed_action_leaves_nothing_behind(self):
         # The quest row is written before the checklist is checked. Without the rollback the

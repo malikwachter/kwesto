@@ -135,7 +135,7 @@ def session_account(db, value):
             account = accounts.get(db, int(uid))
             if accounts.session_ok(account, key):
                 return account
-    except (ValueError, AttributeError):
+    except (ValueError, AttributeError, TypeError):   # TypeError: compare_digest refuses characters like "ä"
         pass
     return None
 
@@ -338,7 +338,7 @@ def api_export(db, uid, now, data, g):
 
 def api_import_check(db, uid, now, data, g):
     """What a file holds, before importing it: date, signature, unknown things. Changes nothing."""
-    return backup.read(db, uid, KEY, data.get("text"))[1]
+    return backup.read(db, uid, now, KEY, data.get("text"))[1]
 
 
 def api_import(db, uid, now, data, g):
@@ -500,7 +500,8 @@ class Handler(BaseHTTPRequestHandler):
         account = accounts.find_by_ha_token(DB, token)
         if account:
             return account, None
-        if not (HA_TOKEN and hmac.compare_digest(header, f"Bearer {HA_TOKEN}")):
+        # As bytes: compare_digest refuses strings with characters like "ä", a header might have them.
+        if not (HA_TOKEN and hmac.compare_digest(header.encode(), f"Bearer {HA_TOKEN}".encode())):
             return None, "error.bad_token"
         account = accounts.find(DB, HA_USER)
         if not account:
@@ -645,7 +646,11 @@ def main():
     with database_turn():
         uids = accounts.all_ids(DB)
         for uid in uids:   # catch up on the days the server was off, for every account
-            game.settle(DB, uid, accounts.now(accounts.get(DB, uid)))
+            try:
+                game.settle(DB, uid, accounts.now(accounts.get(DB, uid)))
+            except Exception:   # one broken game must not keep the server (and everyone else) from starting
+                DB.rollback()
+                log.exception("could not catch up account id=%s, it is tried again on its next request", uid)
     if not uids:
         log.warning("no account yet and KW_PASSWORD is not set, nobody can log in")
     if not HA_TOKEN:

@@ -95,15 +95,48 @@ class TestBackup(unittest.TestCase):
         self.assertEqual([c["text"] for c in checklist], ["forms"])
         self.assertEqual(len(self.quests(self.anna)), 4)   # Anna's game is untouched
 
+    def with_settled_until(self, value):
+        """Anna's file with an edited last settled day (as a broken or crafted file might have it)."""
+        content = json.loads(self.export())
+        content["tables"]["player"][0]["settled_until"] = value
+        return json.dumps(content)
+
+    def test_file_that_breaks_the_game_is_refused_and_nothing_changes(self):
+        """The trial run in a copy catches what would only fail on the next request. "1900-01-01" would
+        catch up 45,000 days and keep the server busy for everyone."""
+        for value in ("no date", "1900-01-01"):
+            with self.assertRaises(game.GameError) as e:
+                self.import_(self.with_settled_until(value))
+            self.assertEqual(e.exception.key, "error.import_bad_file")
+            self.assertEqual(len(self.quests(self.anna)), 4)   # the real game is untouched
+
+    def test_huge_time_travel_in_a_test_file_is_refused(self):
+        content = json.loads(self.export())
+        content["account"] = {"test_account": 1, "time_offset": 10**12}   # minutes: far beyond year 9999
+        with self.assertRaises(game.GameError) as e:
+            self.import_(json.dumps(content))
+        self.assertEqual(e.exception.key, "error.import_bad_file")
+        self.assertFalse(accounts.get(self.db, self.anna)["test_account"])
+
+    def test_backup_older_than_the_limit_is_refused(self):
+        text = self.export()
+        self.now += timedelta(days=backup.IMPORT_MAX_AGE_DAYS)
+        self.import_(text)   # exactly at the limit: still fine
+        self.now += timedelta(days=1)
+        with self.assertRaises(game.GameError) as e:
+            self.import_(text)
+        self.assertEqual((e.exception.key, e.exception.params), ("error.import_too_old_backup",
+                                                                  {"days": backup.IMPORT_MAX_AGE_DAYS}))
+
     def test_edited_or_foreign_file_is_not_trusted(self):
         edited = self.export().replace('"gold": ', '"gold": 9')
-        self.assertFalse(backup.read(self.db, self.anna, KEY, edited)[1]["trusted"])
+        self.assertFalse(backup.read(self.db, self.anna, self.now, KEY, edited)[1]["trusted"])
         other_server = self.export(uid=self.ben, key=b"another server")
-        self.assertFalse(backup.read(self.db, self.ben, KEY, other_server)[1]["trusted"])
+        self.assertFalse(backup.read(self.db, self.ben, self.now, KEY, other_server)[1]["trusted"])
 
     def test_origin_tells_the_cases_apart(self):
         def where(text, uid=None):
-            return backup.read(self.db, uid or self.anna, KEY, text)[1]["origin"]
+            return backup.read(self.db, uid or self.anna, self.now, KEY, text)[1]["origin"]
         own = self.export()
         self.assertEqual(where(own), "own")
         self.assertEqual(where(own, self.ben), "other_account")
@@ -157,7 +190,7 @@ class TestBackup(unittest.TestCase):
         self.db.execute("UPDATE accounts SET test_account = 1 WHERE id = ?", (self.anna,))
         text = self.export()
         self.db.execute("UPDATE accounts SET test_account = 0 WHERE id = ?", (self.anna,))
-        facts = backup.read(self.db, self.anna, KEY, text)[1]
+        facts = backup.read(self.db, self.anna, self.now, KEY, text)[1]
         self.assertTrue(facts["trusted"] and facts["test"])
         self.import_(text)
         self.assertTrue(accounts.get(self.db, self.anna)["test_account"])
@@ -189,7 +222,7 @@ class TestBackup(unittest.TestCase):
         content["tables"]["moons"] = []
         content["kwesto"] = backup.FORMAT + 1
         text = json.dumps(content)
-        facts = backup.read(self.db, self.anna, KEY, text)[1]
+        facts = backup.read(self.db, self.anna, self.now, KEY, text)[1]
         self.assertTrue(facts["newer"])
         self.assertEqual(sorted(facts["unknown"]), ["item:laser_sword", "quests.color", "table:moons"])
         self.import_(text)
