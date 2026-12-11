@@ -278,6 +278,20 @@
     </form>
   </dialog>
 
+  <!-- Leaving a page with unsaved fields (leaveDrafts in app.js). The pressed button's value is the answer;
+       "Cancel" comes first, so it has the focus and a quick Enter never throws anything away. -->
+  <dialog id="unsaved">
+    <form method="dialog" class="card">
+      <h2 data-i18n="unsaved.title"></h2>
+      <p id="unsaved-text"></p>
+      <div class="row">
+        <button class="btn grey" value="" data-i18n="cancel"></button>
+        <button class="btn red" value="discard" data-i18n="unsaved.discard"></button>
+        <button class="btn" value="save" data-i18n="unsaved.save"></button>
+      </div>
+    </form>
+  </dialog>
+
   <!-- Own CSS (⚙): the two guides. People first; the AI one copies static/custom-css.md (app.js). -->
   <dialog id="css-guides">
     <form method="dialog" class="card">
