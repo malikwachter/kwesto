@@ -373,6 +373,7 @@ main { padding: 1rem; padding-bottom: 6rem; max-width: 640px; margin: 0 auto; }
 .quest.done .check { background: var(--green); color: var(--ink); }
 /* "Keep working on" daily: not off, but filled by the project's tasks. Dashed = fed from elsewhere. */
 .check.linked { border-style: dashed; }
+@keyframes sway { 0%, 100% { transform: translateX(-3px); } 50% { transform: translateX(3px); } }
 /* Habits: tapped good habit green, tapped bad habit red; the small ↶ button stays plain */
 .quest.tapped .check:not(.undo) { background: var(--green); color: var(--ink); }
 .quest.slipped .check:not(.undo) { background: var(--red); color: var(--light); }
@@ -594,6 +595,8 @@ dialog .card { display: grid; gap: .8rem; margin: 0; }
 @media (hover: hover) {
   .btn:not(:disabled):hover { filter: brightness(1.12); }
   .check:not(:disabled):hover { background: var(--panel); }
+  /* An open "keep working on" box shows where the click leads: a small arrow, gently swaying */
+  .quest:not(.done) .check.linked:hover::after { content: "→"; font-size: 1rem; animation: sway 1.4s ease-in-out infinite; }
   .slot:hover { border-color: var(--muted); }
   #tabs button:hover { color: var(--text); }
   .x:hover { color: var(--red); }
