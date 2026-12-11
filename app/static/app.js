@@ -1666,6 +1666,7 @@ function startCopy(q, values = null) {
   editId = null;
   copyMode = true;
   formItems = formItems.map(({ text }) => ({ text }));   // no ids: new items, not the original's
+  if (f.due.value && f.due.value < S.today) f.due.value = "";   // an overdue original: a new quest can't be due in the past
   const set = (el, key) => { el.dataset.i18n = key; el.textContent = t(key); };
   set($("#quest-form-title"), "copy.title");
   set($("#quest-form-ok"), "create");
