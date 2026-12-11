@@ -17,7 +17,7 @@
   --line: rgba(154, 160, 200, .22);   /* thin dividers */
   --dots: rgba(255, 255, 255, .05);   /* dotted page background */
   --backdrop: rgba(14, 16, 36, .8);   /* behind dialogs */
-  --backdrop-danger: rgba(60, 10, 10, .85);
+  --backdrop-danger: rgba(90, 15, 10, .8);   /* a bit red, so it differs from the normal veil */
   --rare: #2d3c6b;
   --epic: #45306b;
   --scene: #0b0d1f;      /* battle: around the arena, sky, ground */
@@ -247,21 +247,6 @@ html.calm *, html.calm *::before, html.calm *::after { animation: none !importan
 }
 .check-line:has(input:disabled) { opacity: .45; cursor: default; }   /* greyed out like a disabled button */
 input[type="checkbox"]:disabled { cursor: default; }
-
-/* Dropdown lists in pixel look. "base-select" lets CSS style the open list too.
-   Only newer Chromium knows it; other browsers skip this block and show their normal list. */
-@supports (appearance: base-select) {
-  select, ::picker(select) { appearance: base-select; }
-  select::picker-icon { color: var(--gold); }
-  ::picker(select) {
-    background: var(--panel); color: var(--text); border: var(--pixel) solid var(--border);
-    box-shadow: var(--shadow); padding: .2rem; max-height: 50dvh;
-  }
-  option { padding: .4rem .6rem; }
-  option::checkmark { display: none; }
-  option:hover, option:focus-visible { background: var(--panel-light); outline: none; }
-  option:checked { background: var(--green); color: var(--ink); font-weight: 700; }
-}
 
 /* Our own hint for wrong inputs (showHint() in app.js), instead of the browser's bubble */
 .hint {
@@ -496,7 +481,9 @@ main { padding: 1rem; padding-bottom: 6rem; max-width: 640px; margin: 0 auto; }
 .choice input:checked + span { background: var(--green); color: var(--ink); font-weight: 700; }
 .choice.small span { font-size: .75rem; padding: .35rem .1rem; }
 dialog { padding: 0; border: 0; background: none; width: min(420px, 94vw); color: var(--text); }
-dialog::backdrop { background: var(--backdrop); }
+/* The color after the comma is a fallback: older Chromium (before 122) passes no variables to
+   ::backdrop, so without it there would be no veil at all. */
+dialog::backdrop { background: var(--backdrop, rgba(14, 16, 36, .8)); }
 dialog .card { display: grid; gap: .8rem; margin: 0; }
 /* ask() popups: the color says how serious it is. info = green, warn = gold, danger = red */
 #ask.info .card { border-color: var(--green); }
@@ -504,7 +491,7 @@ dialog .card { display: grid; gap: .8rem; margin: 0; }
 #ask.warn .card { border-color: var(--gold); }
 #ask.danger .card { border-color: var(--red); box-shadow: 6px 6px 0 var(--red); }
 #ask.danger h2 { color: var(--red); }
-#ask.danger::backdrop { background: var(--backdrop-danger); }
+#ask.danger::backdrop { background: var(--backdrop-danger, rgba(90, 15, 10, .8)); }
 #ask-extra { width: 100%; margin-bottom: .6rem; }   /* its own line above Cancel/OK, so it can't be hit by mistake */
 #ask-text { white-space: pre-line; }   /* a question with several parts: one paragraph each (\n in the text) */
 
