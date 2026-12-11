@@ -304,6 +304,7 @@ a.btn { display: inline-block; text-decoration: none; text-align: center; }   /*
 .dev-tools.spread { justify-content: space-between; }   /* first button on the left, the last one on the right */
 .btn:disabled { opacity: .45; cursor: default; }
 .row { display: flex; gap: .6rem; flex-wrap: wrap; align-items: center; }
+#pause-form { align-items: stretch; }   /* the button as tall as the date field beside it */
 .row > .btn { flex: 1; }
 
 /* Header with stats */
