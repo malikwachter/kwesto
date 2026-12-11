@@ -419,7 +419,7 @@ main { padding: 1rem; padding-bottom: 6rem; max-width: 640px; margin: 0 auto; }
 .note-line { display: flex; align-items: center; gap: .5rem; }
 .note-line > .meta { flex: 1; }
 /* The note popup: wider than the other dialogs when there is room, a long note reads better that way. pre-wrap keeps its line breaks, anywhere breaks long links. */
-#note-dialog { width: min(760px, 94vw); }
+#note-dialog { width: min(1100px, 94vw); }
 /* Only the text scrolls: title on top, close button in its own box at the bottom stay put.
    minmax(0, 1fr) lets the middle row shrink below its content, otherwise it would never scroll. */
 #note-dialog .card { grid-template-rows: auto minmax(0, 1fr) auto; overflow: hidden; }
@@ -445,7 +445,8 @@ main { padding: 1rem; padding-bottom: 6rem; max-width: 640px; margin: 0 auto; }
 #note-text pre code { padding: 0; }
 #note-text .md-table { overflow-x: auto; }   /* a wide table scrolls sideways instead of breaking the popup */
 #note-text table { border-collapse: collapse; white-space: normal; }
-#note-text th, #note-text td { border: 1px solid var(--border); padding: .25rem .5rem; text-align: left; vertical-align: top; }
+/* overflow-wrap normal: words stay whole ("Hardcore", not "Hard|core"), the table scrolls instead */
+#note-text th, #note-text td { overflow-wrap: normal; border: 1px solid var(--border); padding: .25rem .5rem; text-align: left; vertical-align: top; }
 #note-text th { color: var(--gold); background: var(--panel); }
 /* The note field: drag the corner to make it bigger, the form follows (app.js). 2.5rem = the form's frame. */
 #quest-form textarea[name=note] { resize: both; max-width: calc(94vw - 2.5rem); min-height: 5rem; }
