@@ -70,6 +70,51 @@
     </form>
   </dialog>
 
+  <!-- A quest's note, opened with the 📝 button on its card. Changed in the edit form. -->
+  <dialog id="note-dialog">
+    <form method="dialog" class="card">
+      <h2 id="note-title"></h2>
+      <div id="note-text"></div>
+      <div class="row">
+        <button type="button" class="btn grey" data-action="close-note" data-i18n="close"></button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- A finished project from the chronicle's archive: read only, nothing to tick or change. -->
+  <dialog id="archive-dialog">
+    <form method="dialog" class="card">
+      <h2 id="archive-title"></h2>
+      <div id="archive-body"></div>
+      <div class="row">
+        <button type="button" class="btn grey" data-action="close-archive" data-i18n="close"></button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- The week preview: what comes in the next 7 days (filled from /api/week). -->
+  <dialog id="week-dialog">
+    <form method="dialog" class="card">
+      <h2 data-i18n="week.title"></h2>
+      <div id="week-body"></div>
+      <div class="row">
+        <button type="button" class="btn grey" data-action="close-week" data-i18n="close"></button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Search through the active quests (titles and notes). A hit leads to its quest in the list. -->
+  <dialog id="search-dialog">
+    <form method="dialog" class="card">
+      <h2 data-i18n="search.title"></h2>
+      <input id="search-input" type="search" maxlength="100" autocomplete="off" data-i18n-placeholder="search.placeholder">
+      <div id="search-results"></div>
+      <div class="row">
+        <button type="button" class="btn grey" data-action="close-search" data-i18n="close"></button>
+      </div>
+    </form>
+  </dialog>
+
   <!-- New quest -->
   <dialog id="new-quest">
     <form id="quest-form" method="dialog" class="card">
@@ -84,6 +129,7 @@
         <label><input type="radio" name="kind" value="daily" checked><span data-i18n="kind.daily"></span></label>
         <label><input type="radio" name="kind" value="todo"><span data-i18n="kind.todo"></span></label>
         <label><input type="radio" name="kind" value="habit"><span data-i18n="kind.habit"></span></label>
+        <label><input type="radio" name="kind" value="project"><span data-i18n="kind.project"></span></label>
       </div>
       <!-- Habits only: good ones pay when tapped, bad ones attack in the evening battle. -->
       <div class="choice" id="habit-fields" hidden>
@@ -131,7 +177,36 @@
         <p class="muted" data-i18n="new.starts_hint"></p>
         </div>
       </div>
+      <!-- Editing an open to-do or task: move it into a project, to another one or out (game.move_quest). -->
+      <label id="move-field" hidden><span data-i18n="new.project"></span> <select name="move"></select></label>
       <label id="due-field" hidden><span data-i18n="new.due"></span> <input type="date" name="due"></label>
+      <label id="milestones-field" hidden><span data-i18n="new.milestones"></span>
+        <input type="number" name="milestones" min="1" max="12" value="1"></label>
+      <!-- Projects only: moving the deadline later costs (game.set_deadline), so say it before it happens. -->
+      <p class="muted" id="deadline-hint" data-i18n="project.deadline_hint" hidden></p>
+      <!-- Only with an hourglass in the inventory and a deadline to move (game.use_hourglass). -->
+      <label class="check-line" id="hourglass-field" hidden><input type="checkbox" name="hourglass">
+        <span data-i18n="project.hourglass"></span></label>
+      <!-- Every quest may carry a note in Markdown (markdown.js). It changes right away and does nothing in the game.
+           The buttons write the Markdown into the field (mdTool); the labels show what they do, the tooltips say it. -->
+      <h3 data-i18n="new.note"></h3>
+      <div class="md-bar">
+        <button type="button" data-action="md" data-md="bold" data-i18n-title="md.bold"><b>B</b></button>
+        <button type="button" data-action="md" data-md="italic" data-i18n-title="md.italic"><i>I</i></button>
+        <button type="button" data-action="md" data-md="strike" data-i18n-title="md.strike"><s>S</s></button>
+        <button type="button" data-action="md" data-md="h1" data-i18n-title="md.h1">H1</button>
+        <button type="button" data-action="md" data-md="h2" data-i18n-title="md.h2">H2</button>
+        <button type="button" data-action="md" data-md="h3" data-i18n-title="md.h3">H3</button>
+        <button type="button" data-action="md" data-md="link" data-i18n-title="md.link">🔗</button>
+        <button type="button" data-action="md" data-md="list" data-i18n-title="md.list">•</button>
+        <button type="button" data-action="md" data-md="numbered" data-i18n-title="md.numbered">1.</button>
+        <button type="button" data-action="md" data-md="task" data-i18n-title="md.task">☐</button>
+        <button type="button" data-action="md" data-md="quote" data-i18n-title="md.quote">❝</button>
+        <button type="button" data-action="md" data-md="code" data-i18n-title="md.code">&lt;/&gt;</button>
+        <button type="button" data-action="md" data-md="table" data-i18n-title="md.table">▦</button>
+        <button type="button" data-action="md" data-md="rule" data-i18n-title="md.rule">―</button>
+      </div>
+      <textarea name="note" rows="4" maxlength="2000" spellcheck="true"></textarea>
       <div id="checklist-fields">
         <h3 data-i18n="new.checklist"></h3>
         <!-- The items are drawn by app.js (drawChecklistEdit). -->
@@ -182,6 +257,7 @@
   <script src="/i18n.js"></script>
   <script src="/sprites.js"></script>
   <script src="/battle.js"></script>
+  <script src="/markdown.js"></script>
   <script src="/app.js"></script>
 </body>
 </html>

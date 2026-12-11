@@ -54,6 +54,34 @@ A good habit can get **one plan**: a daily with its own rhythm (e.g. "read on Mo
 - No streak of its own: it shows the habit's streak. Title and weight also come from the habit; only the rhythm is the plan's own.
 - Deleting the habit deletes its plan. A deleted plan still counts today, so a new one is possible from tomorrow. Bad habits get no plan.
 
+### Projects
+
+A project is a long-term goal made of to-dos ("tasks"). In the list it is one card with its progress; a tap opens its own view with all tasks.
+
+- **Tasks are plain to-dos:** they pay when checked and fill the battle budget. They have no due date of their own (the project's deadline counts, no double punishment) and can be deleted freely.
+- **Weight ★–★★★ of the project:** decides how strong its attacks are. The tasks' weights decide their pay.
+- **Deadline (optional):** on the deadline day **one attack per missing task, at most 3**; after it **one attack a day** until the project is done or deleted. A deadline on a pause day moves to the next day without a pause. Without a deadline a project never attacks.
+  - A project's attacks (deadline, milestones) **don't count for the profile streak 🔥**, like a missed weekly goal: the boss punishes them already. Its done tasks count as usual.
+- **Milestones (1–12, with a deadline):** the time from creating the project (or from setting a later deadline) to the deadline is split into N equal parts. At the end of part k, **k/N of the tasks** must be done (counted by number, rounded down, adding up: what is missing carries over). One attack per missing task, at most 3. N = 1 means only the deadline. A milestone on a pause day moves to the next day without a pause; milestones on the same day merge.
+  - **The goal of a section** counts every task it had: a new task raises it at once, a deleted one still counts until the next section starts, **at most 7 days** after deleting. Nothing open any more = goal met.
+- **Finished** = at least one task and every task done (deleting the last open task counts too). The project cannot be checked off itself.
+  - **Bonus:** half of what all its tasks paid, once more, times the deadline factor (below). No item drop.
+  - **Critical hit:** one extra strike right after your first attack in the next battle (on a day with completed quests): the highest damage of a turn × (1.2 + 0.02 per weight point of the done tasks + 0.05 per active day), at most × 3. Active day = a day on which a task of the project was done. **Only from 3 active days on**, and only once per project.
+  - The finish is written into the chronicle (with the bonus), and so is every move of the deadline that costs a delay penalty, every critical hit (with its damage) and, at the day change, every milestone: reached (only if at least one task was due) or missed (with the missing tasks). A missed deadline is noted once, not every day after it.
+  - Taking the last tick back on the same day (or adding a new task) opens the project again and takes the bonus back (and its chronicle entry). Once the day is closed, the project is final: no new tasks, no ticks taken back, and it disappears from the list the next day. It stays in the **archive** of the chronicle (📜).
+- **Deadline factor** = 1 + early boost − delay penalty, never below 0:
+  - **Early boost:** finished before the deadline: + the share of the time that was still left (20 % left = +20 %), **at most +50 %**. Measured against the earliest deadline; only if the project had its deadline from the start. Without a deadline at the end, no boost.
+  - **Delay penalty:** −5 % for every overdue day, and −5 % / −10 % / −25 % for moving the deadline later or choosing fewer milestones (more than 30 / more than 7 / 7 or fewer days before the **next check**, a milestone or the deadline). Removing the deadline counts as moving it later. Within 7 days of the next check it also costs **one attack** that night. Adds up, at most 100 %.
+  - Moving the deadline earlier or adding milestones is free. Deadline and milestones change right away, the weight from tomorrow on.
+  - **Hourglass ⌛ (only found, rare):** tick "Use an hourglass" when editing a project to move its deadline **up to 7 days later without delay penalty and without the extra attack**. One hourglass per move (it is used up). Only for an existing deadline, with at least as many milestones, not on a check day (a milestone or the deadline: tonight's attacks stay) and not after the deadline. Noted in the chronicle. It is only found while an open project has a deadline (otherwise it would be a find without use).
+- **Keep working on it daily (🔁 in the project's view):** one daily per project with its own rhythm, "Keep working on: project". It **ticks itself** on a day you tick any task or checklist item of the project (also one made that day) and opens again if you take everything back; it cannot be ticked by hand. After "close day" a tick no longer counts for it.
+  - Title and weight come from the project, the streak is its own. It pays **only its streak bonus** (the task already pays its reward).
+  - In the battle it counts like a daily (missed = attack, done = hit); the first task done that day adds no second hit. It counts for the profile streak 🔥.
+  - It ends with its project (from the day after it was finished) and is deleted with it. A deleted one still counts today, so a new one is possible from tomorrow.
+  - It does not make the boss stronger (it only takes the place of a task's hit) and adds no stars on the activity map (the task counts already). An ended one leaves the statistics' streak list.
+- **Moving (field "Project" when editing):** an open to-do goes into a project, a task into another project or out of it. It is a copy plus deleting the original, so the rules of deleting hold: the original still counts today (an overdue to-do still attacks tonight) and in its old project's section for up to 7 days. Title, weight, note and checklist come along; ticks from today stay behind (one tick must not keep two projects' dailies going), and so does a to-do's due date (the project sets the pace). A planned weight change keeps its date. Done to-dos and tasks cannot be moved. Moving into a project finished today opens it again, like a new task. The moved one counts as created on the day it was moved (also in the archive), so it never counts twice.
+- **Deleting a project** deletes its tasks and its daily. As with every quest, everything still counts on the day of deleting. With a deadline it is also **settled pro rata** that day: the goal as of the deleting day (a quarter of the time = a quarter of the tasks, rounded down), one attack per missing task, at most 3.
+
 ### Rhythm of dailies
 
 Buttons for the usual cases, behind them is an expression like for cron jobs (only about days):
@@ -72,6 +100,9 @@ Not possible (like cron): "every 3 days across month boundaries". `*/3` starts c
 - Deleted quests still count on the day they are deleted, so you cannot quickly click away everything open in the evening.
 - Editing a quest (tap the quest card; deleting is in there too): the title changes right away. Weight, rhythm and due date only count **from tomorrow**, so today's battle stays as it was planned (no lighter weight, no rhythm that skips today, no pushing an overdue to-do away tonight). The list shows "from tomorrow: …" until then. Setting a value back cancels the change. The kind (daily/to-do/habit, and good/bad) and the start date cannot be changed; a daily keeps its streak.
 - Checklist (optional, in the new/edit form, at most 30 items): the clipboard in the quest row shows the progress and opens the list for ticking. Items give no XP of their own. Ticking the last item completes the quest; taking an item back opens the quest again. Completing the quest with items still open asks first and then ticks them all; taking the quest back leaves the items ticked. Dailies start every day with a fresh list, to-dos keep their ticks. Adding or deleting items counts right away (the battle only looks at the quest itself).
+- Note (optional, in the new/edit form): free text in Markdown for links and details, on every quest including projects, their tasks and plans (each has its own). The buttons above the field write headings, bold, italic, struck text, links, lists, task lists, quotes, code and lines (Ctrl+B, Ctrl+I, Ctrl+K work too); drag the field's corner and the form grows with it. The 📝 button on the card (next to the clipboard) opens the note, shown formatted; its bar shows how much of the allowed length is used. Only links starting with http:// or https:// can be clicked. A note does nothing in the game and changes right away.
+- **Search** (🔍 below the boss): looks through the titles and notes of all active quests, upper and lower case alike: dailies (also when not due today), to-dos (also the ones done today), projects and their tasks, habits. What is only in the archive is not found. Tapping a hit leads to it: a project or a project's task opens the project, anything else blinks in the list (a folded done list opens). The search only reads, nothing can be ticked in it.
+- **Week preview** (📅 below the boss): the next 7 days from tomorrow on, as planned today. Per day: project milestones and deadlines (with the goal and the tasks done so far), to-do deadlines, weekly goals settled that day (days tapped so far), and how many dailies are due (unfold for their titles). Changes that count from tomorrow (rhythm, due date, weekly goal) are already in it; a pause day shows as a pause, and a deadline on it moves to the next day. It foretells no attacks: which tasks will be missing changes every day.
 
 ## Game day and daily battle
 
@@ -129,10 +160,11 @@ With the **x-ray glasses** on your pet, it predicts before **every** boss attack
 - After an **item** turn the pet watched you, not the boss: no prediction. A **sad** pet forgets the glasses 70 % of the time. The bubble says why.
 - The boss always **opens with the least important quest**: lowest streak (0 first), then the lightest. So the free first prediction does not make it too easy.
 - The prediction is decided once; reloading the page does not change it.
+- A quest that attacks several times (a project, a bad habit) is named only once among the candidates.
 
 ## Boss
 
-- Every boss stays for **7 days**. Its HP depends on your dailies and your level: with about 75 % completion you beat it.
+- Every boss stays for **7 days**. Its HP depends on your dailies and your level: with about 75 % completion you beat it. A habit's plan counts with the habit's weight.
 - **Victory:** +60 XP, +40 gold, one find (rather rare/epic). Remaining attacks that day are dropped. The next boss comes the next day. Good weeks therefore bring more loot.
 - Not defeated after 7 days: it **flees without loot**.
 
@@ -160,7 +192,7 @@ With the **x-ray glasses** on your pet, it predicts before **every** boss attack
 
 ## Streak, levels, finds
 
-- **Streak (🔥, your profile):** +1 for every day on which you did at least **35 % of the due quests** (counted, rounded up, at least 1; e.g. 1 of 1, 2 of 3, 4 of 10). Below that it breaks, and dying resets it too. Pause days and days with nothing due and nothing done do not count. The header shows today's progress (e.g. `🔥 5 · 0/1`, ✓ once it counts).
+- **Streak (🔥, your profile):** +1 for every day on which you did at least **35 % of the due quests** (counted, rounded up, at least 1; e.g. 1 of 1, 2 of 3, 4 of 10). Below that it breaks, and dying resets it too. Pause days and days with nothing due and nothing done do not count. Habits and a project's attacks are left out. The header shows today's progress (e.g. `🔥 5 · 0/1`, ✓ once it counts).
   - **When:** whether the 35 % were reached is fixed once per day, when the day is settled ("Close day" or 4:00, whichever comes first; a closed day is never checked again). The streak itself changes at the **end of that day's battle**.
   - **Beating the boss** in that battle counts like a fulfilled day, even below 35 %.
 - **Joker:** equip it. After a battle below 35 % that you survive, it is used up automatically and the streak holds. If you die, the streak is gone anyway and the joker stays. With a streak of 0 it is never used. Only one joker is at the ready.
@@ -169,12 +201,20 @@ With the **x-ray glasses** on your pet, it predicts before **every** boss attack
 - **Level up:** full HP. Only a **new highest level** gives a find, so dying and re-leveling does not pay off.
 - **Finds** at streaks of 3, 7, 14, 21, 30, 50, 75, 100, 150, 200 and 365 days.
 - A day without a missed quest heals 10 HP.
-- Jokers, half shields, jesters and x-ray glasses are **only found**, never sold in the shop.
+- Jokers, half shields, jesters, hourglasses and x-ray glasses are **only found**, never sold in the shop.
 
 ## Pause (sick, holiday)
 
+- Set in the settings (⚙, group "Game").
 - Can only be set **from tomorrow on**, never for today or in hindsight, at most 30 days in advance.
 - There is no battle on pause days. The streak stays where it is.
+
+## Chronicle and archive (📜)
+
+- **Chronicle:** the latest 30 events (level up, finds, battles, projects, purchases …), newest first.
+- **Archive:** what left the quest list, **read only**, newest first: the last 15 finished projects and the last 15 done to-dos (older ones stay saved, they are just not shown). A done to-do or project leaves the list the day after; from then on it is final, so it lands in the archive then (not on the day itself). Nothing can be ticked or changed there.
+  - **Finished projects** (deleted ones too: they were finished) with the day, bonus, critical hit factor, delay penalty, active days and number of tasks. Tap one to see its note and its done tasks (listed like the to-do archive).
+  - **To-do archive:** done to-dos outside projects, with weight, the day they were created and done and, with a due date, how many days early or late. Deleted to-dos are not in it (deleting means throwing away).
 
 ## Shop
 
@@ -209,12 +249,12 @@ With the **x-ray glasses** on your pet, it predicts before **every** boss attack
 The page only shows, it changes nothing in the game.
 
 - **Activity map:** the last 53 weeks like on GitHub, one square per day (the first day of the week at the top). The shade counts stars: a done daily or to-do with its weight (★ = 1 to ★★★ = 3), a good habit with its weight for at most 3 taps a day (like its reward). Bad habits never count. A habit's plan counts once, as the tap it is. The four shades are cut at the quarters of your own active days, so a small and a big quest list both show colour. Pause days are striped, today has a gold frame.
-- **Totals:** done in total (dailies, to-dos, good habit taps), quests ever created (deleted ones too), bosses defeated and fled.
+- **Totals:** done in total (dailies, to-dos, good habit taps), quests ever created (deleted ones too), projects finished, bosses defeated and fled. A "keep working on" daily is not counted as a done daily: its task counts already as a to-do.
 - **Streaks and lives:** your streak now and best, the longest streaks in three separate lists (dailies, good habits, and bad habits with their clean streak ✨ like in the quest list), how long you have been alive (since the start or the last death), your longest life and the number of deaths.
 - **Look back:** the last 7 days, 30 days, 6 months or year, up to **yesterday** (today is not settled yet). Shows the share of due quests done (weighted, pause days left out), stars, active days, bosses defeated, deaths, items found, your best day and your **nemesis**: the quest that attacked you most often in those battles (counted per quest, so a renamed quest stays one). Arrows compare with the same number of days before, but only once that span lies completely after your first game day: empty days before you started are no "bad week".
 - **Rhythm:** one bar per week for the last 52 weeks (share done; a week without settled days stays empty instead of 0 %) and the share done per weekday. The best weekday is only named among weekdays with at least 3 settled days, so one lucky Monday does not win. Bad habits have no extra "clean streak" here: their own streak already counts the clean days.
 - **Logbooks:** every boss you met and every item you found, with the day of the first find. Used-up potions stay in. Not yet found: a black silhouette and "???", only the count ("3 / 5") gives away how many there are. Games from before the logbooks got them filled in from the chronicle, the bosses and the inventory; potions bought and used up before that are missing.
-- **Leaderboard:** all accounts with level, streak, best streak, bosses defeated and the share of due quests done in the last 30 days (pause days left out). Only names and numbers, never quests. Test accounts are never on it (also after their role changed back). Accounts that moved here from another server (✈) count from their import day (see Backup). Everyone can hide themselves in the settings. Tap a column title to sort by it.
+- **Leaderboard:** all accounts with level, streak, best streak, bosses defeated, projects finished (counted the day after, once final; a moved account only those finished after its import day) and the share of due quests done in the last 30 days (pause days left out). Only names and numbers, never quests. Test accounts are never on it (also after their role changed back). Accounts that moved here from another server (✈) count from their import day (see Backup). Everyone can hide themselves in the settings. Tap a column title to sort by it.
 
 ## Settings
 
@@ -241,6 +281,7 @@ The page only shows, it changes nothing in the game.
 - **Ask before deleting a quest** can be switched off. Deleting an account always asks.
 - **Order** of the quest lists: important first (the default, then older first), oldest first, or A–Z. Only the display changes.
 - **New quests start as** light, normal (the default) or important. Only the form's first choice, every quest can still get any weight.
+- **Milestones of new projects** (1–12, default 1): likewise only the form's first value.
 - **Own CSS:** your own style rules (up to 20 000 characters), saved in your account and put on after a tap on "Save CSS". A switch turns them off without losing them. They only change how the app looks for you, never the game, and never the login page. Page broken by a rule? Open the address with **#nocss** at the end, then fix or switch off the CSS. Comes along in a backup with settings. "Guides" next to "Save CSS" offers two: a guide for people who write CSS themselves, and a prompt for an AI (copied: paste it into an AI chat and add your wish).
 - The settings page is sorted into groups, what you change most often first: display (looks, language), game (rules, clock), account (login, backup, deleting the account), for tinkerers (own CSS, Home Assistant), testing & admin.
 
@@ -249,9 +290,10 @@ The page only shows, it changes nothing in the game.
 - **Export** your own game as a file: the game only, or game + settings. Never in it: password, Home Assistant token, login keys, the account name.
 - **Import** replaces your whole game with the file's and asks for your password. Before that the app shows the backup's date and anything unusual.
 - **Days since the backup count:** they are settled as usual on the next visit, with the quests of the backup. A backup can't bring back a lost fight or a death.
-- **Signature:** the server signs every file (HMAC) for the account that exported it. Importing is always allowed. A changed file, a file from another server or from another account comes along in full, but the server can't check it, so **the leaderboard counts for you only from the import day on** (rate, streaks and bosses from that day, level as levels gained since; a ✈ next to your name says so). A made-up past is worth nothing there, and an honest move to another server needs no test badge. Such a file can't bring days or bosses dated after the import, nor dev mode time travel. A test account's file stays a test account's file. Importing your own file on the same server changes nothing on the leaderboard. Before importing, the app says which case it is: your own unchanged file, changed, from another account on this server, or from another server (every file carries a short public mark of its server for this; older files without it can only say "changed or from another server").
+- **Signature:** the server signs every file (HMAC) for the account that exported it. Importing is always allowed. A changed file, a file from another server or from another account comes along in full, but the server can't check it, so **the leaderboard counts for you only from the import day on** (rate, streaks and bosses from that day, projects finished after it, level as levels gained since; a ✈ next to your name says so). A made-up past is worth nothing there, and an honest move to another server needs no test badge. Such a file can't bring days or bosses dated after the import, nor dev mode time travel. A test account's file stays a test account's file. Importing your own file on the same server changes nothing on the leaderboard. Before importing, the app says which case it is: your own unchanged file, changed, from another account on this server, or from another server (every file carries a short public mark of its server for this; older files without it can only say "changed or from another server").
 - **Settings** from a file go through the usual rules: difficulty from tomorrow, week start from next week, day change and time zone when the game day allows. A setting this server can't take (e.g. an unknown time zone) stays as it was, and a message names it.
-- **Other versions:** every file carries a format number. Things this server doesn't know (items, bosses, pets, tables or fields from another version) are listed before the import and skipped; everything else is taken. Files older than the oldest format the server can still read are refused.
+- **Other versions:** every file carries a format number. Things this server doesn't know (items, bosses, pets, tables or fields from another version) are listed before the import and skipped; everything else is taken. Titles, notes, checklist items and rewards are cleaned like typed ones and cut to this version's length limits. Files older than the oldest format the server can still read are refused.
+- **Age and trial run:** backups older than 400 days are refused (every day in between would be caught up). Before your game is replaced, the server imports the file into a copy and catches up the days there; if that fails, the file is refused and your game stays as it was.
 
 ## Input limits
 
@@ -261,6 +303,7 @@ Every text is checked by the server, whatever the browser does. Too long is refu
 |---|---|
 | Quest title | 100 characters |
 | Checklist item | 80 characters (30 items) |
+| Quest note | 2000 characters, line breaks and spaces kept (tab = 4 spaces) |
 | Reward | 60 characters, price 1 to 100,000 gold |
 | Pet name | 30 characters |
 | Account name | 30 characters, only `A-Z a-z 0-9 _ . -` (no look-alike letters from other alphabets) |

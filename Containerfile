@@ -2,6 +2,9 @@
 #   podman build -t localhost/kwesto:latest .
 # Base: the official Python image, slim variant. No further packages needed.
 FROM docker.io/library/python:3.14-slim
+# Links the image on ghcr.io to the repository and names the license
+LABEL org.opencontainers.image.source="https://github.com/malikwachter/kwesto" \
+      org.opencontainers.image.licenses="AGPL-3.0-or-later"
 
 WORKDIR /app
 COPY app/ /app/

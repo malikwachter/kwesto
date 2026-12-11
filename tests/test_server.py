@@ -59,9 +59,10 @@ class TestServer(unittest.TestCase):
         type(self).cookie = headers["Set-Cookie"].split(";")[0]
 
     def test_1_locked_without_login(self):
-        status, body, _ = self.request("/api/state")
-        self.assertEqual(status, 401)
-        self.assertEqual(json.loads(body)["error"], "error.login_required")
+        for path in ("/api/state", "/api/archive", "/api/archive/1"):
+            status, body, _ = self.request(path)
+            self.assertEqual(status, 401, path)
+            self.assertEqual(json.loads(body)["error"], "error.login_required")
 
     def test_1_security_headers_everywhere(self):
         for path in ("/", "/app.js", "/api/state"):   # page, file and API error alike
@@ -83,6 +84,23 @@ class TestServer(unittest.TestCase):
         status, body, _ = self.request("/api/battle/turn", {"action": "attack", "quality": 1})
         self.assertTrue(json.loads(body)["over"], body)
 
+    def test_2_edit_moves_a_todo_into_a_project(self):
+        self.log_in()
+        new = lambda data: json.loads(self.request("/api/quests", data)[1])["id"]
+        pid = new({"title": "Garden", "kind": "project"})
+        todo = new({"title": "Buy seeds", "kind": "todo"})
+        status, body, _ = self.request(f"/api/quests/{todo}/edit", {"title": "Buy seeds", "weight": 2, "project_id": pid})
+        self.assertEqual(status, 200, body)
+        moved = json.loads(body)["id"]
+        quests = {q["id"]: q for q in json.loads(self.request("/api/state")[1])["quests"]}
+        self.assertEqual(quests[moved]["project_id"], pid)
+        self.assertNotIn(todo, quests)
+        # A move that fails leaves the edit undone too (all or nothing)
+        status, body, _ = self.request(f"/api/quests/{moved}/edit", {"title": "Renamed", "weight": 2, "project_id": 999999})
+        self.assertEqual((status, json.loads(body)["error"]), (400, "error.project_not_found"))
+        quests = {q["id"]: q for q in json.loads(self.request("/api/state")[1])["quests"]}
+        self.assertEqual(quests[moved]["title"], "Buy seeds")
+
     def test_3_errors_are_keys(self):
         self.log_in()
         status, body, _ = self.request("/api/quests", {"title": "", "kind": "todo"})
@@ -97,6 +115,11 @@ class TestServer(unittest.TestCase):
         status, body, _ = self.request("/api/ha/quest", {"title": "Hang up laundry", "kind": "todo"}, ha)
         self.assertEqual(status, 200, body)
         self.assertEqual(self.request("/api/ha/complete", {"title": "hang up LAUNDRY"}, ha)[0], 200)
+        # A task into a project, found by its title (HA knows no ids)
+        self.assertEqual(self.request("/api/ha/quest", {"title": "Garden", "kind": "project"}, ha)[0], 200)
+        status, body, _ = self.request("/api/ha/quest", {"title": "Cut hedge", "project": "garden"}, ha)
+        self.assertEqual(status, 200, body)
+        self.assertEqual(self.request("/api/ha/quest", {"title": "X", "project": "Nope"}, ha)[0], 400)
         status, body, _ = self.request("/api/ha/status", headers=ha)
         self.assertIn("streak", json.loads(body))
 
@@ -226,6 +249,8 @@ class TestServer(unittest.TestCase):
         self.assertEqual((status, json.loads(body)["error"]), (401, "error.wrong_password"))
         type(self).cookie = "kw_session=1.9999999999.forged"
         self.assertEqual(self.request("/api/state")[0], 401)
+        # A cookie with "ä" is simply not a login (compare_digest refuses such strings with a TypeError)
+        self.assertIsNone(server.session_account(server.DB, "1.ä.9999999999.ä"))
 
     def test_9_failed_action_leaves_nothing_behind(self):
         # The quest row is written before the checklist is checked. Without the rollback the

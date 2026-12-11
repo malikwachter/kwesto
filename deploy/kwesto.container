@@ -6,24 +6,27 @@ After=network-online.target
 
 [Container]
 ContainerName=kwesto
-Image=localhost/kwesto:latest
-# Reachability: uncomment one of the two lines.
-# a) The reverse proxy runs in the same Podman network (adjust the name):
+# The released image. Built it yourself instead? Use Image=localhost/kwesto:latest and drop AutoUpdate.
+Image=ghcr.io/malikwachter/kwesto:latest
+# `podman auto-update` (or its systemd timer) pulls new releases and restarts the container
+AutoUpdate=registry
+# Reachability: keep one of the two.
+# a) Publish the port locally only, the reverse proxy runs directly on the host:
+PublishPort=127.0.0.1:8080:8080
+# b) The reverse proxy runs in the same Podman network (adjust the name), then drop PublishPort:
 #Network=proxy.network
-# b) Publish the port locally only, the reverse proxy runs directly on the host:
-#PublishPort=127.0.0.1:8080:8080
 # Container user 1000 = your user on the host, files in data/ belong to you
 UserNS=keep-id
 Volume=%h/.local/share/kwesto/data:/data:Z
 # Take the time zone from the host (important for the day change at 4:00)
 Volume=/etc/localtime:/etc/localtime:ro
 Secret=kwesto_password,type=env,target=KW_PASSWORD
-Secret=kwesto_ha_token,type=env,target=KW_HA_TOKEN
+# Optional shared Home Assistant token (each account can also make its own in the settings):
+#Secret=kwesto_ha_token,type=env,target=KW_HA_TOKEN
 # Behind a reverse proxy: take the client address for the log from X-Forwarded-For
 Environment=KW_TRUST_PROXY=1
 HealthCmd=python3 -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health')"
 HealthInterval=5m
-# No AutoUpdate: the image is built locally from the source code.
 
 [Service]
 Restart=always

@@ -1,0 +1,69 @@
+# Development
+
+No packages, no build step: Python standard library on the server, plain HTML/CSS/JS in the browser.
+
+## Run it locally
+
+```bash
+KW_PASSWORD=test KW_COOKIE_SECURE=0 python3 app/server.py
+```
+
+Open http://localhost:8080, name `admin`, password `test`. The data ends up in `data/` (delete it to start over).
+Tip: press "Close day" in the app and a battle starts right away.
+
+Tests and lint (both also run on GitHub for every push):
+
+```bash
+python3 -m unittest discover tests
+deno lint --rules-exclude=no-unused-vars,no-undef,no-window app/static/*.js
+```
+
+## How it fits together
+
+```
+Phone/browser ──► app.js ──fetch──► server.py ──► game.py ──► SQLite (data/kwesto.db)
+Home Assistant ──token──► /api/ha/… ─┘
+```
+
+The server never sends finished sentences, only keys plus values (e.g. `msg.level_up` with `{"level": 3}`).
+The browser looks the key up in `app/static/i18n.js`, so a new item, boss or message needs an entry there too.
+
+## Files
+
+| File | What's inside | Change it for … |
+|---|---|---|
+| `app/items.py` | all items, bosses, pets, drop chances | new items, bosses, values |
+| `app/game.py` | **all game rules**; tuning knobs at the top | difficulty, new mechanics |
+| `app/db.py` | database tables (SQLite), upgrades of older databases | new columns/tables |
+| `app/accounts.py` | accounts, roles, password hashes, settings | roles, account rules |
+| `app/backup.py` | export and import of one account's game (signed file) | what a backup holds, file format |
+| `app/rhythm.py` | cron-style rhythm of dailies | new kinds of rhythm |
+| `app/server.py` | web server, login, list of all API addresses (`ROUTES`, with who may call them) | new API addresses |
+| `app/static/i18n.js` | **all visible texts**, one block per language | wording, new languages |
+| `app/static/app.js` | interface: quests, hero, shop, chronicle, settings | look and controls |
+| `app/static/markdown.js` | small Markdown reader for quest notes (escapes first, only http(s) links) and the toolbar above the note field | new Markdown features, toolbar buttons |
+| `app/static/battle.js` | battle screen and slider | battle feel, animations |
+| `app/static/sprites.js` | pixel images as text | draw your own monsters |
+| `app/static/style.css` | colors (at the top in `:root`, one block per color scheme) and layout | look, new color schemes |
+| `app/static/theme.js` | puts on colors, text size and the own CSS before the page is drawn (no flash) | – |
+| `app/static/custom-css.*` | guides to the page's CSS: AI prompt (`.md`), page for people (`.html`, `.de.html`) | after renaming classes or variables, in all three (`test_custom_css_doc.py` notices) |
+| `app/static/sw.js` | service worker (offline, installable) | bump `VERSION` after changes |
+| `tests/` | automated tests (`test_i18n.py` checks that every language has every text) | new tests for new rules |
+| `tools/icons.py` | creates the app icons | change the icon |
+| `Containerfile`, `deploy/` | container image, Quadlet and compose file | deployment |
+| `.github/workflows/` | tests on every push, release on every version tag | CI and releases |
+
+## Security and log
+
+- Every answer carries a Content-Security-Policy (only scripts from this server, no embedding in foreign pages). Game data is sent with `Cache-Control: no-store`.
+- POST requests from a browser must come from the app itself (`Origin` = `Host`).
+- After 5 wrong passwords in a row a name is locked for 5 minutes.
+- The log has one line per event: logins, failed and locked logins, account changes, refused requests, API errors with the client address, and a full traceback for internal errors. Passwords, tokens, cookies and quest titles never go into the log.
+
+## Branches and releases
+
+- `main` holds only released versions. Work happens in a branch per version, e.g. `release/v0.3`.
+- When a version is done: pull request into `main`, merge, then tag `main` with an annotated tag (`git tag -a v0.3.0`). The tag's text becomes the release notes.
+- The tag starts `.github/workflows/release.yml`: tests, image on ghcr.io, GitHub release with `deploy/kwesto.container` and `deploy/compose.yaml`.
+- Bug fix for a released version: branch `fix/v0.3.1` from `main`, same way back, then merge it into the running version branch too.
+- Versions follow [Semantic Versioning](https://semver.org/). Before `1.0.0` anything may still change; what to watch out for when updating is in the release notes.

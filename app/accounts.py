@@ -42,6 +42,7 @@ PREFS = {
     "done": ("fold", "normal", "end"),  # done quests: folded behind one line / where they are / at the end
     "confirm_delete": (True, False),   # ask before deleting a quest
     "weight": (2, 1, 3),               # weight a new quest starts with in the form
+    "milestones": tuple(range(1, 13)),   # milestones a new project starts with (game.PROJECT_MILESTONES_MAX)
     "sort": ("weight", "created", "title"),   # quest lists: heavy first (server order) / oldest first / A-Z
     "theme": ("dark", "light", "contrast", "auto", "forest", "lava", "ocean"),   # color scheme; auto follows the device's light/dark setting
     "css": (True, False),              # the own CSS (set_custom_css) is used; off keeps the text
@@ -84,15 +85,19 @@ def create(db, name, password, role="user", check_password=True):
         raise GameError("error.bad_role")
     if find(db, name):
         raise GameError("error.account_exists")
-    # Never an id that a deleted account had (see "counters" in db.py). max(id) covers
-    # databases from before the counter existed.
-    uid = db.execute("""SELECT max(coalesce((SELECT value FROM counters WHERE name = 'last_account_id'), 0),
-                                   coalesce((SELECT max(id) FROM accounts), 0)) + 1""").fetchone()[0]
+    uid = last_account_id(db) + 1   # never an id that a deleted account had
     db.execute("INSERT INTO accounts (id, name, password, role, session_key) VALUES (?, ?, ?, ?, ?)",
                (uid, name, hash_password(password), role, new_session_key()))
     db.execute("INSERT OR REPLACE INTO counters (name, value) VALUES ('last_account_id', ?)", (uid,))
     db.commit()
     return uid
+
+
+def last_account_id(db):
+    """The highest account id ever given out, deleted accounts included (see "counters" in db.py).
+    max(id) covers databases from before the counter existed."""
+    return db.execute("""SELECT max(coalesce((SELECT value FROM counters WHERE name = 'last_account_id'), 0),
+                                    coalesce((SELECT max(id) FROM accounts), 0))""").fetchone()[0]
 
 
 def ensure_first_admin(db, password):
@@ -176,10 +181,18 @@ def set_password(db, uid, password):
     db.commit()
 
 
+def require_password(db, uid, password):
+    """For actions that need the password once more (new password, HA token, deleting, importing),
+    so someone at an unlocked phone or with a stolen cookie can't do them. Returns the account."""
+    account = get_or_fail(db, uid)
+    if not password_ok(str(password or ""), account["password"]):
+        raise GameError("error.wrong_old_password")
+    return account
+
+
 def change_own_password(db, uid, old, new):
     """The old password is asked for, so someone at an unlocked phone can't take over the account."""
-    if not password_ok(str(old or ""), get_or_fail(db, uid)["password"]):
-        raise GameError("error.wrong_old_password")
+    require_password(db, uid, old)
     set_password(db, uid, new)
 
 
@@ -196,8 +209,7 @@ def new_ha_token(db, uid, password):
     """Creates a new token (the old one stops working) and returns it. It is shown only this once:
     only its hash is stored. The password is asked for, so a stolen cookie can't make itself
     a lasting way in."""
-    if not password_ok(str(password or ""), get_or_fail(db, uid)["password"]):
-        raise GameError("error.wrong_old_password")
+    require_password(db, uid, password)
     token = HA_TOKEN_PREFIX + secrets.token_urlsafe(HA_TOKEN_BYTES)
     db.execute("UPDATE accounts SET ha_token = ?, ha_token_used = NULL WHERE id = ?", (ha_token_hash(token), uid))
     db.commit()
@@ -251,8 +263,7 @@ def delete(db, uid):
 def delete_own(db, uid, password):
     """A player deletes their own account, at once and for good. The password is asked for,
     so nobody at an unlocked phone (or with a stolen cookie) can wipe someone else's game."""
-    if not password_ok(str(password or ""), get_or_fail(db, uid)["password"]):
-        raise GameError("error.wrong_old_password")
+    require_password(db, uid, password)
     delete(db, uid)
 
 
@@ -288,11 +299,6 @@ def now(account):
     """The account's game time: its time zone's clock plus the dev mode's time travel (0 for normal
     accounts). Every request uses this instead of datetime.now(), so both reach every rule."""
     return clock(account["timezone"]) + timedelta(minutes=account["time_offset"])
-
-
-def time_zones():
-    """All zones the server knows (from the system or Python's tzdata). Sorted for the settings list."""
-    return sorted(zoneinfo.available_timezones())
 
 
 # ---------------------------------------------------------------------------

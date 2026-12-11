@@ -64,7 +64,7 @@ body
 │           ├── #page-quests      quest lists and the boss
 │           ├── #page-hero        hero, pet, inventory
 │           ├── #page-shop        shop and rewards
-│           ├── #page-chronicle   log of events
+│           ├── #page-chronicle   log of events, archive of done to-dos and projects
 │           ├── #page-stats       statistics
 │           └── #page-settings    settings
 └── #battle                 the battle screen (full screen)
@@ -82,7 +82,14 @@ the sidebar appears on the left.
 | `.card` | every box on every page |
 | `.btn` | buttons; also `.btn.gold`, `.btn.red`, `.btn.grey`, `.btn.small`, `.btn.big` |
 | `.quest` | one quest row; `.quest.done` (ticked), `.quest.overdue`, `.quest.not-today` |
-| `.check` | the tick box in a quest row |
+| `.check` | the tick box in a quest row; `.check.linked` (dashed: ticks itself, the "keep working on" daily) |
+| `.quest.project` | a project card (progress bar, opens the project's tasks) |
+| `.note-btn` | the 📝 button of a quest with a note |
+| `#note-dialog`, `#note-text` | the note popup and its formatted text (`h1`–`h3`, `ul`, `table`, `pre`, `code`, `blockquote`) |
+| `.archive-row`, `#archive-dialog`, `.note-text` | a finished project in the archive (a button), its read-only popup and the note inside it |
+| `#week-dialog`, `#week-body` | the week preview popup (📅 below the boss) and its days |
+| `#search-dialog`, `#search-input`, `#search-results` | the search popup (🔍 below the boss), its field and its hits |
+| `#move-field`, `#hourglass-field` | in the edit form: moving a to-do into a project, using an hourglass on a project |
 | `.bar` | progress bars; `.bar.hp` (red), `.bar.boss` (purple), the fill is `.bar > i` |
 | `.boss-card` | the boss on the quest page |
 | `.hero-stage` | the big hero picture on the hero page |

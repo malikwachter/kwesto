@@ -111,8 +111,8 @@ class TestAccounts(unittest.TestCase):
         accounts.set_prefs(self.db, uid, {"font": "large", "done": "fold"})
         accounts.set_prefs(self.db, uid, {"confirm_delete": False})   # a second change keeps the first
         self.assertEqual(prefs(), {"start": "quests", "font": "large", "calm": False, "rail": False,
-                                   "done": "fold", "confirm_delete": False, "weight": 2, "sort": "weight",
-                                   "theme": "dark", "css": True, "date": "auto", "clock": "24"})
+                                   "done": "fold", "confirm_delete": False, "weight": 2, "milestones": 1,
+                                   "sort": "weight", "theme": "dark", "css": True, "date": "auto", "clock": "24"})
         # dark, auto and 24 are the defaults: older accounts keep their look
         accounts.set_prefs(self.db, uid, {"weight": 3, "sort": "title", "theme": "contrast"})
         self.assertEqual((prefs()["weight"], prefs()["sort"], prefs()["theme"]), (3, "title", "contrast"))
@@ -124,7 +124,7 @@ class TestAccounts(unittest.TestCase):
         # Unknown names, wrong values and wrong types (1 instead of true) are refused, and then nothing is saved.
         for bad in ({"colour": "red"}, {"font": "huge"}, {"calm": 1}, {"weight": 4}, {"weight": "3"}, {"weight": True},
                     {"sort": "random"}, {"theme": "pink"}, {"font": "small", "start": "x"}, ["font"],
-                    {"date": "ymd"}, {"clock": 12}):
+                    {"date": "ymd"}, {"clock": 12}, {"milestones": 13}, {"milestones": "4"}):
             self.assertEqual(self.error(accounts.set_prefs, uid, bad), "error.invalid_input")
         self.assertEqual(prefs()["font"], "large")
 
@@ -319,7 +319,7 @@ class TestUpgrade(unittest.TestCase):
         """Before habits the CHECK allowed only daily/todo. The table is rebuilt, nothing gets lost."""
         path = Path(tempfile.mkdtemp()) / "before-habits.db"
         old = sqlite3.connect(path)
-        old.executescript(database.SCHEMA.replace("'todo', 'habit'", "'todo'").replace(
+        old.executescript(database.SCHEMA.replace("'todo', 'habit', 'project'", "'todo'").replace(
             "pending      TEXT,", "pending      TEXT").replace(
             "    bad          INTEGER NOT NULL DEFAULT 0          -- habits only: 1 = a bad habit (tapping it costs), 0 = a good one\n", ""))
         old.execute("INSERT INTO quests (id, title, kind, created_day, streak) VALUES (7, 'Read', 'daily', '2026-12-01', 4)")
@@ -333,6 +333,7 @@ class TestUpgrade(unittest.TestCase):
         self.assertEqual(db.execute("SELECT COUNT(*) FROM completions WHERE quest_id = 7").fetchone()[0], 1)
         self.assertEqual(db.execute("PRAGMA foreign_key_check").fetchall(), [])
         db.execute("INSERT INTO quests (title, kind, created_day) VALUES ('Water', 'habit', '2026-12-09')")
+        db.execute("INSERT INTO quests (title, kind, created_day) VALUES ('Move', 'project', '2026-12-11')")
         db.close()
         database.connect(path).close()   # a second start changes nothing and does not fail
 

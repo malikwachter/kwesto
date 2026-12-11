@@ -135,7 +135,7 @@ def session_account(db, value):
             account = accounts.get(db, int(uid))
             if accounts.session_ok(account, key):
                 return account
-    except (ValueError, AttributeError):
+    except (ValueError, AttributeError, TypeError):   # TypeError: compare_digest refuses characters like "ä"
         pass
     return None
 
@@ -159,6 +159,21 @@ def api_stats(db, uid, now, data, g):
     return game.stats(db, uid, now)
 
 
+def api_archive(db, uid, now, data, g):
+    """The archive in the chronicle. Its own address: it grows with every done to-do, so it is only
+    read when the page is opened, and without the projects' notes and tasks (see api_archive_project)."""
+    return game.archive(db, uid, now)
+
+
+def api_week(db, uid, now, data, g):
+    """The week preview: only read when its popup opens, the state stays small."""
+    return game.week_preview(db, uid, now)
+
+
+def api_archive_project(db, uid, now, data, g):
+    return {"project": game.archived_project(db, uid, now, int(g[0]))}
+
+
 def api_battle(db, uid, now, data, g):
     return {"battle": game.battle_view(db, uid, now)}
 
@@ -171,7 +186,8 @@ def api_quest_new(db, uid, now, data, g, source="app"):
     new_id = game.add_quest(db, uid, now, data.get("title"), data.get("kind", "todo"), data.get("weight", 2),
                             data.get("rhythm") or "* * *", data.get("due"), source, data.get("start"),
                             data.get("checklist"), bool(data.get("bad")), data.get("habit_id"),
-                            data.get("week_goal"))
+                            data.get("week_goal"), data.get("project_id"), data.get("milestones"), data.get("work_of"),
+                            data.get("note"))
     return {"id": new_id}
 
 
@@ -196,8 +212,14 @@ def api_tap(db, uid, now, data, g):
 
 
 def api_edit(db, uid, now, data, g):
+    if "project_id" in data:   # all or nothing: a move that would fail stops the edit too
+        game.check_move(db, uid, now, int(g[0]), data["project_id"])
     game.edit_quest(db, uid, now, int(g[0]), data.get("title"), data.get("weight", 2),
-                    data.get("rhythm"), data.get("due"), data.get("checklist"), data.get("week_goal"))
+                    data.get("rhythm"), data.get("due"), data.get("checklist"), data.get("week_goal"),
+                    data.get("milestones"), data.get("note"), data.get("hourglass") is True)
+    if "project_id" in data:   # only to-dos and tasks send it: moving into, between or out of projects
+        new_id, messages = game.move_quest(db, uid, now, int(g[0]), data["project_id"])
+        return {"id": new_id, "messages": messages}
 
 
 def api_check_item(db, uid, now, data, g):
@@ -205,7 +227,7 @@ def api_check_item(db, uid, now, data, g):
 
 
 def api_delete(db, uid, now, data, g):
-    game.delete_quest(db, uid, now, int(g[0]))
+    return {"messages": game.delete_quest(db, uid, now, int(g[0]))}
 
 
 def api_close_day(db, uid, now, data, g):
@@ -338,7 +360,7 @@ def api_export(db, uid, now, data, g):
 
 def api_import_check(db, uid, now, data, g):
     """What a file holds, before importing it: date, signature, unknown things. Changes nothing."""
-    return backup.read(db, uid, KEY, data.get("text"))[1]
+    return backup.read(db, uid, now, KEY, data.get("text"))[1]
 
 
 def api_import(db, uid, now, data, g):
@@ -352,6 +374,8 @@ def api_ha_status(db, uid, now, data, g):
 
 
 def api_ha_quest(db, uid, now, data, g):
+    if data.get("project") is not None:   # HA knows titles, not ids: "project": "Move" makes a task in it
+        data = data | {"project_id": game.ha_project_id(db, uid, now, data["project"])}
     return api_quest_new(db, uid, now, data, g, source="ha")
 
 
@@ -382,6 +406,9 @@ ROUTES = [
     ("POST", r"/api/dev/(\w+)", api_dev_tool, "tester"),
     ("GET", r"/api/state", api_state, "app"),
     ("GET", r"/api/stats", api_stats, "app"),
+    ("GET", r"/api/archive", api_archive, "app"),
+    ("GET", r"/api/archive/(\d{1,18})", api_archive_project, "app"),
+    ("GET", r"/api/week", api_week, "app"),
     ("GET", r"/api/battle", api_battle, "app"),
     ("POST", r"/api/battle/turn", api_battle_turn, "app"),
     ("POST", r"/api/quests", api_quest_new, "app"),
@@ -500,7 +527,8 @@ class Handler(BaseHTTPRequestHandler):
         account = accounts.find_by_ha_token(DB, token)
         if account:
             return account, None
-        if not (HA_TOKEN and hmac.compare_digest(header, f"Bearer {HA_TOKEN}")):
+        # As bytes: compare_digest refuses strings with characters like "ä", a header might have them.
+        if not (HA_TOKEN and hmac.compare_digest(header.encode(), f"Bearer {HA_TOKEN}".encode())):
             return None, "error.bad_token"
         account = accounts.find(DB, HA_USER)
         if not account:
@@ -645,7 +673,11 @@ def main():
     with database_turn():
         uids = accounts.all_ids(DB)
         for uid in uids:   # catch up on the days the server was off, for every account
-            game.settle(DB, uid, accounts.now(accounts.get(DB, uid)))
+            try:
+                game.settle(DB, uid, accounts.now(accounts.get(DB, uid)))
+            except Exception:   # one broken game must not keep the server (and everyone else) from starting
+                DB.rollback()
+                log.exception("could not catch up account id=%s, it is tried again on its next request", uid)
     if not uids:
         log.warning("no account yet and KW_PASSWORD is not set, nobody can log in")
     if not HA_TOKEN:
