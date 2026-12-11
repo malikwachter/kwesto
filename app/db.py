@@ -200,6 +200,14 @@ CREATE TABLE IF NOT EXISTS counters (
     name  TEXT PRIMARY KEY,
     value INTEGER NOT NULL
 );
+
+-- Texts that belong to the server, not to a player: the imprint and the privacy notice (legal.py).
+-- No account's backup file holds them. No row = no text = no link on the pages.
+-- (Older databases get this table from here too: CREATE TABLE IF NOT EXISTS runs on every start.)
+CREATE TABLE IF NOT EXISTS site (
+    key   TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+);
 """
 
 # Before accounts existed there was only one player. Their data now belongs to account 1.

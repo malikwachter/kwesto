@@ -44,6 +44,7 @@ import backup
 import changes
 import db as database
 import game
+import legal
 import rhythm
 
 DATA = Path(os.environ.get("KW_DATA", "data"))
@@ -343,6 +344,16 @@ def api_delete_own_account(db, uid, now, data, g):
     return {"_session": ""}
 
 
+def api_legal(db, uid, now, data, g):
+    """Imprint and privacy notice: readable without logging in (uid and now are None here)."""
+    return {"texts": legal.texts(db)}
+
+
+def api_legal_save(db, uid, now, data, g):
+    legal.save(db, data)
+    log.info("imprint/privacy changed by %r, now shown: %s", name_of(db, uid), legal.shown(db) or "none")
+
+
 def api_password(db, uid, now, data, g):
     """Change your own password. All other devices are logged out, this one gets a new cookie."""
     accounts.change_own_password(db, uid, data.get("old"), data.get("new"))
@@ -398,7 +409,11 @@ def api_ha_complete(db, uid, now, data, g):
 #   "tester" logged-in accounts with the role tester or admin (dev mode)
 #   "admin"  logged-in accounts with the role admin
 #   "ha"     Home Assistant with a token (plays the game of the token's account, or KW_HA_USER)
+#   "public" anybody, without logging in. Only for texts the law wants readable for everybody.
+#            Only GET (reading), never a game: the function gets no account (see the check below).
 ROUTES = [
+    ("GET", r"/api/legal", api_legal, "public"),
+    ("POST", r"/api/legal", api_legal_save, "admin"),
     ("POST", r"/api/settings", api_settings, "app"),
     ("POST", r"/api/ha-token", api_ha_token_new, "app"),
     ("POST", r"/api/ha-token/delete", api_ha_token_delete, "app"),
@@ -443,6 +458,8 @@ ROUTES = [
     ("POST", r"/api/ha/quest", api_ha_quest, "ha"),
     ("POST", r"/api/ha/complete", api_ha_complete, "ha"),
 ]
+# A safety net for later changes: a "public" address that could change something would be a hole.
+assert all(method == "GET" for method, _, _, who in ROUTES if who == "public"), "public routes may only read"
 
 
 # ---------------------------------------------------------------------------
@@ -586,8 +603,10 @@ class Handler(BaseHTTPRequestHandler):
             return self.respond(200, {}, headers={"Set-Cookie": self.cookie("", 0)})
         if path == "/api/logged-in":
             # The version goes along for the login page. Anybody may see it: the code is public anyway.
+            # "legal": which of imprint/privacy are filled in, so the page knows which links to show.
             with database_turn():
-                return self.respond(200, {"logged_in": bool(self.logged_in()), "version": changes.CURRENT})
+                return self.respond(200, {"logged_in": bool(self.logged_in()), "version": changes.CURRENT,
+                                          "legal": legal.shown(DB)})
 
         for r_method, pattern, function, who in ROUTES:
             match = re.fullmatch(pattern, path)
@@ -598,6 +617,8 @@ class Handler(BaseHTTPRequestHandler):
             limit = BODY_MAX_IMPORT if path.startswith("/api/import") else BODY_MAX
             data = self.read_json(limit) if method == "POST" else {}
             with database_turn():
+                if who == "public":   # no account, no game: nothing to settle
+                    return self.respond(200, {"ok": True, **function(DB, None, None, data, match.groups())})
                 # Whose game is it? For the app: the account from the cookie. For HA: see ha_account().
                 if who == "ha":
                     account, problem = self.ha_account()

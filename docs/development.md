@@ -39,6 +39,7 @@ The browser looks the key up in `app/static/i18n.js`, so a new item, boss or mes
 | `app/backup.py` | export and import of one account's game (signed file) | what a backup holds, file format |
 | `app/rhythm.py` | cron-style rhythm of dailies | new kinds of rhythm |
 | `app/changes.py` | the running version and the release notes (from `app/changes.json`, made at release time), which ones a player hasn't seen | – |
+| `app/legal.py` | the server's imprint and privacy notice (table `site`, not in any backup); empty = no link | – |
 | `app/server.py` | web server, login, list of all API addresses (`ROUTES`, with who may call them) | new API addresses |
 | `app/static/i18n.js` | **all visible texts**, one block per language | wording, new languages |
 | `app/static/app.js` | interface: quests, hero, shop, chronicle, settings | look and controls |
@@ -59,6 +60,7 @@ The browser looks the key up in `app/static/i18n.js`, so a new item, boss or mes
 
 - Every answer carries a Content-Security-Policy (only scripts from this server, no embedding in foreign pages). Game data is sent with `Cache-Control: no-store`.
 - POST requests from a browser must come from the app itself (`Origin` = `Host`).
+- Every API address needs a login, except the few marked `"public"` in `ROUTES` (imprint and privacy notice). Those may only be GET; `server.py` refuses to start otherwise, and `test_server.py` tries every address without a login.
 - After 5 wrong passwords in a row a name is locked for 5 minutes.
 - The log has one line per event: logins, failed and locked logins, account changes, refused requests, API errors with the client address, and a full traceback for internal errors. Passwords, tokens, cookies and quest titles never go into the log.
 

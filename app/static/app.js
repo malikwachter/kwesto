@@ -36,7 +36,12 @@ async function load() {
   if (language) setLanguage(S.account.language);
   if (language || S.week_start !== rhythmWeekStart) buildRhythmButtons();
   takePrefs(S.account.prefs, S.account.custom_css);
-  if (S.account.role === "admin") S.accounts = (await api("/api/accounts")).accounts;
+  if (S.account.role === "admin") {
+    const [list, legal] = await Promise.all([api("/api/accounts"), api("/api/legal")]);   // both at once
+    S.accounts = list.accounts;
+    S.legal = legal.texts;
+    legalShown = LEGAL_KINDS.filter((kind) => S.legal[kind]);   // after saving, the links follow right away
+  }
   draw();
   const version = $("#sidebar-version");
   version.textContent = versionName(S.account.version);
@@ -810,10 +815,55 @@ async function openChanges() {
 }
 
 // In ⚙ and in the sidebar the version is a button; while it is "dev" there are no notes to open.
+// In ⚙ the imprint and privacy links go below it.
 function drawVersion() {
   const v = S.account.version;
-  return v === "dev" ? `<p class="muted version">${versionName(v)}</p>`
-    : `<p class="version"><button class="link" data-action="changes">${esc(versionName(v))}</button></p>`;
+  const legal = legalShown.length ? `<p class="version">${legalLinks()}</p>` : "";
+  return (v === "dev" ? `<p class="muted version">${versionName(v)}</p>`
+    : `<p class="version"><button class="link" data-action="changes">${esc(versionName(v))}</button></p>`) + legal;
+}
+
+// ------------------------------------------------------------------ Imprint and privacy notice (legal.py)
+// The admin writes them in ⚙; an empty one has no link. Anybody can read them, logged in or not.
+const LEGAL_KINDS = ["imprint", "privacy"];
+let legalShown = [];   // which ones are filled in: from /api/logged-in, for admins from load()
+
+const legalLinks = () => legalShown.map((kind) =>
+  `<button class="link" data-action="legal" data-kind="${kind}">${t("legal." + kind)}</button>`).join(" · ");
+
+async function openLegal(kind) {
+  try {
+    const text = (await api("/api/legal")).texts[kind];
+    if (!text) return;   // switched off in the meantime (or an old link)
+    $("#legal-title").textContent = t("legal." + kind);
+    $("#legal-body").innerHTML = markdown(text);   // safe: markdown() escapes every piece
+    $("#legal-dialog").showModal();
+    $("#legal-body").scrollTop = 0;
+  } catch (e) { toast(e.message, "error"); }
+}
+
+// A shared link like https://…/#imprint opens the text right away. The address loses the #… when
+// the popup closes: otherwise the same link tapped again would not count as a change and do nothing.
+const openLegalFromLink = () => LEGAL_KINDS.includes(location.hash.slice(1)) && openLegal(location.hash.slice(1));
+globalThis.addEventListener("hashchange", openLegalFromLink);
+$("#legal-dialog").addEventListener("close", () => {
+  if (location.hash) history.replaceState(null, "", location.pathname + location.search);
+});
+
+// Only for admins: both texts in Markdown, saved together.
+function drawLegal() {
+  const field = (kind) => `<h3>${t("legal." + kind)}</h3>
+      <textarea name="${kind}" rows="6" maxlength="20000" aria-label="${t("legal." + kind)}">${esc(S.legal?.[kind] || "")}</textarea>`;
+  return `
+    <div class="card">
+      <h2>${t("settings.legal")}</h2>
+      <form id="legal-form">
+        ${field("imprint")}
+        ${field("privacy")}
+        <p class="muted">${t("settings.legal_hint")}</p>
+        <button class="btn">${t("save")}</button>
+      </form>
+    </div>`;
 }
 
 // The pause days: a setting of the game (see drawSettings), not part of the chronicle.
@@ -1046,7 +1096,7 @@ function drawSettings() {
       </form>
     </div>`, drawBackup())}
     ${group("extras", drawOwnCss(), drawHaToken())}
-    ${admin ? group("admin", drawDev(), S.account.role === "admin" ? drawAccounts() : "") : ""}
+    ${admin ? group("admin", drawDev(), S.account.role === "admin" ? drawAccounts() + drawLegal() : "") : ""}
     <div class="wide">${drawVersion()}</div>`;
 }
 
@@ -1313,6 +1363,7 @@ function showLogin() {
   $("#app").hidden = true;
   $("#battle").hidden = true;
   $("#login").hidden = false;
+  $("#login-legal").innerHTML = legalLinks();
   // The login page always stays usable, and the next person on this browser doesn't get your CSS.
   applyOwnCss("", false);
   try { localStorage.removeItem(CSS_STORAGE); } catch { /* blocked: nothing kept anyway */ }
@@ -1572,6 +1623,12 @@ document.addEventListener("submit", async (e) => {
     e.preventDefault();
     await deleteOwnAccount(e.target);
   }
+  if (e.target.id === "legal-form") {
+    e.preventDefault();
+    if (await run("/api/legal", { imprint: e.target.imprint.value, privacy: e.target.privacy.value })) {
+      toast(t("settings.legal_saved"));
+    }
+  }
   if (e.target.id === "password-form") {
     e.preventDefault();
     if (await run("/api/password", { old: e.target.old.value, new: e.target.new.value })) {
@@ -1658,6 +1715,7 @@ document.addEventListener("click", async (e) => {
     case "archive-open": await openArchivedProject(id); break;
     case "close-archive": $("#archive-dialog").close(); break;
     case "changes": openChanges(); break;
+    case "legal": openLegal(el.dataset.kind); break;
     case "md": mdTool(questForm.note, el.dataset.md); break;
     case "item-check": await run(`/api/checklist/${id}/check`); drawChecklist(); break;
     case "checklist-add": addFormItem(); break;
@@ -1737,5 +1795,7 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden && S)
 
 api("/api/logged-in").then((r) => {
   $("#login-version").textContent = versionName(r.version);
+  legalShown = r.legal || [];
+  openLegalFromLink();   // opened with /#imprint or /#privacy
   return r.logged_in ? load() : showLogin();
 }).catch(() => toast(t("error.server_unreachable"), "error"));

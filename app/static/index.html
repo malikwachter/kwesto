@@ -23,6 +23,7 @@
       <input type="password" name="password" data-i18n-placeholder="login.password" autocomplete="current-password" required maxlength="256">
       <button class="btn big" data-i18n="login.go"></button>
       <p id="login-version" class="muted version"></p>
+      <p id="login-legal" class="version"></p>   <!-- imprint/privacy links, only if the admin filled them in -->
     </form>
   </div>
 
@@ -109,6 +110,18 @@
     <form method="dialog" class="card">
       <h2 id="changes-title"></h2>
       <div id="changes-body" lang="en"></div>
+      <div class="row">
+        <button class="btn grey" data-i18n="close"></button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Imprint or privacy notice of this server, written by the admin in ⚙ (legal.py).
+       Readable without logging in, also straight from a link: /#imprint, /#privacy. -->
+  <dialog id="legal-dialog">
+    <form method="dialog" class="card">
+      <h2 id="legal-title"></h2>
+      <div id="legal-body" class="note-text"></div>
       <div class="row">
         <button class="btn grey" data-i18n="close"></button>
       </div>

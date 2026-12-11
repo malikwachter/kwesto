@@ -67,7 +67,29 @@ class TestServer(unittest.TestCase):
 
     def test_1_login_page_gets_only_the_version(self):
         answer = json.loads(self.request("/api/logged-in")[1])
-        self.assertEqual(answer, {"logged_in": False, "version": server.changes.CURRENT})
+        self.assertEqual(answer, {"logged_in": False, "version": server.changes.CURRENT, "legal": []})
+
+    def test_1_only_public_routes_without_login(self):
+        """Every address except the "public" ones must refuse a visitor without a cookie."""
+        for method, pattern, _, who in server.ROUTES:
+            path = pattern.replace(r"(\d{1,18})", "1").replace(r"(\w+)", "potion").replace("\\", "")
+            status = self.request(path, {} if method == "POST" else None)[0]
+            if who == "public":
+                self.assertEqual((method, status), ("GET", 200), path)
+            else:
+                self.assertEqual(status, 401, f"{method} {path}")
+
+    def test_2_imprint_and_privacy(self):
+        self.log_in()
+        status, body, _ = self.request("/api/legal", {"imprint": "Jane Doe", "privacy": ""})
+        self.assertEqual(status, 200, body)
+        type(self).cookie = None   # a visitor without login reads it, and sees the link
+        self.assertEqual(json.loads(self.request("/api/legal")[1])["texts"], {"imprint": "Jane Doe"})
+        self.assertEqual(json.loads(self.request("/api/logged-in")[1])["legal"], ["imprint"])
+        self.assertEqual(self.request("/api/legal", {"imprint": "Hacked"})[0], 401)   # but cannot change it
+        self.log_in()
+        self.assertEqual(self.request("/api/legal", {})[0], 200)   # all empty: switched off again
+        self.assertEqual(json.loads(self.request("/api/logged-in")[1])["legal"], [])
 
     def test_1_security_headers_everywhere(self):
         for path in ("/", "/app.js", "/api/state"):   # page, file and API error alike
