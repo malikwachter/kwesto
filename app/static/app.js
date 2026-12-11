@@ -37,10 +37,13 @@ async function load() {
   if (language || S.week_start !== rhythmWeekStart) buildRhythmButtons();
   takePrefs(S.account.prefs, S.account.custom_css);
   if (S.account.role === "admin") {
-    const [list, legal] = await Promise.all([api("/api/accounts"), api("/api/legal")]);   // both at once
+    // Imprint and privacy only change when the admin saves them ("legal-form"): fetched once, not after every click
+    const [list, legal] = await Promise.all([api("/api/accounts"), legalTexts ? null : api("/api/legal")]);
     S.accounts = list.accounts;
-    S.legal = legal.texts;
-    legalShown = LEGAL_KINDS.filter((kind) => S.legal[kind]);   // after saving, the links follow right away
+    if (legal) {
+      legalTexts = legal.texts;
+      legalShown = LEGAL_KINDS.filter((kind) => legalTexts[kind]);   // after saving, the links follow right away
+    }
   }
   draw();
   const version = $("#sidebar-version");
@@ -786,7 +789,7 @@ let newsOpen = false;   // the popup shows "New in …": closing it marks the ne
 function showChanges(title, list, news = false) {
   $("#changes-title").textContent = title;
   $("#changes-body").innerHTML = list.map((e) => `
-    <h3 class="release">v${esc(e.version)} <span class="muted">${fmtDate(e.date)}</span></h3>
+    <h3 class="release">v${esc(e.version)} <span class="muted">${e.date ? fmtDate(e.date) : ""}</span></h3>
     <div class="note-text">${releaseNotes(e.text)}</div>`).join("");
   newsOpen = news;
   $("#changes-dialog").showModal();
@@ -827,6 +830,7 @@ function drawVersion() {
 // The admin writes them in ⚙; an empty one has no link. Anybody can read them, logged in or not.
 const LEGAL_KINDS = ["imprint", "privacy"];
 let legalShown = [];   // which ones are filled in: from /api/logged-in, for admins from load()
+let legalTexts = null;   // admins only: both texts for the form in ⚙ (null = fetch them in the next load())
 
 const legalLinks = () => legalShown.map((kind) =>
   `<button class="link" data-action="legal" data-kind="${kind}">${t("legal." + kind)}</button>`).join(" · ");
@@ -853,7 +857,7 @@ $("#legal-dialog").addEventListener("close", () => {
 // Only for admins: both texts in Markdown, saved together.
 function drawLegal() {
   const field = (kind) => `<h3>${t("legal." + kind)}</h3>
-      <textarea name="${kind}" rows="6" maxlength="20000" aria-label="${t("legal." + kind)}">${esc(S.legal?.[kind] || "")}</textarea>`;
+      <textarea name="${kind}" rows="6" maxlength="20000" aria-label="${t("legal." + kind)}">${esc(legalTexts?.[kind] || "")}</textarea>`;
   return `
     <div class="card">
       <h2>${t("settings.legal")}</h2>
@@ -1625,9 +1629,14 @@ document.addEventListener("submit", async (e) => {
   }
   if (e.target.id === "legal-form") {
     e.preventDefault();
-    if (await run("/api/legal", { imprint: e.target.imprint.value, privacy: e.target.privacy.value })) {
+    // Not run(): the stored copy may only be dropped after a successful save, so a failed one
+    // never redraws the form empty (saving that would delete both texts).
+    try {
+      await api("/api/legal", { imprint: e.target.imprint.value, privacy: e.target.privacy.value });
+      legalTexts = null;   // load() fetches the cleaned texts and the links again
+      await load();
       toast(t("settings.legal_saved"));
-    }
+    } catch (err) { toast(err.message, "error"); }
   }
   if (e.target.id === "password-form") {
     e.preventDefault();

@@ -29,6 +29,9 @@ class TestChanges(unittest.TestCase):
             self.assertEqual(changes.load(path), [])   # no file = "dev", no error
             path.write_text(json.dumps([VERSIONS[2], {"version": "dev", "text": ""}, VERSIONS[0], VERSIONS[1]]))
             self.assertEqual([e["version"] for e in changes.load(path)], ["0.10.0", "0.9.1", "0.9.0"])
+            # a broken or missing date keeps the version, only without a date (the app would fail on it)
+            path.write_text(json.dumps([{"version": "1.0.0", "date": "<b>x</b>", "text": ""}, {"version": "0.9.0", "text": ""}]))
+            self.assertEqual([e["date"] for e in changes.load(path)], ["", ""])
             path.write_text("{not json")
             with self.assertLogs("kwesto", "WARNING"):
                 self.assertEqual(changes.load(path), [])

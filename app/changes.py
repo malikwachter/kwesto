@@ -31,6 +31,9 @@ def load(path=FILE):
     try:
         entries = json.loads(path.read_text(encoding="utf-8"))
         entries = [e for e in entries if number(e.get("version")) and isinstance(e.get("text"), str)]
+        for e in entries:   # the app reads the date piece by piece: anything else than 2026-12-20 becomes "" (no date)
+            if not (isinstance(e.get("date"), str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", e["date"])):
+                e["date"] = ""
     except FileNotFoundError:
         return []
     except (ValueError, AttributeError, TypeError, OSError):

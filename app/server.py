@@ -618,7 +618,7 @@ class Handler(BaseHTTPRequestHandler):
             data = self.read_json(limit) if method == "POST" else {}
             with database_turn():
                 if who == "public":   # no account, no game: nothing to settle
-                    return self.respond(200, {"ok": True, **function(DB, None, None, data, match.groups())})
+                    return self.respond(200, {"ok": True, **(function(DB, None, None, data, match.groups()) or {})})
                 # Whose game is it? For the app: the account from the cookie. For HA: see ha_account().
                 if who == "ha":
                     account, problem = self.ha_account()

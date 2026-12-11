@@ -436,7 +436,7 @@ main { padding: 1rem; padding-bottom: 6rem; max-width: 640px; margin: 0 auto; }
    minmax(0, 1fr) lets the middle row shrink below its content, otherwise it would never scroll. */
 #note-dialog .card, #archive-dialog .card, #changes-dialog .card, #legal-dialog .card { grid-template-rows: auto minmax(0, 1fr) auto; overflow: hidden; }
 #archive-body, #changes-body, #legal-body { overflow-y: auto; }
-#changes-dialog, #legal-dialog { width: min(720px, 94vw); }   /* wider than a question, narrower than a note: release notes are lists of short lines: narrower reads better */
+#changes-dialog, #legal-dialog { width: min(720px, 94vw); }   /* wider than a question, narrower than a note: short lines read better */
 #search-dialog .card { grid-template-rows: auto auto minmax(0, 1fr) auto; overflow: hidden; }
 #search-results { overflow-y: auto; }
 /* Week preview: like the archive popup, only the days scroll. One day per block, a dashed line between. */
