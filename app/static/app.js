@@ -274,6 +274,7 @@ function drawQuests() {
     </div>
     <div class="row wide">
       <button class="btn gold big" data-action="new">${t("quests.add")}</button>
+      <button class="btn" data-action="search">${t("search.open")}</button>
       ${S.closed ? `<button class="btn grey" disabled>${t("quests.day_closed", { hour: S.day_change_hour })}</button>`
                  : `<button class="btn grey" data-action="close-day">${t("quests.close_day")}</button>`}
     </div>`;
@@ -432,6 +433,56 @@ function openNote(q) {
   $("#note-text").innerHTML = markdown(q.note);   // safe: markdown() escapes every piece
   $("#note-dialog").showModal();
 }
+
+// ------------------------------------------------------------------ Search
+// Only in the browser: S.quests already holds every active quest with its note (dailies not due
+// today, habits, projects with their tasks, to-dos done today). What is only in the archive is not found.
+// Lower case on both sides, so "äpfel" finds "Äpfel" too.
+function openSearch() {
+  $("#search-input").value = "";
+  drawSearch();
+  $("#search-dialog").showModal();
+  $("#search-input").focus();
+}
+
+function drawSearch() {
+  const words = $("#search-input").value.trim().toLocaleLowerCase();
+  if (!words) { $("#search-results").innerHTML = ""; return; }
+  const hits = sorted(S.quests.filter((q) =>
+    questTitle(q).toLocaleLowerCase().includes(words) || (q.note || "").toLocaleLowerCase().includes(words)));
+  $("#search-results").innerHTML = hits.map((q) => searchRow(q, words)).join("")
+    || `<p class="muted">${t("search.nothing")}</p>`;
+}
+
+// One hit: title, then its kind (and project), then a bit of the note around the found words.
+function searchRow(q, words) {
+  const where = [t("kind." + q.kind)];
+  const project = q.project_id && byId(S.quests, q.project_id);
+  if (project && !isWork(q)) where.push("🏁 " + project.title);   // a "keep working on" daily names it already
+  if (q.done) where.push("✓");
+  const at = (q.note || "").toLocaleLowerCase().indexOf(words);
+  const bit = at < 0 ? "" : (at > 20 ? "…" : "") + q.note.slice(Math.max(0, at - 20), at + words.length + 30) + "…";
+  return `<button type="button" class="shop-row archive-row" data-action="search-go" data-id="${q.id}">
+      <span class="title">${esc(questTitle(q))}<br><small class="muted">${esc(where.join(" · "))}${bit ? `<br>📝 ${esc(bit)}` : ""}</small></span>
+    </button>`;
+}
+
+// Leads to a hit: a project or a project's task opens the project's view, anything else is shown in
+// the list. A folded "done" list is opened, and the quest blinks so the eye finds it.
+function goToQuest(id) {
+  const q = byId(S.quests, id);
+  $("#search-dialog").close();
+  openTab("quests");
+  projectOpen = q.kind === "project" ? q.id : q.kind === "todo" ? q.project_id : null;
+  drawQuests();
+  const el = document.querySelector(`#page-quests .quest[data-id="${q.id}"]`);
+  if (!el) return;
+  const fold = el.closest("details");
+  if (fold) fold.open = true;
+  el.scrollIntoView({ block: "center" });
+  el.classList.add("found");
+}
+$("#search-input").addEventListener("input", drawSearch);
 
 let checklistId = null;   // quest whose checklist popup is open
 
@@ -1461,6 +1512,9 @@ document.addEventListener("click", async (e) => {
     case "close-checklist": $("#checklist-dialog").close(); break;
     case "note": openNote(byId(S.quests, Number(id))); break;
     case "close-note": $("#note-dialog").close(); break;
+    case "search": openSearch(); break;
+    case "search-go": goToQuest(id); break;
+    case "close-search": $("#search-dialog").close(); break;
     case "archive-open": await openArchivedProject(id); break;
     case "close-archive": $("#archive-dialog").close(); break;
     case "md": mdTool(questForm.note, el.dataset.md); break;

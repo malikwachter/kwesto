@@ -811,6 +811,28 @@ class TestEditQuest(Basics):
         shown = {x["id"]: x for x in game.visible_quests(self.db, UID, game.today_of(self.db, UID, self.now).isoformat())}
         self.assertEqual((shown[p]["note"], shown[t]["note"], shown[w]["note"]), ("flat", "ask Bea", "30 minutes"))
 
+    def test_search_finds_every_active_quest(self):
+        """The search in the browser only looks through the state's quest list, so that list must hold
+        every active quest with its note: dailies not due today, habits, projects, their tasks and to-dos
+        done today. Yesterday's done to-dos and deleted quests are archive only, never found."""
+        sunday = game.add_quest(self.db, UID, self.now, "Laundry", "daily", rhythm_expr="* * 0", note="whites")
+        habit = game.add_quest(self.db, UID, self.now, "Water", "habit", note="2 litres")
+        p = game.add_quest(self.db, UID, self.now, "Move", "project")
+        task = game.add_quest(self.db, UID, self.now, "Boxes", "todo", project_id=p)
+        old = game.add_quest(self.db, UID, self.now, "Taxes", "todo")
+        gone = game.add_quest(self.db, UID, self.now, "Gone", "todo")
+        game.check_quest(self.db, UID, self.now, old)
+        game.delete_quest(self.db, UID, self.now, gone)
+        self.later(days=1)
+        today = game.add_quest(self.db, UID, self.now, "Post", "todo")
+        game.check_quest(self.db, UID, self.now, today)
+        shown = {q["id"]: q for q in game.visible_quests(self.db, UID, game.today_of(self.db, UID, self.now).isoformat())}
+        self.assertFalse(shown[sunday]["due_today"])   # Tuesday: shown all the same
+        self.assertEqual((shown[sunday]["note"], shown[habit]["note"]), ("whites", "2 litres"))
+        self.assertTrue({p, task, today} <= shown.keys())
+        self.assertTrue(shown[today]["done"])
+        self.assertFalse({old, gone} & shown.keys())
+
 
 class TestChecklist(Basics):
     def items(self, qid):

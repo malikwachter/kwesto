@@ -92,6 +92,18 @@
     </form>
   </dialog>
 
+  <!-- Search through the active quests (titles and notes). A hit leads to its quest in the list. -->
+  <dialog id="search-dialog">
+    <form method="dialog" class="card">
+      <h2 data-i18n="search.title"></h2>
+      <input id="search-input" type="search" maxlength="100" autocomplete="off" data-i18n-placeholder="search.placeholder">
+      <div id="search-results"></div>
+      <div class="row">
+        <button type="button" class="btn grey" data-action="close-search" data-i18n="close"></button>
+      </div>
+    </form>
+  </dialog>
+
   <!-- New quest -->
   <dialog id="new-quest">
     <form id="quest-form" method="dialog" class="card">
