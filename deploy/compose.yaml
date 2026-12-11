@@ -1,0 +1,21 @@
+# Kwesto with Podman Compose or Docker Compose:
+#   podman compose up -d      (or: docker compose up -d)
+# Put KW_PASSWORD=your-password into a file named .env next to this one.
+services:
+  kwesto:
+    image: ghcr.io/malikwachter/kwesto:latest
+    container_name: kwesto
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8080:8080"     # only this machine; a reverse proxy with HTTPS goes in front
+    volumes:
+      # A named volume, not a folder: it takes the owner from the image, so the app may write there
+      - kwesto-data:/data
+      - /etc/localtime:/etc/localtime:ro
+    environment:
+      KW_PASSWORD: ${KW_PASSWORD}     # password of the first account "admin", read only on the very first start
+      KW_TRUST_PROXY: "1"             # behind a reverse proxy; set "0" if nothing is in front
+      # KW_HA_TOKEN: ${KW_HA_TOKEN}   # optional shared Home Assistant token
+
+volumes:
+  kwesto-data:

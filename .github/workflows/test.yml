@@ -1,0 +1,22 @@
+# Runs the tests and the JavaScript lint on every push and pull request,
+# so a red mark shows a problem before it reaches main.
+name: Tests
+
+on:
+  push:
+  pull_request:
+  workflow_call:          # the release workflow reuses this one before it builds anything
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"     # same as the container image
+      - name: Python tests
+        run: python3 -m unittest discover tests
+      - uses: denoland/setup-deno@v2
+      - name: JavaScript lint
+        run: deno lint --rules-exclude=no-unused-vars,no-undef,no-window app/static/*.js
