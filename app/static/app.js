@@ -414,18 +414,7 @@ function checklistButton(q) {
     <span class="mini-bar"><i style="width:${(done / total) * 100}%"></i></span></button>`;
 }
 
-// ------------------------------------------------------------------ Note
-// Text with clickable links. Only http(s): a "javascript:" link would run code when clicked.
-// Every piece goes through esc(), so a note can never become HTML. A dot or bracket at the end
-// usually ends the sentence, not the link.
-function linked(text) {
-  return text.split(/(https?:\/\/[^\s<>"']+)/).map((part, i) => {
-    if (i % 2 === 0) return esc(part);   // split() with a group: every second piece is a link
-    const url = part.replace(/[.,;:!?)\]]+$/, "");
-    return `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(url)}</a>${esc(part.slice(url.length))}`;
-  }).join("");
-}
-
+// ------------------------------------------------------------------ Note (Markdown: markdown.js)
 // 📝 next to the clipboard, built the same way. Just for fun its bar shows how much of the
 // allowed length the note uses (the limit is the form's maxlength, the server checks it too).
 function noteButton(q) {
@@ -438,7 +427,7 @@ function noteButton(q) {
 
 function openNote(q) {
   $("#note-title").textContent = questTitle(q);
-  $("#note-text").innerHTML = linked(q.note);   // safe: linked() escapes every piece
+  $("#note-text").innerHTML = markdown(q.note);   // safe: markdown() escapes every piece
   $("#note-dialog").showModal();
 }
 
@@ -1185,6 +1174,8 @@ function openQuestForm(q, habit = null, project = null, work = null) {
   $("#checklist-new").value = "";
   drawChecklistEdit();
   updateForm();
+  // A note field dragged bigger last time starts small again (and so does the form, see below)
+  f.note.style.width = f.note.style.height = dialog.style.width = "";
   if (!dialog.open) dialog.showModal();   // "plan it" switches the open form, so it may already be shown
   f.title.focus();
 }
@@ -1225,6 +1216,21 @@ async function preview() {
 }
 
 questForm.addEventListener("change", updateForm);
+// Ctrl+B / Ctrl+I / Ctrl+K in the note, as in most editors (⌘ on a Mac)
+questForm.note.addEventListener("keydown", (e) => {
+  const kind = (e.ctrlKey || e.metaKey) && { b: "bold", i: "italic", k: "link" }[e.key.toLowerCase()];
+  if (kind) { e.preventDefault(); mdTool(questForm.note, kind); }
+});
+// Dragging the note field wider takes the whole form along, up to the screen's width.
+// A ResizeObserver calls back whenever the field's size changes. The browser writes the dragged
+// size into field.style, so an empty style.width means: not dragged, nothing to do.
+new ResizeObserver(() => {
+  const field = questForm.note;
+  if (!dialog.open || !field.style.width) return;
+  const s = getComputedStyle(questForm);   // what the form adds left and right of the field
+  const frame = ["paddingLeft", "paddingRight", "borderLeftWidth", "borderRightWidth"].reduce((sum, k) => sum + parseFloat(s[k]), 0);
+  dialog.style.width = `min(94vw, max(420px, ${field.offsetWidth + frame}px))`;
+}).observe(questForm.note);
 questForm.addEventListener("input", (e) => { if (e.target.name === "expression") updateForm(); });
 questForm.addEventListener("submit", async (e) => {
   e.preventDefault();
@@ -1356,6 +1362,7 @@ document.addEventListener("click", async (e) => {
     case "close-checklist": $("#checklist-dialog").close(); break;
     case "note": openNote(byId(S.quests, Number(id))); break;
     case "close-note": $("#note-dialog").close(); break;
+    case "md": mdTool(questForm.note, el.dataset.md); break;
     case "item-check": await run(`/api/checklist/${id}/check`); drawChecklist(); break;
     case "checklist-add": addFormItem(); break;
     case "checklist-remove": formItems.splice(Number(id), 1); drawChecklistEdit(); break;

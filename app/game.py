@@ -433,9 +433,7 @@ def clean_text(value, max_len, missing="error.title_missing"):
     if not isinstance(value, str):
         raise GameError("error.invalid_input")
     value = " ".join(unicodedata.normalize("NFC", value).split())   # split() also splits at \n, \t …
-    value = "".join(c for c in value
-                    if c in KEEP_FORMAT or unicodedata.category(c) not in ("Cc", "Cf", "Cs"))
-    value = value.strip()
+    value = visible_only(value).strip()
     if not value and missing:
         raise GameError(missing)
     if len(value) > max_len:
@@ -461,15 +459,25 @@ def clean_title(title):
     return clean_text(title, TITLE_MAX)
 
 
+def visible_only(text):
+    """Removes invisible characters (see clean_text), but keeps the zero-width joiners."""
+    return "".join(c for c in text if c in KEEP_FORMAT or unicodedata.category(c) not in ("Cc", "Cf", "Cs"))
+
+
 def clean_note(note):
-    """A quest's note: like clean_text, but line by line, so line breaks stay (a list of links,
-    a few steps). More than one empty line in a row becomes one. Empty = None (no note)."""
+    """A quest's note, written in Markdown (shown by static/markdown.js). Unlike clean_text it keeps
+    line breaks and spaces: an indented line in a code block needs them. A tab becomes four spaces,
+    spaces at a line's end go, more than one empty line in a row becomes one. Empty = None (no note)."""
     if note is None:
         return None
     if not isinstance(note, str):
         raise GameError("error.invalid_input")
-    lines = [clean_text(line, NOTE_MAX, missing=None) for line in note.splitlines()]
-    text = "\n".join(line for i, line in enumerate(lines) if line or (i and lines[i - 1])).strip()
+    lines = []
+    for line in unicodedata.normalize("NFC", note).splitlines():
+        line = visible_only(line.replace("\t", "    ")).rstrip()
+        if line or (lines and lines[-1]):
+            lines.append(line)
+    text = "\n".join(lines).strip()
     if len(text) > NOTE_MAX:
         raise GameError("error.text_too_long", max=NOTE_MAX)
     return text or None

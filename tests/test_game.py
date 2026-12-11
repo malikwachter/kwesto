@@ -786,6 +786,9 @@ class TestEditQuest(Basics):
     def test_note_keeps_lines_and_changes_right_away(self):
         q = game.add_quest(self.db, UID, self.now, "Taxes", "todo", note="  https://example.org \r\n\n\n‮step 2\t ")
         self.assertEqual(self.quest(q)["note"], "https://example.org\n\nstep 2")   # one empty line, no tricks
+        game.edit_quest(self.db, UID, self.now, q, "Taxes", 2, note="```\nif x:\n\tgo()  \n```")
+        self.assertEqual(self.quest(q)["note"], "```\nif x:\n    go()\n```")   # Markdown code keeps its indent
+        game.edit_quest(self.db, UID, self.now, q, "Taxes", 2, note="  https://example.org \n\n\nstep 2")
         game.edit_quest(self.db, UID, self.now, q, "Taxes", 2)   # note=None: an old client keeps the note
         self.assertEqual(self.quest(q)["note"], "https://example.org\n\nstep 2")
         game.edit_quest(self.db, UID, self.now, q, "Taxes", 2, note=" \n ")

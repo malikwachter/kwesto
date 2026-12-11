@@ -148,9 +148,25 @@
         <input type="number" name="milestones" min="1" max="12" value="1"></label>
       <!-- Projects only: moving the deadline later costs (game.set_deadline), so say it before it happens. -->
       <p class="muted" id="deadline-hint" data-i18n="project.deadline_hint" hidden></p>
-      <!-- Every quest may carry a note: links, details. It changes right away and does nothing in the game. -->
+      <!-- Every quest may carry a note in Markdown (markdown.js). It changes right away and does nothing in the game.
+           The buttons write the Markdown into the field (mdTool); the labels show what they do, the tooltips say it. -->
       <h3 data-i18n="new.note"></h3>
-      <textarea name="note" rows="3" maxlength="2000"></textarea>
+      <div class="md-bar">
+        <button type="button" data-action="md" data-md="bold" data-i18n-title="md.bold"><b>B</b></button>
+        <button type="button" data-action="md" data-md="italic" data-i18n-title="md.italic"><i>I</i></button>
+        <button type="button" data-action="md" data-md="strike" data-i18n-title="md.strike"><s>S</s></button>
+        <button type="button" data-action="md" data-md="h1" data-i18n-title="md.h1">H1</button>
+        <button type="button" data-action="md" data-md="h2" data-i18n-title="md.h2">H2</button>
+        <button type="button" data-action="md" data-md="h3" data-i18n-title="md.h3">H3</button>
+        <button type="button" data-action="md" data-md="link" data-i18n-title="md.link">🔗</button>
+        <button type="button" data-action="md" data-md="list" data-i18n-title="md.list">•</button>
+        <button type="button" data-action="md" data-md="numbered" data-i18n-title="md.numbered">1.</button>
+        <button type="button" data-action="md" data-md="task" data-i18n-title="md.task">☐</button>
+        <button type="button" data-action="md" data-md="quote" data-i18n-title="md.quote">❝</button>
+        <button type="button" data-action="md" data-md="code" data-i18n-title="md.code">&lt;/&gt;</button>
+        <button type="button" data-action="md" data-md="rule" data-i18n-title="md.rule">―</button>
+      </div>
+      <textarea name="note" rows="4" maxlength="2000" spellcheck="true"></textarea>
       <div id="checklist-fields">
         <h3 data-i18n="new.checklist"></h3>
         <!-- The items are drawn by app.js (drawChecklistEdit). -->
@@ -201,6 +217,7 @@
   <script src="/i18n.js"></script>
   <script src="/sprites.js"></script>
   <script src="/battle.js"></script>
+  <script src="/markdown.js"></script>
   <script src="/app.js"></script>
 </body>
 </html>

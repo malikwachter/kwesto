@@ -430,6 +430,28 @@ main { padding: 1rem; padding-bottom: 6rem; max-width: 640px; margin: 0 auto; }
 }
 #note-dialog .row { border-top: 1px solid var(--line); padding-top: .8rem; }
 #note-text a { color: var(--gold); }
+/* Markdown in the note: smaller headings than the page's own, little space between blocks */
+#note-text > * { margin: 0 0 .5rem; }
+#note-text > :last-child { margin-bottom: 0; }
+#note-text h1 { font-size: 1.15rem; text-shadow: 2px 2px 0 var(--border); }
+#note-text h2 { font-size: 1rem; }
+#note-text h3 { font-size: .9rem; }
+#note-text ul, #note-text ol { padding-left: 1.4rem; }
+#note-text li.task { list-style: none; margin-left: -1.1rem; }   /* the ☐ takes the bullet's place */
+#note-text blockquote { border-left: 4px solid var(--border); padding-left: .7rem; color: var(--muted); }
+#note-text hr { border: 0; border-top: 2px dashed var(--border); }
+#note-text code { background: var(--panel); }   /* the box is dark already */
+#note-text pre { background: var(--panel); padding: .5rem; overflow-x: auto; white-space: pre; }
+#note-text pre code { padding: 0; }
+/* The note field: drag the corner to make it bigger, the form follows (app.js). 2.5rem = the form's frame. */
+#quest-form textarea[name=note] { resize: both; max-width: calc(94vw - 2.5rem); min-height: 5rem; }
+/* Markdown buttons above the note field: small pixel buttons, in two lines on a phone */
+.md-bar { display: flex; flex-wrap: wrap; gap: .3rem; margin-bottom: -.4rem; }
+.md-bar button {
+  min-width: 2rem; padding: .2rem .4rem; font: 700 .8rem/1.2 var(--font); cursor: pointer;
+  color: var(--text); background: var(--night); border: 2px solid var(--border); box-shadow: 2px 2px 0 var(--border);
+}
+.md-bar button:active { transform: translate(2px, 2px); box-shadow: none; }
 .x { background: none; border: 0; color: var(--muted); font-size: 1rem; cursor: pointer; padding: .3rem; }
 
 /* Form choices */
