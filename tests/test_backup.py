@@ -101,6 +101,26 @@ class TestBackup(unittest.TestCase):
         other_server = self.export(uid=self.ben, key=b"another server")
         self.assertFalse(backup.read(self.db, self.ben, KEY, other_server)[1]["trusted"])
 
+    def test_origin_tells_the_cases_apart(self):
+        def where(text, uid=None):
+            return backup.read(self.db, uid or self.anna, KEY, text)[1]["origin"]
+        own = self.export()
+        self.assertEqual(where(own), "own")
+        self.assertEqual(where(own, self.ben), "other_account")
+        self.assertEqual(where(own.replace('"gold": ', '"gold": 9')), "edited")
+        self.assertEqual(where(self.export(key=b"another server")), "other_server")
+        old = json.loads(own)                                  # a file from before the server mark
+        del old["server"]
+        old["signature"] = backup.signature(KEY, self.anna, {k: v for k, v in old.items() if k != "signature"})
+        self.assertEqual(where(json.dumps(old)), "own")         # old files of your own still fit
+        old["tables"]["player"][0]["gold"] += 1
+        self.assertEqual(where(json.dumps(old)), "unknown")
+        # A deleted account's file is still recognized as another account's, not as edited.
+        game.settle(self.db, self.ben, self.now)
+        bens = self.export(uid=self.ben)
+        accounts.delete(self.db, self.ben)
+        self.assertEqual(where(bens), "other_account")
+
     def test_own_trusted_file_keeps_the_leaderboard(self):
         self.import_(self.export())
         self.assertIsNone(accounts.get(self.db, self.anna)["ranked_from"])

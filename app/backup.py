@@ -52,6 +52,32 @@ def signature(key, uid, content):
     return hmac.new(export_key, f"{uid}\n{text}".encode(), hashlib.sha256).hexdigest()
 
 
+def server_id(key):
+    """A short public mark of this server, written into every file. Made from the secret with HMAC,
+    so it says nothing about the secret, but tells "from here" apart from "from another server".
+    Covered by the signature like everything else: changing it only makes the file "foreign"."""
+    return hmac.new(key, b"kwesto server", hashlib.sha256).hexdigest()[:16]
+
+
+def origin(db, uid, key, content, sent):
+    """Where the file comes from, for the message before importing:
+    own (signature fits this account), other_account (fits another account of this server,
+    deleted ones too), edited (from this server, but no signature fits), other_server,
+    unknown (an older file without server mark: edited or foreign can't be told apart)."""
+    def fits(account_id):
+        return isinstance(sent, str) and hmac.compare_digest(sent, signature(key, account_id, content))
+    if fits(uid):
+        return "own"
+    mark = content.get("server")
+    if mark is not None and mark != server_id(key):
+        return "other_server"
+    last = db.execute("""SELECT max(coalesce((SELECT value FROM counters WHERE name = 'last_account_id'), 0),
+                                    coalesce((SELECT max(id) FROM accounts), 0))""").fetchone()[0]
+    if any(fits(i) for i in range(1, last + 1) if i != uid):   # a few hundred HMACs at most: quick
+        return "other_account"
+    return "edited" if mark is not None else "unknown"
+
+
 # ---------------------------------------------------------------------------
 # Export
 # ---------------------------------------------------------------------------
@@ -69,6 +95,7 @@ def export(db, uid, now, key, with_settings):
         tables[table] = [dict(r) for r in rows]
     content = {
         "kwesto": FORMAT,
+        "server": server_id(key),   # older files don't have it (origin() then says "unknown")
         "kind": "all" if with_settings else "game",
         "exported": now.isoformat(timespec="minutes"),
         "day": game.today_of(db, uid, now).isoformat(),
@@ -119,11 +146,12 @@ def read(db, uid, key, text):
     except (TypeError, ValueError):
         raise game.GameError("error.import_bad_file") from None
     sent = content.pop("signature", None)
-    trusted = isinstance(sent, str) and hmac.compare_digest(sent, signature(key, uid, content))
+    where = origin(db, uid, key, content, sent)
     facts = {
         "day": content["day"],
         "settings": isinstance(content.get("settings"), dict),
-        "trusted": trusted,
+        "trusted": where == "own",
+        "origin": where,
         "test": bool((content.get("account") or {}).get("test_account")),
         "newer": content["kwesto"] > FORMAT,
         "unknown": unknown_things(db, content["tables"]),

@@ -850,8 +850,12 @@ async function importFile(form) {
     const facts = await api("/api/import/check", { text });
     const lines = [t("settings.import_confirm", { day: facts.day })];
     if (facts.settings) lines.push(t("settings.import_settings"));
-    if (!facts.trusted) lines.push(t("settings.import_untrusted"));
-    else if (facts.test && !S.account.test_account) lines.push(t("settings.import_test"));
+    // What the server found out about the file, then what follows from it (same rule as backup.import_file):
+    // a test account stays one / becomes one, otherwise trusted = in full, untrusted = leaderboard from today.
+    const found = t("settings.import_from_" + facts.origin);
+    if (facts.test && !S.account.test_account) lines.push(`${found} ${t("settings.import_test")}`);
+    else if (S.account.test_account) lines.push(found);
+    else lines.push(`${found} ${t(facts.trusted ? "settings.import_full" : "settings.import_ranked")}`);
     if (facts.newer) lines.push(t("settings.import_newer"));
     if (facts.unknown.length) lines.push(t("settings.import_unknown", { list: facts.unknown.join(", ") }));
     if (!(await ask(lines.join("\n\n"), { level: "danger" }))) return;
