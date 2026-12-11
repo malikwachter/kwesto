@@ -60,16 +60,18 @@ A project is a long-term goal made of to-dos ("tasks"). In the list it is one ca
 
 - **Tasks are plain to-dos:** they pay when checked and fill the battle budget. They have no due date of their own (the project's deadline counts, no double punishment) and can be deleted freely.
 - **Weight ★–★★★ of the project:** decides how strong its attacks are. The tasks' weights decide their pay.
-- **Deadline (optional):** on the deadline day **one attack per open task, at most 3**; after it **one attack a day** until the project is done or deleted. A deadline on a pause day moves to the next day without a pause. Without a deadline a project never attacks.
+- **Deadline (optional):** on the deadline day **one attack per missing task, at most 3**; after it **one attack a day** until the project is done or deleted. A deadline on a pause day moves to the next day without a pause. Without a deadline a project never attacks.
+- **Milestones (1–12, with a deadline):** the time from creating the project (or from setting a later deadline) to the deadline is split into N equal parts. At the end of part k, **k/N of the tasks** must be done (counted by number, rounded down, adding up: what is missing carries over). One attack per missing task, at most 3. N = 1 means only the deadline. A milestone on a pause day moves to the next day without a pause; milestones on the same day merge.
+  - **The goal of a section** counts every task it had: a new task raises it at once, a deleted one still counts until the next section starts, **at most 7 days** after deleting. Nothing open any more = goal met.
 - **Finished** = at least one task and every task done (deleting the last open task counts too). The project cannot be checked off itself.
   - **Bonus:** half of what all its tasks paid, once more, times the deadline factor (below). No item drop.
   - **Critical hit:** one extra strike right after your first attack in the next battle (on a day with completed quests): the highest damage of a turn × (1.2 + 0.02 per weight point of the done tasks + 0.05 per active day), at most × 3. Active day = a day on which a task of the project was done. **Only from 3 active days on**, and only once per project.
   - Taking the last tick back on the same day (or adding a new task) opens the project again and takes the bonus back. Once the day is closed, the project is final: no new tasks, no ticks taken back, and it disappears from the list the next day.
 - **Deadline factor** = 1 + early boost − delay penalty, never below 0:
   - **Early boost:** finished before the deadline: + the share of the time that was still left (20 % left = +20 %), **at most +50 %**. Measured against the earliest deadline; only if the project had its deadline from the start. Without a deadline at the end, no boost.
-  - **Delay penalty:** −5 % for every overdue day, and −5 % / −10 % / −25 % for moving the deadline later (more than 30 / more than 7 / 7 or fewer days before it). Removing the deadline counts as moving it later. In the last 7 days moving it also costs **one attack** that night. Adds up, at most 100 %.
-  - Moving the deadline earlier is free. The deadline changes right away, the weight from tomorrow on.
-- **Deleting a project** deletes its tasks. As with every quest, everything still counts on the day of deleting.
+  - **Delay penalty:** −5 % for every overdue day, and −5 % / −10 % / −25 % for moving the deadline later or choosing fewer milestones (more than 30 / more than 7 / 7 or fewer days before the **next check**, a milestone or the deadline). Removing the deadline counts as moving it later. Within 7 days of the next check it also costs **one attack** that night. Adds up, at most 100 %.
+  - Moving the deadline earlier or adding milestones is free. Deadline and milestones change right away, the weight from tomorrow on.
+- **Deleting a project** deletes its tasks. As with every quest, everything still counts on the day of deleting. With a deadline it is also **settled pro rata** that day: the goal as of the deleting day (a quarter of the time = a quarter of the tasks, rounded down), one attack per missing task, at most 3.
 
 ### Rhythm of dailies
 

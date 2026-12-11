@@ -1032,8 +1032,8 @@ class TestProjects(Basics):
     """Projects: to-dos inside, bonus and critical hit at the end, attacks after the deadline.
     Monday 2026-12-07 is today; every task weighs 2 (20 XP, 8 gold)."""
 
-    def project(self, due=None, tasks=2):
-        pid = game.add_quest(self.db, UID, self.now, "Move", "project", 2, due=due)
+    def project(self, due=None, tasks=2, milestones=None):
+        pid = game.add_quest(self.db, UID, self.now, "Move", "project", 2, due=due, milestones=milestones)
         return pid, [game.add_quest(self.db, UID, self.now, f"Task {i}", "todo", 2, project_id=pid) for i in range(tasks)]
 
     def check(self, quest_id):
@@ -1160,6 +1160,74 @@ class TestProjects(Basics):
         game.close_day(self.db, UID, self.now)
         self.assertEqual(self.project_attacks("2026-12-07"), 1)
         self.assertEqual(game.deadline_factor(self.row(pid), "2026-12-08"), 0.65)   # no deadline: no boost
+
+    def attacks_on(self, pid, day):
+        return game.project_attacks(self.db, self.row(pid), day)
+
+    def test_milestones_split_the_time_and_the_goal_adds_up(self):
+        pid, tasks = self.project(due="2026-12-27", tasks=8, milestones=4)   # 20 days: a check every 5 days
+        self.assertEqual([c[1:] for c in game.check_days(self.db, self.row(pid))],
+                         [("2026-12-12", 1, 4), ("2026-12-17", 2, 4), ("2026-12-22", 3, 4), ("2026-12-27", 4, 4)])
+        self.assertEqual(self.attacks_on(pid, "2026-12-11"), 0)   # no check that day
+        self.assertEqual(self.attacks_on(pid, "2026-12-12"), 2)   # 2 of 8 due, none done
+        self.check(tasks[0])
+        self.assertEqual(self.attacks_on(pid, "2026-12-12"), 1)
+        self.assertEqual(self.attacks_on(pid, "2026-12-17"), 3)   # 4 due, 1 done: at most 3
+
+    def test_goal_is_rounded_down(self):
+        pid, _ = self.project(due="2026-12-22", tasks=5, milestones=3)   # check 1: 5 × 1/3 = 1.67 → 1
+        self.assertEqual(self.attacks_on(pid, "2026-12-12"), 1)
+
+    def test_deleting_lowers_the_goal_only_in_the_next_section(self):
+        pid, tasks = self.project(due="2026-12-27", tasks=8, milestones=4)
+        self.check(tasks[0]), self.check(tasks[1])
+        game.delete_quest(self.db, UID, self.now, tasks[2])
+        game.delete_quest(self.db, UID, self.now, tasks[3])
+        self.assertEqual(self.attacks_on(pid, "2026-12-12"), 0)   # 2 of 8 done
+        self.assertEqual(self.attacks_on(pid, "2026-12-17"), 1)   # next section: 6 tasks, 3 due, 2 done
+
+    def test_a_deleted_task_counts_at_most_seven_days(self):
+        pid, tasks = self.project(due="2026-12-27", tasks=3)   # one section: only the deadline
+        self.check(tasks[0])
+        game.delete_quest(self.db, UID, self.now, tasks[1])
+        self.assertEqual(self.attacks_on(pid, "2026-12-27"), 1)   # deleted long before: gone
+        pid, tasks = self.project(due="2026-12-10", tasks=3)
+        self.check(tasks[0])
+        game.delete_quest(self.db, UID, self.now, tasks[1])
+        self.assertEqual(self.attacks_on(pid, "2026-12-10"), 2)   # deleted 3 days before: still counts
+
+    def test_nothing_open_any_more_meets_the_goal(self):
+        pid, tasks = self.project(due="2026-12-27", tasks=4, milestones=4)
+        for t in tasks:
+            game.delete_quest(self.db, UID, self.now, t)
+        self.assertEqual(self.attacks_on(pid, "2026-12-12"), 0)
+
+    def test_deleting_a_project_is_settled_pro_rata(self):
+        pid, _ = self.project(due="2026-12-27", tasks=10, milestones=2)   # first check on 12-17
+        self.later(days=5)
+        game.delete_quest(self.db, UID, self.now, pid)
+        self.assertEqual(self.attacks_on(pid, "2026-12-12"), 2)   # a quarter of the time: 10 × 5/20 = 2.5 → 2
+
+    def test_fewer_milestones_count_as_extending_from_the_next_check(self):
+        pid, _ = self.project(due="2027-02-05", milestones=6)   # 60 days, next check in 10 days
+        game.edit_quest(self.db, UID, self.now, pid, "Move", 2, due="2027-02-05", milestones=12)   # more: free
+        self.assertEqual(self.row(pid)["late"], 0)
+        game.edit_quest(self.db, UID, self.now, pid, "Move", 2, due="2027-02-05", milestones=3)
+        self.assertEqual((self.row(pid)["late"], self.row(pid)["extended_day"]), (25, "2026-12-07"))   # 5 days left
+        with self.assertRaises(game.GameError):
+            game.edit_quest(self.db, UID, self.now, pid, "Move", 2, due="2027-02-05", milestones=13)
+
+    def test_a_later_deadline_counts_from_the_day_it_is_set(self):
+        pid, _ = self.project()
+        self.later(days=10)
+        game.edit_quest(self.db, UID, self.now, pid, "Move", 2, due="2026-12-27", milestones=2)
+        self.assertEqual(self.row(pid)["plan_start"], "2026-12-17")
+        self.assertEqual(game.check_days(self.db, self.row(pid))[0][1], "2026-12-22")
+
+    def test_milestones_on_the_same_day_merge(self):
+        pid, _ = self.project(due="2026-12-09", milestones=12)
+        self.assertEqual([c[1:] for c in game.check_days(self.db, self.row(pid))],
+                         [("2026-12-08", 11, 12), ("2026-12-09", 12, 12)])
 
     def test_tasks_have_no_due_date_of_their_own(self):
         pid, (a, _) = self.project()

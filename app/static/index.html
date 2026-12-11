@@ -133,6 +133,8 @@
         </div>
       </div>
       <label id="due-field" hidden><span data-i18n="new.due"></span> <input type="date" name="due"></label>
+      <label id="milestones-field" hidden><span data-i18n="new.milestones"></span>
+        <input type="number" name="milestones" min="1" max="12" value="1"></label>
       <!-- Projects only: moving the deadline later costs (game.set_deadline), so say it before it happens. -->
       <p class="muted" id="deadline-hint" data-i18n="project.deadline_hint" hidden></p>
       <div id="checklist-fields">

@@ -282,6 +282,8 @@ function drawQuests() {
 function projectCard(p, action) {
   const parts = [t("project.tasks", p.tasks)];
   parts.push(p.deadline ? t(p.overdue ? "quest.overdue_since" : "quest.due", { date: fmtDate(p.deadline) }) : t("project.no_deadline"));
+  const m = p.milestone;   // the next milestone before the deadline, with what is still missing for it
+  if (m) parts.push(t(m.missing ? "project.milestone" : "project.milestone_met", { ...m, date: fmtDate(m.day) }));
   if (p.factor !== 1) parts.push(t("project.factor", { factor: p.factor }));   // early boost or delay penalty
   if (p.pending) parts.push(t("quest.pending", { changes: pendingText(p.pending) }));
   const classes = ["quest", "stacked", p.done && "done", p.overdue && "overdue"].filter(Boolean).join(" ");
@@ -1114,6 +1116,7 @@ function openQuestForm(q, habit = null, project = null) {
     f.weight.value = String(p.weight ?? q.weight);
     f.due.value = ("due" in p ? p.due : q.due) || "";
     f.week_goal.value = String(("week_goal" in p ? p.week_goal : q.week_goal) || 0);
+    f.milestones.value = String(q.milestones || 1);
     // Plain "every day" goes back to its button, anything else is shown as text.
     f.rmode.value = lastMode = rhythm === "* * *" ? "daily" : "advanced";
     f.expression.value = rhythm;
@@ -1123,6 +1126,7 @@ function openQuestForm(q, habit = null, project = null) {
     f.weight.value = String(prefs.weight);   // a new quest starts with the weight chosen in ⚙
     f.due.value = "";
     f.week_goal.value = "0";
+    f.milestones.value = "1";
   }
   formItems = q ? q.checklist.map(({ id, text }) => ({ id, text })) : [];
   $("#checklist-new").value = "";
@@ -1137,6 +1141,7 @@ function updateForm() {
   $("#daily-fields").hidden = !daily;
   $("#due-field").hidden = daily || habit || taskMode;
   $("#deadline-hint").hidden = !(project && editId);   // only when there is a deadline to move
+  $("#milestones-field").hidden = !project;
   $("#habit-fields").hidden = !habit || !!editId;
   $("#goal-field").hidden = !habit || f.bad.value === "1";   // only good habits have a weekly goal
   $("#checklist-fields").hidden = habit || planMode || project;   // a habit is a single tap; a project's steps are its tasks
@@ -1180,6 +1185,7 @@ questForm.addEventListener("submit", async (e) => {
     rhythm: daily ? expressionFromButtons() : null,
     due: dated ? f.due.value || null : null,
     week_goal: f.kind.value === "habit" && f.bad.value === "0" ? Number(f.week_goal.value) : null,
+    milestones: project ? Number(f.milestones.value) : null,
   };
   const r = editId
     ? await run(`/api/quests/${editId}/edit`, values)

@@ -84,7 +84,9 @@ WEEK_GOAL_MAX = 6               # a good habit's weekly goal: 1 to 6 days a week
 WEEK_GOAL_MAX_ATTACKS = 3       # a missed weekly goal: one attack per missing day, at most 3
 WEEK_GOAL_BONUS = 0.5           # goal reached: half a tap's XP and gold extra for every goal day
 WEEK_STARTS = (0, 6)            # weeks start on Monday (0) or Sunday (6), Python's weekday numbers
-PROJECT_MAX_ATTACKS = 3         # a project's deadline day: one attack per open task, at most 3; after it 1 a day
+PROJECT_MAX_ATTACKS = 3         # a project's check day: one attack per missing task, at most 3; after the deadline 1 a day
+PROJECT_MILESTONES_MAX = 12     # the time until the deadline in 1 to 12 equal parts; at part k, k/N of the tasks are due
+PROJECT_DELETED_DAYS = 7        # a deleted task still counts for the goal of its section, but at most 7 days long
 PROJECT_BONUS = 0.5             # finishing a project pays half of what all its tasks paid once more
 PROJECT_EARLY_MAX = 0.5         # early boost: + the share of the time that was left, at most +50 %
 PROJECT_LATE_PER_DAY = 5        # delay penalty: every overdue day -5 % on bonus and critical hit …
@@ -472,7 +474,7 @@ def clean_rhythm(rhythm_expr):
 
 
 def add_quest(db, uid, now, title, kind, weight=2, rhythm_expr="* * *", due=None, source="app", start=None,
-              checklist=None, bad=False, habit_id=None, week_goal=None, project_id=None):
+              checklist=None, bad=False, habit_id=None, week_goal=None, project_id=None, milestones=None):
     """Creates a quest. Dailies get a rhythm (see rhythm.py) and a date from which
     they count and cause damage when missed. Habits are good or bad (`bad`) and are tapped, not checked.
     With `habit_id` the daily becomes the firm plan of that habit (see plan_parent).
@@ -518,9 +520,10 @@ def add_quest(db, uid, now, title, kind, weight=2, rhythm_expr="* * *", due=None
     pending = json.dumps({"week_goal": goal, "week_from": next_week_start(db, uid, today)}) if goal else None
     cur = db.execute(
         "INSERT INTO quests (user_id, title, kind, weight, rhythm, start_day, due, created_day, source, bad, habit_id,"
-        " pending, project_id, first_due) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        " pending, project_id, first_due, milestones) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         (uid, title, kind, weight, rhythm_expr, start, due or None, today, source, int(bad), habit_id, pending,
-         project and project["id"], (due or None) if kind == "project" else None))
+         project and project["id"], (due or None) if kind == "project" else None,
+         clean_milestones(milestones) if kind == "project" else 1))
     set_checklist(db, cur.lastrowid, checklist)
     db.commit()
     return cur.lastrowid
@@ -531,6 +534,11 @@ def clean_week_goal(goal):
     if goal in (None, "", 0, "0"):
         return None
     return clean_int(goal, 1, WEEK_GOAL_MAX, "error.bad_week_goal")
+
+
+def clean_milestones(n):
+    """A project's number of checks until the deadline: 1 (only the deadline) to PROJECT_MILESTONES_MAX."""
+    return 1 if n in (None, "") else clean_int(n, 1, PROJECT_MILESTONES_MAX, "error.bad_milestones")
 
 
 def plan_parent(db, uid, today, habit_id):
@@ -718,7 +726,8 @@ def delete_quest(db, uid, now, quest_id):
     return messages
 
 
-def edit_quest(db, uid, now, quest_id, title, weight, rhythm_expr=None, due=None, checklist=None, week_goal=None):
+def edit_quest(db, uid, now, quest_id, title, weight, rhythm_expr=None, due=None, checklist=None, week_goal=None,
+               milestones=None):
     """Changes a quest. The title changes right away (harmless: tonight's battle reads it anyway).
     Weight, rhythm and due date only count from tomorrow on. The battle is set up from the
     quest's values at the day change, so changing them today could take the sting out of it:
@@ -748,7 +757,7 @@ def edit_quest(db, uid, now, quest_id, title, weight, rhythm_expr=None, due=None
     db.execute("UPDATE quests SET title = ?, pending = ? WHERE id = ?",
                (clean_title(title), json.dumps(changes) if changes else None, q["id"]))
     if q["kind"] == "project":
-        set_deadline(db, uid, now, q, due or None)
+        set_deadline(db, uid, now, q, due or None, milestones)
     else:   # The checklist changes right away: it is only a help, the battle only looks at the quest itself.
         set_checklist(db, q["id"], checklist)
     db.commit()
@@ -852,17 +861,70 @@ def overdue(db, p, day):
     return open_tasks_on(db, p, day)
 
 
+def plan_start(p):
+    """The day the deadline's time counts from. A deadline set later counts from that day on,
+    otherwise all milestones of an old project would already lie in the past."""
+    return p["plan_start"] or p["created_day"]
+
+
+def check_days(db, p):
+    """The project's checks as (first day of the section, check day, k, N): the time from plan_start to
+    the deadline in N equal parts, at part k k/N of the tasks must be done. The last check is the
+    deadline itself. A check on a pause day moves to the next game day; checks on the same day
+    (short deadline, many milestones) merge, the higher share counts."""
+    if not p["due"]:
+        return []
+    start, n = plan_start(p), p["milestones"]
+    total = max(0, days_until(start, p["due"]))
+    checks = {}
+    for k in range(1, n + 1):
+        day = day_plus(start, total * k // n)
+        if day > start or k == n:   # no check on the very first day
+            checks[deadline_day(db, p["user_id"], day)] = k
+    result, since = [], start
+    for day in sorted(checks):
+        result.append((since, day, checks[day], n))
+        since = day_plus(day, 1)
+    return result
+
+
+def shortfall(db, p, since, day, part, whole):
+    """How many tasks are missing on `day` for the share part/whole of the project (rounded down).
+    The goal counts every task the section had: deleting one lowers it only in the next section
+    (at the latest after PROJECT_DELETED_DAYS), a new one raises it at once. Nothing open any more = met."""
+    if not open_tasks_on(db, p, day):
+        return 0
+    gone_after = max(since, day_plus(day, -PROJECT_DELETED_DAYS))
+    tasks = [t for t in db.execute("SELECT created_day, deleted_from, done_day FROM quests WHERE project_id = ?",
+                                   (p["id"],))
+             if t["created_day"] <= day and (t["deleted_from"] is None or t["deleted_from"] > gone_after)]
+    done = sum(1 for t in tasks if t["done_day"] and t["done_day"] <= day)
+    return max(0, len(tasks) * min(part, whole) // whole - done)
+
+
 def project_attacks(db, p, day):
-    """On the deadline day one attack per open task, at most PROJECT_MAX_ATTACKS; after it one a day,
-    until the project is done or deleted. All as strong as the project's weight: "little left = harder"
-    would punish progress. Plus one attack on the day of a late extension (see set_deadline)."""
+    """On a check day one attack per missing task, at most PROJECT_MAX_ATTACKS; after the deadline one
+    a day, until the project is done or deleted. All as strong as the project's weight: "little left =
+    harder" would punish progress. Plus one attack on the day of a late extension (see set_deadline)."""
     extension = 1 if p["extended_day"] == day else 0
-    missing = overdue(db, p, day)
-    if not missing:
+    if not p["due"] or (p["done_day"] and p["done_day"] <= day):
         return extension
-    if day == deadline_day(db, p["user_id"], p["due"]):
-        return extension + min(missing, PROJECT_MAX_ATTACKS)
-    return extension + 1
+    checks = check_days(db, p)
+    if day > checks[-1][1]:
+        return extension + (1 if open_tasks_on(db, p, day) else 0)
+    missing = next((shortfall(db, p, since, d, k, n) for since, d, k, n in checks if d == day), 0)
+    if p["deleted_from"] == day_plus(day, 1):
+        # Deleted today: settled pro rata, otherwise deleting would escape the next milestone.
+        since = next(s for s, d, _, _ in checks if d >= day)
+        start = plan_start(p)
+        missing = max(missing, shortfall(db, p, since, day, days_until(start, day),
+                                         max(1, days_until(start, p["due"]))))
+    return extension + min(missing, PROJECT_MAX_ATTACKS)
+
+
+def next_check(db, p, day):
+    """The project's next check on or after `day`, or None (no deadline, or past it)."""
+    return next((c for c in check_days(db, p) if c[1] >= day), None)
 
 
 def settle_projects(db, uid, day):
@@ -891,11 +953,13 @@ def extension_penalty(days_left):
             return percent
 
 
-def set_deadline(db, uid, now, p, due):
-    """A project's deadline changes right away. Earlier is free. Later (or none) costs a delay penalty,
-    the more the closer the old deadline was; in its last days also one attack tonight
-    (otherwise extending would be free once the bonus is gone anyway)."""
-    if due == p["due"]:
+def set_deadline(db, uid, now, p, due, milestones=None):
+    """A project's deadline and milestones change right away. Earlier or more milestones is free.
+    Later, none or fewer milestones costs a delay penalty, the more the closer the next check was
+    (a milestone or the deadline: pushing the deadline far away moves the milestones too);
+    in its last days also one attack tonight (otherwise extending would be free once the bonus is gone)."""
+    milestones = p["milestones"] if milestones is None else clean_milestones(milestones)
+    if due == p["due"] and milestones == p["milestones"]:
         return
     today = today_of(db, uid, now).isoformat()
     if p["done_day"]:
@@ -904,16 +968,19 @@ def set_deadline(db, uid, now, p, due):
         date.fromisoformat(due)   # checks the format
         if due < today:
             raise GameError("error.due_in_past")
-    late, extended, first = p["late"], p["extended_day"], p["first_due"]
-    if p["due"] and (not due or due > p["due"]):
-        left = days_until(today, p["due"])
+    late, extended, first, start = p["late"], p["extended_day"], p["first_due"], p["plan_start"]
+    if p["due"] and (not due or due > p["due"] or milestones < p["milestones"]):
+        check = next_check(db, p, today)
+        left = days_until(today, check[1] if check else p["due"])
         late = min(100, late + extension_penalty(left))
         if left <= PROJECT_EXTEND_ATTACK_DAYS:
             extended = today
-    elif first:
+    elif first and due:
         first = min(first, due)
-    db.execute("UPDATE quests SET due = ?, late = ?, extended_day = ?, first_due = ? WHERE id = ?",
-               (due, late, extended, first, p["id"]))
+    if due and not p["due"]:
+        start = today   # a new deadline: its milestones count from today
+    db.execute("UPDATE quests SET due = ?, late = ?, extended_day = ?, first_due = ?, milestones = ?, plan_start = ?"
+               " WHERE id = ?", (due, late, extended, first, milestones, start, p["id"]))
 
 
 # ---------------------------------------------------------------------------
@@ -1703,6 +1770,11 @@ def visible_quests(db, uid, today):
             d["deadline"] = deadline_day(db, uid, q["due"]) if q["due"] else None   # moved past pause days
             d["factor"] = round(deadline_factor(q, today), 2)   # early boost and delay penalty, as of today
             d["crit"] = crit_factor(db, q) if q["done_day"] else None
+            check = next_check(db, q, today) if not q["done_day"] else None
+            # The next milestone (not the deadline itself, that one is shown anyway) with its goal as of today.
+            d["milestone"] = None if not check or check[2] == check[3] else {
+                "day": check[1], "k": check[2], "n": check[3],
+                "missing": shortfall(db, q, check[0], today, check[2], check[3])}
         if q["kind"] == "habit":
             d["taps"] = habit_taps(db, q["id"], today)
             d["done"] = not q["bad"] and d["taps"] > 0
