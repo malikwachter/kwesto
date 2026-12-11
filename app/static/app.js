@@ -294,17 +294,25 @@ function projectCard(p, action) {
   </div>`;
 }
 
-// The project's own view, in place of the quest list: its card, its tasks, a button for a new task.
+// The project's own view, in place of the quest list: its card, its tasks, a button for a new task
+// and one for its "keep working on" daily (only one per project, not for a finished one).
 function drawProject(p) {
-  const tasks = S.quests.filter((q) => q.project_id === p.id);
+  const tasks = S.quests.filter((q) => q.project_id === p.id && q.kind === "todo");
   $("#page-quests").innerHTML = `
     <div class="row wide"><button class="btn grey" data-action="close-project">${t("project.back")}</button></div>
     <div class="card wide">${projectCard(p, "edit")}</div>
     <div class="card wide">
       ${questList(tasks, t("project.no_tasks"))}
-      <button class="btn gold" data-action="new-task" ${p.done && S.closed ? "disabled" : ""}>${t("project.add_task")}</button>
+      <div class="row">
+        <button class="btn gold" data-action="new-task" ${p.done && S.closed ? "disabled" : ""}>${t("project.add_task")}</button>
+        ${p.has_work || p.done ? "" : `<button class="btn" data-action="new-work">${t("work.add")}</button>`}
+      </div>
     </div>`;
 }
+
+// A project's "keep working on" daily (a daily with project_id) shows its project's title.
+const isWork = (q) => q.kind === "daily" && !!q.project_id;
+const questTitle = (q) => isWork(q) ? t("work.title", { title: q.title }) : q.title;
 
 // Done quests as chosen in ⚙: where they are ("normal"), at the end ("end") or folded behind
 // one line ("fold"). Folded, not hidden: a tick set by mistake can still be taken back.
@@ -339,15 +347,17 @@ function questRow(q) {
   }
   if (q.source === "ha") parts.push("HA");
   if (q.habit_id) parts.push(t("quest.plan_of"));   // a habit's plan: checking it taps the habit
+  if (isWork(q)) parts.push(t("work.of"));   // ticks itself with the project's tasks
   if (q.kind === "daily" && q.streak > 0) parts.push(t("quest.streak", { days: q.streak }));
   if (q.pending) parts.push(t("quest.pending", { changes: pendingText(q.pending) }));
   const meta = stars(q.weight) + " " + parts.map((p) => `<span>${esc(p)}</span>`).join(" · ");
-  const locked = !q.due_today || (q.kind === "daily" && S.closed);
+  // A "keep working on" daily ticks itself with the project's tasks, so its box is never pressed.
+  const locked = !q.due_today || (q.kind === "daily" && S.closed) || isWork(q);
   // Title on its own line across the full width, so long titles don't get squeezed by the buttons.
   // A click anywhere on the card opens the edit form; check box and clipboard have their own
   // data-action and win, because the click handler looks for the closest one (see below).
   return `<div class="${classes} stacked" data-action="edit" data-id="${q.id}" title="${t("quest.edit")}">
-    <div class="title">${esc(q.title)}</div>
+    <div class="title">${esc(questTitle(q))}</div>
     <div class="quest-line">
       <button class="check" data-action="check" data-id="${q.id}" ${locked ? "disabled" : ""}>${q.done ? "✓" : ""}</button>
       <div class="meta">${meta}</div>
@@ -1077,19 +1087,24 @@ let planOf = null;   // habit id when the form makes a new plan for it
 let planMode = false;   // the form shows a habit's plan (new or existing): title and weight are the habit's
 let taskOf = null;      // project id when the form makes a new task for it
 let taskMode = false;   // the form shows a project's task (new or existing): a to-do without a date
+let workOf = null;      // project when the form makes its "keep working on" daily
 
 // One form for both: new quest (q = null) or editing q. Editing keeps the kind and
 // the start date, and fills in the planned values if there are any (they win tomorrow).
 // With `habit` it makes a new plan for that habit: a daily that shows and counts as the habit.
-function openQuestForm(q, habit = null, project = null) {
+// With `work` the "keep working on" daily of that project: like a plan, title and weight are the project's.
+function openQuestForm(q, habit = null, project = null, work = null) {
   const f = questForm;
   editId = q ? q.id : null;
   planOf = habit ? habit.id : null;
-  planMode = !!habit || !!(q && q.habit_id);
+  workOf = work ? work.id : null;
+  const working = !!work || !!(q && isWork(q));
+  planMode = !!habit || !!(q && q.habit_id) || working;
   taskOf = project;
-  taskMode = !!project || !!(q && q.project_id);
+  taskMode = !!project || !!(q && q.project_id && q.kind === "todo");
   const set = (el, key) => { el.dataset.i18n = key; el.textContent = t(key); };
-  set($("#quest-form-title"), habit ? "plan.title" : q ? "edit.title" : "new.title");
+  set($("#quest-form-title"), habit ? "plan.title" : work ? "work.new" : q ? "edit.title" : "new.title");
+  set($("#plan-hint"), working ? "work.hint" : "plan.hint");
   set($("#quest-form-ok"), q ? "save" : "create");
   set($("#edit-hint"), q && q.kind === "project" ? "edit.hint_project" : "edit.hint");
   $("#edit-hint").hidden = !q;
@@ -1102,15 +1117,15 @@ function openQuestForm(q, habit = null, project = null) {
   $("#kind-choice").hidden = !!q || planMode || taskMode;   // kind (and good/bad) stay fixed: no need to show them
   $("#plan-hint").hidden = !planMode;
   $("#quest-plan").hidden = !(q && q.kind === "habit" && !q.bad && !q.has_plan);
-  if (habit) {
-    f.title.value = habit.title;
+  if (habit || work) {
+    f.title.value = work ? questTitle({ kind: "daily", project_id: work.id, title: work.title }) : habit.title;
     f.kind.value = "daily";
-    f.weight.value = String(habit.weight);
+    f.weight.value = String((habit || work).weight);
     f.due.value = "";
   } else if (q) {
     const p = q.pending || {};
     const rhythm = p.rhythm ?? q.rhythm;
-    f.title.value = q.title;
+    f.title.value = questTitle(q);
     f.kind.value = q.kind;
     f.bad.value = q.bad ? "1" : "0";
     f.weight.value = String(p.weight ?? q.weight);
@@ -1190,7 +1205,7 @@ questForm.addEventListener("submit", async (e) => {
   const r = editId
     ? await run(`/api/quests/${editId}/edit`, values)
     : await run("/api/quests", { ...values, kind: f.kind.value, start: daily ? startValue() : null,
-                                 bad: f.bad.value === "1", habit_id: planOf, project_id: taskOf });
+                                 bad: f.bad.value === "1", habit_id: planOf, project_id: taskOf, work_of: workOf });
   if (r) { dialog.close(); f.title.value = ""; f.due.value = ""; }
 });
 
@@ -1286,6 +1301,7 @@ document.addEventListener("click", async (e) => {
     case "open-project": projectOpen = Number(id); drawQuests(); scrollTo(0, 0); break;
     case "close-project": projectOpen = null; drawQuests(); break;
     case "new-task": openQuestForm(null, null, projectOpen); break;
+    case "new-work": openQuestForm(null, null, null, byId(S.quests, projectOpen)); break;
     case "close-dialog": dialog.close(); break;
     case "check": {
       // An open checklist: ask before ticking everything at once.

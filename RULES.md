@@ -71,7 +71,11 @@ A project is a long-term goal made of to-dos ("tasks"). In the list it is one ca
   - **Early boost:** finished before the deadline: + the share of the time that was still left (20 % left = +20 %), **at most +50 %**. Measured against the earliest deadline; only if the project had its deadline from the start. Without a deadline at the end, no boost.
   - **Delay penalty:** −5 % for every overdue day, and −5 % / −10 % / −25 % for moving the deadline later or choosing fewer milestones (more than 30 / more than 7 / 7 or fewer days before the **next check**, a milestone or the deadline). Removing the deadline counts as moving it later. Within 7 days of the next check it also costs **one attack** that night. Adds up, at most 100 %.
   - Moving the deadline earlier or adding milestones is free. Deadline and milestones change right away, the weight from tomorrow on.
-- **Deleting a project** deletes its tasks. As with every quest, everything still counts on the day of deleting. With a deadline it is also **settled pro rata** that day: the goal as of the deleting day (a quarter of the time = a quarter of the tasks, rounded down), one attack per missing task, at most 3.
+- **Keep working on it daily (🔁 in the project's view):** one daily per project with its own rhythm, "Keep working on: project". It **ticks itself** on a day you tick any task or checklist item of the project (also one made that day) and opens again if you take everything back; it cannot be ticked by hand. After "close day" a tick no longer counts for it.
+  - Title and weight come from the project, the streak is its own. It pays **only its streak bonus** (the task already pays its reward).
+  - In the battle it counts like a daily (missed = attack, done = hit); the first task done that day adds no second hit. It counts for the profile streak 🔥.
+  - It ends with its project (from the day after it was finished) and is deleted with it. A deleted one still counts today, so a new one is possible from tomorrow.
+- **Deleting a project** deletes its tasks and its daily. As with every quest, everything still counts on the day of deleting. With a deadline it is also **settled pro rata** that day: the goal as of the deleting day (a quarter of the time = a quarter of the tasks, rounded down), one attack per missing task, at most 3.
 
 ### Rhythm of dailies
 

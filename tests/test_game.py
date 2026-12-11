@@ -1236,6 +1236,91 @@ class TestProjects(Basics):
         self.assertIsNone(self.row(a)["due"])
 
 
+class TestWorkOn(Basics):
+    """The daily "keep working on" a project: ticks itself with every ticked task or checklist item.
+    Project "Move" weighs 2, so do its tasks (20 XP, 8 gold each)."""
+    def setUp(self):
+        super().setUp()
+        self.pid = game.add_quest(self.db, UID, self.now, "Move", "project", 2)
+        self.tasks = [game.add_quest(self.db, UID, self.now, f"Task {i}", "todo", 2, project_id=self.pid)
+                      for i in range(3)]
+        self.work = game.add_quest(self.db, UID, self.now, "", "daily", 1, work_of=self.pid)
+
+    def check(self, quest_id):
+        return game.check_quest(self.db, UID, self.now, quest_id)
+
+    def today(self):
+        return game.game_day(self.now).isoformat()
+
+    def work_done(self):
+        return game.is_done(self.db, self.row(self.work), self.today())
+
+    def row(self, quest_id):
+        return self.db.execute("SELECT * FROM quests WHERE id = ?", (quest_id,)).fetchone()
+
+    def plan(self, day):
+        b = self.db.execute("SELECT * FROM battles WHERE user_id = ? AND day = ?", (UID, day)).fetchone()
+        return game.read_plan(b) if b else None   # a day without attacks and hits has no battle
+
+    def test_a_task_ticks_it_and_it_pays_only_its_streak_bonus(self):
+        messages = self.check(self.tasks[0])
+        self.assertTrue(self.work_done())
+        self.assertIn(game.msg("msg.work_done", title="Move", xp=0, gold=0), messages)   # streak 0: no bonus yet
+        self.assertEqual(self.p()["gold"], 8)   # the task's reward, nothing twice
+        self.check(self.tasks[0])   # taken back: nothing else today, so the daily is open again
+        self.assertFalse(self.work_done())
+        with self.assertRaises(game.GameError):   # never by hand
+            self.check(self.work)
+
+    def test_a_checklist_item_of_a_task_counts_too(self):
+        game.edit_quest(self.db, UID, self.now, self.tasks[0], "Task 0", 2, checklist=[{"text": "a"}, {"text": "b"}])
+        item = game.checklist_rows(self.db, self.tasks[0])[0]["id"]
+        game.check_item(self.db, UID, self.now, item)
+        self.assertTrue(self.work_done())
+        game.check_item(self.db, UID, self.now, item)
+        self.assertFalse(self.work_done())
+
+    def test_it_counts_once_in_battle_and_attacks_when_missed(self):
+        self.check(self.tasks[0]), self.check(self.tasks[1])
+        self.later(days=1)
+        plan = self.plan("2026-12-07")
+        self.assertEqual(plan["budget"], 4)   # daily (2) + second task (2): the first task is the daily
+        self.assertEqual(self.row(self.work)["streak"], 1)   # its own streak, a project has none
+        game.close_day(self.db, UID, self.now)   # nothing done on 12-08
+        self.assertEqual([a["title"] for a in self.plan("2026-12-08")["attacks"]], ["Move"])
+
+    def test_streak_bonus_on_the_next_day(self):
+        self.check(self.tasks[0])
+        self.later(days=1)
+        self.click_through_battle()
+        messages = self.check(self.tasks[1])
+        bonus_xp, bonus_gold = game.pay(self.db, UID, self.today(), 2, game.QUEST_STREAK_BONUS)
+        self.assertIn(game.msg("msg.work_done", title="Move", xp=bonus_xp, gold=bonus_gold), messages)
+
+    def test_one_per_project_not_after_close_day_and_not_a_task(self):
+        with self.assertRaises(game.GameError):
+            game.add_quest(self.db, UID, self.now, "", "daily", work_of=self.pid)
+        shown = {q["id"]: q for q in game.visible_quests(self.db, UID, self.today())}
+        self.assertEqual(shown[self.pid]["tasks"]["total"], 3)   # the daily is no task
+        self.assertTrue(shown[self.pid]["has_work"])
+        game.close_day(self.db, UID, self.now)
+        self.check(self.tasks[0])   # to-dos may still be ticked, but the battle is set up already
+        self.assertFalse(self.work_done())
+
+    def test_it_ends_with_its_project(self):
+        for t in self.tasks:
+            self.check(t)
+        self.assertEqual(self.row(self.pid)["done_day"], "2026-12-07")
+        self.later(days=1)
+        game.close_day(self.db, UID, self.now)
+        self.assertIsNone(self.plan("2026-12-08"))   # nothing due, no attack from the ended daily
+        self.assertNotIn(self.work, [q["id"] for q in game.visible_quests(self.db, UID, self.today())])
+
+    def test_deleting_the_project_deletes_it(self):
+        game.delete_quest(self.db, UID, self.now, self.pid)
+        self.assertIsNotNone(self.row(self.work)["deleted_from"])
+
+
 if __name__ == "__main__":
     unittest.main()
 
