@@ -73,6 +73,7 @@ A project is a long-term goal made of to-dos ("tasks"). In the list it is one ca
   - **Early boost:** finished before the deadline: + the share of the time that was still left (20 % left = +20 %), **at most +50 %**. Measured against the earliest deadline; only if the project had its deadline from the start. Without a deadline at the end, no boost.
   - **Delay penalty:** −5 % for every overdue day, and −5 % / −10 % / −25 % for moving the deadline later or choosing fewer milestones (more than 30 / more than 7 / 7 or fewer days before the **next check**, a milestone or the deadline). Removing the deadline counts as moving it later. Within 7 days of the next check it also costs **one attack** that night. Adds up, at most 100 %.
   - Moving the deadline earlier or adding milestones is free. Deadline and milestones change right away, the weight from tomorrow on.
+  - **Hourglass ⌛ (only found, rare):** tick "Use an hourglass" when editing a project to move its deadline **up to 7 days later without delay penalty and without the extra attack**. One hourglass per move (it is used up). Only for an existing deadline, with at least as many milestones, not on a check day (a milestone or the deadline: tonight's attacks stay) and not after the deadline. Noted in the chronicle.
 - **Keep working on it daily (🔁 in the project's view):** one daily per project with its own rhythm, "Keep working on: project". It **ticks itself** on a day you tick any task or checklist item of the project (also one made that day) and opens again if you take everything back; it cannot be ticked by hand. After "close day" a tick no longer counts for it.
   - Title and weight come from the project, the streak is its own. It pays **only its streak bonus** (the task already pays its reward).
   - In the battle it counts like a daily (missed = attack, done = hit); the first task done that day adds no second hit. It counts for the profile streak 🔥.
@@ -199,7 +200,7 @@ With the **x-ray glasses** on your pet, it predicts before **every** boss attack
 - **Level up:** full HP. Only a **new highest level** gives a find, so dying and re-leveling does not pay off.
 - **Finds** at streaks of 3, 7, 14, 21, 30, 50, 75, 100, 150, 200 and 365 days.
 - A day without a missed quest heals 10 HP.
-- Jokers, half shields, jesters and x-ray glasses are **only found**, never sold in the shop.
+- Jokers, half shields, jesters, hourglasses and x-ray glasses are **only found**, never sold in the shop.
 
 ## Pause (sick, holiday)
 

@@ -8,7 +8,7 @@ can show them in every language.
 Fields:
   type        "consumable" (single use), "weapon", "armor", "pet_gear" (worn by the pet) or "decor"
   rarity      "common", "rare" or "epic" (decides the drop chance)
-  effect      consumables only: heal, joker, half, repair, jester
+  effect      consumables only: heal, joker, half, repair, jester, deadline
   value       strength of the effect (HP when healing, durability when repairing)
   price       if set, the shop sells the item for this much gold
   slot        weapons/armor/pet gear only: weapon, head, body, feet, pet
@@ -27,6 +27,8 @@ ITEMS = {
     "joker": dict(type="consumable", rarity="rare", effect="joker", image="joker"),
     # Battle only, costs your turn: blocks the next attack and gives that quest its streak back.
     "jester": dict(type="consumable", rarity="rare", effect="jester", image="jester"),
+    # Used when editing a project: moves its deadline up to 7 days later without penalty (see game.py).
+    "hourglass": dict(type="consumable", rarity="rare", effect="deadline", image="hourglass"),
 
     # --- Pet gear (the pet wears it) ---
     # With it the pet gives hints which quest attacks next (better hit = clearer hint).

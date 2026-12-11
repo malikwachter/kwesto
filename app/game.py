@@ -95,6 +95,7 @@ PROJECT_LATE_PER_DAY = 5        # delay penalty: every overdue day -5 % on bonus
 PROJECT_EXTEND = ((30, 5), (7, 10), (None, 25))   # … and moving the deadline later: more than 30 days left -5 %,
                                                   # more than 7 days -10 %, otherwise -25 % plus one attack
 PROJECT_EXTEND_ATTACK_DAYS = 7  # (the "plus one attack" for the last 7 days: else free with the bonus at 0)
+HOURGLASS_DAYS = 7              # an hourglass (found only) moves a deadline up to 7 days later without penalty or attack
 CRIT_MIN_ACTIVE_DAYS = 3        # critical hit: only for projects worked on on at least 3 different days
 CRIT_BASE = 1.2                 # critical hit = highest damage of a turn × (1.2 …
 CRIT_PER_WEIGHT = 0.02          # … + 0.02 per weight point of the done tasks …
@@ -821,7 +822,7 @@ def delete_quest(db, uid, now, quest_id):
 
 
 def edit_quest(db, uid, now, quest_id, title, weight, rhythm_expr=None, due=None, checklist=None, week_goal=None,
-               milestones=None, note=None):
+               milestones=None, note=None, hourglass=False):
     """Changes a quest. The title changes right away (harmless: tonight's battle reads it anyway),
     and so does the note (it does nothing in the game). note=None keeps it, "" removes it.
     Weight, rhythm and due date only count from tomorrow on. The battle is set up from the
@@ -853,7 +854,7 @@ def edit_quest(db, uid, now, quest_id, title, weight, rhythm_expr=None, due=None
     db.execute("UPDATE quests SET title = ?, pending = ?, note = ? WHERE id = ?",
                (clean_title(title), json.dumps(changes) if changes else None, note, q["id"]))
     if q["kind"] == "project":
-        set_deadline(db, uid, now, q, due or None, milestones)
+        set_deadline(db, uid, now, q, due or None, milestones, hourglass)
     else:   # The checklist changes right away: it is only a help, the battle only looks at the quest itself.
         set_checklist(db, q["id"], checklist)
     db.commit()
@@ -1120,11 +1121,31 @@ def extension_penalty(days_left):
             return percent
 
 
-def set_deadline(db, uid, now, p, due, milestones=None):
+def use_hourglass(db, uid, now, p, due, milestones, today):
+    """Uses up one hourglass to move the deadline later for free. Only a plain move by up to
+    HOURGLASS_DAYS: not with fewer milestones or without a deadline (that would be a cheaper way to
+    extend), not on a check day (it would make tonight's attacks vanish) and not after the
+    deadline (it would stop the daily attacks)."""
+    if not (p["due"] and due and due > p["due"] and milestones >= p["milestones"]):
+        raise GameError("error.hourglass_later")
+    if days_until(p["due"], due) > HOURGLASS_DAYS:
+        raise GameError("error.hourglass_too_far", days=HOURGLASS_DAYS)
+    check = next_check(db, p, today)
+    if not check or check[1] == today:
+        raise GameError("error.hourglass_check_day")
+    glass = db.execute("SELECT id FROM inventory WHERE user_id = ? AND item = 'hourglass' LIMIT 1", (uid,)).fetchone()
+    if not glass:
+        raise GameError("error.hourglass_missing")
+    db.execute("DELETE FROM inventory WHERE id = ?", (glass["id"],))
+    event(db, uid, now, "event.hourglass_used", title=p["title"], days=days_until(p["due"], due))
+
+
+def set_deadline(db, uid, now, p, due, milestones=None, hourglass=False):
     """A project's deadline and milestones change right away. Earlier or more milestones is free.
     Later, none or fewer milestones costs a delay penalty, the more the closer the next check was
     (a milestone or the deadline: pushing the deadline far away moves the milestones too);
-    in its last days also one attack tonight (otherwise extending would be free once the bonus is gone)."""
+    in its last days also one attack tonight (otherwise extending would be free once the bonus is gone).
+    With an hourglass a short move later is free (see use_hourglass)."""
     milestones = p["milestones"] if milestones is None else clean_milestones(milestones)
     if due == p["due"] and milestones == p["milestones"]:
         return
@@ -1136,7 +1157,9 @@ def set_deadline(db, uid, now, p, due, milestones=None):
         if due < today:
             raise GameError("error.due_in_past")
     late, extended, first, start = p["late"], p["extended_day"], p["first_due"], p["plan_start"]
-    if p["due"] and (not due or due > p["due"] or milestones < p["milestones"]):
+    if hourglass:
+        use_hourglass(db, uid, now, p, due, milestones, today)
+    elif p["due"] and (not due or due > p["due"] or milestones < p["milestones"]):
         check = next_check(db, p, today)
         left = days_until(today, check[1] if check else p["due"])
         late = min(100, late + extension_penalty(left))
@@ -2416,7 +2439,7 @@ def battle_view(db, uid, now):
         "boss": {k: v for k, v in boss_view(boss).items() if k in ("key", "image", "hp", "hp_max")},
         "pet": ({"name": pt["name"], "species": pt["species"], "sad": is_sad(pt, b["day"])} if pt else None),
         "items": [i for i in inventory_view(db.execute("SELECT * FROM inventory WHERE user_id = ?", (uid,)))
-                  if i["info"]["type"] == "consumable" and i["info"]["effect"] != "joker"],
+                  if i["info"]["type"] == "consumable" and i["info"]["effect"] not in ("joker", "deadline")],
     }
 
 

@@ -576,7 +576,8 @@ function itemInfo(i) {
   if (["weapon", "armor", "pet_gear"].includes(type) || i.info.effect === "joker") {
     button = `<button class="btn small" data-action="equip" data-id="${i.id}">${t(i.equipped ? "item.unequip" : "item.equip")}</button>`;
   }
-  if (type === "consumable" && !["joker", "half", "jester"].includes(i.info.effect)) {   // these work by themselves or in battle
+  // These work by themselves, in battle or (the hourglass) in a project's edit form
+  if (type === "consumable" && !["joker", "half", "jester", "deadline"].includes(i.info.effect)) {
     button = `<button class="btn small" data-action="use" data-id="${i.id}">${t("item.use")}</button>`;
   }
   return `<div class="item-info"><strong>${esc(itemName(i.item))}</strong> <span class="muted">${t("rarity." + i.info.rarity)}</span>
@@ -1324,6 +1325,10 @@ function openQuestForm(q, habit = null, project = null, work = null) {
   $("#checklist-new").value = "";
   drawChecklistEdit();
   updateForm();
+  // The hourglass only for a project with a deadline and one in the bag; the server checks the rest.
+  questForm.hourglass.checked = false;
+  $("#hourglass-field").hidden = !(q && q.kind === "project" && q.due && !q.done_day
+                                   && S.inventory.some((i) => i.item === "hourglass"));
   // A note field dragged bigger last time starts small again (and so does the form, see below)
   f.note.style.width = f.note.style.height = dialog.style.width = "";
   if (!dialog.open) dialog.showModal();   // "plan it" switches the open form, so it may already be shown
@@ -1399,6 +1404,7 @@ questForm.addEventListener("submit", async (e) => {
     note: f.note.value,   // "" removes the note
   };
   if (editId && !$("#move-field").hidden) values.project_id = Number(f.move.value) || null;
+  if (editId && project && f.hourglass.checked) values.hourglass = true;
   const r = editId
     ? await run(`/api/quests/${editId}/edit`, values)
     : await run("/api/quests", { ...values, kind: f.kind.value, start: daily ? startValue() : null,

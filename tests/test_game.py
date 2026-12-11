@@ -1131,6 +1131,42 @@ class TestProjects(Basics):
         game.edit_quest(self.db, UID, self.now, pid, "Move", 2, due="2026-12-10")   # earlier: free, no entry
         self.assertEqual(self.chronicle("event.project_extended"), [{"title": "Move", "percent": 10}])
 
+    def hourglasses(self):
+        return self.db.execute("SELECT COUNT(*) FROM inventory WHERE item = 'hourglass'").fetchone()[0]
+
+    def test_hourglass_moves_the_deadline_up_to_seven_days_for_free(self):
+        pid, _ = self.project(due="2026-12-10")   # 3 days left: normally -25 % and one attack tonight
+        game.add_item(self.db, UID, self.now, "hourglass")
+        game.add_item(self.db, UID, self.now, "hourglass")
+        game.edit_quest(self.db, UID, self.now, pid, "Move", 2, due="2026-12-17", hourglass=True)
+        p = self.row(pid)
+        self.assertEqual((p["due"], p["late"], p["extended_day"]), ("2026-12-17", 0, None))
+        self.assertEqual(self.hourglasses(), 1)   # one used up, one left: each one is good for one move
+        self.assertEqual(self.chronicle("event.hourglass_used"), [{"title": "Move", "days": 7}])
+        self.assertEqual(self.chronicle("event.project_extended"), [])
+
+    def test_hourglass_refuses_loopholes_and_keeps_the_item(self):
+        pid, _ = self.project(due="2026-12-10", milestones=1)
+        game.add_item(self.db, UID, self.now, "hourglass")
+        for due, milestones, key in (("2026-12-18", None, "error.hourglass_too_far"),   # 8 days
+                                     ("", None, "error.hourglass_later"),               # removing it
+                                     ("2026-12-09", None, "error.hourglass_later")):    # earlier is free anyway
+            with self.assertRaises(game.GameError) as e:
+                game.edit_quest(self.db, UID, self.now, pid, "Move", 2, due=due, milestones=milestones, hourglass=True)
+            self.assertEqual(e.exception.key, key)
+        self.assertEqual(self.hourglasses(), 1)
+        on_the_day = self.now + timedelta(days=3)   # Thursday is the deadline: tonight's attacks must stay
+        with self.assertRaises(game.GameError) as e:
+            game.edit_quest(self.db, UID, on_the_day, pid, "Move", 2, due="2026-12-12", hourglass=True)
+        self.assertEqual(e.exception.key, "error.hourglass_check_day")
+
+    def test_hourglass_needs_one_in_the_inventory(self):
+        pid, _ = self.project(due="2026-12-10")
+        with self.assertRaises(game.GameError) as e:
+            game.edit_quest(self.db, UID, self.now, pid, "Move", 2, due="2026-12-12", hourglass=True)
+        self.assertEqual(e.exception.key, "error.hourglass_missing")
+        self.assertEqual(self.row(pid)["due"], "2026-12-10")
+
     def test_home_assistant_sees_the_deadline_moved_past_a_pause(self):
         self.project(due="2026-12-08")
         game.set_pause(self.db, UID, self.now, "2026-12-08")   # deadline moves to Wednesday

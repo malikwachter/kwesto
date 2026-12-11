@@ -173,6 +173,9 @@
         <input type="number" name="milestones" min="1" max="12" value="1"></label>
       <!-- Projects only: moving the deadline later costs (game.set_deadline), so say it before it happens. -->
       <p class="muted" id="deadline-hint" data-i18n="project.deadline_hint" hidden></p>
+      <!-- Only with an hourglass in the inventory and a deadline to move (game.use_hourglass). -->
+      <label class="check-line" id="hourglass-field" hidden><input type="checkbox" name="hourglass">
+        <span data-i18n="project.hourglass"></span></label>
       <!-- Every quest may carry a note in Markdown (markdown.js). It changes right away and does nothing in the game.
            The buttons write the Markdown into the field (mdTool); the labels show what they do, the tooltips say it. -->
       <h3 data-i18n="new.note"></h3>

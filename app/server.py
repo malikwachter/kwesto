@@ -209,7 +209,7 @@ def api_tap(db, uid, now, data, g):
 def api_edit(db, uid, now, data, g):
     game.edit_quest(db, uid, now, int(g[0]), data.get("title"), data.get("weight", 2),
                     data.get("rhythm"), data.get("due"), data.get("checklist"), data.get("week_goal"),
-                    data.get("milestones"), data.get("note"))
+                    data.get("milestones"), data.get("note"), data.get("hourglass") is True)
     if "project_id" in data:   # only to-dos and tasks send it: moving into, between or out of projects
         new_id, messages = game.move_quest(db, uid, now, int(g[0]), data["project_id"])
         return {"id": new_id, "messages": messages}
