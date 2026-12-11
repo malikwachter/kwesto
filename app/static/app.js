@@ -854,7 +854,7 @@ async function importFile(form) {
     // a test account stays one / becomes one, otherwise trusted = in full, untrusted = leaderboard from today.
     const found = t("settings.import_from_" + facts.origin);
     if (facts.test && !S.account.test_account) lines.push(`${found} ${t("settings.import_test")}`);
-    else if (S.account.test_account) lines.push(found);
+    else if (S.account.test_account) lines.push(`${found} ${t("settings.import_full_test")}`);
     else lines.push(`${found} ${t(facts.trusted ? "settings.import_full" : "settings.import_ranked")}`);
     if (facts.newer) lines.push(t("settings.import_newer"));
     if (facts.unknown.length) lines.push(t("settings.import_unknown", { list: facts.unknown.join(", ") }));
