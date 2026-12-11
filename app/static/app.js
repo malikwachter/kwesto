@@ -36,8 +36,20 @@ async function load() {
   if (language) setLanguage(S.account.language);
   if (language || S.week_start !== rhythmWeekStart) buildRhythmButtons();
   takePrefs(S.account.prefs, S.account.custom_css);
-  if (S.account.role === "admin") S.accounts = (await api("/api/accounts")).accounts;
+  if (S.account.role === "admin") {
+    // Imprint and privacy only change when the admin saves them ("legal-form"): fetched once, not after every click
+    const [list, legal] = await Promise.all([api("/api/accounts"), legalTexts ? null : api("/api/legal")]);
+    S.accounts = list.accounts;
+    if (legal) {
+      legalTexts = legal.texts;
+      legalShown = LEGAL_KINDS.filter((kind) => legalTexts[kind]);   // after saving, the links follow right away
+    }
+  }
   draw();
+  const version = $("#sidebar-version");
+  version.textContent = versionName(S.account.version);
+  version.disabled = S.account.version === "dev";
+  showNews();
 }
 
 // ------------------------------------------------------------------ Helpers
@@ -93,6 +105,112 @@ function ask(text, { level = "warn", value = null, maxLength = 30, extra = null 
   }, { once: true }));
 }
 $("#ask-cancel").addEventListener("click", () => $("#ask").close(""));
+
+// Phone popups (dialog.sheet): they fill the space between header and tab bar (style.css) and
+// leave both usable, so a tab tap leads straight to another page (openTab closes the popup).
+// That needs show() instead of showModal(): a modal popup locks the rest of the page.
+// A modal popup closes with the back button by itself, a plain one doesn't: the CloseWatcher
+// (a browser feature) catches back and Esc for it. Without CloseWatcher, or on a wider screen,
+// the popup stays modal as before.
+const PHONE = matchMedia("(max-width: 719.98px)");   // the same width as in style.css
+function showSheet(box) {
+  if (box.open) return;   // "plan it" switches the open quest form, it is shown already
+  if (!PHONE.matches || !("CloseWatcher" in window)) return box.showModal();
+  box.show();
+  box.watcher = new CloseWatcher();
+  box.watcher.onclose = () => box.close();
+}
+document.querySelectorAll("dialog.sheet").forEach((box) => box.addEventListener("close", () => {
+  // The "close" event comes a moment later: if the popup was opened again meanwhile (see below),
+  // its new watcher must stay.
+  if (box.open) return;
+  box.watcher?.destroy();
+  box.watcher = null;
+}));
+// The browser fixes modal or not when a popup opens. When the window crosses the phone width
+// while one is open, close it and open it again in the right way. Its form keeps what was typed.
+PHONE.addEventListener("change", () => document.querySelectorAll("dialog.sheet[open]").forEach((box) => {
+  box.watcher?.destroy();   // the old one goes now: the close listener above keeps hands off
+  box.watcher = null;
+  box.close();
+  showSheet(box);
+}));
+// style.css needs to know how tall header and tab bar are (they change with font size and wrapping)
+const barSizes = new ResizeObserver(() => {
+  const root = document.documentElement.style;
+  root.setProperty("--header-h", $("#header").offsetHeight + "px");
+  root.setProperty("--tabs-h", $("#tabs").offsetHeight + "px");
+});
+barSizes.observe($("#header"));
+barSizes.observe($("#tabs"));
+
+// ------------------------------------------------------------------ Unsaved changes
+// Fields you type into and then save with a button. Leaving their page (or closing the quest form)
+// asks first: cancel, discard or save all. A redraw (after any action, or when the app comes back
+// to the front) keeps what was typed. Settings that save on change (dropdowns, switches) and one-time
+// actions (password, HA token, new account, import, pause day) are not drafts.
+// page: where the fields live; null = a popup that closes with any tab tap.
+const DRAFTS = [
+  { page: "settings", el: () => $("#legal-form"), name: () => t("settings.legal"), save: saveLegal },
+  { page: "settings", el: () => $("#custom-css"), name: () => t("settings.custom_css"), save: saveOwnCss },
+  { page: "shop", el: () => $("#reward-form"), name: () => t("shop.rewards"), save: saveReward },
+  { page: null, el: () => (dialog.open ? questForm : null), name: () => $("#quest-form-title").textContent, save: saveQuest },
+];
+
+// What a form (or a single field) holds right now. The quest form keeps its checklist outside its fields.
+function fieldValues(el) {
+  const fields = el.matches("form") ? [...el.querySelectorAll("input, textarea, select")] : [el];
+  return fields.map((f) => f.type === "checkbox" || f.type === "radio" ? f.checked : f.value);
+}
+const fieldState = (el) => JSON.stringify([fieldValues(el), el === questForm ? formItems : null]);
+function setFields(el, values) {
+  const fields = el.matches("form") ? [...el.querySelectorAll("input, textarea, select")] : [el];
+  if (fields.length !== values.length) return;   // drawn differently meanwhile: keep the new one
+  fields.forEach((f, i) => (f.type === "checkbox" || f.type === "radio" ? (f.checked = values[i]) : (f.value = values[i])));
+}
+// "Saved" = as it was drawn or last sent. The state is kept on the element itself.
+const markSaved = (el) => (el.savedState = fieldState(el));
+const isDirty = (el) => !!el && el.savedState !== undefined && fieldState(el) !== el.savedState;
+
+// Sends one draft. It counts as saved while the request runs, so the redraw afterwards shows what
+// the server stored instead of putting the typed text back. A failed save makes it unsaved again.
+async function saveDraft(el, send) {
+  const before = el.savedState;
+  markSaved(el);
+  const ok = await send();
+  if (!ok) el.savedState = before;
+  return !!ok;
+}
+
+// Before leaving for `page` (null = logging out): true = go on, false = stay.
+async function leaveDrafts(page) {
+  const lost = () => DRAFTS.filter((d) => d.page !== page && isDirty(d.el()));
+  if (!lost().length) return true;
+  const box = $("#unsaved");
+  $("#unsaved-text").textContent = t("unsaved.text", { list: lost().map((d) => d.name()).join(", ") });
+  box.returnValue = "";   // Esc keeps the last answer otherwise
+  box.showModal();
+  await new Promise((resolve) => box.addEventListener("close", resolve, { once: true }));
+  if (box.returnValue === "discard") {
+    for (const d of lost()) {
+      const el = d.el();
+      if (d.page) setFields(el, JSON.parse(el.savedState)[0]);   // back to what is saved
+      else dialog.close();   // the quest form starts fresh next time anyway
+    }
+    return true;
+  }
+  if (box.returnValue !== "save") return false;
+  // One after the other: a save redraws the page, so each draft is looked up again.
+  for (const d of lost()) {
+    if (!(await d.save())) return false;   // refused: stay, its error shows as a toast
+  }
+  return true;
+}
+
+// Closing or reloading the page: the browser's own question (it allows no own text or buttons).
+globalThis.addEventListener("beforeunload", (e) => {
+  if (DRAFTS.some((d) => isDirty(d.el()))) e.preventDefault();
+});
 
 // Our own hint instead of the browser's bubble ("Please fill out this field"), in the app's
 // look and language. The browser still checks the rules (required, min, minlength …);
@@ -189,6 +307,10 @@ function openTab(page) {
   const tab = document.querySelector(`#tabs button[data-page="${PAGES.includes(page) ? page : "quests"}"]`);
   document.querySelectorAll("#tabs button").forEach((b) => b.classList.toggle("active", b === tab));
   document.querySelectorAll(".page").forEach((p) => (p.hidden = p.id !== "page-" + tab.dataset.page));
+  // A tab tap while a phone popup is open: the popup closes, back on that page it stays closed.
+  document.querySelectorAll("dialog.sheet[open]").forEach((d) => d.close());
+  const menu = $("#more-menu");   // a tap inside the ☰ menu doesn't close it by itself
+  if (menu.matches(":popover-open")) menu.hidePopover();
   window.scrollTo(0, 0);
   if (tab.dataset.page === "stats") loadStats();
   if (tab.dataset.page === "chronicle") loadArchive();
@@ -196,6 +318,8 @@ function openTab(page) {
 
 // ------------------------------------------------------------------ Drawing
 function draw() {
+  // Unsaved drafts (see DRAFTS) survive the redraw: remember them, put them into the new fields below.
+  const kept = DRAFTS.map((d) => d.el()).map((el) => ({ el, values: isDirty(el) ? fieldValues(el) : null }));
   $("#login").hidden = true;
   $("#app").hidden = false;
   drawHeader();
@@ -204,6 +328,12 @@ function draw() {
   drawShop();
   drawChronicle();
   drawSettings();
+  DRAFTS.forEach((d, i) => {
+    const el = d.el();
+    if (!el || el === kept[i].el) return;   // not on the page, or not drawn again (the quest form)
+    markSaved(el);   // the new fields show what the server has
+    if (kept[i].values) setFields(el, kept[i].values);   // … and get the typed text back on top
+  });
   if (!startPageShown) {
     startPageShown = true;
     openTab(prefs.start);
@@ -436,7 +566,7 @@ function noteButton(q) {
 function openNote(q) {
   $("#note-title").textContent = questTitle(q);
   $("#note-text").innerHTML = markdown(q.note);   // safe: markdown() escapes every piece
-  $("#note-dialog").showModal();
+  showSheet($("#note-dialog"));
 }
 
 // ------------------------------------------------------------------ Search
@@ -474,7 +604,8 @@ function searchRow(q, words) {
 
 // Leads to a hit: a project or a project's task opens the project's view, anything else is shown in
 // the list. A folded "done" list is opened, and the quest blinks so the eye finds it.
-function goToQuest(id) {
+async function goToQuest(id) {
+  if (!(await leaveDrafts("quests"))) return;   // the search stays open
   const q = byId(S.quests, id);
   $("#search-dialog").close();
   openTab("quests");
@@ -717,6 +848,105 @@ async function openArchivedProject(id) {
   $("#archive-body").scrollTop = 0;
 }
 
+// ------------------------------------------------------------------ Version and release notes
+// The version comes from the server (app/changes.py); "dev" = started from the source folder, no notes.
+const versionName = (v) => v === "dev" ? "Kwesto dev" : `Kwesto v${v}`;
+
+// A tag's text is plain text: git drops lines starting with #, so there are no Markdown headings.
+// A short line right before a "- " list is a section title ("New", "Fixed", "Upgrade notes").
+function releaseNotes(text) {
+  const lines = text.split("\n");
+  const title = (line, i) => line.trim() && !line.startsWith("- ") && line.length <= 30 && !/[.:]$/.test(line)
+    && lines.slice(i + 1).find((l) => l.trim())?.startsWith("- ");
+  return markdown(lines.map((l, i) => title(l, i) ? "### " + l : l).join("\n"));   // markdown() escapes every piece
+}
+
+let newsOpen = false;   // the popup shows "New in …": closing it marks the news as seen
+
+function showChanges(title, list, news = false) {
+  $("#changes-title").textContent = title;
+  $("#changes-body").innerHTML = list.map((e) => `
+    <h3 class="release">v${esc(e.version)} <span class="muted">${e.date ? fmtDate(e.date) : ""}</span></h3>
+    <div class="note-text">${releaseNotes(e.text)}</div>`).join("");
+  newsOpen = news;
+  $("#changes-dialog").showModal();
+  $("#changes-body").scrollTop = 0;
+}
+
+// Once after an update: the versions this account has not seen yet (all of them, if several were skipped).
+function showNews() {
+  const news = S.account.news;
+  if (!news.length || newsOpen || $("#changes-dialog").open) return;
+  showChanges(t("version.news", { version: news[0].version }), news, true);
+}
+
+$("#changes-dialog").addEventListener("close", () => {
+  if (!newsOpen) return;
+  newsOpen = false;
+  S.account.news = [];   // no second popup before the next load, even if the request is slow
+  api("/api/news/seen", {}).catch((e) => toast(e.message, "error"));
+});
+
+async function openChanges() {
+  try {
+    const r = await api("/api/changes");
+    showChanges(t("version.title"), r.changes);
+  } catch (e) { toast(e.message, "error"); }
+}
+
+// In ⚙ and in the sidebar the version is a button; while it is "dev" there are no notes to open.
+// In ⚙ the imprint and privacy links go below it.
+function drawVersion() {
+  const v = S.account.version;
+  const legal = legalShown.length ? `<p class="version">${legalLinks()}</p>` : "";
+  return (v === "dev" ? `<p class="muted version">${versionName(v)}</p>`
+    : `<p class="version"><button class="link" data-action="changes">${esc(versionName(v))}</button></p>`) + legal;
+}
+
+// ------------------------------------------------------------------ Imprint and privacy notice (legal.py)
+// The admin writes them in ⚙; an empty one has no link. Anybody can read them, logged in or not.
+const LEGAL_KINDS = ["imprint", "privacy"];
+let legalShown = [];   // which ones are filled in: from /api/logged-in, for admins from load()
+let legalTexts = null;   // admins only: both texts for the form in ⚙ (null = fetch them in the next load())
+
+const legalLinks = () => legalShown.map((kind) =>
+  `<button class="link" data-action="legal" data-kind="${kind}">${t("legal." + kind)}</button>`).join(" · ");
+
+async function openLegal(kind) {
+  try {
+    const text = (await api("/api/legal")).texts[kind];
+    if (!text) return;   // switched off in the meantime (or an old link)
+    $("#legal-title").textContent = t("legal." + kind);
+    $("#legal-body").innerHTML = markdown(text);   // safe: markdown() escapes every piece
+    $("#legal-dialog").showModal();
+    $("#legal-body").scrollTop = 0;
+  } catch (e) { toast(e.message, "error"); }
+}
+
+// A shared link like https://…/#imprint opens the text right away. The address loses the #… when
+// the popup closes: otherwise the same link tapped again would not count as a change and do nothing.
+const openLegalFromLink = () => LEGAL_KINDS.includes(location.hash.slice(1)) && openLegal(location.hash.slice(1));
+globalThis.addEventListener("hashchange", openLegalFromLink);
+$("#legal-dialog").addEventListener("close", () => {
+  if (location.hash) history.replaceState(null, "", location.pathname + location.search);
+});
+
+// Only for admins: both texts in Markdown, saved together.
+function drawLegal() {
+  const field = (kind) => `<h3>${t("legal." + kind)}</h3>
+      <textarea name="${kind}" rows="6" maxlength="20000" aria-label="${t("legal." + kind)}">${esc(legalTexts?.[kind] || "")}</textarea>`;
+  return `
+    <div class="card">
+      <h2>${t("settings.legal")}</h2>
+      <form id="legal-form">
+        ${field("imprint")}
+        ${field("privacy")}
+        <p class="muted">${t("settings.legal_hint")}</p>
+        <button class="btn">${t("save")}</button>
+      </form>
+    </div>`;
+}
+
 // The pause days: a setting of the game (see drawSettings), not part of the chronicle.
 function drawPause() {
   return `<div class="card">
@@ -947,7 +1177,8 @@ function drawSettings() {
       </form>
     </div>`, drawBackup())}
     ${group("extras", drawOwnCss(), drawHaToken())}
-    ${admin ? group("admin", drawDev(), S.account.role === "admin" ? drawAccounts() : "") : ""}`;
+    ${admin ? group("admin", drawDev(), S.account.role === "admin" ? drawAccounts() + drawLegal() : "") : ""}
+    <div class="wide">${drawVersion()}</div>`;
 }
 
 // Display settings: saved in the account (see loadPrefs).
@@ -1213,6 +1444,7 @@ function showLogin() {
   $("#app").hidden = true;
   $("#battle").hidden = true;
   $("#login").hidden = false;
+  $("#login-legal").innerHTML = legalLinks();
   // The login page always stays usable, and the next person on this browser doesn't get your CSS.
   applyOwnCss("", false);
   try { localStorage.removeItem(CSS_STORAGE); } catch { /* blocked: nothing kept anyway */ }
@@ -1361,8 +1593,9 @@ function openQuestForm(q, habit = null, project = null, work = null) {
                                    && S.inventory.some((i) => i.item === "hourglass"));
   // A note field dragged bigger last time starts small again (and so does the form, see below)
   f.note.style.width = f.note.style.height = dialog.style.width = "";
-  if (!dialog.open) dialog.showModal();   // "plan it" switches the open form, so it may already be shown
+  showSheet(dialog);
   f.title.focus();
+  markSaved(f);   // filled in: anything different from now on is unsaved (see DRAFTS)
 }
 function updateForm() {
   const f = questForm;
@@ -1418,9 +1651,14 @@ new ResizeObserver(() => {
   dialog.style.width = `min(94vw, max(420px, ${field.offsetWidth + frame}px))`;
 }).observe(questForm.note);
 questForm.addEventListener("input", (e) => { if (e.target.name === "expression") updateForm(); });
-questForm.addEventListener("submit", async (e) => {
+questForm.addEventListener("submit", (e) => {
   e.preventDefault();
+  saveQuest();
+});
+// Also called by "save all" (see DRAFTS): true when the server took it and the form closed.
+async function saveQuest() {
   const f = questForm;
+  if (!f.reportValidity()) return false;   // "save all" skips the browser's own check of the submit button
   const daily = f.kind.value === "daily", project = f.kind.value === "project";
   const dated = (f.kind.value === "todo" && !taskMode) || project;
   addFormItem();   // text still typed in the "add" field counts too
@@ -1440,13 +1678,45 @@ questForm.addEventListener("submit", async (e) => {
     : await run("/api/quests", { ...values, kind: f.kind.value, start: daily ? startValue() : null,
                                  bad: f.bad.value === "1", habit_id: planOf, project_id: taskOf, work_of: workOf });
   if (r) { dialog.close(); f.title.value = ""; f.due.value = ""; }
-});
+  return !!r;
+}
 
 // ------------------------------------------------------------------ Forms in shop and chronicle
+// The drafts' saves (see DRAFTS) return true when the server took them: "save all" goes on only then.
+// "function", not "const": DRAFTS at the top of the file needs them before this line is reached.
+function saveReward() {
+  const f = $("#reward-form");
+  if (!f.reportValidity()) return false;   // as above: "save all" doesn't go through the browser's check
+  return saveDraft(f, () => run("/api/rewards", { title: f.title.value, price: Number(f.price.value) }));
+}
+
+function saveOwnCss() {   // load() afterwards puts the new CSS on (takePrefs)
+  return saveDraft($("#custom-css"), async () => {
+    const r = await run("/api/settings", { custom_css: $("#custom-css").value });
+    if (r) toast(t("settings.css_saved"));
+    return r;
+  });
+}
+
+// Not run(): the stored copy may only be dropped after a successful save, so a failed one
+// never redraws the form empty (saving that would delete both texts).
+function saveLegal() {
+  const f = $("#legal-form");
+  return saveDraft(f, async () => {
+    try {
+      await api("/api/legal", { imprint: f.imprint.value, privacy: f.privacy.value });
+      legalTexts = null;   // load() fetches the cleaned texts and the links again
+      await load();
+      toast(t("settings.legal_saved"));
+      return true;
+    } catch (err) { toast(err.message, "error"); }
+  });
+}
+
 document.addEventListener("submit", async (e) => {
   if (e.target.id === "reward-form") {
     e.preventDefault();
-    await run("/api/rewards", { title: e.target.title.value, price: Number(e.target.price.value) });
+    await saveReward();
   }
   if (e.target.id === "pause-form") {
     e.preventDefault();
@@ -1471,6 +1741,10 @@ document.addEventListener("submit", async (e) => {
   if (e.target.id === "delete-account-form") {
     e.preventDefault();
     await deleteOwnAccount(e.target);
+  }
+  if (e.target.id === "legal-form") {
+    e.preventDefault();
+    await saveLegal();
   }
   if (e.target.id === "password-form") {
     e.preventDefault();
@@ -1501,9 +1775,9 @@ document.addEventListener("change", async (e) => {
 
 // ------------------------------------------------------------------ Clicks
 document.addEventListener("click", async (e) => {
-  const tab = e.target.closest("#tabs button");
+  const tab = e.target.closest("#tabs button[data-page]");   // not ☰: it only opens the menu (popovertarget)
   if (tab) {
-    openTab(tab.dataset.page);
+    if (await leaveDrafts(tab.dataset.page)) openTab(tab.dataset.page);   // unsaved fields ask first
     return;
   }
   const el = e.target.closest("[data-action]");
@@ -1512,9 +1786,7 @@ document.addEventListener("click", async (e) => {
   switch (el.dataset.action) {
     case "new": openQuestForm(null); break;
     case "export": await exportFile(id === "all"); break;
-    case "save-css":   // load() afterwards puts the new CSS on (takePrefs)
-      if (await run("/api/settings", { custom_css: $("#custom-css").value })) toast(t("settings.css_saved"));
-      break;
+    case "save-css": await saveOwnCss(); break;
     case "css-guides":   // popup: guide for people (in German too) / prompt for an AI
       $("#css-guides a").href = LANG === "de" ? "/custom-css.de.html" : "/custom-css.html";
       $("#css-guides").showModal();
@@ -1546,17 +1818,19 @@ document.addEventListener("click", async (e) => {
     }
     case "tap": await run(`/api/quests/${id}/tap`); break;
     case "untap": await run(`/api/quests/${id}/tap`, { undo: true }); break;
-    case "checklist": checklistId = Number(id); drawChecklist(); $("#checklist-dialog").showModal(); break;
+    case "checklist": checklistId = Number(id); drawChecklist(); showSheet($("#checklist-dialog")); break;
     case "close-checklist": $("#checklist-dialog").close(); break;
     case "note": openNote(byId(S.quests, Number(id))); break;
     case "close-note": $("#note-dialog").close(); break;
     case "search": openSearch(); break;
-    case "search-go": goToQuest(id); break;
+    case "search-go": await goToQuest(id); break;
     case "close-search": $("#search-dialog").close(); break;
     case "week": await openWeek(); break;
     case "close-week": $("#week-dialog").close(); break;
     case "archive-open": await openArchivedProject(id); break;
     case "close-archive": $("#archive-dialog").close(); break;
+    case "changes": openChanges(); break;
+    case "legal": openLegal(el.dataset.kind); break;
     case "md": mdTool(questForm.note, el.dataset.md); break;
     case "item-check": await run(`/api/checklist/${id}/check`); drawChecklist(); break;
     case "checklist-add": addFormItem(); break;
@@ -1607,7 +1881,11 @@ document.addEventListener("click", async (e) => {
     case "ha-token-delete":
       if (await ask(t("confirm.ha_token_delete"), { level: "danger" })) await run("/api/ha-token/delete");
       break;
-    case "logout": await api("/api/logout", {}); showLogin(); break;
+    case "logout":
+      if (!(await leaveDrafts(null))) break;
+      await api("/api/logout", {});
+      showLogin();
+      break;
     case "rail": savePref("rail", !prefs.rail); break;   // fold/unfold the sidebar, remembered in the account
     case "board-sort": boardSort = id; drawStats(); break;
     case "review-period": reviewPeriod = id; drawStats(); break;
@@ -1634,4 +1912,9 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js");
 document.addEventListener("toggle", (e) => { if (e.target.classList?.contains("done-fold")) doneOpen = e.target.open; }, true);
 document.addEventListener("visibilitychange", () => { if (!document.hidden && S) load().catch(() => {}); });
 
-api("/api/logged-in").then((r) => (r.logged_in ? load() : showLogin())).catch(() => toast(t("error.server_unreachable"), "error"));
+api("/api/logged-in").then((r) => {
+  $("#login-version").textContent = versionName(r.version);
+  legalShown = r.legal || [];
+  openLegalFromLink();   // opened with /#imprint or /#privacy
+  return r.logged_in ? load() : showLogin();
+}).catch(() => toast(t("error.server_unreachable"), "error"));

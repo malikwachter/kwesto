@@ -38,6 +38,8 @@ The browser looks the key up in `app/static/i18n.js`, so a new item, boss or mes
 | `app/accounts.py` | accounts, roles, password hashes, settings | roles, account rules |
 | `app/backup.py` | export and import of one account's game (signed file) | what a backup holds, file format |
 | `app/rhythm.py` | cron-style rhythm of dailies | new kinds of rhythm |
+| `app/changes.py` | the running version and the release notes (from `app/changes.json`, made at release time), which ones a player hasn't seen | – |
+| `app/legal.py` | the server's imprint and privacy notice (table `site`, not in any backup); empty = no link | – |
 | `app/server.py` | web server, login, list of all API addresses (`ROUTES`, with who may call them) | new API addresses |
 | `app/static/i18n.js` | **all visible texts**, one block per language | wording, new languages |
 | `app/static/app.js` | interface: quests, hero, shop, chronicle, settings | look and controls |
@@ -50,6 +52,7 @@ The browser looks the key up in `app/static/i18n.js`, so a new item, boss or mes
 | `app/static/sw.js` | service worker (offline, installable) | bump `VERSION` after changes |
 | `tests/` | automated tests (`test_i18n.py` checks that every language has every text) | new tests for new rules |
 | `tools/icons.py` | creates the app icons | change the icon |
+| `tools/changes.py` | writes all version tags' texts into `app/changes.json` (not in git) | run it locally to see the version and the news popup; delete the file to be back on "dev" |
 | `Containerfile`, `deploy/` | container image, Quadlet and compose file | deployment |
 | `.github/workflows/` | tests on every push, release on every version tag | CI and releases |
 
@@ -57,6 +60,7 @@ The browser looks the key up in `app/static/i18n.js`, so a new item, boss or mes
 
 - Every answer carries a Content-Security-Policy (only scripts from this server, no embedding in foreign pages). Game data is sent with `Cache-Control: no-store`.
 - POST requests from a browser must come from the app itself (`Origin` = `Host`).
+- Every API address needs a login, except the few marked `"public"` in `ROUTES` (imprint and privacy notice). Those may only be GET; `server.py` refuses to start otherwise, and `test_server.py` tries every address without a login.
 - After 5 wrong passwords in a row a name is locked for 5 minutes.
 - The log has one line per event: logins, failed and locked logins, account changes, refused requests, API errors with the client address, and a full traceback for internal errors. Passwords, tokens, cookies and quest titles never go into the log.
 
@@ -65,5 +69,6 @@ The browser looks the key up in `app/static/i18n.js`, so a new item, boss or mes
 - `main` holds only released versions. Work happens in a branch per version, e.g. `release/v0.3`.
 - When a version is done: pull request into `main`, merge, then tag `main` with an annotated tag (`git tag -a v0.3.0`). The tag's text becomes the release notes.
 - The tag starts `.github/workflows/release.yml`: tests, image on ghcr.io, GitHub release with `deploy/kwesto.container` and `deploy/compose.yaml`.
+- The tag's text is also what players see in the app: once as "New in …" after the update, and in the history behind the version in ⚙. Write it for players, in English, as plain text: a short line followed by a `- ` list becomes a section title ("New", "Fixed", "Upgrade notes"). No lines starting with `#` (git drops them). An image built from the source folder has no notes and shows the version "dev", unless `python3 tools/changes.py` ran in a git clone (with the tags) before building.
 - Bug fix for a released version: branch `fix/v0.3.1` from `main`, same way back, then merge it into the running version branch too.
 - Versions follow [Semantic Versioning](https://semver.org/). Before `1.0.0` anything may still change; what to watch out for when updating is in the release notes.

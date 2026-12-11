@@ -159,7 +159,7 @@ const Battle = {
   async end(r) {
     this.running = false;
     const another = (await api("/api/battle")).battle;
-    $("#battle").innerHTML = `<div class="result card" style="align-self:center">
+    $("#battle").innerHTML = `<div class="result card">
         <h1>${t("result." + r.result)}</h1>
         ${r.messages.filter((m) => m.who === "info").map((m) => `<p>${esc(tm(m))}</p>`).join("")}
         <button class="btn big" data-battle="${another ? "next" : "close"}">${t(another ? "battle.next" : "battle.back")}</button>

@@ -58,6 +58,8 @@ body
 ├── #app
 │   ├── #sidebar            desktop (≥ 1000px): navigation on the left
 │   │   └── #tabs           the page buttons (a bar at the bottom on a phone)
+│   │       ├── #more-menu  📜 📊 ⚙: below 1000px a popup menu, on the desktop part of the sidebar
+│   │       └── #more-btn   ☰, opens #more-menu (hidden on the desktop)
 │   └── #content
 │       ├── #header         hero, level, gold, HP and XP bars (sticky on top)
 │       └── main
@@ -85,9 +87,13 @@ the sidebar appears on the left.
 | `.check` | the tick box in a quest row; `.check.linked` (dashed: ticks itself, the "keep working on" daily) |
 | `.quest.project` | a project card (progress bar, opens the project's tasks) |
 | `.note-btn` | the 📝 button of a quest with a note |
+| `dialog.sheet` | popups that fill the screen between header and tab bar on a phone (below 720px): quest form, checklist, note |
 | `#note-dialog`, `#note-text` | the note popup and its formatted text (`h1`–`h3`, `ul`, `table`, `pre`, `code`, `blockquote`) |
 | `.archive-row`, `#archive-dialog`, `.note-text` | a finished project in the archive (a button), its read-only popup and the note inside it |
 | `#week-dialog`, `#week-body` | the week preview popup (📅 below the boss) and its days |
+| `.version`, `#sidebar-version`, `#changes-dialog`, `.release` | the version line (bottom of ⚙, login page, desktop sidebar), the release notes popup and each version's title in it |
+| `#login-legal`, `#legal-dialog` | imprint and privacy: the links on the login page (in ⚙ they sit in a second `.version` line) and their popup |
+| `#unsaved` | the question before leaving unsaved fields (cancel / discard / save all) |
 | `#search-dialog`, `#search-input`, `#search-results` | the search popup (🔍 below the boss), its field and its hits |
 | `#move-field`, `#hourglass-field` | in the edit form: moving a to-do into a project, using an hourglass on a project |
 | `.bar` | progress bars; `.bar.hp` (red), `.bar.boss` (purple), the fill is `.bar > i` |

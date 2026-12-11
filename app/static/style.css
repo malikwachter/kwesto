@@ -17,7 +17,7 @@
   --line: rgba(154, 160, 200, .22);   /* thin dividers */
   --dots: rgba(255, 255, 255, .05);   /* dotted page background */
   --backdrop: rgba(14, 16, 36, .8);   /* behind dialogs */
-  --backdrop-danger: rgba(60, 10, 10, .85);
+  --backdrop-danger: rgba(90, 15, 10, .8);   /* a bit red, so it differs from the normal veil */
   --rare: #2d3c6b;
   --epic: #45306b;
   --scene: #0b0d1f;      /* battle: around the arena, sky, ground */
@@ -197,6 +197,12 @@ h3 { font-size: .85rem; color: var(--muted); }
 /* Done quests folded behind one line (⚙ Display). */
 .done-fold summary { cursor: pointer; color: var(--muted); font-size: .85rem; padding: .4rem 0; }
 .muted { color: var(--muted); font-size: .85rem; }
+/* The running version: small at the bottom of ⚙ and the login page, opens the release notes */
+.version { text-align: center; font-size: .75rem; color: var(--muted); margin: 0; }
+button.link { background: none; border: 0; padding: .2rem; font: inherit; color: inherit; text-decoration: underline dotted; cursor: pointer; }
+button.link:hover { color: var(--gold); }
+#changes-body .release { color: var(--gold); margin: 1rem 0 .4rem; }
+#changes-body .release:first-child { margin-top: 0; }
 img.px { image-rendering: pixelated; display: block; }
 
 .card {
@@ -213,6 +219,7 @@ input, select, textarea {
 input:focus, select:focus, textarea:focus { outline: 2px solid var(--gold); }
 /* Own CSS (⚙): code reads better in a font where every letter is equally wide. */
 textarea.code { font-family: ui-monospace, monospace; font-size: .85rem; resize: vertical; margin: .5rem 0; }
+#legal-form textarea { resize: vertical; margin: .5rem 0; }   /* imprint and privacy (⚙, admin only) */
 /* accent-color: the color the browser uses inside its own parts (calendar, checkboxes).
    The calendar popup itself cannot be styled further, only this color. */
 input, select { accent-color: var(--green); }
@@ -247,21 +254,6 @@ html.calm *, html.calm *::before, html.calm *::after { animation: none !importan
 }
 .check-line:has(input:disabled) { opacity: .45; cursor: default; }   /* greyed out like a disabled button */
 input[type="checkbox"]:disabled { cursor: default; }
-
-/* Dropdown lists in pixel look. "base-select" lets CSS style the open list too.
-   Only newer Chromium knows it; other browsers skip this block and show their normal list. */
-@supports (appearance: base-select) {
-  select, ::picker(select) { appearance: base-select; }
-  select::picker-icon { color: var(--gold); }
-  ::picker(select) {
-    background: var(--panel); color: var(--text); border: var(--pixel) solid var(--border);
-    box-shadow: var(--shadow); padding: .2rem; max-height: 50dvh;
-  }
-  option { padding: .4rem .6rem; }
-  option::checkmark { display: none; }
-  option:hover, option:focus-visible { background: var(--panel-light); outline: none; }
-  option:checked { background: var(--green); color: var(--ink); font-weight: 700; }
-}
 
 /* Our own hint for wrong inputs (showHint() in app.js), instead of the browser's bubble */
 .hint {
@@ -348,6 +340,19 @@ main { padding: 1rem; padding-bottom: 6rem; max-width: 640px; margin: 0 auto; }
   font-family: "Noto Color Emoji", "Apple Color Emoji", "Segoe UI Emoji", sans-serif;
 }
 #tabs button.active { color: var(--gold); background: var(--panel-light); }
+/* Phone: only four buttons in the bar, so they get bigger. The desktop sets its own sizes. */
+#tabs > button .tab-icon { font-size: 1.7rem; }
+#tabs > button span { font-size: .7rem; }
+/* ☰ glows while one of its pages is open (:has = "contains"), also when it is the start page */
+#tabs:has(#more-menu .active) #more-btn { color: var(--gold); background: var(--panel-light); }
+/* The ☰ menu: a small card right above ☰. --tabs-h = the bar's height (measured in app.js). */
+#more-menu {
+  inset: auto .5rem calc(var(--tabs-h, 4rem) + .5rem) auto; margin: 0; padding: .4rem;
+  background: var(--panel); color: var(--text); border: var(--pixel) solid var(--border); box-shadow: var(--shadow);
+}
+#more-menu:popover-open { display: grid; gap: .3rem; }
+#more-menu button { display: flex; align-items: center; gap: .6rem; padding: .5rem 1.2rem .5rem .6rem; text-align: left; }
+#more-menu button span { font-size: .85rem; }
 
 /* Boss card */
 .boss-card { display: grid; grid-template-columns: auto 1fr; gap: .4rem 1rem; align-items: center; }
@@ -429,8 +434,9 @@ main { padding: 1rem; padding-bottom: 6rem; max-width: 640px; margin: 0 auto; }
 #note-dialog, #archive-dialog { width: min(1100px, 94vw); }
 /* Only the text scrolls: title on top, close button in its own box at the bottom stay put.
    minmax(0, 1fr) lets the middle row shrink below its content, otherwise it would never scroll. */
-#note-dialog .card, #archive-dialog .card { grid-template-rows: auto minmax(0, 1fr) auto; overflow: hidden; }
-#archive-body { overflow-y: auto; }
+#note-dialog .card, #archive-dialog .card, #changes-dialog .card, #legal-dialog .card { grid-template-rows: auto minmax(0, 1fr) auto; overflow: hidden; }
+#archive-body, #changes-body, #legal-body { overflow-y: auto; }
+#changes-dialog, #legal-dialog { width: min(720px, 94vw); }   /* wider than a question, narrower than a note: short lines read better */
 #search-dialog .card { grid-template-rows: auto auto minmax(0, 1fr) auto; overflow: hidden; }
 #search-results { overflow-y: auto; }
 /* Week preview: like the archive popup, only the days scroll. One day per block, a dashed line between. */
@@ -496,7 +502,9 @@ main { padding: 1rem; padding-bottom: 6rem; max-width: 640px; margin: 0 auto; }
 .choice input:checked + span { background: var(--green); color: var(--ink); font-weight: 700; }
 .choice.small span { font-size: .75rem; padding: .35rem .1rem; }
 dialog { padding: 0; border: 0; background: none; width: min(420px, 94vw); color: var(--text); }
-dialog::backdrop { background: var(--backdrop); }
+/* The color after the comma is a fallback: older Chromium (before 122) passes no variables to
+   ::backdrop, so without it there would be no veil at all. */
+dialog::backdrop { background: var(--backdrop, rgba(14, 16, 36, .8)); }
 dialog .card { display: grid; gap: .8rem; margin: 0; }
 /* ask() popups: the color says how serious it is. info = green, warn = gold, danger = red */
 #ask.info .card { border-color: var(--green); }
@@ -504,7 +512,8 @@ dialog .card { display: grid; gap: .8rem; margin: 0; }
 #ask.warn .card { border-color: var(--gold); }
 #ask.danger .card { border-color: var(--red); box-shadow: 6px 6px 0 var(--red); }
 #ask.danger h2 { color: var(--red); }
-#ask.danger::backdrop { background: var(--backdrop-danger); }
+#ask.danger::backdrop { background: var(--backdrop-danger, rgba(90, 15, 10, .8)); }
+#unsaved .card { border-color: var(--gold); }   /* like a "warn" question: nothing is lost yet */
 #ask-extra { width: 100%; margin-bottom: .6rem; }   /* its own line above Cancel/OK, so it can't be hit by mistake */
 #ask-text { white-space: pre-line; }   /* a question with several parts: one paragraph each (\n in the text) */
 
@@ -611,7 +620,8 @@ dialog .card { display: grid; gap: .8rem; margin: 0; }
 .candidate { display: inline-block; margin: .1rem; padding: .1rem .4rem; border: 2px solid var(--border); background: var(--gold); color: var(--ink); font-weight: 700; }
 .battle-items { display: flex; gap: .5rem; flex-wrap: wrap; }
 .battle-items .btn { display: flex; align-items: center; gap: .4rem; flex: none; }
-.result { text-align: center; }
+/* The result card is alone on the battle screen: across all three grid rows, in their middle */
+.result { text-align: center; grid-row: 1 / -1; align-self: center; }
 .result h1 { font-size: 2rem; }
 .sad-image { filter: grayscale(.8) brightness(.7); }
 
@@ -620,7 +630,25 @@ dialog .card { display: grid; gap: .8rem; margin: 0; }
    From 720 px two columns, from 1000 px a sidebar on the left.
    ================================================================ */
 #sidebar { display: contents; }   /* phone: the tabs behave like a separate element (fixed at the bottom) */
-.brand, #rail-toggle { display: none; }
+.brand, #rail-toggle, #sidebar-version { display: none; }
+
+/* --- Phone only: some popups (.sheet) fill the space between header and tab bar, edge to edge.
+   Both bars stay usable (showSheet in app.js); --header-h and --tabs-h are measured there.
+   #note-dialog.sheet: stronger than the note popup's own width further up. */
+@media (max-width: 719.98px) {
+  dialog.sheet, #note-dialog.sheet {
+    position: fixed; inset: var(--header-h, 0) 0 var(--tabs-h, 0) 0; z-index: 4;
+    width: auto; height: auto; max-width: none; max-height: none; margin: 0;
+  }
+  /* overscroll-behavior: scrolling to the end of the popup doesn't scroll the page behind it */
+  /* align-content: start = rows as tall as their content. Without it the grid spreads the free height
+     over all rows and everything floats apart. */
+  dialog.sheet .card { height: 100%; max-height: none; border: 0; box-shadow: none; overscroll-behavior: contain; align-content: start; }
+  /* Checklist: title and progress on top, the items fill the middle and scroll, "close" at the bottom */
+  #checklist-dialog .card { grid-template-rows: auto auto minmax(0, 1fr) auto; align-content: stretch; overflow: hidden; }
+  #checklist-items { overflow-y: auto; align-self: start; max-height: 100%; }
+  #quest-form textarea[name=note] { resize: vertical; max-width: 100%; }   /* wider makes no sense here */
+}
 
 /* --- Statistics page --- */
 /* Activity map: one column per week, 7 squares (Mon-Sun) each. Scrolls sideways on a phone. */
@@ -719,6 +747,15 @@ dialog .card { display: grid; gap: .8rem; margin: 0; }
   html.rail #tabs { padding: 1rem .6rem; }
   html.rail #tabs button { justify-content: center; padding: .7rem 0; }
   html.rail #tabs button span { display: none; }
+  /* The version sits at the bottom, right above the fold button; folded there is no room for it */
+  #sidebar-version {
+    display: block; margin-top: auto; padding: .4rem 1rem; text-align: left; cursor: pointer;
+    background: none; border: 0; color: var(--muted); font: inherit; font-size: .75rem;
+  }
+  #sidebar-version:disabled { cursor: default; }
+  #sidebar-version:not(:disabled):hover { color: var(--gold); }
+  html.rail #sidebar-version { display: none; }
+  html:not(.rail) #rail-toggle { margin-top: 0; }   /* the version above already pushes both down */
   #rail-toggle {
     display: block; margin-top: auto; padding: .8rem 1rem; text-align: right; cursor: pointer;
     background: none; border: 0; border-top: var(--pixel) solid var(--border); color: var(--muted); font: inherit;
@@ -736,6 +773,12 @@ dialog .card { display: grid; gap: .8rem; margin: 0; }
   }
   #tabs button span { font-size: .9rem; }
   #tabs button.active { border-color: var(--border); box-shadow: 3px 3px 0 var(--border); }
+  #tabs button .tab-icon { font-size: 1.3rem; }   /* as before the bigger phone bar */
+  /* No ☰ here: the menu box vanishes (display: contents), its three buttons join the sidebar.
+     The rule beats the browser's own "display: none" for a closed popover. */
+  #more-menu { display: contents; }
+  /* "#tabs" in front: "#tabs button { display: flex }" above is stronger than "#more-btn" alone (id + element beats id) */
+  #tabs #more-btn { display: none; }
 
   main { padding: 2rem 2.5rem; margin: 0 auto; width: 100%; }
   .page { gap: 1.5rem; }

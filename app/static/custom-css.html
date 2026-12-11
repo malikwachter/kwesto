@@ -96,6 +96,8 @@
 ├── #app
 │   ├── #sidebar            desktop: navigation on the left
 │   │   └── #tabs           page buttons (a bar at the bottom on a phone)
+│   │       ├── #more-menu  📜 📊 ⚙: a popup menu on a phone, part of the sidebar on the desktop
+│   │       └── #more-btn   ☰, opens the menu (hidden on the desktop)
 │   └── #content
 │       ├── #header         hero, level, gold, HP and XP bars
 │       └── main
@@ -124,9 +126,13 @@
       <tr><td><code>.check</code></td><td>the tick box in a quest row; <code>.check.linked</code> (dashed: ticks itself, the "keep working on" daily)</td></tr>
       <tr><td><code>.quest.project</code></td><td>a project card (progress bar, opens the project's tasks)</td></tr>
       <tr><td><code>.note-btn</code></td><td>the 📝 button of a quest with a note</td></tr>
+      <tr><td><code>dialog.sheet</code></td><td>popups that fill the screen between header and tab bar on a phone: quest form, checklist, note</td></tr>
       <tr><td><code>#note-dialog</code>, <code>#note-text</code></td><td>the note popup and its formatted text (headings, lists, tables, code, quotes)</td></tr>
       <tr><td><code>.archive-row</code>, <code>#archive-dialog</code>, <code>.note-text</code></td><td>a finished project in the archive (a button), its read-only popup and the note inside it</td></tr>
       <tr><td><code>#week-dialog</code>, <code>#week-body</code></td><td>the week preview popup (📅 below the boss) and its days</td></tr>
+      <tr><td><code>.version</code>, <code>#sidebar-version</code>, <code>#changes-dialog</code>, <code>.release</code></td><td>the version line (bottom of ⚙, login page, desktop sidebar), the release notes popup and each version's title in it</td></tr>
+      <tr><td><code>#login-legal</code>, <code>#legal-dialog</code></td><td>imprint and privacy: the links on the login page (in ⚙ they sit in a second <code>.version</code> line) and their popup</td></tr>
+      <tr><td><code>#unsaved</code></td><td>the question before leaving unsaved fields (cancel / discard / save all)</td></tr>
       <tr><td><code>#search-dialog</code>, <code>#search-input</code>, <code>#search-results</code></td><td>the search popup (🔍 below the boss), its field and its hits</td></tr>
       <tr><td><code>#move-field</code>, <code>#hourglass-field</code></td><td>in the edit form: moving a to-do into a project, using an hourglass on a project</td></tr>
       <tr><td><code>.bar</code></td><td>progress bars; <code>.bar.hp</code> <code>.bar.boss</code>, the fill is <code>.bar &gt; i</code></td></tr>

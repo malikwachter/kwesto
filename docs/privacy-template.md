@@ -1,0 +1,73 @@
+# Imprint and privacy notice: a starting point
+
+If you run Kwesto for other people, the law where you live may ask you for an imprint (who runs the
+site) and a privacy notice (what happens with the data). In Germany for example, that is the
+"Impressum" and the "Datenschutzerklärung".
+
+The admin fills both in under ⚙ Settings → *Testing & admin* → *Imprint & privacy*, in Markdown. A filled-in text
+gets a link on the login page and at the bottom of ⚙; anybody can read it without logging in.
+An empty text has no link. Direct links: `https://your-server/#imprint` and `https://your-server/#privacy`.
+
+> **This is not legal advice.** It only lists what Kwesto itself stores, so you don't have to
+> dig through the code. What you have to write, and in which language, depends on your country and
+> on how you run the server (reverse proxy, hosting provider, backups, server logs outside Kwesto).
+> Check it yourself or ask someone who knows the law.
+
+## What Kwesto stores
+
+All of it in one SQLite file on the server (the `data/` folder). Nothing is sent to other services,
+and the page loads nothing from other servers (no fonts, no analytics, no ads).
+
+| What | Why | How long |
+|---|---|---|
+| Account name and role | logging in, admin rights | until the account is deleted |
+| Password, only as a salted hash (scrypt) | logging in; the password itself is never stored | until it is changed or the account is deleted |
+| The game: quests with their notes, checklists, completions, rewards, pauses, hero, pet, items, battles, chronicle | the app itself | until the account is deleted |
+| Settings: language, time zone, day change, display settings, own CSS, the last version whose news the player has seen | the app itself, the same on every device | until the account is deleted |
+| Home Assistant token, only as a hash, and when it was last used | if the player made one in ⚙ | until it is deleted |
+| Name, level, streaks, bosses and projects defeated, completion rate on the leaderboard, visible to the other accounts on this server | the leaderboard; each player can hide in ⚙ | while shown |
+
+A player can delete their own account in ⚙; the game is deleted with it and the database overwrites
+the deleted rows with zeros. A player can also export their game as a file (⚙ → Backup).
+
+## Cookie and browser storage
+
+- `kw_session`: the login cookie. Technically necessary (no login without it), `HttpOnly`, valid for
+  a limited time, deleted on logout.
+- The browser's local storage keeps a copy of the language, the display settings and the own CSS,
+  so the page looks right before it has loaded. The service worker keeps the app's files for offline use.
+  Neither is used for tracking.
+
+## Server log
+
+Kwesto writes a log line (to standard output, so it ends up wherever your container or service
+manager keeps logs) for: logins, failed and locked logins, logouts, account changes, refused or
+broken requests and errors. These lines contain the **account name** and the **IP address**.
+Passwords, tokens, cookies, quest titles and notes are never logged. How long the lines are kept is
+up to your setup (for example the journal's or the container runtime's retention).
+
+A reverse proxy in front of Kwesto usually keeps its own access log with IP addresses; mention it too.
+
+## Example (fill in and adapt)
+
+```markdown
+## Who runs this server
+Jane Doe, Main Street 1, 12345 Sometown
+Email: jane@example.org
+
+## What is stored
+Your account name, a hash of your password, your game and your settings, in a database on this
+server. Nothing is passed on to others. Other players on this server see your name and game progress
+(level, streaks, completion rate) on the leaderboard, unless you hide it in the settings.
+
+## Log files
+For security the server logs logins and errors with your account name and IP address.
+These logs are deleted after … days.
+
+## Cookies
+Only one cookie, needed for logging in. No tracking, no ads.
+
+## Your rights
+You can export your game and delete your account yourself in the settings. For anything else,
+write to the address above.
+```

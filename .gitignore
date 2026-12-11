@@ -5,6 +5,9 @@ data/
 __pycache__/
 *.pyc
 
+# Release notes from the git tags, written by tools/changes.py when the image is built
+app/changes.json
+
 # Secrets: passwords/tokens only as environment variables
 .env
 *.env

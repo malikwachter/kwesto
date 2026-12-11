@@ -32,6 +32,7 @@ CREATE TABLE IF NOT EXISTS accounts (
     week_starts     TEXT,                          -- JSON [[first day, weekday], …] of week-start changes, NULL = Monday
     prefs           TEXT,                          -- JSON {"font": "large", …} display settings (accounts.PREFS), NULL = never saved
     custom_css      TEXT,                          -- the player's own CSS (accounts.set_custom_css), NULL = none
+    news_seen       TEXT,                          -- last version whose news the player closed ("0.4.0", changes.py), NULL = none yet
     clock_next      TEXT,                          -- JSON {"day_change_hour": 5, "timezone": "…"} waiting for the next game day (accounts.set_clock)
     ranked_from     TEXT,                          -- game day of an import this server couldn't check: the leaderboard counts from here (NULL = all)
     ranked_level    INTEGER,                       -- the level right after that import: the leaderboard shows only what came after
@@ -199,6 +200,14 @@ CREATE TABLE IF NOT EXISTS counters (
     name  TEXT PRIMARY KEY,
     value INTEGER NOT NULL
 );
+
+-- Texts that belong to the server, not to a player: the imprint and the privacy notice (legal.py).
+-- No account's backup file holds them. No row = no text = no link on the pages.
+-- (Older databases get this table from here too: CREATE TABLE IF NOT EXISTS runs on every start.)
+CREATE TABLE IF NOT EXISTS site (
+    key   TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+);
 """
 
 # Before accounts existed there was only one player. Their data now belongs to account 1.
@@ -321,6 +330,9 @@ def upgrade(db):
     if "week_goal" not in columns(db, "quests"):
         db.execute("ALTER TABLE quests ADD COLUMN week_goal INTEGER")
         db.execute("ALTER TABLE quests ADD COLUMN goal_week TEXT")
+    # 2026-12: news after an update. Empty (NULL) = never seen any, which shows only the newest version once.
+    if "news_seen" not in columns(db, "accounts"):
+        db.execute("ALTER TABLE accounts ADD COLUMN news_seen TEXT")
     if not db.execute("SELECT 1 FROM discoveries LIMIT 1").fetchone():
         backfill_discoveries(db)
     db.commit()

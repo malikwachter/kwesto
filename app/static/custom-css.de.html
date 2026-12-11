@@ -96,6 +96,8 @@
 ├── #app
 │   ├── #sidebar            Desktop: Navigation links
 │   │   └── #tabs           Seiten-Knöpfe (auf dem Handy eine Leiste unten)
+│   │       ├── #more-menu  📜 📊 ⚙: auf dem Handy ein Popup-Menü, am Desktop Teil der Seitenleiste
+│   │       └── #more-btn   ☰, öffnet das Menü (am Desktop ausgeblendet)
 │   └── #content
 │       ├── #header         Held, Level, Gold, HP- und XP-Balken
 │       └── main
@@ -124,9 +126,13 @@
       <tr><td><code>.check</code></td><td>das Kästchen zum Abhaken in einer Quest-Zeile; <code>.check.linked</code> (gestrichelt: hakt sich selbst ab, das Weiterarbeiten-Daily)</td></tr>
       <tr><td><code>.quest.project</code></td><td>eine Projektkarte (Fortschrittsbalken, öffnet die Aufgaben des Projekts)</td></tr>
       <tr><td><code>.note-btn</code></td><td>der 📝-Knopf einer Quest mit Notiz</td></tr>
+      <tr><td><code>dialog.sheet</code></td><td>Popups, die auf dem Handy den Platz zwischen Kopf und Knopfleiste füllen: Quest-Formular, Checkliste, Notiz</td></tr>
       <tr><td><code>#note-dialog</code>, <code>#note-text</code></td><td>das Notiz-Popup und sein formatierter Text (Überschriften, Listen, Tabellen, Code, Zitate)</td></tr>
       <tr><td><code>.archive-row</code>, <code>#archive-dialog</code>, <code>.note-text</code></td><td>ein geschafftes Projekt im Archiv (ein Knopf), sein Nur-Lese-Popup und die Notiz darin</td></tr>
       <tr><td><code>#week-dialog</code>, <code>#week-body</code></td><td>das Popup der Wochenvorschau (📅 unter dem Boss) und seine Tage</td></tr>
+      <tr><td><code>.version</code>, <code>#sidebar-version</code>, <code>#changes-dialog</code>, <code>.release</code></td><td>die Versionszeile (unten in ⚙, Anmeldeseite, Desktop-Seitenleiste), das Popup mit den Versionshinweisen und darin der Titel jeder Version</td></tr>
+      <tr><td><code>#login-legal</code>, <code>#legal-dialog</code></td><td>Impressum und Datenschutz: die Links auf der Anmeldeseite (in ⚙ stehen sie in einer zweiten <code>.version</code>-Zeile) und ihr Popup</td></tr>
+      <tr><td><code>#unsaved</code></td><td>die Nachfrage beim Verlassen ungespeicherter Felder (Abbrechen / Verwerfen / Alles speichern)</td></tr>
       <tr><td><code>#search-dialog</code>, <code>#search-input</code>, <code>#search-results</code></td><td>das Such-Popup (🔍 unter dem Boss), sein Feld und die Treffer</td></tr>
       <tr><td><code>#move-field</code>, <code>#hourglass-field</code></td><td>im Bearbeiten-Formular: To-do in ein Projekt verschieben, Sanduhr an einem Projekt nutzen</td></tr>
       <tr><td><code>.bar</code></td><td>Fortschrittsbalken; <code>.bar.hp</code> <code>.bar.boss</code>, die Füllung ist <code>.bar &gt; i</code></td></tr>

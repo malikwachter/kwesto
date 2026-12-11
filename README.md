@@ -26,6 +26,7 @@ It needs **HTTPS in front** (a reverse proxy such as Caddy, nginx or Traefik), b
 The proxy has to pass on the original `Host` header (most do by default).
 
 After the first start, log in with the name `admin` and the password from `KW_PASSWORD`.
+Running it for others? The admin can add an imprint and a privacy notice in ⚙; [docs/privacy-template.md](docs/privacy-template.md) lists what Kwesto stores.
 
 ### Podman Quadlet (recommended)
 
