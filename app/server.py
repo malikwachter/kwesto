@@ -41,6 +41,7 @@ from urllib.parse import urlsplit
 
 import accounts
 import backup
+import changes
 import db as database
 import game
 import rhythm
@@ -172,6 +173,15 @@ def api_week(db, uid, now, data, g):
 
 def api_archive_project(db, uid, now, data, g):
     return {"project": game.archived_project(db, uid, now, int(g[0]))}
+
+
+def api_changes(db, uid, now, data, g):
+    """All versions with their release notes: only read when the player taps the version."""
+    return {"version": changes.CURRENT, "changes": changes.VERSIONS}
+
+
+def api_news_seen(db, uid, now, data, g):
+    accounts.news_seen(db, uid)
 
 
 def api_battle(db, uid, now, data, g):
@@ -409,6 +419,8 @@ ROUTES = [
     ("GET", r"/api/archive", api_archive, "app"),
     ("GET", r"/api/archive/(\d{1,18})", api_archive_project, "app"),
     ("GET", r"/api/week", api_week, "app"),
+    ("GET", r"/api/changes", api_changes, "app"),
+    ("POST", r"/api/news/seen", api_news_seen, "app"),
     ("GET", r"/api/battle", api_battle, "app"),
     ("POST", r"/api/battle/turn", api_battle_turn, "app"),
     ("POST", r"/api/quests", api_quest_new, "app"),
@@ -573,8 +585,9 @@ class Handler(BaseHTTPRequestHandler):
                 log.info("logout: %r ip=%s", account["name"], self.client_ip())
             return self.respond(200, {}, headers={"Set-Cookie": self.cookie("", 0)})
         if path == "/api/logged-in":
+            # The version goes along for the login page. Anybody may see it: the code is public anyway.
             with database_turn():
-                return self.respond(200, {"logged_in": bool(self.logged_in())})
+                return self.respond(200, {"logged_in": bool(self.logged_in()), "version": changes.CURRENT})
 
         for r_method, pattern, function, who in ROUTES:
             match = re.fullmatch(pattern, path)

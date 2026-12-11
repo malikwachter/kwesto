@@ -38,6 +38,10 @@ async function load() {
   takePrefs(S.account.prefs, S.account.custom_css);
   if (S.account.role === "admin") S.accounts = (await api("/api/accounts")).accounts;
   draw();
+  const version = $("#sidebar-version");
+  version.textContent = versionName(S.account.version);
+  version.disabled = S.account.version === "dev";
+  showNews();
 }
 
 // ------------------------------------------------------------------ Helpers
@@ -759,6 +763,59 @@ async function openArchivedProject(id) {
   $("#archive-body").scrollTop = 0;
 }
 
+// ------------------------------------------------------------------ Version and release notes
+// The version comes from the server (app/changes.py); "dev" = started from the source folder, no notes.
+const versionName = (v) => v === "dev" ? "Kwesto dev" : `Kwesto v${v}`;
+
+// A tag's text is plain text: git drops lines starting with #, so there are no Markdown headings.
+// A short line right before a "- " list is a section title ("New", "Fixed", "Upgrade notes").
+function releaseNotes(text) {
+  const lines = text.split("\n");
+  const title = (line, i) => line.trim() && !line.startsWith("- ") && line.length <= 30 && !/[.:]$/.test(line)
+    && lines.slice(i + 1).find((l) => l.trim())?.startsWith("- ");
+  return markdown(lines.map((l, i) => title(l, i) ? "### " + l : l).join("\n"));   // markdown() escapes every piece
+}
+
+let newsOpen = false;   // the popup shows "New in …": closing it marks the news as seen
+
+function showChanges(title, list, news = false) {
+  $("#changes-title").textContent = title;
+  $("#changes-body").innerHTML = list.map((e) => `
+    <h3 class="release">v${esc(e.version)} <span class="muted">${fmtDate(e.date)}</span></h3>
+    <div class="note-text">${releaseNotes(e.text)}</div>`).join("");
+  newsOpen = news;
+  $("#changes-dialog").showModal();
+  $("#changes-body").scrollTop = 0;
+}
+
+// Once after an update: the versions this account has not seen yet (all of them, if several were skipped).
+function showNews() {
+  const news = S.account.news;
+  if (!news.length || newsOpen || $("#changes-dialog").open) return;
+  showChanges(t("version.news", { version: news[0].version }), news, true);
+}
+
+$("#changes-dialog").addEventListener("close", () => {
+  if (!newsOpen) return;
+  newsOpen = false;
+  S.account.news = [];   // no second popup before the next load, even if the request is slow
+  api("/api/news/seen", {}).catch((e) => toast(e.message, "error"));
+});
+
+async function openChanges() {
+  try {
+    const r = await api("/api/changes");
+    showChanges(t("version.title"), r.changes);
+  } catch (e) { toast(e.message, "error"); }
+}
+
+// In ⚙ and in the sidebar the version is a button; while it is "dev" there are no notes to open.
+function drawVersion() {
+  const v = S.account.version;
+  return v === "dev" ? `<p class="muted version">${versionName(v)}</p>`
+    : `<p class="version"><button class="link" data-action="changes">${esc(versionName(v))}</button></p>`;
+}
+
 // The pause days: a setting of the game (see drawSettings), not part of the chronicle.
 function drawPause() {
   return `<div class="card">
@@ -989,7 +1046,8 @@ function drawSettings() {
       </form>
     </div>`, drawBackup())}
     ${group("extras", drawOwnCss(), drawHaToken())}
-    ${admin ? group("admin", drawDev(), S.account.role === "admin" ? drawAccounts() : "") : ""}`;
+    ${admin ? group("admin", drawDev(), S.account.role === "admin" ? drawAccounts() : "") : ""}
+    <div class="wide">${drawVersion()}</div>`;
 }
 
 // Display settings: saved in the account (see loadPrefs).
@@ -1599,6 +1657,7 @@ document.addEventListener("click", async (e) => {
     case "close-week": $("#week-dialog").close(); break;
     case "archive-open": await openArchivedProject(id); break;
     case "close-archive": $("#archive-dialog").close(); break;
+    case "changes": openChanges(); break;
     case "md": mdTool(questForm.note, el.dataset.md); break;
     case "item-check": await run(`/api/checklist/${id}/check`); drawChecklist(); break;
     case "checklist-add": addFormItem(); break;
@@ -1676,4 +1735,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js");
 document.addEventListener("toggle", (e) => { if (e.target.classList?.contains("done-fold")) doneOpen = e.target.open; }, true);
 document.addEventListener("visibilitychange", () => { if (!document.hidden && S) load().catch(() => {}); });
 
-api("/api/logged-in").then((r) => (r.logged_in ? load() : showLogin())).catch(() => toast(t("error.server_unreachable"), "error"));
+api("/api/logged-in").then((r) => {
+  $("#login-version").textContent = versionName(r.version);
+  return r.logged_in ? load() : showLogin();
+}).catch(() => toast(t("error.server_unreachable"), "error"));

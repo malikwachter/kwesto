@@ -22,6 +22,7 @@
       <input name="username" data-i18n-placeholder="login.name" autocomplete="username" autocapitalize="none" required maxlength="30">
       <input type="password" name="password" data-i18n-placeholder="login.password" autocomplete="current-password" required maxlength="256">
       <button class="btn big" data-i18n="login.go"></button>
+      <p id="login-version" class="muted version"></p>
     </form>
   </div>
 
@@ -46,6 +47,8 @@
         </div>
         <button id="more-btn" popovertarget="more-menu" data-i18n-title="tab.more"><i class="tab-icon">☰</i><span data-i18n="tab.more"></span></button>
       </nav>
+      <!-- The running version (filled in by app.js): opens the release notes. Desktop only, the phone finds it in ⚙. -->
+      <button id="sidebar-version" class="version" data-action="changes"></button>
       <button id="rail-toggle" data-action="rail" data-i18n-title="sidebar.toggle"><i class="tab-icon">◀</i></button>
     </aside>
     <div id="content">
@@ -96,6 +99,18 @@
       <div id="archive-body"></div>
       <div class="row">
         <button type="button" class="btn grey" data-action="close-archive" data-i18n="close"></button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Release notes: once after an update ("New in …"), or all versions after a tap on the version.
+       The texts come from the git tags and are always English (lang="en"). -->
+  <dialog id="changes-dialog">
+    <form method="dialog" class="card">
+      <h2 id="changes-title"></h2>
+      <div id="changes-body" lang="en"></div>
+      <div class="row">
+        <button class="btn grey" data-i18n="close"></button>
       </div>
     </form>
   </dialog>

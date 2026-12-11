@@ -197,6 +197,12 @@ h3 { font-size: .85rem; color: var(--muted); }
 /* Done quests folded behind one line (⚙ Display). */
 .done-fold summary { cursor: pointer; color: var(--muted); font-size: .85rem; padding: .4rem 0; }
 .muted { color: var(--muted); font-size: .85rem; }
+/* The running version: small at the bottom of ⚙ and the login page, opens the release notes */
+.version { text-align: center; font-size: .75rem; color: var(--muted); margin: 0; }
+button.link { background: none; border: 0; padding: .2rem; font: inherit; color: inherit; text-decoration: underline dotted; cursor: pointer; }
+button.link:hover { color: var(--gold); }
+#changes-body .release { color: var(--gold); margin: 1rem 0 .4rem; }
+#changes-body .release:first-child { margin-top: 0; }
 img.px { image-rendering: pixelated; display: block; }
 
 .card {
@@ -427,8 +433,9 @@ main { padding: 1rem; padding-bottom: 6rem; max-width: 640px; margin: 0 auto; }
 #note-dialog, #archive-dialog { width: min(1100px, 94vw); }
 /* Only the text scrolls: title on top, close button in its own box at the bottom stay put.
    minmax(0, 1fr) lets the middle row shrink below its content, otherwise it would never scroll. */
-#note-dialog .card, #archive-dialog .card { grid-template-rows: auto minmax(0, 1fr) auto; overflow: hidden; }
-#archive-body { overflow-y: auto; }
+#note-dialog .card, #archive-dialog .card, #changes-dialog .card { grid-template-rows: auto minmax(0, 1fr) auto; overflow: hidden; }
+#archive-body, #changes-body { overflow-y: auto; }
+#changes-dialog { width: min(720px, 94vw); }   /* wider than a question, narrower than a note: release notes are lists of short lines: narrower reads better */
 #search-dialog .card { grid-template-rows: auto auto minmax(0, 1fr) auto; overflow: hidden; }
 #search-results { overflow-y: auto; }
 /* Week preview: like the archive popup, only the days scroll. One day per block, a dashed line between. */
@@ -621,7 +628,7 @@ dialog .card { display: grid; gap: .8rem; margin: 0; }
    From 720 px two columns, from 1000 px a sidebar on the left.
    ================================================================ */
 #sidebar { display: contents; }   /* phone: the tabs behave like a separate element (fixed at the bottom) */
-.brand, #rail-toggle { display: none; }
+.brand, #rail-toggle, #sidebar-version { display: none; }
 
 /* --- Phone only: some popups (.sheet) fill the space between header and tab bar, edge to edge.
    Both bars stay usable (showSheet in app.js); --header-h and --tabs-h are measured there.
@@ -738,6 +745,15 @@ dialog .card { display: grid; gap: .8rem; margin: 0; }
   html.rail #tabs { padding: 1rem .6rem; }
   html.rail #tabs button { justify-content: center; padding: .7rem 0; }
   html.rail #tabs button span { display: none; }
+  /* The version sits at the bottom, right above the fold button; folded there is no room for it */
+  #sidebar-version {
+    display: block; margin-top: auto; padding: .4rem 1rem; text-align: left; cursor: pointer;
+    background: none; border: 0; color: var(--muted); font: inherit; font-size: .75rem;
+  }
+  #sidebar-version:disabled { cursor: default; }
+  #sidebar-version:not(:disabled):hover { color: var(--gold); }
+  html.rail #sidebar-version { display: none; }
+  html:not(.rail) #rail-toggle { margin-top: 0; }   /* the version above already pushes both down */
   #rail-toggle {
     display: block; margin-top: auto; padding: .8rem 1rem; text-align: right; cursor: pointer;
     background: none; border: 0; border-top: var(--pixel) solid var(--border); color: var(--muted); font: inherit;

@@ -17,6 +17,7 @@ import secrets
 import zoneinfo
 from datetime import datetime, timedelta
 
+import changes
 from db import delete_game
 import game
 from game import GameError
@@ -86,8 +87,9 @@ def create(db, name, password, role="user", check_password=True):
     if find(db, name):
         raise GameError("error.account_exists")
     uid = last_account_id(db) + 1   # never an id that a deleted account had
-    db.execute("INSERT INTO accounts (id, name, password, role, session_key) VALUES (?, ?, ?, ?, ?)",
-               (uid, name, hash_password(password), role, new_session_key()))
+    # A new player starts on the running version: "new in …" only shows after the next update.
+    db.execute("INSERT INTO accounts (id, name, password, role, session_key, news_seen) VALUES (?, ?, ?, ?, ?, ?)",
+               (uid, name, hash_password(password), role, new_session_key(), changes.seen_now()))
     db.execute("INSERT OR REPLACE INTO counters (name, value) VALUES ('last_account_id', ?)", (uid,))
     db.commit()
     return uid
@@ -284,7 +286,8 @@ def view(account):
             "day_change_hour": account["day_change_hour"], "timezone": account["timezone"],
             "battle_deadline_hour": account["battle_deadline_hour"], "prefs": prefs(account),
             "custom_css": account["custom_css"] or "",
-            "clock_next": json.loads(account["clock_next"]) if account["clock_next"] else None}
+            "clock_next": json.loads(account["clock_next"]) if account["clock_next"] else None,
+            "version": changes.CURRENT, "news": changes.unseen(account["news_seen"])}
 
 
 def clock(zone):
@@ -334,6 +337,13 @@ def set_prefs(db, uid, changes):
         raise GameError("error.invalid_input")
     saved = prefs(get(db, uid)) or {}
     db.execute("UPDATE accounts SET prefs = ? WHERE id = ?", (json.dumps(saved | changes), uid))
+    db.commit()
+
+
+def news_seen(db, uid):
+    """The player closed the news popup. The server stores the running version itself, so the browser
+    cannot store anything else (and an old tab cannot hide the news of a newer version)."""
+    db.execute("UPDATE accounts SET news_seen = ? WHERE id = ?", (changes.seen_now(), uid))
     db.commit()
 
 
