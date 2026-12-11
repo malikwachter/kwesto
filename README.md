@@ -9,6 +9,7 @@ Runs as an installable web app (PWA) on phone and desktop.
 ## Features
 
 - Dailies, to-dos and good or bad habits, with checklists, rhythms and streaks
+- Projects: many to-dos with a deadline, a bonus and a critical hit at the end
 - An evening battle: every missed quest is a hit from the boss, items and a pet help you
 - Statistics, logbooks and a leaderboard for several accounts
 - German and English, seven color schemes, your own CSS

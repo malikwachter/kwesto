@@ -84,6 +84,18 @@ WEEK_GOAL_MAX = 6               # a good habit's weekly goal: 1 to 6 days a week
 WEEK_GOAL_MAX_ATTACKS = 3       # a missed weekly goal: one attack per missing day, at most 3
 WEEK_GOAL_BONUS = 0.5           # goal reached: half a tap's XP and gold extra for every goal day
 WEEK_STARTS = (0, 6)            # weeks start on Monday (0) or Sunday (6), Python's weekday numbers
+PROJECT_MAX_ATTACKS = 3         # a project's deadline day: one attack per open task, at most 3; after it 1 a day
+PROJECT_BONUS = 0.5             # finishing a project pays half of what all its tasks paid once more
+PROJECT_EARLY_MAX = 0.5         # early boost: + the share of the time that was left, at most +50 %
+PROJECT_LATE_PER_DAY = 5        # delay penalty: every overdue day -5 % on bonus and critical hit …
+PROJECT_EXTEND = ((30, 5), (7, 10), (None, 25))   # … and moving the deadline later: more than 30 days left -5 %,
+                                                  # more than 7 days -10 %, otherwise -25 % plus one attack
+PROJECT_EXTEND_ATTACK_DAYS = 7  # (the "plus one attack" for the last 7 days: else free with the bonus at 0)
+CRIT_MIN_ACTIVE_DAYS = 3        # critical hit: only for projects worked on on at least 3 different days
+CRIT_BASE = 1.2                 # critical hit = highest damage of a turn × (1.2 …
+CRIT_PER_WEIGHT = 0.02          # … + 0.02 per weight point of the done tasks …
+CRIT_PER_DAY = 0.05             # … + 0.05 per active day), …
+CRIT_MAX = 3.0                  # … at most × 3, also with the early boost
 # Hint about the next boss attack (pet with x-ray glasses). Hit quality for hint level 3, 2, 1:
 # A miss still gives level 1; a hit from this quality on one level more each (green, gold middle).
 HINT_STEPS = (0.6, 0.9)
@@ -460,19 +472,30 @@ def clean_rhythm(rhythm_expr):
 
 
 def add_quest(db, uid, now, title, kind, weight=2, rhythm_expr="* * *", due=None, source="app", start=None,
-              checklist=None, bad=False, habit_id=None, week_goal=None):
+              checklist=None, bad=False, habit_id=None, week_goal=None, project_id=None):
     """Creates a quest. Dailies get a rhythm (see rhythm.py) and a date from which
     they count and cause damage when missed. Habits are good or bad (`bad`) and are tapped, not checked.
     With `habit_id` the daily becomes the firm plan of that habit (see plan_parent).
-    A good habit can get a `week_goal`; it starts with the next week (see clean_week_goal)."""
+    A good habit can get a `week_goal`; it starts with the next week (see clean_week_goal).
+    A project holds to-dos (`project_id` on the to-do) and has an optional deadline (`due`)."""
     today = today_of(db, uid, now).isoformat()
     if habit_id is not None:
         parent = plan_parent(db, uid, today, habit_id)
         kind, title, weight, checklist = "daily", parent["title"], parent["weight"], None
         habit_id = parent["id"]
     title = clean_title(title)
-    if kind not in ("daily", "todo", "habit"):
+    if kind not in ("daily", "todo", "habit", "project"):
         raise GameError("error.bad_kind")
+    project = None
+    if project_id is not None:   # a task of a project: a plain to-do without its own due date (no double punishment)
+        project = open_project(db, uid, today, project_id, finished_ok=True)
+        kind, due = "todo", None
+        # Finished today? Open it again before the task exists, so exactly the bonus that was paid goes back.
+        update_project(db, uid, now, project["id"], [], adding=True)
+    if kind == "project":
+        checklist = None   # the project's tasks are its steps
+        if due and due < today:
+            raise GameError("error.due_in_past")
     weight = clean_weight(weight)
     if kind == "daily":
         rhythm_expr = clean_rhythm(rhythm_expr)
@@ -483,7 +506,7 @@ def add_quest(db, uid, now, title, kind, weight=2, rhythm_expr="* * *", due=None
         due = None
     else:
         rhythm_expr, start = "* * *", None
-        if due and kind == "todo":
+        if due and kind in ("todo", "project"):
             date.fromisoformat(due)
         else:
             due = None
@@ -495,8 +518,9 @@ def add_quest(db, uid, now, title, kind, weight=2, rhythm_expr="* * *", due=None
     pending = json.dumps({"week_goal": goal, "week_from": next_week_start(db, uid, today)}) if goal else None
     cur = db.execute(
         "INSERT INTO quests (user_id, title, kind, weight, rhythm, start_day, due, created_day, source, bad, habit_id,"
-        " pending) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        (uid, title, kind, weight, rhythm_expr, start, due or None, today, source, int(bad), habit_id, pending))
+        " pending, project_id, first_due) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (uid, title, kind, weight, rhythm_expr, start, due or None, today, source, int(bad), habit_id, pending,
+         project and project["id"], (due or None) if kind == "project" else None))
     set_checklist(db, cur.lastrowid, checklist)
     db.commit()
     return cur.lastrowid
@@ -540,7 +564,7 @@ def scheduled_on(quest, day):
 
 
 def is_done(db, quest, day):
-    if quest["kind"] == "todo":
+    if quest["kind"] in ("todo", "project"):
         return quest["done_day"] is not None
     if quest["habit_id"]:   # a habit's plan is done as soon as the habit was tapped that day, either way
         return habit_taps(db, quest["habit_id"], day) > 0
@@ -555,6 +579,10 @@ def check_quest(db, uid, now, quest_id, done=None):
     q = own_quest(db, uid, quest_id)
     if q["kind"] == "habit":
         raise GameError("error.habit_tap")   # habits are tapped (tap_habit), not checked off
+    if q["kind"] == "project":
+        raise GameError("error.project_check")   # a project is done when all its tasks are
+    if q["project_id"]:
+        open_project(db, uid, today, q["project_id"], finished_ok=True)   # a settled project is locked
     was = is_done(db, q, today)
     target = (not was) if done is None else bool(done)
     messages = []
@@ -593,6 +621,8 @@ def check_quest(db, uid, now, quest_id, done=None):
             messages.append(msg("msg.streak_bonus", xp=bonus_xp, gold=bonus_gold, days=q["streak"]))
     set_player(db, uid, gold=max(0, player(db, uid)["gold"] + sign * (gold + bonus_gold)))
     give_xp(db, uid, now, sign * (xp + bonus_xp), messages)
+    if q["project_id"]:
+        update_project(db, uid, now, q["project_id"], messages)
     db.commit()
     return messages
 
@@ -670,13 +700,22 @@ def streak_bonus(db, uid, day, q):
 def delete_quest(db, uid, now, quest_id):
     # A quest deleted today still counts today. Otherwise you could quickly delete
     # everything unfinished in the evening and escape the boss.
-    tomorrow = (today_of(db, uid, now) + timedelta(days=1)).isoformat()
+    today = today_of(db, uid, now)
+    tomorrow = (today + timedelta(days=1)).isoformat()
+    q = db.execute("SELECT * FROM quests WHERE id = ? AND user_id = ?", (quest_id, uid)).fetchone()
+    if q and q["project_id"] and q["deleted_from"] is None:
+        # A finished project's bonus was counted from its tasks: they stay until it is open again.
+        open_project(db, uid, today.isoformat(), q["project_id"])
     db.execute("UPDATE quests SET deleted_from = ? WHERE id = ? AND user_id = ? AND deleted_from IS NULL",
                (tomorrow, quest_id, uid))
-    # A habit takes its plan along: a plan without its habit could never be done.
-    db.execute("UPDATE quests SET deleted_from = ? WHERE habit_id = ? AND user_id = ? AND deleted_from IS NULL",
-               (tomorrow, quest_id, uid))
+    # A habit takes its plan along: a plan without its habit could never be done. A project takes its tasks.
+    db.execute("UPDATE quests SET deleted_from = ? WHERE (habit_id = ? OR project_id = ?) AND user_id = ?"
+               " AND deleted_from IS NULL", (tomorrow, quest_id, quest_id, uid))
+    messages = []
+    if q and q["project_id"]:   # deleting the last open task: everything that is left is done
+        update_project(db, uid, now, q["project_id"], messages)
     db.commit()
+    return messages
 
 
 def edit_quest(db, uid, now, quest_id, title, weight, rhythm_expr=None, due=None, checklist=None, week_goal=None):
@@ -694,7 +733,7 @@ def edit_quest(db, uid, now, quest_id, title, weight, rhythm_expr=None, due=None
     wanted = {"weight": clean_weight(weight)}
     if q["kind"] == "daily":
         wanted["rhythm"] = clean_rhythm(rhythm_expr)
-    elif q["kind"] == "todo":   # a habit has only its weight (good/bad stays, like the kind)
+    elif q["kind"] == "todo" and not q["project_id"]:   # a habit has only its weight (good/bad stays, like the kind)
         if due:
             date.fromisoformat(due)   # checks the format
         wanted["due"] = due or None
@@ -708,9 +747,173 @@ def edit_quest(db, uid, now, quest_id, title, weight, rhythm_expr=None, due=None
         changes |= {"week_goal": goal, "week_from": next_week_start(db, uid, today_of(db, uid, now).isoformat())}
     db.execute("UPDATE quests SET title = ?, pending = ? WHERE id = ?",
                (clean_title(title), json.dumps(changes) if changes else None, q["id"]))
-    # The checklist changes right away: it is only a help, the battle only looks at the quest itself.
-    set_checklist(db, q["id"], checklist)
+    if q["kind"] == "project":
+        set_deadline(db, uid, now, q, due or None)
+    else:   # The checklist changes right away: it is only a help, the battle only looks at the quest itself.
+        set_checklist(db, q["id"], checklist)
     db.commit()
+
+
+# ---------------------------------------------------------------------------
+# Projects: a long-term goal made of to-dos ("tasks"), with an optional deadline.
+# The tasks pay like any to-do. Ticking the last one pays a bonus and gives a critical hit
+# in the next battle. A passed deadline with open tasks attacks (see project_attacks).
+# ---------------------------------------------------------------------------
+def days_until(first, last):
+    return (date.fromisoformat(last) - date.fromisoformat(first)).days
+
+
+def open_project(db, uid, today, project_id, finished_ok=False):
+    """The project a change is about. Once it is finished and that day is settled, it is locked:
+    its battle (with bonus and critical hit) is set up. Finished today it may still open again
+    (finished_ok: taking a tick back or adding a task), but its done tasks cannot be deleted,
+    because the bonus was counted from them."""
+    p = own_quest(db, uid, project_id, kind="project", error="error.project_not_found")
+    if p["done_day"] and (not finished_ok or p["done_day"] <= player(db, uid)["settled_until"]):
+        raise GameError("error.project_done")
+    return p
+
+
+def project_tasks(db, project_id):
+    return db.execute("SELECT * FROM quests WHERE project_id = ? AND deleted_from IS NULL", (project_id,)).fetchall()
+
+
+def deadline_factor(p, day):
+    """Early boost minus delay penalty: 1.2 = finished early (+20 %), 0.85 = 15 % penalty. Never below 0.
+    The boost grows with the share of the time that was still left (20 % left = +20 %), measured
+    against the earliest deadline (extending brings nothing). Only for a deadline set from the start:
+    a far deadline added to an almost finished project would be a free boost."""
+    boost = 0.0
+    if p["due"] and p["first_due"]:
+        total, left = days_until(p["created_day"], p["first_due"]), days_until(day, p["first_due"])
+        if total > 0 and left > 0:
+            boost = min(PROJECT_EARLY_MAX, left / total)
+    return max(0.0, 1 + boost - p["late"] / 100)
+
+
+def project_bonus(db, uid, p, day):
+    """The bonus for finishing: PROJECT_BONUS of what all tasks paid, times the deadline factor."""
+    weight = sum(t["weight"] for t in project_tasks(db, p["id"]))
+    return pay(db, uid, day, weight, PROJECT_BONUS * deadline_factor(p, day))
+
+
+def crit_factor(db, p):
+    """The critical hit of a finished project, e.g. 1.65 = 165 % of the highest damage of a turn.
+    Size counts (done tasks by weight) and so does time, but as active days (days with a done task),
+    not calendar days: waiting is no work. 0 below CRIT_MIN_ACTIVE_DAYS, so tiny projects can't be farmed."""
+    day = p["done_day"]
+    done = [t for t in db.execute("SELECT weight, done_day FROM quests WHERE project_id = ? AND done_day IS NOT NULL"
+                                  " AND (deleted_from IS NULL OR deleted_from > ?)", (p["id"], day))]
+    active = len({t["done_day"] for t in done})
+    if active < CRIT_MIN_ACTIVE_DAYS:
+        return 0
+    size = CRIT_BASE + CRIT_PER_WEIGHT * sum(t["weight"] for t in done) + CRIT_PER_DAY * active
+    return round(min(CRIT_MAX, size * deadline_factor(p, day)), 2)
+
+
+def update_project(db, uid, now, project_id, messages, adding=False):
+    """After a task was ticked, taken back or deleted, or before one is added: is the project finished now?
+    Finished = at least one task and all tasks done. Then the bonus is paid. Taken back on the same
+    day (tick taken back, new task), the bonus goes back too: same day, same tasks, same amount."""
+    today = today_of(db, uid, now).isoformat()
+    p = db.execute("SELECT * FROM quests WHERE id = ?", (project_id,)).fetchone()
+    tasks = project_tasks(db, project_id)
+    finished = bool(tasks) and all(t["done_day"] for t in tasks) and not adding
+    if finished == bool(p["done_day"]) or (p["done_day"] and p["done_day"] != today):
+        return
+    db.execute("UPDATE quests SET done_day = ? WHERE id = ?", (today if finished else None, project_id))
+    p = db.execute("SELECT * FROM quests WHERE id = ?", (project_id,)).fetchone()
+    xp, gold = project_bonus(db, uid, p, today)
+    sign = 1 if finished else -1
+    if finished:
+        messages.append(msg("msg.project_done", title=p["title"], xp=xp, gold=gold))
+        if crit_factor(db, p) and not p["crit_used"]:
+            messages.append(msg("msg.project_crit", factor=crit_factor(db, p)))
+    set_player(db, uid, gold=max(0, player(db, uid)["gold"] + sign * gold))
+    give_xp(db, uid, now, sign * xp, messages)
+
+
+def deadline_day(db, uid, due):
+    """A deadline on a pause day moves to the next day without a pause: there is no battle on pause days."""
+    while db.execute("SELECT 1 FROM pauses WHERE user_id = ? AND day = ?", (uid, due)).fetchone():
+        due = day_plus(due, 1)
+    return due
+
+
+def open_tasks_on(db, p, day):
+    return sum(1 for t in db.execute("SELECT * FROM quests WHERE project_id = ?", (p["id"],))
+               if counts_on(t, day) and (t["done_day"] is None or t["done_day"] > day))
+
+
+def overdue(db, p, day):
+    """How many tasks of the project are open past its deadline on `day` (0 = not overdue)."""
+    if not p["due"] or (p["done_day"] and p["done_day"] <= day) or day < deadline_day(db, p["user_id"], p["due"]):
+        return 0
+    return open_tasks_on(db, p, day)
+
+
+def project_attacks(db, p, day):
+    """On the deadline day one attack per open task, at most PROJECT_MAX_ATTACKS; after it one a day,
+    until the project is done or deleted. All as strong as the project's weight: "little left = harder"
+    would punish progress. Plus one attack on the day of a late extension (see set_deadline)."""
+    extension = 1 if p["extended_day"] == day else 0
+    missing = overdue(db, p, day)
+    if not missing:
+        return extension
+    if day == deadline_day(db, p["user_id"], p["due"]):
+        return extension + min(missing, PROJECT_MAX_ATTACKS)
+    return extension + 1
+
+
+def settle_projects(db, uid, day):
+    """At the day change: every overdue day adds to the delay penalty."""
+    for p in db.execute("SELECT * FROM quests WHERE user_id = ? AND kind = 'project'", (uid,)).fetchall():
+        if counts_on(p, day) and overdue(db, p, day) and day > deadline_day(db, uid, p["due"]):
+            db.execute("UPDATE quests SET late = MIN(100, late + ?) WHERE id = ?", (PROJECT_LATE_PER_DAY, p["id"]))
+
+
+def project_crits(db, uid, day):
+    """Critical hits of projects finished up to `day` that no battle has had yet (pause day or no battle
+    on the day itself: the next one). Each only once, even if the project is opened again later."""
+    crits = []
+    for p in db.execute("SELECT * FROM quests WHERE user_id = ? AND kind = 'project' AND done_day <= ?"
+                        " AND crit_used = 0", (uid, day)).fetchall():
+        db.execute("UPDATE quests SET crit_used = 1 WHERE id = ?", (p["id"],))
+        factor = crit_factor(db, p)
+        if factor:
+            crits.append({"title": p["title"], "factor": factor})
+    return crits
+
+
+def extension_penalty(days_left):
+    for limit, percent in PROJECT_EXTEND:
+        if limit is None or days_left > limit:
+            return percent
+
+
+def set_deadline(db, uid, now, p, due):
+    """A project's deadline changes right away. Earlier is free. Later (or none) costs a delay penalty,
+    the more the closer the old deadline was; in its last days also one attack tonight
+    (otherwise extending would be free once the bonus is gone anyway)."""
+    if due == p["due"]:
+        return
+    today = today_of(db, uid, now).isoformat()
+    if p["done_day"]:
+        raise GameError("error.project_done")
+    if due:
+        date.fromisoformat(due)   # checks the format
+        if due < today:
+            raise GameError("error.due_in_past")
+    late, extended, first = p["late"], p["extended_day"], p["first_due"]
+    if p["due"] and (not due or due > p["due"]):
+        left = days_until(today, p["due"])
+        late = min(100, late + extension_penalty(left))
+        if left <= PROJECT_EXTEND_ATTACK_DAYS:
+            extended = today
+    elif first:
+        first = min(first, due)
+    db.execute("UPDATE quests SET due = ?, late = ?, extended_day = ?, first_due = ? WHERE id = ?",
+               (due, late, extended, first, p["id"]))
 
 
 # ---------------------------------------------------------------------------
@@ -868,6 +1071,10 @@ def day_balance(db, uid, day):
             else:
                 attacks.append(q)
                 planned += w
+        elif q["kind"] == "project":   # never a hit itself: its tasks are the hits
+            for _ in range(project_attacks(db, q, day)):
+                attacks.append(q)
+                planned += w
         else:
             due = q["due"] is not None and q["due"] <= day
             if q["done_day"] == day:
@@ -1012,6 +1219,7 @@ def prepare_day(db, uid, day, now):
                (uid, day, planned, done))
     settle_habit_streaks(db, uid, day)   # before the early return: a clean day without a battle counts too
     settle_week_goals(db, uid, day)
+    settle_projects(db, uid, day)
     if not attacks and not hits:
         return
 
@@ -1036,6 +1244,8 @@ def prepare_day(db, uid, day, now):
         "attacks": [{"title": q["title"], "weight": q["weight"], "share": q["weight"] / planned,
                      "quest_id": q["id"], "streak": q["streak"]} for q in attacks],
         "done": [q["title"] for q in hits],
+        # Critical hits of finished projects: only on a day with hits, else the highest damage would be 0.
+        "crits": project_crits(db, uid, day) if hits else [],
         "streak": streak_status(without_habits(attacks), without_habits(hits)),   # share reached? The profile streak is decided after the battle
     }
     state = {"attack_i": 0, "turn_i": 0, "shield": None, "blocked": 0,
@@ -1118,6 +1328,7 @@ def read_plan(battle):
     plan = json.loads(battle["plan"])
     plan.setdefault("streak", None)   # battles from before this streak rule: no streak change
     plan.setdefault("difficulty", DIFFICULTY_DEFAULT)   # battles from before difficulties: normal
+    plan.setdefault("crits", [])   # battles from before projects: no critical hits
     return plan
 
 
@@ -1191,6 +1402,13 @@ def hero_turn(db, uid, now, day, plan, st, boss, action, quality, inventory_id, 
         boss_hp -= damage
         key = "battle.you_hit" if plan["budget"] else "battle.no_strength"
         messages.append({"who": "you", "damage": damage, "quality": hit, **msg(key, damage=damage)})
+        if not st.get("crits_done"):   # finished projects strike once, right after your first attack
+            st["crits_done"] = True
+            for c in plan["crits"]:
+                damage = round(max_damage(db, uid, p["level"], plan) * c["factor"] * fatigue(p["hp"]))
+                boss_hp -= damage
+                messages.append({"who": "you", "damage": damage, "crit": True,
+                                 **msg("battle.crit", project=c["title"], factor=c["factor"], damage=damage)})
         if pet(db, uid) and boss_hp > 0:
             pd = pet_damage(db, uid, day, plan["turns"])
             boss_hp -= pd
@@ -1469,12 +1687,22 @@ def set_pause(db, uid, now, day, on=True):
 # ---------------------------------------------------------------------------
 def visible_quests(db, uid, today):
     result = []
-    for q in db.execute("SELECT * FROM quests WHERE user_id = ? AND deleted_from IS NULL"
-                         " ORDER BY kind, weight DESC, id", (uid,)):
-        if q["kind"] == "todo" and q["done_day"] and q["done_day"] < today:
-            continue   # hide old completed to-dos
+    rows = db.execute("SELECT * FROM quests WHERE user_id = ? AND deleted_from IS NULL"
+                      " ORDER BY kind, weight DESC, id", (uid,)).fetchall()
+    # A finished project disappears the next day like a to-do. Until then its done tasks stay in its view.
+    shown_projects = {q["id"] for q in rows if q["kind"] == "project" and not (q["done_day"] and q["done_day"] < today)}
+    for q in rows:
+        if q["kind"] in ("todo", "project") and q["done_day"] and q["done_day"] < today \
+                and q["project_id"] not in shown_projects:
+            continue   # hide old completed to-dos and projects
         d = dict(with_habit(db, q))
         d["done"] = is_done(db, q, today)
+        if q["kind"] == "project":
+            tasks = project_tasks(db, q["id"])
+            d["tasks"] = {"done": sum(1 for t in tasks if t["done_day"]), "total": len(tasks)}
+            d["deadline"] = deadline_day(db, uid, q["due"]) if q["due"] else None   # moved past pause days
+            d["factor"] = round(deadline_factor(q, today), 2)   # early boost and delay penalty, as of today
+            d["crit"] = crit_factor(db, q) if q["done_day"] else None
         if q["kind"] == "habit":
             d["taps"] = habit_taps(db, q["id"], today)
             d["done"] = not q["bad"] and d["taps"] > 0
@@ -1484,7 +1712,8 @@ def visible_quests(db, uid, today):
         d["due_today"] = q["kind"] == "todo" or scheduled_on(q, today)
         d["rhythm_parts"] = rhythm.describe(q["rhythm"]) if q["kind"] == "daily" else None
         d["starts_later"] = q["kind"] == "daily" and (q["start_day"] or "") > today
-        d["overdue"] = q["kind"] == "todo" and not d["done"] and bool(q["due"]) and q["due"] < today
+        d["overdue"] = q["kind"] in ("todo", "project") and not d["done"] and bool(q["due"]) \
+            and q["due"] < today and (q["kind"] == "todo" or d["deadline"] < today)
         d["checklist"] = [{"id": r["id"], "text": r["text"], "done": item_done(q, r["done_day"], today)}
                           for r in checklist_rows(db, q["id"])]
         d["pending"] = json.loads(q["pending"]) if q["pending"] else None   # changes from tomorrow on
@@ -1885,7 +2114,7 @@ def ha_complete(db, uid, now, quest_id=None, title=None):
         today = today_of(db, uid, now).isoformat()
         found = [q for q in visible_quests(db, uid, today)
                  if q["title"].casefold() == clean_title(title).casefold() and not q["done"]
-                 and q["kind"] != "habit"]
+                 and q["kind"] not in ("habit", "project")]   # both can't be checked off
         if not found:
             raise GameError("error.no_open_quest", title=title)
         quest_id = found[0]["id"]

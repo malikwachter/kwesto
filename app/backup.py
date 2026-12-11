@@ -289,7 +289,7 @@ def write_tables(db, uid, tables):
                     raise ValueError("bad value")
             old_id = values.pop("id", None) if table in NEW_IDS else None
             if table == "quests":
-                values["habit_id"] = None   # set below, when all quests have their new ids
+                values["habit_id"] = values["project_id"] = None   # set below, when all quests have their new ids
             if table in QUEST_TABLES:
                 values["quest_id"] = quest_ids[values["quest_id"]]   # KeyError: points at no quest
             else:
@@ -301,9 +301,11 @@ def write_tables(db, uid, tables):
                 quest_ids[old_id] = cursor.lastrowid
             if table == "battles":
                 plans.append(values["day"])
-    for row in tables.get("quests", []):   # a good habit's plan: now that every quest has its new id
-        if row.get("habit_id") in quest_ids and row.get("id") in quest_ids:
-            db.execute("UPDATE quests SET habit_id = ? WHERE id = ?", (quest_ids[row["habit_id"]], quest_ids[row["id"]]))
+    # A good habit's plan and a project's tasks point at another quest: now that every quest has its new id.
+    for row in tables.get("quests", []):
+        for column in ("habit_id", "project_id"):   # fixed names, never from the file
+            if row.get(column) in quest_ids and row.get("id") in quest_ids:
+                db.execute(f"UPDATE quests SET {column} = ? WHERE id = ?", (quest_ids[row[column]], quest_ids[row["id"]]))
     for day in plans:   # the boss's attacks remember their quest (quest_id), see game.prepare_day
         row = db.execute("SELECT plan FROM battles WHERE user_id = ? AND day = ?", (uid, day)).fetchone()
         plan = json.loads(row["plan"])

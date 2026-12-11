@@ -56,7 +56,7 @@ CREATE TABLE IF NOT EXISTS quests (
     id           INTEGER PRIMARY KEY,
     user_id      INTEGER NOT NULL DEFAULT 1,
     title        TEXT NOT NULL,
-    kind         TEXT NOT NULL CHECK (kind IN ('daily', 'todo', 'habit')),
+    kind         TEXT NOT NULL CHECK (kind IN ('daily', 'todo', 'habit', 'project')),
     weight       INTEGER NOT NULL DEFAULT 2 CHECK (weight BETWEEN 1 AND 3),
     rhythm       TEXT NOT NULL DEFAULT '* * *',     -- dailies only: "day month weekday" like cron (rhythm.py)
     start_day    TEXT,                               -- dailies only: counts (and punishes) from this game day
@@ -71,7 +71,12 @@ CREATE TABLE IF NOT EXISTS quests (
     bad          INTEGER NOT NULL DEFAULT 0,         -- habits only: 1 = a bad habit (tapping it costs), 0 = a good one
     habit_id     INTEGER REFERENCES quests(id),      -- dailies only: the firm plan of this good habit (game.add_quest)
     week_goal    INTEGER,                            -- good habits only: days a week it should be tapped (empty = no goal)
-    goal_week    TEXT                                -- good habits only: Monday of the last week whose goal was settled
+    goal_week    TEXT,                               -- good habits only: Monday of the last week whose goal was settled
+    project_id   INTEGER REFERENCES quests(id),      -- to-dos only: the project this task belongs to (empty = none)
+    first_due    TEXT,                               -- projects only: the deadline it was created with (early boost)
+    late         INTEGER NOT NULL DEFAULT 0,         -- projects only: delay penalty in percent (overdue days, extensions)
+    extended_day TEXT,                               -- projects only: game day of a late extension (one attack that night)
+    crit_used    INTEGER NOT NULL DEFAULT 0          -- projects only: 1 = its critical hit was put into a battle
 );
 
 -- Checklist items of a quest (game.set_checklist). Only a help for the player: no XP of their own.
@@ -287,7 +292,8 @@ def upgrade(db):
         db.execute("ALTER TABLE quests ADD COLUMN pending TEXT")
     # 2026-12: habits. The old CHECK only allowed 'daily' and 'todo', and SQLite cannot change
     # a CHECK, so the quests table is built anew from SCHEMA and the rows are copied over.
-    if "'habit'" not in db.execute("SELECT sql FROM sqlite_master WHERE name = 'quests'").fetchone()["sql"]:
+    # The same again for projects (2026-12): the rebuild brings the CHECK with 'project' and all newer columns.
+    if "'project'" not in db.execute("SELECT sql FROM sqlite_master WHERE name = 'quests'").fetchone()["sql"]:
         rebuild_quests(db)
     # 2026-12: a daily can be the plan of a habit. Empty (NULL) = an ordinary daily, so old rows need nothing.
     if "habit_id" not in columns(db, "quests"):

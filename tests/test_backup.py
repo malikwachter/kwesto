@@ -30,6 +30,8 @@ class TestBackup(unittest.TestCase):
         game.add_quest(self.db, self.anna, self.now, "Read", "daily", habit_id=self.habit)
         todo = game.add_quest(self.db, self.anna, self.now, "Tax", "todo", checklist=[{"text": "forms"}])
         game.add_quest(self.db, self.anna, self.now, "Walk", "daily", start="2026-12-07")   # missed: the boss attacks with it
+        project = game.add_quest(self.db, self.anna, self.now, "Move", "project")   # a project without deadline …
+        game.add_quest(self.db, self.anna, self.now, "Boxes", "todo", project_id=project)   # … and its task
         game.tap_habit(self.db, self.anna, self.now, self.habit)
         game.check_quest(self.db, self.anna, self.now, todo)
         self.now += timedelta(days=1)
@@ -88,12 +90,13 @@ class TestBackup(unittest.TestCase):
         self.assertEqual(ben.keys(), anna.keys())
         self.assertNotEqual(ben["habit", "Read"]["id"], anna["habit", "Read"]["id"])
         self.assertEqual(ben["daily", "Read"]["habit_id"], ben["habit", "Read"]["id"])
+        self.assertEqual(ben["todo", "Boxes"]["project_id"], ben["project", "Move"]["id"])   # the task finds its project
         plan = json.loads(self.db.execute("SELECT plan FROM battles WHERE user_id = ?", (self.ben,)).fetchone()["plan"])
         self.assertEqual([a["quest_id"] for a in plan["attacks"]], [ben["daily", "Walk"]["id"]])
         checklist = self.db.execute("SELECT c.* FROM checklist c JOIN quests q ON q.id = c.quest_id"
                                     " WHERE q.user_id = ?", (self.ben,)).fetchall()
         self.assertEqual([c["text"] for c in checklist], ["forms"])
-        self.assertEqual(len(self.quests(self.anna)), 4)   # Anna's game is untouched
+        self.assertEqual(len(self.quests(self.anna)), 6)   # Anna's game is untouched
 
     def with_settled_until(self, value):
         """Anna's file with an edited last settled day (as a broken or crafted file might have it)."""
@@ -108,7 +111,7 @@ class TestBackup(unittest.TestCase):
             with self.assertRaises(game.GameError) as e:
                 self.import_(self.with_settled_until(value))
             self.assertEqual(e.exception.key, "error.import_bad_file")
-            self.assertEqual(len(self.quests(self.anna)), 4)   # the real game is untouched
+            self.assertEqual(len(self.quests(self.anna)), 6)   # the real game is untouched
 
     def test_huge_time_travel_in_a_test_file_is_refused(self):
         content = json.loads(self.export())
@@ -228,7 +231,7 @@ class TestBackup(unittest.TestCase):
         self.import_(text)
         items = [r["item"] for r in self.db.execute("SELECT item FROM inventory WHERE user_id = ?", (self.anna,))]
         self.assertNotIn("laser_sword", items)
-        self.assertEqual(len(self.quests(self.anna)), 4)
+        self.assertEqual(len(self.quests(self.anna)), 6)
 
     def test_settings_travel_in_the_all_kind(self):
         accounts.set_language(self.db, self.anna, "en")

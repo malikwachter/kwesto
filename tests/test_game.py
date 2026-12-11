@@ -1028,6 +1028,146 @@ class TestInput(Basics):
         game.add_reward(self.db, UID, "Cake", "25")   # a number as text is fine
 
 
+class TestProjects(Basics):
+    """Projects: to-dos inside, bonus and critical hit at the end, attacks after the deadline.
+    Monday 2026-12-07 is today; every task weighs 2 (20 XP, 8 gold)."""
+
+    def project(self, due=None, tasks=2):
+        pid = game.add_quest(self.db, UID, self.now, "Move", "project", 2, due=due)
+        return pid, [game.add_quest(self.db, UID, self.now, f"Task {i}", "todo", 2, project_id=pid) for i in range(tasks)]
+
+    def check(self, quest_id):
+        return game.check_quest(self.db, UID, self.now, quest_id)
+
+    def row(self, quest_id):
+        return self.db.execute("SELECT * FROM quests WHERE id = ?", (quest_id,)).fetchone()
+
+    def plan(self, day):
+        b = self.db.execute("SELECT * FROM battles WHERE user_id = ? AND day = ?", (UID, day)).fetchone()
+        return game.read_plan(b) if b else None
+
+    def project_attacks(self, day):
+        plan = self.plan(day)
+        return sum(1 for a in plan["attacks"] if a["title"] == "Move") if plan else 0
+
+    def test_last_task_finishes_the_project_and_taking_it_back_takes_the_bonus_back(self):
+        pid, (a, b) = self.project()
+        self.check(a)
+        messages = self.check(b)
+        self.assertEqual(self.row(pid)["done_day"], "2026-12-07")
+        # Bonus: half of what the tasks paid (2 × 8 gold → 8 gold), no deadline = no boost
+        self.assertIn(game.msg("msg.project_done", title="Move", xp=20, gold=8), messages)
+        self.assertEqual(self.p()["gold"], 8 + 8 + 8)
+        self.check(b)   # taken back on the same day
+        self.assertIsNone(self.row(pid)["done_day"])
+        self.assertEqual(self.p()["gold"], 8)
+
+    def test_project_itself_cannot_be_checked(self):
+        pid, _ = self.project()
+        with self.assertRaises(game.GameError):
+            self.check(pid)
+
+    def test_new_task_opens_a_project_finished_today(self):
+        pid, (a, b) = self.project()
+        self.check(a), self.check(b)
+        game.add_quest(self.db, UID, self.now, "Forgot this", "todo", project_id=pid)
+        self.assertIsNone(self.row(pid)["done_day"])
+        self.assertEqual(self.p()["gold"], 16)   # the bonus is gone again
+
+    def test_finished_project_is_locked_once_its_day_is_settled(self):
+        pid, (a, b) = self.project()
+        self.check(a), self.check(b)
+        with self.assertRaises(game.GameError):   # its bonus came from this task
+            game.delete_quest(self.db, UID, self.now, a)
+        self.later(days=1)
+        with self.assertRaises(game.GameError):
+            self.check(b)
+        with self.assertRaises(game.GameError):
+            game.add_quest(self.db, UID, self.now, "More", "todo", project_id=pid)
+
+    def test_deleting_the_last_open_task_finishes_the_project(self):
+        pid, (a, b) = self.project()
+        self.check(a)
+        messages = game.delete_quest(self.db, UID, self.now, b)
+        self.assertIn(game.msg("msg.project_done", title="Move", xp=10, gold=4), messages)
+
+    def test_deadline_day_attacks_per_open_task_at_most_three_then_once_a_day(self):
+        pid, _ = self.project(due="2026-12-07", tasks=5)
+        game.close_day(self.db, UID, self.now)
+        self.assertEqual(self.project_attacks("2026-12-07"), 3)
+        self.later(days=1)
+        game.close_day(self.db, UID, self.now)
+        self.assertEqual(self.project_attacks("2026-12-08"), 1)
+        self.assertEqual(self.row(pid)["late"], 5)   # one overdue day
+
+    def test_two_open_tasks_two_attacks_and_a_finished_project_none(self):
+        self.project(due="2026-12-07", tasks=2)
+        _, (a,) = self.project(due="2026-12-07", tasks=1)
+        self.check(a)
+        game.close_day(self.db, UID, self.now)
+        self.assertEqual(self.project_attacks("2026-12-07"), 2)
+
+    def test_without_deadline_no_attacks(self):
+        self.project()
+        self.later(days=3)
+        self.assertEqual(self.project_attacks("2026-12-09"), 0)
+
+    def test_deadline_on_a_pause_day_moves_to_the_next_day(self):
+        self.project(due="2026-12-08", tasks=3)
+        game.set_pause(self.db, UID, self.now, "2026-12-08")
+        self.later(days=2)
+        game.close_day(self.db, UID, self.now)
+        self.assertEqual(self.project_attacks("2026-12-09"), 3)   # not just the "after" attack
+
+    def test_critical_hit_needs_three_active_days_and_strikes_once(self):
+        pid, tasks = self.project(tasks=3)
+        for i, task in enumerate(tasks):
+            self.check(task)
+            game.close_day(self.db, UID, self.now)
+            if i < 2:
+                self.later(days=1)
+        # 1.2 + 0.02 × 6 weight points + 0.05 × 3 active days
+        self.assertEqual(self.plan("2026-12-09")["crits"], [{"title": "Move", "factor": 1.47}])
+        self.assertEqual(self.row(pid)["crit_used"], 1)
+        self.click_through_battle()   # Tuesday's battle (Monday's ran as an auto battle at Tuesday noon)
+        result = game.battle_turn(self.db, UID, self.now, "attack", 1.0)
+        self.assertTrue(any(m.get("crit") and m["damage"] > 0 for m in result["messages"]))
+
+    def test_no_critical_hit_for_a_project_of_one_day(self):
+        _, tasks = self.project(tasks=3)
+        for task in tasks:
+            self.check(task)
+        game.close_day(self.db, UID, self.now)
+        self.assertEqual(self.plan("2026-12-07")["crits"], [])
+
+    def test_early_boost_grows_with_the_time_left(self):
+        pid, (a, b) = self.project(due="2026-12-17")   # 10 days
+        p = self.row(pid)
+        self.assertEqual(game.deadline_factor(p, "2026-12-15"), 1.2)   # 2 of 10 days left
+        self.assertEqual(game.deadline_factor(p, "2026-12-07"), 1.5)   # capped at +50 %
+        self.check(a)
+        self.assertIn(game.msg("msg.project_done", title="Move", xp=30, gold=12), self.check(b))
+
+    def test_extending_costs_more_the_closer_the_deadline(self):
+        pid, _ = self.project(due="2026-12-27")   # 20 days left
+        game.edit_quest(self.db, UID, self.now, pid, "Move", 2, due="2027-01-31")
+        self.assertEqual((self.row(pid)["late"], self.row(pid)["extended_day"]), (10, None))
+        game.edit_quest(self.db, UID, self.now, pid, "Move", 2, due="2026-12-10")   # earlier: free
+        self.assertEqual(self.row(pid)["late"], 10)
+        self.assertEqual(self.row(pid)["first_due"], "2026-12-10")   # the boost counts from the earliest deadline
+        game.edit_quest(self.db, UID, self.now, pid, "Move", 2, due=None)   # removing it = extending, 3 days left
+        self.assertEqual((self.row(pid)["late"], self.row(pid)["extended_day"]), (35, "2026-12-07"))
+        game.close_day(self.db, UID, self.now)
+        self.assertEqual(self.project_attacks("2026-12-07"), 1)
+        self.assertEqual(game.deadline_factor(self.row(pid), "2026-12-08"), 0.65)   # no deadline: no boost
+
+    def test_tasks_have_no_due_date_of_their_own(self):
+        pid, (a, _) = self.project()
+        game.edit_quest(self.db, UID, self.now, a, "Task 0", 2, due="2026-12-08")
+        self.assertIsNone(self.row(a)["pending"])
+        self.assertIsNone(self.row(a)["due"])
+
+
 if __name__ == "__main__":
     unittest.main()
 

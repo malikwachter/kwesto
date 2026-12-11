@@ -319,7 +319,7 @@ class TestUpgrade(unittest.TestCase):
         """Before habits the CHECK allowed only daily/todo. The table is rebuilt, nothing gets lost."""
         path = Path(tempfile.mkdtemp()) / "before-habits.db"
         old = sqlite3.connect(path)
-        old.executescript(database.SCHEMA.replace("'todo', 'habit'", "'todo'").replace(
+        old.executescript(database.SCHEMA.replace("'todo', 'habit', 'project'", "'todo'").replace(
             "pending      TEXT,", "pending      TEXT").replace(
             "    bad          INTEGER NOT NULL DEFAULT 0          -- habits only: 1 = a bad habit (tapping it costs), 0 = a good one\n", ""))
         old.execute("INSERT INTO quests (id, title, kind, created_day, streak) VALUES (7, 'Read', 'daily', '2026-12-01', 4)")
@@ -333,6 +333,7 @@ class TestUpgrade(unittest.TestCase):
         self.assertEqual(db.execute("SELECT COUNT(*) FROM completions WHERE quest_id = 7").fetchone()[0], 1)
         self.assertEqual(db.execute("PRAGMA foreign_key_check").fetchall(), [])
         db.execute("INSERT INTO quests (title, kind, created_day) VALUES ('Water', 'habit', '2026-12-09')")
+        db.execute("INSERT INTO quests (title, kind, created_day) VALUES ('Move', 'project', '2026-12-11')")
         db.close()
         database.connect(path).close()   # a second start changes nothing and does not fail
 
