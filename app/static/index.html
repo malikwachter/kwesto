@@ -70,6 +70,17 @@
     </form>
   </dialog>
 
+  <!-- A quest's note, opened with the 📝 button on its card. Changed in the edit form. -->
+  <dialog id="note-dialog">
+    <form method="dialog" class="card">
+      <h2 id="note-title"></h2>
+      <div id="note-text"></div>
+      <div class="row">
+        <button type="button" class="btn grey" data-action="close-note" data-i18n="close"></button>
+      </div>
+    </form>
+  </dialog>
+
   <!-- New quest -->
   <dialog id="new-quest">
     <form id="quest-form" method="dialog" class="card">

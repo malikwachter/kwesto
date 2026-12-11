@@ -290,8 +290,10 @@ function projectCard(p, action) {
   return `<div class="${classes}" data-action="${action}" data-id="${p.id}">
     <div class="title">${esc(p.title)}</div>
     ${bar(p.tasks.done, p.tasks.total || 1, "", `${p.tasks.done}/${p.tasks.total}`)}
-    <div class="meta">${stars(p.weight)} ${parts.map((x) => `<span>${esc(x)}</span>`).join(" · ")}</div>
-    ${noteBox(p)}
+    <div class="note-line">
+      <div class="meta">${stars(p.weight)} ${parts.map((x) => `<span>${esc(x)}</span>`).join(" · ")}</div>
+      ${noteButton(p)}
+    </div>
   </div>`;
 }
 
@@ -365,9 +367,9 @@ function questRow(q) {
     <div class="quest-line">
       ${box}
       <div class="meta">${meta}</div>
+      ${noteButton(q)}
       ${q.checklist.length ? checklistButton(q) : ""}
     </div>
-    ${noteBox(q)}
   </div>`;
 }
 
@@ -396,8 +398,8 @@ function habitRow(q) {
       <button class="check" data-action="tap" data-id="${q.id}" title="${t("quest.tap")}" ${locked}>${q.bad ? "−" : "+"}</button>
       <div class="meta">${meta}</div>
       ${q.taps ? `<button class="check undo" data-action="untap" data-id="${q.id}" title="${t("quest.untap")}" ${locked}>↶</button>` : ""}
+      ${noteButton(q)}
     </div>
-    ${noteBox(q)}
   </div>`;
 }
 
@@ -413,10 +415,6 @@ function checklistButton(q) {
 }
 
 // ------------------------------------------------------------------ Note
-// A note folds open under the card (<details> does that without code). The list is drawn anew
-// after every click, so the open notes are remembered here (see the "toggle" listener at the end).
-const openNotes = new Set();
-
 // Text with clickable links. Only http(s): a "javascript:" link would run code when clicked.
 // Every piece goes through esc(), so a note can never become HTML. A dot or bracket at the end
 // usually ends the sentence, not the link.
@@ -428,12 +426,20 @@ function linked(text) {
   }).join("");
 }
 
-// data-action="note" has no case in the click handler: so a click on the note opens it
-// instead of the card's edit form.
-function noteBox(q) {
+// 📝 next to the clipboard, built the same way. Just for fun its bar shows how much of the
+// allowed length the note uses (the limit is the form's maxlength, the server checks it too).
+function noteButton(q) {
   if (!q.note) return "";
-  return `<details class="note" data-action="note" data-id="${q.id}" ${openNotes.has(q.id) ? "open" : ""}>
-    <summary>${t("quest.note")}</summary><div class="note-text">${linked(q.note)}</div></details>`;
+  const used = Math.min(1, q.note.length / questForm.note.maxLength);
+  return `<button class="list-btn note-btn" data-action="note" data-id="${q.id}" title="${t("quest.note")}">
+    <span class="note-icon">📝</span><small>${q.note.length}</small>
+    <span class="mini-bar"><i style="width:${used * 100}%"></i></span></button>`;
+}
+
+function openNote(q) {
+  $("#note-title").textContent = questTitle(q);
+  $("#note-text").innerHTML = linked(q.note);   // safe: linked() escapes every piece
+  $("#note-dialog").showModal();
 }
 
 let checklistId = null;   // quest whose checklist popup is open
@@ -1348,6 +1354,8 @@ document.addEventListener("click", async (e) => {
     case "untap": await run(`/api/quests/${id}/tap`, { undo: true }); break;
     case "checklist": checklistId = Number(id); drawChecklist(); $("#checklist-dialog").showModal(); break;
     case "close-checklist": $("#checklist-dialog").close(); break;
+    case "note": openNote(byId(S.quests, Number(id))); break;
+    case "close-note": $("#note-dialog").close(); break;
     case "item-check": await run(`/api/checklist/${id}/check`); drawChecklist(); break;
     case "checklist-add": addFormItem(); break;
     case "checklist-remove": formItems.splice(Number(id), 1); drawChecklistEdit(); break;
@@ -1418,10 +1426,7 @@ translatePage();
 buildRhythmButtons();
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js");
 // "toggle" doesn't bubble up, so it is caught on the way down (true = capture).
-document.addEventListener("toggle", (e) => {
-  if (e.target.classList?.contains("done-fold")) doneOpen = e.target.open;
-  if (e.target.classList?.contains("note")) openNotes[e.target.open ? "add" : "delete"](Number(e.target.dataset.id));
-}, true);
+document.addEventListener("toggle", (e) => { if (e.target.classList?.contains("done-fold")) doneOpen = e.target.open; }, true);
 document.addEventListener("visibilitychange", () => { if (!document.hidden && S) load().catch(() => {}); });
 
 api("/api/logged-in").then((r) => (r.logged_in ? load() : showLogin())).catch(() => toast(t("error.server_unreachable"), "error"));

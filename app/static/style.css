@@ -397,10 +397,7 @@ main { padding: 1rem; padding-bottom: 6rem; max-width: 640px; margin: 0 auto; }
 .quest-line { min-height: 54px; }
 .quest-line .meta { flex: 1; font-size: .85rem; }
 .quest-line .stars { font-size: 1rem; }
-/* A quest's note folds open under the card. pre-wrap keeps its line breaks, anywhere breaks long links. */
-.quest .note summary { cursor: pointer; color: var(--muted); font-size: .8rem; }
-.quest .note-text { white-space: pre-wrap; overflow-wrap: anywhere; font-size: .85rem; padding: .3rem 0 0; cursor: auto; }
-.quest .note-text a { color: var(--gold); }/* inline-block: a piece like "🔥 2" moves to the next line as a whole instead of being torn apart */
+/* inline-block: a piece like "🔥 2" moves to the next line as a whole instead of being torn apart */
 .quest-line .meta > span { display: inline-block; max-width: 100%; }
 .stars { color: var(--gold); font-size: .75rem; letter-spacing: -1px; }
 /* Checklist button in a quest row: clipboard, "3/10" and a tiny progress bar */
@@ -416,6 +413,14 @@ main { padding: 1rem; padding-bottom: 6rem; max-width: 640px; margin: 0 auto; }
 .row > .btn.add { flex: none; min-width: 2.6rem; }   /* the "＋" stays small, the text field gets the room */
 .checklist-edit-row input { flex: 1; width: auto; padding: .35rem .5rem; }
 #checklist-items .quest { margin-bottom: .35rem; }
+/* Note button: like the clipboard, the emoji gets the same height as the 2× pixel clipboard */
+.note-icon { font-size: 1.25rem; line-height: 1.6rem; }
+/* A project card has no check box line: its note button sits at the right end of the info line */
+.note-line { display: flex; align-items: center; gap: .5rem; }
+.note-line > .meta { flex: 1; }
+/* The note popup. pre-wrap keeps its line breaks, anywhere breaks long links. */
+#note-text { white-space: pre-wrap; overflow-wrap: anywhere; margin: .5rem 0 1rem; }
+#note-text a { color: var(--gold); }
 .x { background: none; border: 0; color: var(--muted); font-size: 1rem; cursor: pointer; padding: .3rem; }
 
 /* Form choices */
