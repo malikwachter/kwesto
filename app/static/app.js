@@ -99,9 +99,10 @@ function ask(text, { level = "warn", value = null, maxLength = 30, extra = null 
   // Danger: the cursor starts on "Cancel", so a quick Enter never does the irreversible thing.
   (value !== null ? input : level === "danger" ? $("#ask-cancel") : $("#ask-ok")).focus();
   if (value) input.select();   // a value to copy (e.g. a token) is selected right away
+  // With an input: the typed text, "" if OK with an empty field, null if cancelled.
   return new Promise((resolve) => box.addEventListener("close", () => {
     const ok = box.returnValue === "ok";   // Esc and "Cancel" leave returnValue empty
-    resolve(value === null ? ok : (ok && input.value.trim()) || null);
+    resolve(value === null ? ok : ok ? input.value.trim() : null);
   }, { once: true }));
 }
 $("#ask-cancel").addEventListener("click", () => $("#ask").close(""));
@@ -1387,17 +1388,18 @@ async function loadSessions() {
   } catch (e) { toast(e.message, "error"); }
 }
 
+// Before the list has arrived (or if it couldn't be fetched) the Home Assistant row still shows:
+// it comes from the account, so its 🗑 always works.
 function drawSessions() {
-  if (!devices) return `<div class="card" id="sessions-card"><h2>${t("settings.sessions")}</h2></div>`;
   const when = (iso) => iso ? `${fmtDate(iso)} ${fmtTime(iso)}` : "–";
-  const rows = devices.map((s) => `<div class="shop-row session">
+  const rows = (devices ?? []).map((s) => `<div class="shop-row session">
       <span class="title">${esc(s.name || s.device || t("settings.session_unknown"))}
         ${s.current ? `<span class="badge here">${t("settings.session_this")}</span>` : ""}
         <small class="muted">${esc(t("settings.session_seen", { when: when(s.last_seen) }))}</small></span>
       <button class="btn small" data-action="session-rename" data-id="${s.id}" title="${t("settings.session_rename")}">✏️</button>
       ${s.current ? "" : `<button class="btn small red" data-action="session-end" data-id="${s.id}" title="${t("settings.session_end")}">🚪</button>`}
     </div>`).join("") + drawHaDevice(when);
-  const others = devices.some((s) => !s.current);
+  const others = (devices ?? []).some((s) => !s.current);
   return `
     <div class="card" id="sessions-card">
       <h2>${t("settings.sessions")}</h2>
@@ -1576,6 +1578,13 @@ let taskMode = false;   // the form shows a project's task (new or existing): a 
 let workOf = null;      // project when the form makes its "keep working on" daily
 let copyMode = false;   // the form makes a copy of a quest (see startCopy): kind and good/bad stay hidden
 
+// A text from i18n.js that changes with the form's mode. data-i18n remembers the key,
+// so a change of language translates it too.
+function setKey(el, key) {
+  el.dataset.i18n = key;
+  el.textContent = t(key);
+}
+
 // One form for both: new quest (q = null) or editing q. Editing keeps the kind and
 // the start date, and fills in the planned values if there are any (they win tomorrow).
 // With `habit` it makes a new plan for that habit: a daily that shows and counts as the habit.
@@ -1590,11 +1599,10 @@ function openQuestForm(q, habit = null, project = null, work = null) {
   taskOf = project;
   taskMode = !!project || !!(q && q.project_id && q.kind === "todo");
   copyMode = false;
-  const set = (el, key) => { el.dataset.i18n = key; el.textContent = t(key); };
-  set($("#quest-form-title"), habit ? "plan.title" : work ? "work.new" : q ? "edit.title" : "new.title");
-  set($("#plan-hint"), working ? "work.hint" : "plan.hint");
-  set($("#quest-form-ok"), q ? "save" : "create");
-  set($("#edit-hint"), q && q.kind === "project" ? "edit.hint_project" : "edit.hint");
+  setKey($("#quest-form-title"), habit ? "plan.title" : work ? "work.new" : q ? "edit.title" : "new.title");
+  setKey($("#plan-hint"), working ? "work.hint" : "plan.hint");
+  setKey($("#quest-form-ok"), q ? "save" : "create");
+  setKey($("#edit-hint"), q && q.kind === "project" ? "edit.hint_project" : "edit.hint");
   $("#edit-hint").hidden = !q;
   $("#start-fields").hidden = !!q;
   $("#quest-delete").hidden = !q;   // deleting only makes sense for an existing quest
@@ -1687,9 +1695,8 @@ function startCopy(q, values = null) {
   copyMode = true;
   formItems = formItems.map(({ text }) => ({ text }));   // no ids: new items, not the original's
   if (f.due.value && f.due.value < S.today) f.due.value = "";   // an overdue original: a new quest can't be due in the past
-  const set = (el, key) => { el.dataset.i18n = key; el.textContent = t(key); };
-  set($("#quest-form-title"), "copy.title");
-  set($("#quest-form-ok"), "create");
+  setKey($("#quest-form-title"), "copy.title");
+  setKey($("#quest-form-ok"), "create");
   for (const id of ["#quest-id", "#edit-hint", "#quest-delete", "#quest-duplicate", "#quest-plan", "#move-field", "#hourglass-field"]) {
     $(id).hidden = true;
   }
@@ -2005,7 +2012,8 @@ document.addEventListener("click", async (e) => {
       const s = byId(devices, id);
       const name = await ask(t("prompt.session_name", { device: s.device || t("settings.session_unknown") }),
         { level: "info", value: s.name || s.device, maxLength: 40 });   // 40 = sessions.NAME_MAX
-      if (name && await run(`/api/sessions/${id}/name`, { name })) loadSessions();
+      // Empty = no own name: the guessed one shows again (the server stores NULL).
+      if (name !== null && await run(`/api/sessions/${id}/name`, { name })) loadSessions();
       break;
     }
     case "session-end": {

@@ -669,6 +669,9 @@ class Handler(BaseHTTPRequestHandler):
             limit = BODY_MAX_IMPORT if path.startswith("/api/import") else BODY_MAX
             data = self.read_json(limit) if method == "POST" else {}
             with database_turn():
+                # Fresh for every request: a thread might serve more than one, and a value left over
+                # from the last one must never count as "this device".
+                this_request.session = None
                 if who == "public":   # no account, no game: nothing to settle
                     return self.respond(200, {"ok": True, **(function(DB, None, None, data, match.groups()) or {})})
                 # Whose game is it? For the app: the account from the cookie. For HA: see ha_account().
