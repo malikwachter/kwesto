@@ -2053,6 +2053,17 @@ class TestWeekLimit(Basics):
         self.assertIsNone(self.row()["week_goal"])
         self.assertEqual(self.row()["streak"], 0)   # weeks and clean days are different things
 
+    def test_home_assistant_sees_free_taps_and_raid_hp(self):
+        self.assertEqual(game.ha_status(self.db, UID, self.now)["limits"], [])   # the limit starts next week
+        self.later(days=7)
+        self.tap(4)
+        self.assertEqual(game.ha_status(self.db, UID, self.now)["limits"],
+                         [{"title": "Snack", "taps": 4, "limit": 3, "free_left": 0}])
+        p = game.add_quest(self.db, UID, self.now, "Shed", "project")
+        game.add_quest(self.db, UID, self.now, "Wood", "todo", 3, project_id=p)
+        self.assertEqual(game.ha_status(self.db, UID, self.now)["projects"],
+                         [{"title": "Shed", "hp": 3, "hp_max": 3}])
+
     def test_no_week_preview_and_wrong_limits(self):
         self.later(days=7)
         days = game.week_preview(self.db, UID, self.now)["days"]

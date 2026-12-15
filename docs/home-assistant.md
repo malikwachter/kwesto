@@ -26,6 +26,8 @@ Values of `/api/ha/status`:
 | `pause_today` | today is a pause day |
 | `boss`, `boss_hp`, `boss_hp_max` | current boss (`boss` is its key, e.g. `dust_dragon`) |
 | `pet`, `pet_sad`, `care` | pet (care in %) |
+| `limits` | bad habits with a weekly limit: `[{"title", "taps", "limit", "free_left"}]` (taps this week, free taps left) |
+| `projects` | open projects as raid bosses: `[{"title", "hp", "hp_max"}]` (stars of the open tasks / of all tasks) |
 
 Every call to `/api/ha/status` also settles past days and starts due auto battles. If HA asks every 5 minutes, the auto battle happens shortly after 12:00 even if the app is closed.
 

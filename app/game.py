@@ -2591,6 +2591,13 @@ def ha_status(db, uid, now):
         "pet": (pt["name"] or pt["species"]) if pt else None,
         "pet_sad": bool(pt and is_sad(pt, today)),
         "care": round(care(db, uid, today) * 100),
+        # A bad habit's weekly limit: how many free taps are left this week (week_days counts its taps).
+        "limits": [{"title": q["title"], "taps": q["week_days"], "limit": q["week_goal"],
+                    "free_left": max(0, q["week_goal"] - q["week_days"])}
+                   for q in quests if q["kind"] == "habit" and q["bad"] and q["week_goal"]],
+        # A project's raid boss (the stars of its open tasks), the same picture as in the app.
+        "projects": [{"title": q["title"], "hp": q["raid"]["hp"], "hp_max": q["raid"]["hp_max"]}
+                     for q in quests if q["kind"] == "project"],
     }
 
 

@@ -540,8 +540,10 @@ function questRow(q) {
 // A habit looks like a quest card, but instead of a check box it has a tap button (+ or −)
 // that can be pressed several times a day, and a small ↶ to take one tap back.
 // Good habits turn green once tapped, bad ones red. No line through the title: you may tap again.
+// A bad habit with a weekly limit turns red only above it: free taps attack nobody.
 function habitRow(q) {
-  const classes = ["quest", "stacked", q.taps && (q.bad ? "slipped" : "tapped")].filter(Boolean).join(" ");
+  const free = q.bad && q.week_goal && q.week_days <= q.week_goal;
+  const classes = ["quest", "stacked", q.taps && !free && (q.bad ? "slipped" : "tapped")].filter(Boolean).join(" ");
   const parts = [t(q.bad ? "habit.bad" : "habit.good")];
   if (q.taps) parts.push(t("quest.taps", { n: q.taps }));
   if (q.has_plan) parts.push(t("habit.has_plan"));
