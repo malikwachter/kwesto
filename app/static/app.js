@@ -1554,14 +1554,29 @@ function expressionFromButtons(mode = questForm.rmode.value) {
     const days = checked("#month-days"), months = checked("#months");
     return `${days.join(",") || "1"} ${months.length === 12 || !months.length ? "*" : months.join(",")} *`;
   }
+  if (mode === "interval") {
+    // The anchor (first date) is part of the text: a new daily counts from its start, an edit from
+    // the chosen next date. The server checks the number and the date.
+    const anchor = editId ? questForm.next.value || tomorrow() : startValue();
+    return `every ${questForm.every.value || 2} ${anchor}`;
+  }
   if (mode === "advanced") return questForm.expression.value.trim();
   return "* * *";
 }
 
-function tomorrow() {
-  const d = new Date(S.today + "T12:00:00");
-  d.setDate(d.getDate() + 1);
+// Date sums in UTC: then a day is always 24 hours (no daylight saving switch in between).
+function addDays(iso, n) {
+  const d = new Date(iso + "T12:00:00Z");
+  d.setUTCDate(d.getUTCDate() + n);
   return d.toISOString().slice(0, 10);
+}
+const daysBetween = (from, to) => Math.round((new Date(to + "T12:00:00Z") - new Date(from + "T12:00:00Z")) / 864e5);
+const tomorrow = () => addDays(S.today, 1);
+
+// "every n" counted from `anchor`: the first date from tomorrow on (what the edit form shows as "next date").
+function nextIntervalDate(anchor, n) {
+  const gap = daysBetween(anchor, tomorrow());
+  return gap <= 0 ? anchor : addDays(anchor, Math.ceil(gap / n) * n);
 }
 function startValue() {
   if (editId) return tomorrow();   // changes count from tomorrow, so preview from there
@@ -1650,9 +1665,12 @@ function openQuestForm(q, habit = null, project = null, work = null) {
     f.week_goal.value = String(("week_goal" in p ? p.week_goal : q.week_goal) || 0);
     f.milestones.value = String(q.milestones || 1);
     f.note.value = q.note || "";
-    // Plain "every day" goes back to its button, anything else is shown as text.
-    f.rmode.value = lastMode = rhythm === "* * *" ? "daily" : "advanced";
+    // Plain "every day" and "every X days" go back to their buttons, anything else is shown as text.
+    const every = /^every (\d+) (\S+)$/.exec(rhythm);
+    f.rmode.value = lastMode = rhythm === "* * *" ? "daily" : every ? "interval" : "advanced";
     f.expression.value = rhythm;
+    f.next.value = every ? nextIntervalDate(every[2], Number(every[1])) : "";
+    if (every) f.every.value = every[1];
   } else {
     f.title.value = "";
     if (taskMode) f.kind.value = "todo";
@@ -1726,6 +1744,17 @@ function updateForm() {
   lastMode = mode;
   $("#weekdays").hidden = mode !== "week";
   $("#monthly").hidden = mode !== "month";
+  $("#interval").hidden = mode !== "interval";
+  $("#next-field").hidden = !editId;   // a new daily counts from its start date
+  // Disabled fields are skipped by the browser's check: a hidden wrong number must not block saving.
+  f.every.disabled = mode !== "interval";
+  f.next.disabled = mode !== "interval" || !editId;
+  if (mode === "interval" && editId) {
+    // The next date lies within one step from tomorrow (the server checks this too)
+    f.next.min = tomorrow();
+    f.next.max = addDays(tomorrow(), Math.max(1, Number(f.every.value) || 2) - 1);
+    if (!f.next.value) f.next.value = tomorrow();
+  }
   $("#advanced").hidden = mode !== "advanced";
   f.start.hidden = f.startmode.value !== "date";
   if (daily) {
@@ -1762,7 +1791,7 @@ new ResizeObserver(() => {
   const frame = ["paddingLeft", "paddingRight", "borderLeftWidth", "borderRightWidth"].reduce((sum, k) => sum + parseFloat(s[k]), 0);
   dialog.style.width = `min(94vw, max(420px, ${field.offsetWidth + frame}px))`;
 }).observe(questForm.note);
-questForm.addEventListener("input", (e) => { if (e.target.name === "expression") updateForm(); });
+questForm.addEventListener("input", (e) => { if (["expression", "every"].includes(e.target.name)) updateForm(); });
 questForm.addEventListener("submit", (e) => {
   e.preventDefault();
   saveQuest();

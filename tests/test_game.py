@@ -430,6 +430,25 @@ class TestRhythm(unittest.TestCase):
         self.assertEqual(rhythm.describe("1,15 * *"), {"days": [1, 15], "weekdays": [], "months": []})
         self.assertIsNone(rhythm.describe("nonsense"))
 
+    def test_every_x_days_counts_across_month_ends(self):
+        expr = "every 3 2026-11-29"
+        self.assertEqual(rhythm.upcoming(expr, date(2026, 11, 1), 3),
+                         [date(2026, 11, 29), date(2026, 12, 2), date(2026, 12, 5)])   # never before the anchor
+        self.assertEqual(rhythm.describe(expr), {"every": 3, "anchor": "2026-11-29"})
+        self.assertEqual(rhythm.frequency("every 90 2026-12-01", self.MON), 1 / 90)
+
+    def test_every_x_days_invalid(self):
+        for wrong in ["every", "every 3", "every 1 2026-12-01", "every 366 2026-12-01", "every x 2026-12-01",
+                      "every 3 20261201", "every 3 2026-12-01 *"]:
+            with self.assertRaises(rhythm.RhythmError, msg=wrong):
+                rhythm.check(wrong)
+
+    def test_same_days(self):
+        self.assertTrue(rhythm.same_days("every 3 2026-12-01", "every 3 2026-12-10"))    # 9 days = 3 steps
+        self.assertFalse(rhythm.same_days("every 3 2026-12-01", "every 3 2026-12-11"))
+        self.assertFalse(rhythm.same_days("every 3 2026-12-01", "every 4 2026-12-01"))
+        self.assertFalse(rhythm.same_days("every 3 2026-12-01", "* * *"))
+
 
 class TestStreaks(Basics):
     def dailies(self, count):
@@ -755,6 +774,31 @@ class TestEditQuest(Basics):
         self.later(days=1)
         self.assertEqual([(a["title"], a["weight"]) for a in self.attacks()], [("Gym", 3)])
         self.assertEqual((self.quest(q)["weight"], self.quest(q)["rhythm"]), (1, "* * 7"))
+
+    def test_every_x_days_attacks_only_on_its_days(self):
+        game.add_quest(self.db, UID, self.now, "Water plants", "daily", 2, rhythm_expr="every 2 2026-12-07")
+        self.later(days=1)   # Monday was due and missed
+        self.assertEqual(len(self.attacks()), 1)
+        self.click_through_battle()
+        self.later(days=1)   # Tuesday was not due
+        self.assertIsNone(game.open_battle(self.db, UID))
+
+    def test_every_x_days_first_date_within_one_step(self):
+        """Choosing the first date further away would be a hidden pause."""
+        with self.assertRaises(game.GameError) as e:
+            game.add_quest(self.db, UID, self.now, "Filter", "daily", rhythm_expr="every 3 2026-12-10")
+        self.assertEqual(e.exception.key, "rhythm.every_too_late")
+        game.add_quest(self.db, UID, self.now, "Filter", "daily", rhythm_expr="every 3 2026-12-09")
+
+    def test_same_interval_with_its_next_date_is_no_change(self):
+        """The form sends the next date as anchor: that must not plan a change."""
+        q = game.add_quest(self.db, UID, self.now, "Water", "daily", 2, rhythm_expr="every 2 2026-12-07")
+        game.edit_quest(self.db, UID, self.now, q, "Water", 2, "every 2 2026-12-09")
+        self.assertIsNone(self.quest(q)["pending"])
+        game.edit_quest(self.db, UID, self.now, q, "Water", 2, "every 2 2026-12-08")   # moved by one day
+        self.assertEqual(json.loads(self.quest(q)["pending"]), {"rhythm": "every 2 2026-12-08", "from": TOMORROW})
+        self.later(days=1)
+        self.assertEqual(len(self.attacks()), 1)   # Monday still had the old rhythm
 
     def test_weight_trick_with_check_mark_gives_nothing(self):
         q = game.add_quest(self.db, UID, self.now, "Read", "daily", 3)

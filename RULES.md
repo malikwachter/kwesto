@@ -91,12 +91,17 @@ Buttons for the usual cases, behind them is an expression like for cron jobs (on
 | Daily | `* * *` |
 | Weekdays (e.g. Mon, Wed, Fri) | `* * 1,3,5` |
 | Monthly (e.g. on the 1st and 15th, only in winter) | `1,15 1,2,12 *` |
+| Every X days (2 to 365) | `every 3 2026-12-16` |
 | ⚙ Advanced | type it yourself: `DAY MONTH WEEKDAY` |
 
 Allowed in every field: `*` every, `5` exactly this one, `1,15` list, `1-5` range, `*/2` every second, `10-20/3` every third within the range.
 Weekday 1 = Monday … 7 = Sunday (0 works too). If day **and** weekday are both restricted, one of them is enough, like with cron:
 `1 * 1` = every 1st of the month and every Monday. The form shows the next dates as a preview.
-Not possible (like cron): "every 3 days across month boundaries". `*/3` starts counting again from the 1st in every month.
+`*/3` starts counting again from the 1st in every month (like cron). For "every 3 days" across month ends use **Every X days**:
+- It counts from an anchor date, which is part of the expression (`every 3 2026-12-16` = Dec 16, 19, 22, …; never before that date).
+- A new daily counts from its start date. Editing it shows the **next date**, which can be moved within one step from tomorrow (every 3 days: tomorrow or one of the 2 days after). Moving it further would be a hidden pause. Like every rhythm change it counts from tomorrow.
+- A pause day simply drops that date; the beat stays as it was.
+- Like any rhythm, only due days count for the streak: the days in between break nothing.
 - Deleted quests still count on the day they are deleted, so you cannot quickly click away everything open in the evening.
 - Editing a quest (tap the quest card; deleting is in there too): the title changes right away. Weight, rhythm and due date only count **from tomorrow**, so today's battle stays as it was planned (no lighter weight, no rhythm that skips today, no pushing an overdue to-do away tonight). The list shows "from tomorrow: …" until then. Setting a value back cancels the change. The kind (daily/to-do/habit, and good/bad) and the start date cannot be changed; a daily keeps its streak.
 - Duplicating (button in the edit form): the form turns into a new quest with the same title, weight, rhythm, due date, weekly goal, note and checklist (without ticks); a planned change is taken over as the copy's value. A due date in the past is left empty (an overdue to-do's copy needs a new one). A task stays in its project. Then it is created like any new quest: it starts today, tomorrow or on a chosen date, with no streak and nothing done. Unsaved changes ask first: save them (the copy gets them too) or discard them. Projects, habit plans and "keep working on" dailies cannot be duplicated.

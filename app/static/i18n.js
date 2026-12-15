@@ -314,6 +314,10 @@ const STRINGS = {
     "rhythm.only_numbers": "Only numbers, *, comma, dash and / are allowed.",
     "rhythm.step_min": "{field}: the step must be at least 1.",
     "rhythm.out_of_range": "{field}: {part} is not between {min} and {max}.",
+    "rhythm.every": "every {n} days",
+    "rhythm.every_format": "Write it like \"every 3 2026-12-16\": the gap in days, then the first date.",
+    "rhythm.every_range": "The gap must be between {min} and {max} days.",
+    "rhythm.every_too_late": "The next date may be at most {days} days later than the start.",
     "field.day": "Day",
     "field.month": "Month",
     "field.weekday": "Weekday",
@@ -401,6 +405,9 @@ const STRINGS = {
     "mode.daily": "Daily",
     "mode.week": "Weekdays",
     "mode.month": "Monthly",
+    "mode.interval": "Every X days",
+    "new.every": "Every how many days?",
+    "new.next_date": "Next date",
     "mode.advanced": "⚙ Advanced",
     "new.which_days": "Which days of the month?",
     "new.which_months": "Which months?",
@@ -983,6 +990,10 @@ const STRINGS = {
     "rhythm.only_numbers": "Nur Zahlen, *, Komma, Bindestrich und / sind erlaubt.",
     "rhythm.step_min": "{field}: Die Schrittweite muss mindestens 1 sein.",
     "rhythm.out_of_range": "{field}: {part} liegt nicht zwischen {min} und {max}.",
+    "rhythm.every": "alle {n} Tage",
+    "rhythm.every_format": "Schreibweise wie „every 3 2026-12-16“: Abstand in Tagen, dann der erste Termin.",
+    "rhythm.every_range": "Der Abstand muss zwischen {min} und {max} Tagen liegen.",
+    "rhythm.every_too_late": "Der nächste Termin darf höchstens {days} Tage nach dem Start liegen.",
     "field.day": "Tag",
     "field.month": "Monat",
     "field.weekday": "Wochentag",
@@ -1069,6 +1080,9 @@ const STRINGS = {
     "mode.daily": "Täglich",
     "mode.week": "Wochentage",
     "mode.month": "Monatlich",
+    "mode.interval": "Alle X Tage",
+    "new.every": "Alle wie viele Tage?",
+    "new.next_date": "Nächster Termin",
     "mode.advanced": "⚙ Erweitert",
     "new.which_days": "An welchen Tagen im Monat?",
     "new.which_months": "In welchen Monaten?",
@@ -1430,6 +1444,7 @@ function monthName(n) {
 // The short text for a rhythm, e.g. "Mon, Wed, Fri" or "on day 1, 15 in Jan, Jul".
 function rhythmText(parts) {
   if (!parts) return "";
+  if (parts.every) return t("rhythm.every", { n: parts.every });
   const texts = [];
   if (parts.days.length) texts.push(t("rhythm.on_days", { days: parts.days.join(", ") }));
   if (parts.weekdays.length && parts.weekdays.length < 7) texts.push(parts.weekdays.map(weekdayName).join(", "));

@@ -23,10 +23,18 @@ Examples:
 
 Like cron: if DAY and WEEKDAY are both restricted, it is enough
 if one of them matches ("1 * 1" = every 1st of the month AND every Monday).
+
+Cron cannot say "every 3 days": "*/3" starts again on the 1st of every month.
+So there is a second kind of rhythm, an interval counted from an anchor day:
+
+    every 3 2026-12-16   due on Dec 16, 19, 22, … (never before the anchor)
+
+The anchor is part of the text, so the rhythm needs no extra column and a backup carries it along.
 """
-from datetime import timedelta
+from datetime import date, timedelta
 
 FIELDS = [("day", 1, 31), ("month", 1, 12), ("weekday", 0, 7)]
+EVERY_MIN, EVERY_MAX = 2, 365   # "every 1 day" is simply daily; a year is the longest useful gap
 
 
 class RhythmError(ValueError):
@@ -73,8 +81,46 @@ def parse(expression):
     return (*sets, parts[0] == "*", parts[2] == "*")
 
 
+def parse_every(expression):
+    """"every 3 2026-12-16" → (3, date(2026, 12, 16)). None if it is a cron expression."""
+    parts = (expression or "").split()
+    if not parts or parts[0] != "every":
+        return None
+    try:
+        if len(parts) != 3:
+            raise ValueError
+        n, anchor = int(parts[1]), date.fromisoformat(parts[2])
+        if anchor.isoformat() != parts[2]:   # fromisoformat also takes "20261216": keep one spelling
+            raise ValueError
+    except ValueError:
+        raise RhythmError("rhythm.every_format") from None
+    if not EVERY_MIN <= n <= EVERY_MAX:
+        raise RhythmError("rhythm.every_range", min=EVERY_MIN, max=EVERY_MAX)
+    return n, anchor
+
+
+def check(expression):
+    """Raises RhythmError if the expression is neither an interval nor a valid cron expression."""
+    if parse_every(expression) is None:
+        parse(expression)
+
+
+def same_days(a, b):
+    """Do two expressions give the same days? Two intervals of the same length whose anchors are
+    a whole number of steps apart do (from the later anchor on): the edit form sends the next date
+    as anchor, which must not count as a change."""
+    ea, eb = parse_every(a), parse_every(b)
+    if ea and eb:
+        return ea[0] == eb[0] and (ea[1] - eb[1]).days % ea[0] == 0
+    return a == b
+
+
 def matches(expression, day):
     """Is the daily due on this date?"""
+    every = parse_every(expression)
+    if every:
+        gap = (day - every[1]).days
+        return gap >= 0 and gap % every[0] == 0
     days, months, weekdays, day_any, weekday_any = parse(expression)
     if day.month not in months:
         return False
@@ -87,7 +133,7 @@ def matches(expression, day):
 
 def upcoming(expression, start, count=5):
     """The next dates from a start date on (at most 2 years ahead)."""
-    parse(expression)
+    check(expression)
     dates, day = [], start
     while len(dates) < count and day < start + timedelta(days=730):
         if matches(expression, day):
@@ -97,15 +143,23 @@ def upcoming(expression, start, count=5):
 
 
 def frequency(expression, start):
-    """How often per day on average (0 to 1), estimated over 8 weeks."""
+    """How often per day on average (0 to 1), estimated over 8 weeks.
+    An interval is exact: 8 weeks would see "every 90 days" either once or never."""
+    every = parse_every(expression)
+    if every:
+        return 1 / every[0]
     return sum(matches(expression, start + timedelta(days=i)) for i in range(56)) / 56
 
 
 def describe(expression):
     """The parts of the rhythm for the app, which turns them into a short text
     ("Mon, Wed, Fri") in the chosen language. An empty list means "any".
+    An interval gives {"every": 3, "anchor": "2026-12-16"} instead.
     Returns None for an invalid expression."""
     try:
+        every = parse_every(expression)
+        if every:
+            return {"every": every[0], "anchor": every[1].isoformat()}
         days, months, weekdays, day_any, weekday_any = parse(expression)
     except ValueError:
         return None

@@ -23,13 +23,16 @@ from datetime import date, timedelta
 
 import accounts
 import game
+import rhythm
 from db import columns, delete_game
 from items import BOSSES, ITEMS, PETS
 
 # ---------------------------------------------------------------------------
 # Tuning knobs
 # ---------------------------------------------------------------------------
-FORMAT = 1                  # the file layout; raise it when the meaning of stored data changes
+# The file layout; raise it when the meaning of stored data changes.
+# 2: a daily's rhythm may be an interval ("every 3 2026-12-16"), which version 1 cannot read.
+FORMAT = 2
 OLDEST_FORMAT = 1           # older files are refused: raise it only if old files can no longer be read right
 IMPORT_MAX_BYTES = 5_000_000   # a year of playing is well below 1 MB
 TEXT_MAX = 200_000          # longest single value (a battle's plan and log are the longest)
@@ -297,6 +300,7 @@ def write_tables(db, uid, tables):
             old_id = values.pop("id", None) if table in NEW_IDS else None
             if table == "quests":
                 values["habit_id"] = values["project_id"] = None   # set below, when all quests have their new ids
+                check_rhythms(values)
             if table in QUEST_TABLES:
                 values["quest_id"] = quest_ids[values["quest_id"]]   # KeyError: points at no quest
             else:
@@ -326,6 +330,15 @@ def write_tables(db, uid, tables):
         params = json.loads(row["params"])
         params["id"] = quest_ids.get(params.get("id"))
         db.execute("UPDATE events SET params = ? WHERE id = ?", (json.dumps(params), row["id"]))
+
+
+def check_rhythms(quest):
+    """A rhythm this version cannot read would break every day's settlement later, so the file is
+    refused now (RhythmError is a ValueError). The planned rhythm in `pending` counts too."""
+    rhythm.check(quest.get("rhythm") or "* * *")
+    pending = json.loads(quest.get("pending") or "{}")
+    if isinstance(pending, dict) and "rhythm" in pending:
+        rhythm.check(pending["rhythm"])
 
 
 def fit(value, table, column):

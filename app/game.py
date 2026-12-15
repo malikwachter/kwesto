@@ -496,12 +496,18 @@ def clean_weight(weight):
     return clean_int(weight, 1, 3, "error.bad_weight")
 
 
-def clean_rhythm(rhythm_expr):
+def clean_rhythm(rhythm_expr, first):
+    """`first` is the first day the rhythm counts (the start, or tomorrow for an edit).
+    An interval's next date may be chosen within one step from there: moving it further would
+    be a hidden pause ("every 3 days, from next summer on")."""
     rhythm_expr = clean_text(rhythm_expr, RHYTHM_MAX, missing=None) or "* * *"
     try:
-        rhythm.parse(rhythm_expr)
+        rhythm.check(rhythm_expr)
     except rhythm.RhythmError as e:
         raise GameError(e.key, **e.params) from None
+    every = rhythm.parse_every(rhythm_expr)
+    if every and every[1] > date.fromisoformat(first) + timedelta(days=every[0] - 1):
+        raise GameError("rhythm.every_too_late", days=every[0] - 1)
     return rhythm_expr
 
 
@@ -539,11 +545,11 @@ def add_quest(db, uid, now, title, kind, weight=2, rhythm_expr="* * *", due=None
             raise GameError("error.due_in_past")
     weight = clean_weight(weight)
     if kind == "daily":
-        rhythm_expr = clean_rhythm(rhythm_expr)
         start = start or today
         date.fromisoformat(start)   # checks the format
         if start < today:
             raise GameError("error.start_in_past")
+        rhythm_expr = clean_rhythm(rhythm_expr, start)
         due = None
     else:
         rhythm_expr, start = "* * *", None
@@ -842,8 +848,11 @@ def edit_quest(db, uid, now, quest_id, title, weight, rhythm_expr=None, due=None
     if q["habit_id"] or is_work(q):   # title and weight come from the habit or project, only the rhythm is its own
         title, weight, checklist = q["title"], q["weight"], None
     wanted = {"weight": clean_weight(weight)}
+    tomorrow = (today_of(db, uid, now) + timedelta(days=1)).isoformat()
     if q["kind"] == "daily":
-        wanted["rhythm"] = clean_rhythm(rhythm_expr)
+        wanted["rhythm"] = clean_rhythm(rhythm_expr, tomorrow)
+        if rhythm.same_days(q["rhythm"], wanted["rhythm"]):   # the form sends an interval's next date as its anchor
+            wanted["rhythm"] = q["rhythm"]
     elif q["kind"] == "todo" and not q["project_id"]:   # a habit has only its weight (good/bad stays, like the kind)
         if due:
             date.fromisoformat(due)   # checks the format
@@ -851,7 +860,7 @@ def edit_quest(db, uid, now, quest_id, title, weight, rhythm_expr=None, due=None
     # Only what really differs is planned. Setting a value back cancels its plan.
     changes = {k: v for k, v in wanted.items() if q[k] != v}
     if changes:
-        changes["from"] = (today_of(db, uid, now) + timedelta(days=1)).isoformat()
+        changes["from"] = tomorrow
     old = json.loads(q["pending"]) if q["pending"] else {}
     goal = old.get("week_goal", q["week_goal"]) if week_goal is None else clean_week_goal(week_goal)
     if q["kind"] == "habit" and not q["bad"] and goal != q["week_goal"]:

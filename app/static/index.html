@@ -191,6 +191,7 @@
           <label><input type="radio" name="rmode" value="daily" checked><span data-i18n="mode.daily"></span></label>
           <label><input type="radio" name="rmode" value="week"><span data-i18n="mode.week"></span></label>
           <label><input type="radio" name="rmode" value="month"><span data-i18n="mode.month"></span></label>
+          <label><input type="radio" name="rmode" value="interval"><span data-i18n="mode.interval"></span></label>
           <label><input type="radio" name="rmode" value="advanced"><span data-i18n="mode.advanced"></span></label>
         </div>
         <!-- Weekday, day and month buttons are created in app.js (names in the chosen language). -->
@@ -200,6 +201,13 @@
           <div class="choice small day-grid" id="month-days"></div>
           <p class="muted" data-i18n="new.which_months"></p>
           <div class="choice small day-grid" id="months"></div>
+        </div>
+        <!-- A new daily counts from its start date; an edit chooses the next date (see expressionFromButtons). -->
+        <div id="interval" hidden>
+          <label><span data-i18n="new.every"></span>
+            <input type="number" name="every" min="2" max="365" value="2" inputmode="numeric"></label>
+          <label id="next-field"><span data-i18n="new.next_date"></span>
+            <input type="date" name="next"></label>
         </div>
         <div id="advanced" hidden>
           <input name="expression" data-i18n-placeholder="new.expression" maxlength="100" autocomplete="off" spellcheck="false">

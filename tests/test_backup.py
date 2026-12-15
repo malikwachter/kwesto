@@ -113,6 +113,17 @@ class TestBackup(unittest.TestCase):
             self.assertEqual(e.exception.key, "error.import_bad_file")
             self.assertEqual(len(self.quests(self.anna)), 6)   # the real game is untouched
 
+    def test_interval_rhythm_comes_along_and_a_broken_one_is_refused(self):
+        content = json.loads(self.export())
+        daily = next(q for q in content["tables"]["quests"] if q["kind"] == "daily")
+        daily["rhythm"] = "every 3 2026-12-07"
+        self.import_(json.dumps(content))
+        self.assertIn("every 3 2026-12-07", [q["rhythm"] for q in self.quests(self.anna).values()])
+        daily["rhythm"] = "every 1 2026-12-07"   # "every 1" is not allowed: it is simply daily
+        with self.assertRaises(game.GameError) as e:
+            self.import_(json.dumps(content))
+        self.assertEqual(e.exception.key, "error.import_bad_file")
+
     def test_huge_time_travel_in_a_test_file_is_refused(self):
         content = json.loads(self.export())
         content["account"] = {"test_account": 1, "time_offset": 10**12}   # minutes: far beyond year 9999
