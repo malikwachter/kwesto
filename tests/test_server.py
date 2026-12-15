@@ -395,12 +395,22 @@ class TestServer(unittest.TestCase):
             status, body, _ = self.request("/api/login", {"name": "GuessMe", "password": "no"})   # any spelling
             self.assertEqual((status, json.loads(body)["error"]), (429, "error.too_many_logins"))
             # While locked, the right password is refused too, so guessing cannot go on.
-            server.FAILED_LOGINS["admin"] = (server.LOGIN_MAX_FAILS, server.time.time() + 60)
+            here, elsewhere = ("admin", "127.0.0.1"), ("admin", "203.0.113.9")
+            server.FAILED_LOGINS[here] = (server.LOGIN_MAX_FAILS, server.time.time() + 60, server.time.time())
             self.assertEqual(self.request("/api/login", {"name": "admin", "password": "test"})[0], 429)
-            # Other names are not affected, and a right password clears the count.
-            server.FAILED_LOGINS["admin"] = (2, 0)
+            # A stranger's guesses from another address don't lock you out of your own name.
+            server.FAILED_LOGINS[here] = (2, 0, server.time.time())
+            server.FAILED_LOGINS[elsewhere] = (server.LOGIN_MAX_FAILS, server.time.time() + 60, server.time.time())
             self.log_in()
-            self.assertNotIn("admin", server.FAILED_LOGINS)
+            self.assertNotIn(here, server.FAILED_LOGINS)   # a right password clears the count
+            self.assertIn(elsewhere, server.FAILED_LOGINS)
+            # Cleaning up after a flood of made-up names forgets only old counts, never a running one.
+            server.FAILED_LOGINS.clear()
+            old = server.time.time() - server.LOGIN_FORGET_SECONDS - 1
+            server.FAILED_LOGINS.update({(f"made-up{i}", "x"): (1, 0, old) for i in range(1001)})
+            server.FAILED_LOGINS[here] = (3, 0, server.time.time())
+            server.forget_old_fails(server.time.time())
+            self.assertEqual(list(server.FAILED_LOGINS), [here])
         finally:
             server.LOGIN_DELAY_SECONDS = old_delay
             server.FAILED_LOGINS.clear()

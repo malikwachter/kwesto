@@ -67,8 +67,10 @@ BODY_MAX_IMPORT = 2 * backup.IMPORT_MAX_BYTES   # … except an imported file (s
 LOGIN_DELAY_SECONDS = 1.5          # wait after every wrong password (login, or asked again)
 LOGIN_MAX_FAILS = accounts.MAX_FAILS        # wrong passwords in a row for one name ...
 LOGIN_LOCK_SECONDS = accounts.LOCK_SECONDS  # ... then that name has to wait 5 minutes
-# name -> (wrong passwords in a row, locked until). Only in memory: a restart forgets it, which is fine.
-# Counted per name, not per address: behind a reverse proxy every request seems to come from the proxy.
+LOGIN_FORGET_SECONDS = 3600       # a count with no wrong password for an hour may be forgotten
+# (name, address) -> (wrong passwords in a row, locked until, last try). Only in memory: a restart
+# forgets it, which is fine. Per name AND address: a stranger can't lock you out of your own name.
+# Behind a reverse proxy the address is only right with KW_TRUST_PROXY=1 (see client_ip).
 FAILED_LOGINS = {}
 
 DATA.mkdir(parents=True, exist_ok=True)
@@ -141,6 +143,16 @@ def cookie_session(db, value, agent=""):
     except (ValueError, AttributeError, TypeError):   # TypeError: compare_digest refuses characters like "ä"
         pass
     return None
+
+
+def forget_old_fails(now):
+    """Many made-up names fill FAILED_LOGINS. Past 1000 entries, those that are not locked and had no
+    wrong password for LOGIN_FORGET_SECONDS go. A running count stays, even if it is not locked yet:
+    otherwise a flood of names would reset it and the guessing could go on. Call it inside the LOCK."""
+    if len(FAILED_LOGINS) > 1000:
+        for old in [w for w, (_, until, last) in FAILED_LOGINS.items()
+                    if until < now and last < now - LOGIN_FORGET_SECONDS]:
+            del FAILED_LOGINS[old]
 
 
 # Which session the request that is running right now came with. Most API functions don't need it,
@@ -719,36 +731,44 @@ class Handler(BaseHTTPRequestHandler):
 
     def login(self):
         """The wait after a wrong password slows down one guesser. Many guesses sent at the same
-        time would not wait for each other, so after LOGIN_MAX_FAILS the name itself is locked for a while.
-        While locked, no password is checked at all, the right one neither: otherwise guessing could just go on."""
+        time would not wait for each other, so after LOGIN_MAX_FAILS the name is locked for a while
+        (for that address only, see FAILED_LOGINS).
+        While locked, no password is checked at all, the right one neither: otherwise guessing could just go on.
+        scrypt (the slow part, on purpose) runs outside the LOCK: a flood of made-up logins must not
+        hold up everyone else's requests. So guesses really run at the same time now; that is why each
+        one is counted BEFORE it is checked (and the count wiped when it was right): otherwise many
+        guesses sent at once could all slip through before the first one is counted."""
         data = self.read_json()
         name = str(data.get("name") or "").strip().lower()   # "Admin" and "admin" count together
-        now = time.time()
-        with database_turn():
-            fails, locked_until = FAILED_LOGINS.get(name, (0, 0))
+        ip, shown = self.client_ip(), name[:60]
+        who, now = (name, ip), time.time()
+        with database_turn():   # quick: memory and one read, no scrypt
+            fails, locked_until, _ = FAILED_LOGINS.get(who, (0, 0, 0))
             locked = locked_until > now
-            uid = None if locked else accounts.log_in(DB, data.get("name"), data.get("password"))
-            session = uid and create_session(DB, uid, self.headers.get("User-Agent"))
-            ip, shown = self.client_ip(), name[:60]
-            if session:
-                FAILED_LOGINS.pop(name, None)
-                log.info("login: %r ip=%s", shown, ip)
-            elif locked:
-                log.warning("login refused, name is locked: %r ip=%s", shown, ip)
-            else:
+            if not locked:
                 fails += 1
-                FAILED_LOGINS[name] = (fails, now + LOGIN_LOCK_SECONDS if fails >= LOGIN_MAX_FAILS else 0)
-                log.warning("login failed: %r ip=%s (%d in a row)", shown, ip, fails)
-                if fails == LOGIN_MAX_FAILS:
-                    log.warning("login locked for %d min: %r", LOGIN_LOCK_SECONDS // 60, shown)
-                if len(FAILED_LOGINS) > 1000:   # many made-up names: forget those that are not locked
-                    for old in [n for n, (_, until) in FAILED_LOGINS.items() if until < now]:
-                        del FAILED_LOGINS[old]
+                FAILED_LOGINS[who] = (fails, now + LOGIN_LOCK_SECONDS if fails >= LOGIN_MAX_FAILS else 0, now)
+                forget_old_fails(now)
+                account = accounts.find(DB, data.get("name"))
+        if locked:
+            log.warning("login refused, name is locked: %r ip=%s", shown, ip)
+            return self.error(429, "error.too_many_logins", minutes=LOGIN_LOCK_SECONDS // 60)
+        uid = accounts.check_login(account, data.get("password"))   # scrypt: others may work meanwhile
+        session = None
+        if uid:
+            with database_turn():
+                now_stored = accounts.get(DB, uid)
+                # Same password as when it was checked (not reset meanwhile, account not deleted)
+                if now_stored and now_stored["password"] == account["password"]:
+                    session = create_session(DB, uid, self.headers.get("User-Agent"))
+                    FAILED_LOGINS.pop(who, None)
         if session:
+            log.info("login: %r ip=%s", shown, ip)
             return self.respond(200, {"ok": True},
                                 headers={"Set-Cookie": self.cookie(session, sessions.lifetime())})
-        if locked:
-            return self.error(429, "error.too_many_logins", minutes=LOGIN_LOCK_SECONDS // 60)
+        log.warning("login failed: %r ip=%s (%d in a row)", shown, ip, fails)
+        if fails == LOGIN_MAX_FAILS:
+            log.warning("login locked for %d min: %r ip=%s", LOGIN_LOCK_SECONDS // 60, shown, ip)
         time.sleep(LOGIN_DELAY_SECONDS)   # outside the lock, so others don't wait
         self.error(401, "error.wrong_password")
 

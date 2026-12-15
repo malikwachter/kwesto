@@ -138,7 +138,12 @@ def log_in(db, name, password):
     so nobody can find out which names exist. That includes the time: checking a password takes
     a moment (scrypt), so for an unknown name a made-up hash is checked as well. Otherwise a fast
     "no" would give away that the name does not exist."""
-    account = find(db, name)
+    return check_login(find(db, name), password)
+
+
+def check_login(account, password):
+    """log_in() without the database: the account row (or None for an unknown name) was read before.
+    So the server can run the slow scrypt outside its database lock (server.py, login)."""
     if not isinstance(password, str) or len(password) > PASSWORD_MAX:
         account, password = None, ""   # can never be right, but takes the same time
     ok = password_ok(password, account["password"] if account else DUMMY_HASH)
