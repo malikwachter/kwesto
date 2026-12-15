@@ -966,6 +966,14 @@ def project_tasks(db, project_id):
                       (project_id,)).fetchall()
 
 
+def raid_hp(tasks):
+    """The project's "raid boss", only a picture of its progress (no damage, no rewards): every open
+    task keeps as many HP as it has stars, so the heavy tasks are the big chunks of the boss.
+    A new task heals it, a deleted one is simply gone: neither changes anything in the game."""
+    return {"hp": sum(t["weight"] for t in tasks if not t["done_day"]),
+            "hp_max": sum(t["weight"] for t in tasks)}
+
+
 def deadline_factor(p, day):
     """Early boost minus delay penalty: 1.2 = finished early (+20 %), 0.85 = 15 % penalty. Never below 0.
     The boost grows with the share of the time that was still left (20 % left = +20 %), measured
@@ -2085,6 +2093,7 @@ def visible_quests(db, uid, today):
         if q["kind"] == "project":
             tasks = project_tasks(db, q["id"])
             d["tasks"] = {"done": sum(1 for t in tasks if t["done_day"]), "total": len(tasks)}
+            d["raid"] = raid_hp(tasks)
             d["has_work"] = any(is_work(r) for r in rows if r["project_id"] == q["id"])
             d["deadline"] = deadline_day(db, uid, q["due"]) if q["due"] else None   # moved past pause days
             d["factor"] = round(deadline_factor(q, today), 2)   # early boost and delay penalty, as of today

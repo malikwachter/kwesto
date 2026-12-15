@@ -1167,6 +1167,23 @@ class TestProjects(Basics):
         self.assertIsNone(self.row(pid)["done_day"])
         self.assertEqual(self.p()["gold"], 8)
 
+    def raid(self, pid):
+        today = game.today_of(self.db, UID, self.now).isoformat()
+        return next(q for q in game.visible_quests(self.db, UID, today) if q["id"] == pid)["raid"]
+
+    def test_raid_boss_hp_are_the_stars_of_the_open_tasks(self):
+        pid, (a, b) = self.project()   # two tasks with 2 stars each
+        heavy = game.add_quest(self.db, UID, self.now, "Heavy", "todo", 3, project_id=pid)
+        self.assertEqual(self.raid(pid), {"hp": 7, "hp_max": 7})
+        self.check(heavy)
+        self.assertEqual(self.raid(pid), {"hp": 4, "hp_max": 7})
+        game.delete_quest(self.db, UID, self.now, a)   # a deleted task leaves the boss entirely
+        self.assertEqual(self.raid(pid), {"hp": 2, "hp_max": 5})
+
+    def test_raid_boss_of_an_empty_project_has_no_hp(self):
+        pid, _ = self.project(tasks=0)
+        self.assertEqual(self.raid(pid), {"hp": 0, "hp_max": 0})
+
     def chronicle(self, key):
         return [json.loads(r[0]) for r in self.db.execute("SELECT params FROM events WHERE key = ?", (key,))]
 

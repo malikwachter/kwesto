@@ -70,6 +70,8 @@ A good habit can get **one plan**: a daily with its own rhythm (e.g. "read on Mo
 
 A project is a long-term goal made of to-dos ("tasks"). In the list it is one card with its progress; a tap opens its own view with all tasks.
 
+- **Raid boss (only a picture):** in the project's view a fortress shows the progress as HP: every open task keeps as many HP as it has stars. Checking a task takes its stars off (the boss twitches, not with "Reduce animations"); a new task adds HP, a deleted one leaves the boss. When all tasks are done it lies defeated. It does no damage and pays nothing.
+
 - **Tasks are plain to-dos:** they pay when checked and fill the battle budget. They have no due date of their own (the project's deadline counts, no double punishment) and can be deleted freely.
 - **Weight ★–★★★ of the project:** decides how strong its attacks are. The tasks' weights decide their pay.
 - **Deadline (optional):** on the deadline day **one attack per missing task, at most 3**; after it **one attack a day** until the project is done or deleted. A deadline on a pause day moves to the next day without a pause. Without a deadline a project never attacks.
