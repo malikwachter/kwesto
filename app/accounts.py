@@ -48,11 +48,24 @@ PREFS = {
     "confirm_delete": (True, False),   # ask before deleting a quest
     "weight": (2, 1, 3),               # weight a new quest starts with in the form
     "milestones": tuple(range(1, 13)),   # milestones a new project starts with (game.PROJECT_MILESTONES_MAX)
-    "sort": ("weight", "created", "title"),   # quest lists: heavy first (server order) / oldest first / A-Z
+    "sort": ("weight", "created", "title"),   # old: one order for all lists; now only the start value of LISTS
     "theme": ("dark", "light", "contrast", "auto", "forest", "lava", "ocean"),   # color scheme; auto follows the device's light/dark setting
     "css": (True, False),              # the own CSS (set_custom_css) is used; off keeps the text
     "date": ("auto", "dmy", "mdy", "iso"),   # dates: like the language / 11.12. / 12/11 / 2026-12-11 (with year)
     "clock": ("24", "12"),             # times: 16:30 / 4:30 PM; first value = how it always looked
+}
+# Order and filter of each quest list (⇅ and ⏷ above the list), saved as the pref "lists":
+#   {"daily": {"sort": "weight", "rev": false, "stars": [1, 2, 3], "today": false, "only": []}, ...}
+# sort: what a list can be ordered by (each has its natural direction, "rev" turns it round).
+# only: filters that keep just the quests with a checklist / a note / overdue ones.
+# today: dailies only, also show the ones not due today (hidden by default).
+# Must match LIST_SORTS and LIST_ONLY in static/app.js.
+LISTS = {
+    "daily": {"sorts": ("weight", "created", "title", "urgency", "streak", "progress"), "only": ("checklist", "note")},
+    "todo": {"sorts": ("weight", "created", "title", "urgency", "progress"), "only": ("checklist", "note", "overdue")},
+    "habit": {"sorts": ("weight", "created", "title", "streak"), "only": ("note",)},
+    "project": {"sorts": ("weight", "created", "title", "urgency", "progress"), "only": ("note", "overdue")},
+    "task": {"sorts": ("weight", "created", "title", "progress"), "only": ("checklist", "note")},
 }
 CUSTOM_CSS_MAX = 20_000   # characters of own CSS: room for a whole color scheme, small enough for every answer
 
@@ -346,7 +359,42 @@ def set_leaderboard(db, uid, on):
 def allowed_pref(key, value):
     """True if value is one of the choices. The type must match too: in Python 1 == True,
     but a 1 sent instead of true is a mistake we don't want to store."""
+    if key == "lists":
+        return allowed_lists(value)
     return key in PREFS and any(value == v and type(value) is type(v) for v in PREFS[key])
+
+
+def list_default(name, old_sort="weight"):
+    """A list's view before the player changed it: the order from the old single setting ("sort"),
+    all stars, and for dailies the ones not due today hidden."""
+    return {"sort": old_sort if old_sort in LISTS[name]["sorts"] else "weight", "rev": False,
+            "stars": [1, 2, 3], "today": False, "only": []}
+
+
+def allowed_view(name, view):
+    """One list's view as the browser sends it: every field present, every value known."""
+    rules = LISTS[name]
+    return (isinstance(view, dict) and set(view) == {"sort", "rev", "stars", "today", "only"}
+            and view["sort"] in rules["sorts"] and isinstance(view["rev"], bool) and isinstance(view["today"], bool)
+            and isinstance(view["stars"], list) and all(type(s) is int and s in (1, 2, 3) for s in view["stars"])
+            and len(set(view["stars"])) == len(view["stars"])
+            and isinstance(view["only"], list) and all(o in rules["only"] for o in view["only"])
+            and len(set(view["only"])) == len(view["only"]))
+
+
+def allowed_lists(value):
+    """The "lists" pref: some or all of the lists, each with a complete view."""
+    return (isinstance(value, dict) and all(name in LISTS for name in value)
+            and all(allowed_view(name, view) for name, view in value.items()))
+
+
+def lists_of(saved):
+    """Every list's view, from what was saved. A list never changed (or saved by an older version)
+    starts from the old single order setting, so nobody's lists jump around after the update."""
+    old_sort = saved.get("sort") if allowed_pref("sort", saved.get("sort")) else "weight"
+    stored = saved.get("lists") if isinstance(saved.get("lists"), dict) else {}
+    return {name: stored[name] if allowed_view(name, stored.get(name)) else list_default(name, old_sort)
+            for name in LISTS}
 
 
 def prefs(account):
@@ -355,7 +403,8 @@ def prefs(account):
     if account["prefs"] is None:
         return None
     saved = json.loads(account["prefs"])
-    return {key: saved[key] if allowed_pref(key, saved.get(key)) else choices[0] for key, choices in PREFS.items()}
+    return {key: saved[key] if allowed_pref(key, saved.get(key)) else choices[0] for key, choices in PREFS.items()} \
+        | {"lists": lists_of(saved)}
 
 
 def set_prefs(db, uid, changes):
@@ -364,6 +413,8 @@ def set_prefs(db, uid, changes):
     if not isinstance(changes, dict) or not all(allowed_pref(k, v) for k, v in changes.items()):
         raise GameError("error.invalid_input")
     saved = prefs(get(db, uid)) or {}
+    if "lists" in changes:   # one list at a time is enough: the others stay as they were
+        changes = changes | {"lists": (saved.get("lists") or lists_of(saved)) | changes["lists"]}
     db.execute("UPDATE accounts SET prefs = ? WHERE id = ?", (json.dumps(saved | changes), uid))
     db.commit()
 

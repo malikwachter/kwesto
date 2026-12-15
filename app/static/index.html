@@ -296,6 +296,10 @@
     </form>
   </dialog>
 
+  <!-- The small menu of ⇅ (order) and ⏷ (filter) above each quest list, drawn by app.js (drawListMenu)
+       and placed below its button. A tap beside it closes it. -->
+  <dialog id="list-menu"><div class="card" id="list-menu-body"></div></dialog>
+
   <!-- Our own popup instead of the browser's confirm()/prompt(), filled by ask() in app.js.
        The class on <dialog> (info, warn, danger) sets the color: how serious the question is. -->
   <dialog id="ask">
