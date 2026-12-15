@@ -315,6 +315,12 @@ a.btn { display: inline-block; text-decoration: none; text-align: center; }   /*
 .bar > i { display: block; height: 100%; background: var(--green); transition: width .4s; }
 .bar.hp > i { background: var(--red); }
 .bar.boss > i { background: var(--purple); }
+.bar.raid > i { background: var(--gold); }   /* gold, not purple: a project's boss does no damage */
+/* A project's raid boss in its view: picture left, HP bar beside it (also fits a phone) */
+.raid { display: flex; align-items: center; gap: .8rem; }
+.raid > .bar { flex: 1; }
+.raid.hit > .px { animation: shake .4s; }   /* HP went down: one twitch (calm mode turns it off) */
+.raid.defeated > .px { filter: grayscale(1); opacity: .5; transform: rotate(90deg); }   /* all tasks done */
 .bar > b { position: absolute; inset: 0; font-size: 10px; line-height: 10px; text-align: center; color: var(--light); text-shadow: 1px 1px 0 var(--border); }
 .stats { display: flex; flex-wrap: wrap; gap: .2rem .9rem; font-size: .85rem; font-weight: 700; }
 .stats > span { white-space: nowrap; }          /* "🪙 222" stays together, only whole stats wrap */

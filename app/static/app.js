@@ -427,7 +427,21 @@ function drawQuests() {
 const dueText = (q, date) => q.overdue ? t("quest.overdue_since", { date: fmtDate(date) })
   : q.due_is_today ? t("quest.due_today") : t("quest.due", { date: fmtDate(date) });
 
-// A project as a card with its progress. In the list a tap opens its view, in its view the edit form.
+// The project's raid boss in its view: HP = stars of the open tasks (the server counts them).
+// Only a picture, it does no damage. It twitches once when its HP went down since the last drawing.
+const raidSeen = {};   // project id → HP last drawn
+function raidBoss(p) {
+  const { hp, hp_max } = p.raid;
+  const state = hp_max && !hp ? "defeated" : hp < (raidSeen[p.id] ?? hp) ? "hit" : "";
+  raidSeen[p.id] = hp;
+  // A project without tasks shows a full boss: nothing is won yet
+  return `<div class="raid ${state}">${sprite("raid_fort", 4)}
+    ${hp_max ? bar(hp, hp_max, "raid", `HP ${hp}/${hp_max}`) : bar(1, 1, "raid")}</div>`;
+}
+
+// A project as a card with its progress. In the list a tap opens its view, in its view the edit form
+// (there the raid boss takes the place of the progress bar; a server older than the page sends no
+// `raid`, then the plain bar stays).
 function projectCard(p, action) {
   const parts = [t("project.tasks", p.tasks)];
   parts.push(p.deadline ? dueText(p, p.deadline) : t("project.no_deadline"));
@@ -438,7 +452,7 @@ function projectCard(p, action) {
   const classes = ["quest", "project", "stacked", p.done && "done", p.overdue && "overdue", p.due_is_today && "due-today"].filter(Boolean).join(" ");
   return `<div class="${classes}" data-action="${action}" data-id="${p.id}">
     <div class="title">${esc(p.title)}</div>
-    ${bar(p.tasks.done, p.tasks.total || 1, "", `${p.tasks.done}/${p.tasks.total}`)}
+    ${action === "edit" && p.raid ? raidBoss(p) : bar(p.tasks.done, p.tasks.total || 1, "", `${p.tasks.done}/${p.tasks.total}`)}
     <div class="note-line">
       <div class="meta">${stars(p.weight)} ${parts.map((x) => `<span>${esc(x)}</span>`).join(" · ")}</div>
       ${noteButton(p)}
@@ -526,20 +540,23 @@ function questRow(q) {
 // A habit looks like a quest card, but instead of a check box it has a tap button (+ or −)
 // that can be pressed several times a day, and a small ↶ to take one tap back.
 // Good habits turn green once tapped, bad ones red. No line through the title: you may tap again.
+// A bad habit with a weekly limit turns red only above it: free taps attack nobody.
 function habitRow(q) {
-  const classes = ["quest", "stacked", q.taps && (q.bad ? "slipped" : "tapped")].filter(Boolean).join(" ");
+  const free = q.bad && q.week_goal && q.week_days <= q.week_goal;
+  const classes = ["quest", "stacked", q.taps && !free && (q.bad ? "slipped" : "tapped")].filter(Boolean).join(" ");
   const parts = [t(q.bad ? "habit.bad" : "habit.good")];
   if (q.taps) parts.push(t("quest.taps", { n: q.taps }));
   if (q.has_plan) parts.push(t("habit.has_plan"));
-  if (q.week_goal) parts.push(t("habit.week", { n: q.week_days, goal: q.week_goal }));
-  // With a weekly goal the streak counts weeks reached in a row, not days
+  // A good habit's weekly goal counts days, a bad habit's limit counts taps (week_days is that number then)
+  if (q.week_goal) parts.push(t(q.bad ? "habit.limit" : "habit.week", { n: q.week_days, goal: q.week_goal }));
+  // With a weekly goal or limit the streak counts weeks in a row, not days
   if (q.streak > 0) parts.push(q.week_goal ? t("quest.streak_weeks", { weeks: q.streak })
                                            : t(q.bad ? "quest.clean" : "quest.streak", { days: q.streak }));
   const p = q.pending || {};
   if ("weight" in p) parts.push(t("quest.pending", { changes: pendingText(p) }));
   // A new weekly goal waits until the next week starts (week_from), so it gets its own date
-  if ("week_goal" in p) parts.push(t(p.week_goal ? "habit.goal_from" : "habit.goal_off_from",
-                                     { date: fmtDate(p.week_from), goal: p.week_goal }));
+  const [on, off] = q.bad ? ["habit.limit_from", "habit.limit_off_from"] : ["habit.goal_from", "habit.goal_off_from"];
+  if ("week_goal" in p) parts.push(t(p.week_goal ? on : off, { date: fmtDate(p.week_from), goal: p.week_goal }));
   const meta = stars(q.weight) + " " + parts.map((p) => `<span>${esc(p)}</span>`).join(" · ");
   const locked = S.closed ? "disabled" : "";   // after "close day" today's taps are fixed (like dailies)
   return `<div class="${classes}" data-action="edit" data-id="${q.id}" title="${t("quest.edit")}">
@@ -700,7 +717,11 @@ $("#checklist-new").addEventListener("keydown", (e) => {
 function pendingText(p) {
   const parts = [];
   if ("weight" in p) parts.push("★".repeat(p.weight));   // plain text: the result gets escaped with esc()
-  if ("rhythm" in p) parts.push(rhythmText(p.rhythm_parts));
+  if ("rhythm" in p) {
+    // A moved interval reads like the old one ("every 3 days"): its first date tells them apart
+    const every = p.rhythm_parts?.every;
+    parts.push(every ? t("rhythm.every_from", { n: every, date: fmtDate(p.rhythm_parts.anchor) }) : rhythmText(p.rhythm_parts));
+  }
   if ("due" in p) parts.push(p.due ? t("quest.due", { date: fmtDate(p.due) }) : t("quest.no_date"));
   return parts.join(" · ");
 }
@@ -1554,23 +1575,42 @@ function expressionFromButtons(mode = questForm.rmode.value) {
     const days = checked("#month-days"), months = checked("#months");
     return `${days.join(",") || "1"} ${months.length === 12 || !months.length ? "*" : months.join(",")} *`;
   }
+  if (mode === "interval") {
+    // The anchor (first date) is part of the text: a new daily counts from its start, an edit from
+    // the chosen next date. The server checks the number and the date.
+    const anchor = editId ? questForm.next.value || changeFrom() : startValue();
+    return `every ${questForm.every.value || 2} ${anchor}`;
+  }
   if (mode === "advanced") return questForm.expression.value.trim();
   return "* * *";
 }
 
-function tomorrow() {
-  const d = new Date(S.today + "T12:00:00");
-  d.setDate(d.getDate() + 1);
+// Date sums in UTC: then a day is always 24 hours (no daylight saving switch in between).
+function addDays(iso, n) {
+  const d = new Date(iso + "T12:00:00Z");
+  d.setUTCDate(d.getUTCDate() + n);
   return d.toISOString().slice(0, 10);
 }
+const daysBetween = (from, to) => Math.round((new Date(to + "T12:00:00Z") - new Date(from + "T12:00:00Z")) / 864e5);
+const tomorrow = () => addDays(S.today, 1);
+
+// An edit counts from tomorrow, a daily that starts later from its start (the server does the same).
+const changeFrom = () => editStart > tomorrow() ? editStart : tomorrow();
+
+// "every n" counted from `anchor`: the first date from changeFrom() on (what the edit form shows as "next date").
+function nextIntervalDate(anchor, n) {
+  const gap = daysBetween(anchor, changeFrom());
+  return gap <= 0 ? anchor : addDays(anchor, Math.ceil(gap / n) * n);
+}
 function startValue() {
-  if (editId) return tomorrow();   // changes count from tomorrow, so preview from there
+  if (editId) return changeFrom();   // changes count from there, so preview from there
   const m = questForm.startmode.value;
   return m === "tomorrow" ? tomorrow() : m === "date" ? questForm.start.value || S.today : S.today;
 }
 
 let lastMode = "daily", previewTimer = null;
 let editId = null;   // id of the quest being edited, null = new quest
+let editStart = "";  // its start date ("" = none), see changeFrom()
 let planOf = null;   // habit id when the form makes a new plan for it
 let planMode = false;   // the form shows a habit's plan (new or existing): title and weight are the habit's
 let taskOf = null;      // project id when the form makes a new task for it
@@ -1592,6 +1632,7 @@ function setKey(el, key) {
 function openQuestForm(q, habit = null, project = null, work = null) {
   const f = questForm;
   editId = q ? q.id : null;
+  editStart = q?.start_day || "";
   planOf = habit ? habit.id : null;
   workOf = work ? work.id : null;
   const working = !!work || !!(q && isWork(q));
@@ -1650,9 +1691,12 @@ function openQuestForm(q, habit = null, project = null, work = null) {
     f.week_goal.value = String(("week_goal" in p ? p.week_goal : q.week_goal) || 0);
     f.milestones.value = String(q.milestones || 1);
     f.note.value = q.note || "";
-    // Plain "every day" goes back to its button, anything else is shown as text.
-    f.rmode.value = lastMode = rhythm === "* * *" ? "daily" : "advanced";
+    // Plain "every day" and "every X days" go back to their buttons, anything else is shown as text.
+    const every = /^every (\d+) (\S+)$/.exec(rhythm);
+    f.rmode.value = lastMode = rhythm === "* * *" ? "daily" : every ? "interval" : "advanced";
     f.expression.value = rhythm;
+    f.next.value = every ? nextIntervalDate(every[2], Number(every[1])) : "";
+    if (every) f.every.value = every[1];
   } else {
     f.title.value = "";
     if (taskMode) f.kind.value = "todo";
@@ -1718,7 +1762,12 @@ function updateForm() {
   $("#deadline-hint").hidden = !(project && editId);   // only when there is a deadline to move
   $("#milestones-field").hidden = !project;
   $("#habit-fields").hidden = !habit || !!editId || copyMode;
-  $("#goal-field").hidden = !habit || f.bad.value === "1";   // only good habits have a weekly goal
+  // Good habits have a weekly goal (days), bad ones a weekly limit (free taps): one field, two meanings
+  const bad = f.bad.value === "1";
+  $("#goal-field").hidden = !habit;
+  $("#goal-good").hidden = bad;
+  $("#goal-bad").hidden = !bad;
+  f.week_goal.max = bad ? "20" : "6";
   $("#checklist-fields").hidden = habit || planMode || project;   // a habit is a single tap; a project's steps are its tasks
   const mode = f.rmode.value;
   // Switching to "advanced": take over the rhythm chosen so far as text
@@ -1726,6 +1775,17 @@ function updateForm() {
   lastMode = mode;
   $("#weekdays").hidden = mode !== "week";
   $("#monthly").hidden = mode !== "month";
+  $("#interval").hidden = mode !== "interval";
+  $("#next-field").hidden = !editId;   // a new daily counts from its start date
+  // Disabled fields are skipped by the browser's check: a hidden wrong number must not block saving.
+  f.every.disabled = mode !== "interval";
+  f.next.disabled = mode !== "interval" || !editId;
+  if (mode === "interval" && editId) {
+    // The next date lies within one step from changeFrom() (the server checks this too)
+    f.next.min = changeFrom();
+    f.next.max = addDays(changeFrom(), Math.max(1, Number(f.every.value) || 2) - 1);
+    if (!f.next.value) f.next.value = changeFrom();
+  }
   $("#advanced").hidden = mode !== "advanced";
   f.start.hidden = f.startmode.value !== "date";
   if (daily) {
@@ -1762,7 +1822,7 @@ new ResizeObserver(() => {
   const frame = ["paddingLeft", "paddingRight", "borderLeftWidth", "borderRightWidth"].reduce((sum, k) => sum + parseFloat(s[k]), 0);
   dialog.style.width = `min(94vw, max(420px, ${field.offsetWidth + frame}px))`;
 }).observe(questForm.note);
-questForm.addEventListener("input", (e) => { if (e.target.name === "expression") updateForm(); });
+questForm.addEventListener("input", (e) => { if (["expression", "every"].includes(e.target.name)) updateForm(); });
 questForm.addEventListener("submit", (e) => {
   e.preventDefault();
   saveQuest();
@@ -1779,7 +1839,7 @@ async function saveQuest() {
     title: f.title.value, weight: Number(f.weight.value),
     rhythm: daily ? expressionFromButtons() : null,
     due: dated ? f.due.value || null : null,
-    week_goal: f.kind.value === "habit" && f.bad.value === "0" ? Number(f.week_goal.value) : null,
+    week_goal: f.kind.value === "habit" ? Number(f.week_goal.value) : null,
     milestones: project ? Number(f.milestones.value) : null,
     note: f.note.value,   // "" removes the note
   };

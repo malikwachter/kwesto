@@ -23,13 +23,13 @@ A habit is tapped instead of checked off, as often as it happens. When creating 
 | | Good habit (e.g. "drank water") | Bad habit (e.g. "doomscrolling") |
 |---|---|---|
 | Tap | +10 XP and +4 gold per weight level, but only for the **first 3 taps** a day | no reward |
-| Battle | counts **once** a day as a hit (its weight fills the budget), however often tapped | **every tap = one boss attack** tonight, like a missed quest of this weight, at most **3** a day |
-| Own streak | 🔥 +1 for every day it was tapped, 0 otherwise | ✨ +1 for every clean day without a tap, 0 otherwise |
+| Battle | counts **once** a day as a hit (its weight fills the budget), however often tapped | **every tap = one boss attack** tonight, like a missed quest of this weight, at most **3** a day (with a weekly limit only the taps above it) |
+| Own streak | 🔥 +1 for every day it was tapped, 0 otherwise (weeks with a weekly goal) | ✨ +1 for every clean day without a tap, 0 otherwise (weeks with a weekly limit) |
 
 - A good habit fills the budget but does not count as "planned", so it cannot water down tonight's attacks from missed quests.
 - Habits never count for the profile streak 🔥: one quick tap must not save a day.
 - The ↶ button takes one tap back, but only until the day is closed (like dailies). A deleted habit still counts on the day it is deleted. Pause days leave its streak alone.
-- Habits have no checklist and no rhythm. Only title, weight and weekly goal can be edited (weight from tomorrow, weekly goal from the next week).
+- Habits have no checklist and no rhythm. Only title, weight and weekly goal or limit can be edited (weight from tomorrow, weekly goal or limit from the next week).
 
 #### Weekly goal
 
@@ -42,7 +42,19 @@ A good habit can get a **weekly goal**: on how many days a week (1 to 6) it shou
 - **Pause days lower the goal:** with 4 days off only 3 days are left, so a goal of 5 needs just 3. A week that was short only because of pause days leaves the streak as it is (no bonus, no 0). If the week's last day is a pause day, the last day before it settles the week, so a paused week end is no escape.
 - **Deleting the habit counts the missing days** in that day's battle, it is no escape either. To stop a goal without a cost, set it to 0: the week runs out, and from the next week on there is none. (A habit deleted on a pause day is not settled: that day has no battle.)
 - With a weekly goal the streak counts **weeks** in a row, not days. Switching between "no goal" and a goal starts the streak at 0. The best streak counts when the week is settled.
-- Bad habits have no weekly goal.
+- Bad habits have no weekly goal, but a weekly limit (below).
+
+#### Weekly limit
+
+A bad habit can get a **weekly limit**: how many taps a week (1 to 20) are free, e.g. "snacks at most 3 times a week". The counterpart of the weekly goal.
+
+- **Starts with the next week**, also when it is set or changed: a week that has already begun keeps its limit, so raising it on Saturday makes no tap of this week free.
+- **Taps count, not days:** 2 snacks on one day are 2.
+- **Within the limit** a tap costs nothing. **Above it** every tap is a boss attack the same evening, like a bad habit without a limit, at most **3** a day. Limit 3, 2 taps on Monday and 2 on Tuesday = no attack on Monday, 1 on Tuesday.
+- **No bonus** for staying within the limit: a bad habit you never tap would otherwise pay every week for nothing.
+- The habit's streak ✨ counts **weeks** within the limit: +1 when the week is settled (like the weekly goal, a paused week end is settled the day before), 0 for a week above the limit. Switching between "no limit" and a limit starts it at 0.
+- **Taps on pause days don't count:** there is no battle there, so they use up no free taps. The limit itself stays the same in a week with pause days.
+- To stop a limit, set it to 0: from the next week on every tap attacks again.
 
 #### Planning a habit firmly
 
@@ -57,6 +69,8 @@ A good habit can get **one plan**: a daily with its own rhythm (e.g. "read on Mo
 ### Projects
 
 A project is a long-term goal made of to-dos ("tasks"). In the list it is one card with its progress; a tap opens its own view with all tasks.
+
+- **Raid boss (only a picture):** in the project's view a fortress shows the progress as HP: every open task keeps as many HP as it has stars. Checking a task takes its stars off (the boss twitches, not with "Reduce animations"); a new task adds HP, a deleted one leaves the boss. When all tasks are done it lies defeated. It does no damage and pays nothing.
 
 - **Tasks are plain to-dos:** they pay when checked and fill the battle budget. They have no due date of their own (the project's deadline counts, no double punishment) and can be deleted freely.
 - **Weight ★–★★★ of the project:** decides how strong its attacks are. The tasks' weights decide their pay.
@@ -91,12 +105,17 @@ Buttons for the usual cases, behind them is an expression like for cron jobs (on
 | Daily | `* * *` |
 | Weekdays (e.g. Mon, Wed, Fri) | `* * 1,3,5` |
 | Monthly (e.g. on the 1st and 15th, only in winter) | `1,15 1,2,12 *` |
+| Every X days (2 to 365) | `every 3 2026-12-16` |
 | ⚙ Advanced | type it yourself: `DAY MONTH WEEKDAY` |
 
 Allowed in every field: `*` every, `5` exactly this one, `1,15` list, `1-5` range, `*/2` every second, `10-20/3` every third within the range.
 Weekday 1 = Monday … 7 = Sunday (0 works too). If day **and** weekday are both restricted, one of them is enough, like with cron:
 `1 * 1` = every 1st of the month and every Monday. The form shows the next dates as a preview.
-Not possible (like cron): "every 3 days across month boundaries". `*/3` starts counting again from the 1st in every month.
+`*/3` starts counting again from the 1st in every month (like cron). For "every 3 days" across month ends use **Every X days**:
+- It counts from an anchor date, which is part of the expression (`every 3 2026-12-16` = Dec 16, 19, 22, …; never before that date).
+- A new daily counts from its start date. Editing it shows the **next date**, which can be moved within one step from tomorrow (every 3 days: tomorrow or one of the 2 days after); for a daily that has not started yet, within one step from its start date. Moving it further would be a hidden pause. Like every rhythm change it counts from tomorrow.
+- A pause day simply drops that date; the beat stays as it was.
+- Like any rhythm, only due days count for the streak: the days in between break nothing.
 - Deleted quests still count on the day they are deleted, so you cannot quickly click away everything open in the evening.
 - Editing a quest (tap the quest card; deleting is in there too): the title changes right away. Weight, rhythm and due date only count **from tomorrow**, so today's battle stays as it was planned (no lighter weight, no rhythm that skips today, no pushing an overdue to-do away tonight). The list shows "from tomorrow: …" until then. Setting a value back cancels the change. The kind (daily/to-do/habit, and good/bad) and the start date cannot be changed; a daily keeps its streak.
 - Duplicating (button in the edit form): the form turns into a new quest with the same title, weight, rhythm, due date, weekly goal, note and checklist (without ticks); a planned change is taken over as the copy's value. A due date in the past is left empty (an overdue to-do's copy needs a new one). A task stays in its project. Then it is created like any new quest: it starts today, tomorrow or on a chosen date, with no streak and nothing done. Unsaved changes ask first: save them (the copy gets them too) or discard them. Projects, habit plans and "keep working on" dailies cannot be duplicated.

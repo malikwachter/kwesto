@@ -8,7 +8,7 @@ Home Assistant talks to Kwesto via three addresses, with the header `Authorizati
 | Address | Method | Purpose |
 |---|---|---|
 | `/api/ha/status` | GET | all values for sensors |
-| `/api/ha/quest` | POST | create a quest: `{"title": "…", "kind": "todo" or "daily", "weight": 1–3, "due": "YYYY-MM-DD"}`; dailies additionally `"rhythm": "* * 1-5"` and `"start": "YYYY-MM-DD"` (default: today); a good habit (`"kind": "habit"`) optionally `"week_goal": 1–6` (from next Monday). A project: `"kind": "project"`, optional `"due"` (deadline) and `"milestones": 1–12`. A task in a project: `"project": "Project title"` (no `kind` or `due` needed, a task has neither). Every quest can carry a `"note"` (Markdown, up to 2000 characters). Answers `{"id": 42}`, the new quest's id |
+| `/api/ha/quest` | POST | create a quest: `{"title": "…", "kind": "todo" or "daily", "weight": 1–3, "due": "YYYY-MM-DD"}`; dailies additionally `"rhythm": "* * 1-5"` (or `"every 3 YYYY-MM-DD"`: every 3 days from that date, at most 2 days after the start) and `"start": "YYYY-MM-DD"` (default: today); a good habit (`"kind": "habit"`) optionally `"week_goal": 1–6` (from next Monday); a bad habit (`"bad": true`) optionally `"week_goal": 1–20`, its weekly limit of free taps. A project: `"kind": "project"`, optional `"due"` (deadline) and `"milestones": 1–12`. A task in a project: `"project": "Project title"` (no `kind` or `due` needed, a task has neither). Every quest can carry a `"note"` (Markdown, up to 2000 characters). Answers `{"id": 42}`, the new quest's id |
 | `/api/ha/complete` | POST | check off a quest: `{"id": 42}` or `{"title": "…"}`. By id, checking it off twice does no harm. By title, the first open quest of that name is checked off: with two open quests of the same name (a copy, say), a second call checks off the other one too. Habits, projects and "keep working on" dailies can't be checked off (by title they are skipped) |
 
 **Which id?** In the app, the edit form of a quest shows it at the top right ("ID 42"), as long as Home Assistant can play this account's game (its own token, or `KW_HA_USER` of the shared one). For a to-do that Home Assistant creates itself, it can remember the answer's id (see "Remembering the id" below).
@@ -26,6 +26,8 @@ Values of `/api/ha/status`:
 | `pause_today` | today is a pause day |
 | `boss`, `boss_hp`, `boss_hp_max` | current boss (`boss` is its key, e.g. `dust_dragon`) |
 | `pet`, `pet_sad`, `care` | pet (care in %) |
+| `limits` | bad habits with a weekly limit: `[{"title", "taps", "limit", "free_left"}]` (taps this week, free taps left) |
+| `projects` | open projects as raid bosses: `[{"title", "hp", "hp_max"}]` (stars of the open tasks / of all tasks) |
 
 Every call to `/api/ha/status` also settles past days and starts due auto battles. If HA asks every 5 minutes, the auto battle happens shortly after 12:00 even if the app is closed.
 
