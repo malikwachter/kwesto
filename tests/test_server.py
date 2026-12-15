@@ -444,6 +444,19 @@ class TestServer(unittest.TestCase):
         self.assertEqual(e.exception.code, 400)
         e.exception.close()
         self.assertEqual(self.request("/api/quests/" + "9" * 30 + "/check", {})[0], 404)
+        # Only JSON itself, not a type that merely mentions it; a charset is fine.
+        for kind, status in (("text/plain; application/json", 415), ("Application/JSON; charset=utf-8", 200)):
+            req = urllib.request.Request(self.url + "/api/news/seen", data=b"{}",
+                                         headers={"Content-Type": kind, "Cookie": self.cookie})
+            try:
+                with urllib.request.urlopen(req) as r:
+                    self.assertEqual(r.status, status, kind)
+            except urllib.error.HTTPError as e:
+                with e:
+                    self.assertEqual(e.code, status, kind)
+
+    def test_session_key_is_private(self):
+        self.assertEqual((Path(FOLDER) / "session_key").stat().st_mode & 0o777, 0o600)
 
     def test_9_logging(self):
         type(self).cookie = None

@@ -94,8 +94,10 @@ accounts.ensure_first_admin(DB, PASSWORD)   # very first start: account "admin" 
 # Secret key for signing the login cookies. Created once and stored.
 _key_file = DATA / "session_key"
 if not _key_file.exists():
-    _key_file.write_text(secrets.token_hex(32))
-    _key_file.chmod(0o600)
+    # os.open with 0o600 creates it readable for the owner only from the first moment
+    # (write_text + chmod left it readable for others for a short while).
+    with os.fdopen(os.open(_key_file, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as f:
+        f.write(secrets.token_hex(32))
 KEY = _key_file.read_text().strip().encode()
 
 # Sent with every answer. The browser then only runs scripts from this server (a smuggled-in
@@ -671,7 +673,9 @@ class Handler(BaseHTTPRequestHandler):
             self.error(500, "error.internal")
 
     def api(self, method, path):
-        if method == "POST" and "application/json" not in (self.headers.get("Content-Type") or ""):
+        # The media type exactly ("text/plain; application/json" is not JSON), a charset after ";" is fine.
+        media_type = (self.headers.get("Content-Type") or "").split(";")[0].strip().lower()
+        if method == "POST" and media_type != "application/json":
             return self.error(415, "error.json_only")   # also protects against foreign forms
         if method == "POST" and self.foreign_origin():
             log.warning("foreign page refused: origin=%r path=%r ip=%s",
