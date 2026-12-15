@@ -790,6 +790,17 @@ class TestEditQuest(Basics):
         self.assertEqual(e.exception.key, "rhythm.every_too_late")
         game.add_quest(self.db, UID, self.now, "Filter", "daily", rhythm_expr="every 3 2026-12-09")
 
+    def test_interval_starting_later_stays_editable(self):
+        """A daily that starts in 3 weeks counts from its start: one step from there, not from tomorrow."""
+        q = game.add_quest(self.db, UID, self.now, "Filter", "daily", rhythm_expr="every 3 2026-12-28",
+                           start="2026-12-28")
+        game.edit_quest(self.db, UID, self.now, q, "Clean filter", 2, "every 3 2026-12-28")
+        self.assertIsNone(self.quest(q)["pending"])
+        game.edit_quest(self.db, UID, self.now, q, "Clean filter", 2, "every 3 2026-12-30")   # within one step
+        with self.assertRaises(game.GameError) as e:
+            game.edit_quest(self.db, UID, self.now, q, "Clean filter", 2, "every 3 2026-12-31")
+        self.assertEqual(e.exception.key, "rhythm.every_too_late")
+
     def test_same_interval_with_its_next_date_is_no_change(self):
         """The form sends the next date as anchor: that must not plan a change."""
         q = game.add_quest(self.db, UID, self.now, "Water", "daily", 2, rhythm_expr="every 2 2026-12-07")

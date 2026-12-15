@@ -113,7 +113,7 @@ Weekday 1 = Monday … 7 = Sunday (0 works too). If day **and** weekday are both
 `1 * 1` = every 1st of the month and every Monday. The form shows the next dates as a preview.
 `*/3` starts counting again from the 1st in every month (like cron). For "every 3 days" across month ends use **Every X days**:
 - It counts from an anchor date, which is part of the expression (`every 3 2026-12-16` = Dec 16, 19, 22, …; never before that date).
-- A new daily counts from its start date. Editing it shows the **next date**, which can be moved within one step from tomorrow (every 3 days: tomorrow or one of the 2 days after). Moving it further would be a hidden pause. Like every rhythm change it counts from tomorrow.
+- A new daily counts from its start date. Editing it shows the **next date**, which can be moved within one step from tomorrow (every 3 days: tomorrow or one of the 2 days after); for a daily that has not started yet, within one step from its start date. Moving it further would be a hidden pause. Like every rhythm change it counts from tomorrow.
 - A pause day simply drops that date; the beat stays as it was.
 - Like any rhythm, only due days count for the streak: the days in between break nothing.
 - Deleted quests still count on the day they are deleted, so you cannot quickly click away everything open in the evening.

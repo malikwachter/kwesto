@@ -1578,7 +1578,7 @@ function expressionFromButtons(mode = questForm.rmode.value) {
   if (mode === "interval") {
     // The anchor (first date) is part of the text: a new daily counts from its start, an edit from
     // the chosen next date. The server checks the number and the date.
-    const anchor = editId ? questForm.next.value || tomorrow() : startValue();
+    const anchor = editId ? questForm.next.value || changeFrom() : startValue();
     return `every ${questForm.every.value || 2} ${anchor}`;
   }
   if (mode === "advanced") return questForm.expression.value.trim();
@@ -1594,19 +1594,23 @@ function addDays(iso, n) {
 const daysBetween = (from, to) => Math.round((new Date(to + "T12:00:00Z") - new Date(from + "T12:00:00Z")) / 864e5);
 const tomorrow = () => addDays(S.today, 1);
 
-// "every n" counted from `anchor`: the first date from tomorrow on (what the edit form shows as "next date").
+// An edit counts from tomorrow, a daily that starts later from its start (the server does the same).
+const changeFrom = () => editStart > tomorrow() ? editStart : tomorrow();
+
+// "every n" counted from `anchor`: the first date from changeFrom() on (what the edit form shows as "next date").
 function nextIntervalDate(anchor, n) {
-  const gap = daysBetween(anchor, tomorrow());
+  const gap = daysBetween(anchor, changeFrom());
   return gap <= 0 ? anchor : addDays(anchor, Math.ceil(gap / n) * n);
 }
 function startValue() {
-  if (editId) return tomorrow();   // changes count from tomorrow, so preview from there
+  if (editId) return changeFrom();   // changes count from there, so preview from there
   const m = questForm.startmode.value;
   return m === "tomorrow" ? tomorrow() : m === "date" ? questForm.start.value || S.today : S.today;
 }
 
 let lastMode = "daily", previewTimer = null;
 let editId = null;   // id of the quest being edited, null = new quest
+let editStart = "";  // its start date ("" = none), see changeFrom()
 let planOf = null;   // habit id when the form makes a new plan for it
 let planMode = false;   // the form shows a habit's plan (new or existing): title and weight are the habit's
 let taskOf = null;      // project id when the form makes a new task for it
@@ -1628,6 +1632,7 @@ function setKey(el, key) {
 function openQuestForm(q, habit = null, project = null, work = null) {
   const f = questForm;
   editId = q ? q.id : null;
+  editStart = q?.start_day || "";
   planOf = habit ? habit.id : null;
   workOf = work ? work.id : null;
   const working = !!work || !!(q && isWork(q));
@@ -1776,10 +1781,10 @@ function updateForm() {
   f.every.disabled = mode !== "interval";
   f.next.disabled = mode !== "interval" || !editId;
   if (mode === "interval" && editId) {
-    // The next date lies within one step from tomorrow (the server checks this too)
-    f.next.min = tomorrow();
-    f.next.max = addDays(tomorrow(), Math.max(1, Number(f.every.value) || 2) - 1);
-    if (!f.next.value) f.next.value = tomorrow();
+    // The next date lies within one step from changeFrom() (the server checks this too)
+    f.next.min = changeFrom();
+    f.next.max = addDays(changeFrom(), Math.max(1, Number(f.every.value) || 2) - 1);
+    if (!f.next.value) f.next.value = changeFrom();
   }
   $("#advanced").hidden = mode !== "advanced";
   f.start.hidden = f.startmode.value !== "date";

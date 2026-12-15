@@ -503,10 +503,9 @@ def clean_rhythm(rhythm_expr, first):
     be a hidden pause ("every 3 days, from next summer on")."""
     rhythm_expr = clean_text(rhythm_expr, RHYTHM_MAX, missing=None) or "* * *"
     try:
-        rhythm.check(rhythm_expr)
+        every = rhythm.check(rhythm_expr)
     except rhythm.RhythmError as e:
         raise GameError(e.key, **e.params) from None
-    every = rhythm.parse_every(rhythm_expr)
     if every and every[1] > date.fromisoformat(first) + timedelta(days=every[0] - 1):
         raise GameError("rhythm.every_too_late", days=every[0] - 1)
     return rhythm_expr
@@ -766,9 +765,10 @@ def tap_habit(db, uid, now, quest_id, undo=False):
     db.execute("INSERT OR REPLACE INTO habit_taps (quest_id, day, taps) VALUES (?, ?, ?)", (q["id"], today, after))
     messages = []
     if q["bad"]:
-        attacks = 0 if undo else bad_habit_attacks(db, q, today)
+        week = week_taps(db, q, today) if q["week_goal"] else 0   # counted once, used twice
+        attacks = 0 if undo else bad_habit_attacks(db, q, today, week)
         if not undo and q["week_goal"] and not attacks:   # still within the weekly limit: a free tap
-            messages.append(msg("msg.habit_free", left=q["week_goal"] - week_taps(db, q, today), limit=q["week_goal"]))
+            messages.append(msg("msg.habit_free", left=q["week_goal"] - week, limit=q["week_goal"]))
         elif not undo:
             messages.append(msg("msg.habit_bad", attacks=attacks, max=HABIT_BAD_MAX_ATTACKS))
     else:
@@ -802,13 +802,15 @@ def week_taps(db, q, day):
                       (q["id"], week_start(db, q["user_id"], day), day, q["user_id"])).fetchone()[0]
 
 
-def bad_habit_attacks(db, q, day):
+def bad_habit_attacks(db, q, day, week=None):
     """A bad habit's attacks in the battle of `day`: one per tap, at most HABIT_BAD_MAX_ATTACKS.
     With a weekly limit (`week_goal` of a bad habit) the first taps of the week are free and only
-    the taps of `day` above the limit attack: limit 3, taps 2 on Monday and 2 on Tuesday = 1 attack on Tuesday."""
+    the taps of `day` above the limit attack: limit 3, taps 2 on Monday and 2 on Tuesday = 1 attack on Tuesday.
+    `week` = week_taps(), if the caller has counted it already."""
     taps = habit_taps(db, q["id"], day)
     if q["week_goal"] and taps:
-        free_left = max(0, q["week_goal"] - (week_taps(db, q, day) - taps))   # what earlier days left over
+        week = week_taps(db, q, day) if week is None else week
+        free_left = max(0, q["week_goal"] - (week - taps))   # what earlier days left over
         taps = max(0, taps - free_left)
     return min(taps, HABIT_BAD_MAX_ATTACKS)
 
@@ -877,7 +879,8 @@ def edit_quest(db, uid, now, quest_id, title, weight, rhythm_expr=None, due=None
     wanted = {"weight": clean_weight(weight)}
     tomorrow = (today_of(db, uid, now) + timedelta(days=1)).isoformat()
     if q["kind"] == "daily":
-        wanted["rhythm"] = clean_rhythm(rhythm_expr, tomorrow)
+        # A daily that starts later counts from its start: its next date may lie that far ahead
+        wanted["rhythm"] = clean_rhythm(rhythm_expr, max(tomorrow, q["start_day"] or tomorrow))
         if rhythm.same_days(q["rhythm"], wanted["rhythm"]):   # the form sends an interval's next date as its anchor
             wanted["rhythm"] = q["rhythm"]
     elif q["kind"] == "todo" and not q["project_id"]:   # a habit has only its weight (good/bad stays, like the kind)

@@ -100,9 +100,12 @@ def parse_every(expression):
 
 
 def check(expression):
-    """Raises RhythmError if the expression is neither an interval nor a valid cron expression."""
-    if parse_every(expression) is None:
+    """Raises RhythmError if the expression is neither an interval nor a valid cron expression.
+    Returns the interval (n, anchor) or None for cron, so the caller need not parse it again."""
+    every = parse_every(expression)
+    if every is None:
         parse(expression)
+    return every
 
 
 def same_days(a, b):
