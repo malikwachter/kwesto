@@ -37,6 +37,13 @@ OLDEST_FORMAT = 1           # older files are refused: raise it only if old file
 IMPORT_MAX_BYTES = 5_000_000   # a year of playing is well below 1 MB
 TEXT_MAX = 200_000          # longest single value (a battle's plan and log are the longest)
 IMPORT_MAX_AGE_DAYS = 400   # older backups are refused: every day in between is caught up (battles, pet), which takes a while
+# Biggest number a file may hold. No real game comes near it; a made-up 1e300 as XP would make the
+# level-up loop run forever (1e300 - 100 is still 1e300) and stop the whole server.
+NUMBER_MAX = 10**9
+# Numbers the game itself keeps in a range: out of range is moved into it instead of refused, like a
+# too long text is cut (see fit). So a later version may lower a limit and old backups still work.
+CLAMPED = {("player", "hp"): (0, game.HP_MAX),
+           ("quests", "milestones"): (1, game.PROJECT_MILESTONES_MAX)}
 
 # Tables with a user_id column. The order matters for the import: quests first, the
 # tables below point at them.
@@ -287,16 +294,20 @@ def write_tables(db, uid, tables):
     plans = []
     for table in ["quests"] + [t for t in OWN_TABLES + QUEST_TABLES if t != "quests"]:
         known = set(columns(db, table)) - {"user_id"}
+        whole = whole_number_columns(db, table)
         for row in tables.get(table, []):
             if unknown_key(table, row):
                 continue   # an item, boss or pet from another version: skipped (listed before)
             values = {k: v for k, v in row.items() if k in known}
-            for v in values.values():
-                if isinstance(v, bool) or not isinstance(v, (int, float, str, type(None))) \
-                        or (isinstance(v, str) and len(v) > TEXT_MAX):
-                    raise ValueError("bad value")
+            for column, v in values.items():
+                values[column] = check_value(v, column in whole)
             for column in values.keys() & {c for t, c in TEXTS if t == table}:
                 values[column] = fit(values[column], table, column)
+            for (t, column), (lowest, highest) in CLAMPED.items():
+                if t == table and values.get(column) is not None:
+                    values[column] = min(max(values[column], lowest), highest)
+            if table in ("player", "pet"):
+                check_levels(table, values)
             old_id = values.pop("id", None) if table in NEW_IDS else None
             if table == "quests":
                 values["habit_id"] = values["project_id"] = None   # set below, when all quests have their new ids
@@ -330,6 +341,38 @@ def write_tables(db, uid, tables):
         params = json.loads(row["params"])
         params["id"] = quest_ids.get(params.get("id"))
         db.execute("UPDATE events SET params = ? WHERE id = ?", (json.dumps(params), row["id"]))
+
+
+def whole_number_columns(db, table):
+    """The columns declared INTEGER. Others (REAL like days.done or bosses.strength) may hold 1.5."""
+    return {row["name"] for row in db.execute(f"PRAGMA table_info({table})") if row["type"].upper() == "INTEGER"}
+
+
+def check_value(value, whole):
+    """One value from the file: only text, a number or empty. Numbers stay within ±NUMBER_MAX
+    (that also refuses NaN and Infinity: they compare false with everything). In an INTEGER column
+    only whole numbers: 3.0 becomes 3, 2.5 is a broken file. Returns the value to store."""
+    if isinstance(value, bool) or not isinstance(value, (int, float, str, type(None))) \
+            or (isinstance(value, str) and len(value) > TEXT_MAX):
+        raise ValueError("bad value")
+    if isinstance(value, (int, float)):
+        if not -NUMBER_MAX <= value <= NUMBER_MAX:
+            raise ValueError("number out of range")
+        if whole:
+            if value != int(value):
+                raise ValueError("not a whole number")
+            value = int(value)
+    return value
+
+
+def check_levels(table, values):
+    """The hero and the pet as a real game leaves them: level at least 1, and less XP than the next
+    level needs (give_xp levels up until it is so). Gold never goes below 0. A file that breaks this
+    was changed by hand: refused, not repaired, so a made-up level never counts on the leaderboard."""
+    level, xp = values.get("level", 1), values.get("xp", 0)
+    needed = game.xp_needed(level) if table == "player" else 100 * level   # the pet: see give_xp
+    if level < 1 or not 0 <= xp < needed or values.get("gold", 0) < 0:
+        raise ValueError(f"impossible {table}")
 
 
 def check_rhythms(quest):

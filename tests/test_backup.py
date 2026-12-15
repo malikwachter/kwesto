@@ -234,6 +234,38 @@ class TestBackup(unittest.TestCase):
                 self.import_(json.dumps(bad_row))
             self.assertEqual(e.exception.key, "error.import_bad_file")
 
+    def refused(self, content):
+        with self.assertRaises(game.GameError) as e:
+            self.import_(json.dumps(content))
+        self.assertEqual(e.exception.key, "error.import_bad_file")
+
+    def test_impossible_numbers_are_refused(self):
+        """xp = 1e300 once made give_xp loop forever (1e300 - 100 == 1e300) and stopped the server for
+        everyone. Numbers are capped, INTEGER columns take whole numbers only, the hero must be possible."""
+        for change in ({"xp": 1e300}, {"xp": 10**10}, {"xp": 2.5}, {"xp": 100}, {"xp": -1},
+                       {"level": 0}, {"gold": -5}, {"level": None}):
+            content = json.loads(self.export())
+            content["tables"]["player"][0].update(change)
+            self.refused(content)
+        content = json.loads(self.export())
+        content["tables"]["pet"] = [{"species": "fox", "name": None, "level": 0, "xp": 0}]   # level 0: endless loop
+        self.refused(content)
+        self.assertEqual(len(self.quests(self.anna)), 6)   # the real game is untouched
+
+    def test_honest_numbers_still_fit(self):
+        """3.0 is a whole number (some tools write it so), REAL columns keep their halves, too much HP
+        or too many milestones are moved into the range like a long text is cut."""
+        content = json.loads(self.export())
+        content["tables"]["player"][0].update(xp=99.0, hp=500)
+        content["tables"]["days"][0]["done"] = 1.5
+        next(q for q in content["tables"]["quests"] if q["kind"] == "project")["milestones"] = 10**6
+        self.import_(json.dumps(content))
+        hero = game.player(self.db, self.anna)
+        self.assertEqual((hero["xp"], type(hero["xp"]), hero["hp"]), (99, int, game.HP_MAX))
+        project = self.quests(self.anna)["project", "Move"]
+        self.assertEqual(project["milestones"], game.PROJECT_MILESTONES_MAX)
+        self.assertIn(1.5, [r["done"] for r in self.db.execute("SELECT done FROM days WHERE user_id = ?", (self.anna,))])
+
     def test_texts_are_cleaned_and_cut_like_in_the_app(self):
         content = json.loads(self.export())
         tax = next(q for q in content["tables"]["quests"] if q["title"] == "Tax")
