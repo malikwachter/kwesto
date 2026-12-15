@@ -386,6 +386,17 @@ class TestServer(unittest.TestCase):
         finally:
             slow.close()
 
+    def test_9_big_import_needs_a_signed_cookie_first(self):
+        """5 MB announced, nothing sent, a made-up cookie: refused at once, without waiting for the body.
+        Otherwise a visitor without login could make the server hold many big requests."""
+        bad = socket.create_connection(self.httpd.server_address, timeout=3)
+        bad.sendall(("POST /api/import HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\n"
+                     "Cookie: kw_session=1.key.9999999999.forged\r\nContent-Length: 5000000\r\n\r\n").encode())
+        try:
+            self.assertIn(b" 401 ", bad.recv(200))   # a timeout here would mean: the server waits for the body
+        finally:
+            bad.close()
+
     def test_8_login_lock(self):
         type(self).cookie = None
         old_delay, server.LOGIN_DELAY_SECONDS = server.LOGIN_DELAY_SECONDS, 0   # keep the test fast

@@ -134,15 +134,22 @@ def create_session(db, uid, agent):
     return f"{content}.{sign(content)}"
 
 
-def cookie_session(db, value, agent=""):
-    """The session (a row of the table) from a valid cookie, otherwise None."""
+def cookie_parts(value):
+    """(account id, session key) from a cookie whose signature fits and that hasn't run out, otherwise
+    None. Needs no database (so no LOCK): the server checks it before reading a big request."""
     try:
         uid, key, expires, signature = value.split(".")
         if hmac.compare_digest(signature, sign(f"{uid}.{key}.{expires}")) and int(expires) > time.time():
-            return sessions.find(db, int(uid), key, agent)
+            return int(uid), key
     except (ValueError, AttributeError, TypeError):   # TypeError: compare_digest refuses characters like "ä"
         pass
     return None
+
+
+def cookie_session(db, value, agent=""):
+    """The session (a row of the table) from a valid cookie, otherwise None."""
+    parts = cookie_parts(value)
+    return sessions.find(db, *parts, agent) if parts else None
 
 
 def forget_old_fails(now):
@@ -604,13 +611,18 @@ class Handler(BaseHTTPRequestHandler):
         data = json.loads(self.rfile.read(length), parse_constant=reject_constant)
         return data if isinstance(data, dict) else {}
 
-    def session(self):
-        """This device's session (sessions.py), or None. Call it inside the LOCK (it reads the database)."""
+    def cookie_value(self):
+        """The login cookie as the browser sent it, or None."""
         for part in (self.headers.get("Cookie") or "").split(";"):
             name, _, value = part.strip().partition("=")
             if name == "kw_session":
-                return cookie_session(DB, value, self.headers.get("User-Agent"))
+                return value
         return None
+
+    def session(self):
+        """This device's session (sessions.py), or None. Call it inside the LOCK (it reads the database)."""
+        value = self.cookie_value()
+        return cookie_session(DB, value, self.headers.get("User-Agent")) if value is not None else None
 
     def logged_in(self):
         """The logged-in account, or None. Call it inside the LOCK."""
@@ -687,7 +699,13 @@ class Handler(BaseHTTPRequestHandler):
                 continue
             # Read the request body before taking the lock: a phone with a weak signal may take
             # a while to send it, and nobody else should have to wait for that.
-            limit = BODY_MAX_IMPORT if path.startswith("/api/import") else BODY_MAX
+            limit = BODY_MAX
+            if path.startswith("/api/import"):
+                # Up to 10 MB: only for a cookie with a fitting signature (checked without the database),
+                # so a visitor without login can't make the server hold many big requests at once.
+                if not cookie_parts(self.cookie_value()):
+                    return self.error(401, "error.login_required")
+                limit = BODY_MAX_IMPORT
             data = self.read_json(limit) if method == "POST" else {}
             with database_turn():
                 # Fresh for every request: a thread might serve more than one, and a value left over
