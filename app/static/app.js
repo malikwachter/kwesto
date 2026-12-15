@@ -700,7 +700,11 @@ $("#checklist-new").addEventListener("keydown", (e) => {
 function pendingText(p) {
   const parts = [];
   if ("weight" in p) parts.push("★".repeat(p.weight));   // plain text: the result gets escaped with esc()
-  if ("rhythm" in p) parts.push(rhythmText(p.rhythm_parts));
+  if ("rhythm" in p) {
+    // A moved interval reads like the old one ("every 3 days"): its first date tells them apart
+    const every = p.rhythm_parts?.every;
+    parts.push(every ? t("rhythm.every_from", { n: every, date: fmtDate(p.rhythm_parts.anchor) }) : rhythmText(p.rhythm_parts));
+  }
   if ("due" in p) parts.push(p.due ? t("quest.due", { date: fmtDate(p.due) }) : t("quest.no_date"));
   return parts.join(" · ");
 }
