@@ -60,9 +60,14 @@ The browser looks the key up in `app/static/i18n.js`, so a new item, boss or mes
 ## Security and log
 
 - Every answer carries a Content-Security-Policy (only scripts from this server, no embedding in foreign pages). Game data is sent with `Cache-Control: no-store`.
-- POST requests from a browser must come from the app itself (`Origin` = `Host`).
+- POST requests from a browser must come from the app itself (`Origin` = `Host`) and send exactly `Content-Type: application/json`.
 - Every API address needs a login, except the few marked `"public"` in `ROUTES` (imprint and privacy notice). Those may only be GET; `server.py` refuses to start otherwise, and `test_server.py` tries every address without a login.
-- After 5 wrong passwords in a row a name is locked for 5 minutes.
+- After 5 wrong passwords in a row a name is locked for 5 minutes, counted per name **and** client address (so a stranger can't lock you out). Behind a reverse proxy set `KW_TRUST_PROXY=1`, otherwise every request seems to come from the proxy. The slow password hash runs outside the database lock, so a flood of logins doesn't stall the app.
+- Actions that ask for the password again (import, Home Assistant token, password change, deleting, logging out other devices, and an admin's changes to accounts) lock the same way, per account.
+- Big requests (an import, up to 10 MB) are only read after the login cookie's signature fits. Every other request is at most 100 KB.
+- An imported file is checked before it touches the game: numbers within ±10⁹, whole numbers in whole-number columns, a hero and pet that a real game could have. Anything else is refused as a broken file.
+- `data/session_key` (signs the login cookies) is created readable for its owner only.
+- The built-in web server (`ThreadingHTTPServer`) starts one thread per connection without a limit and waits 30 seconds for a slow client. Open to the internet, run it behind a reverse proxy (it buffers slow clients and can limit connections); the app itself is meant for a few players.
 - The log has one line per event: logins, failed and locked logins, account changes, refused requests, API errors with the client address, and a full traceback for internal errors. Passwords, tokens, cookies and quest titles never go into the log.
 
 ## Branches and releases
