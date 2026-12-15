@@ -1949,12 +1949,102 @@ class TestWeekGoal(Basics):
         self.assertEqual(self.row()["week_goal"], 1)
         self.assertIsNone(self.row()["pending"])
 
-    def test_bad_habits_and_wrong_goals(self):
-        bad = game.add_quest(self.db, UID, self.now, "Snack", "habit", 2, bad=True, week_goal=3)
-        self.assertIsNone(self.db.execute("SELECT pending FROM quests WHERE id = ?", (bad,)).fetchone()[0])
+    def test_wrong_goals(self):
         for goal in (7, -1, "x", True):
             with self.assertRaises(game.GameError):
                 game.add_quest(self.db, UID, self.now, "Run", "habit", 2, week_goal=goal)
+
+
+class TestWeekLimit(Basics):
+    """A bad habit with a weekly limit ("snacks at most 3 times a week"), stored in `week_goal`.
+    Like the weekly goal it counts from the next week on: Monday 2026-12-14 to Sunday 2026-12-20."""
+    def setUp(self):
+        super().setUp()
+        self.h = game.add_quest(self.db, UID, self.now, "Snack", "habit", 2, bad=True, week_goal=3)
+
+    def row(self):
+        return self.db.execute("SELECT * FROM quests WHERE id = ?", (self.h,)).fetchone()
+
+    def tap(self, times=1, undo=False):
+        messages = []
+        for _ in range(times):
+            messages = game.tap_habit(self.db, UID, self.now, self.h, undo)
+        return messages   # those of the last tap
+
+    def attacks_on(self, day):
+        row = self.db.execute("SELECT plan FROM battles WHERE user_id = ? AND day = ?", (UID, day)).fetchone()
+        return [a["title"] for a in json.loads(row["plan"])["attacks"]] if row else []
+
+    def test_limit_starts_next_week(self):
+        self.assertIsNone(self.row()["week_goal"])   # free taps in a begun week would be a way out
+        self.assertEqual(json.loads(self.row()["pending"]), {"week_goal": 3, "week_from": "2026-12-14"})
+        self.tap(2)
+        self.later(days=1)
+        self.assertEqual(self.attacks_on("2026-12-07"), ["Snack", "Snack"])   # without a limit: every tap
+
+    def test_taps_above_the_limit_attack_the_same_evening(self):
+        self.later(days=7)
+        self.assertEqual(self.tap(2)[0], game.msg("msg.habit_free", left=1, limit=3))
+        self.later(days=1)
+        self.tap()                                 # third tap of the week: still free
+        self.assertEqual(self.tap()[0]["key"], "msg.habit_bad")   # fourth: attacks tonight
+        self.later(days=1)
+        self.assertEqual(self.attacks_on("2026-12-14"), [])
+        self.assertEqual(self.attacks_on("2026-12-15"), ["Snack"])
+
+    def test_at_most_three_attacks_a_day_and_undo(self):
+        self.later(days=7)
+        self.tap(9)                                # 6 above the limit, but at most 3 a day
+        self.tap(5, undo=True)                     # 4 left: 1 above the limit
+        self.later(days=1)
+        self.assertEqual(self.attacks_on("2026-12-14"), ["Snack"])
+        self.tap(4)                                # Tuesday: the free taps are used up
+        self.later(days=1)
+        self.assertEqual(self.attacks_on("2026-12-15"), ["Snack"] * game.HABIT_BAD_MAX_ATTACKS)
+
+    def test_streak_counts_weeks_within_the_limit(self):
+        self.later(days=7)
+        self.tap(3)
+        self.later(days=1)
+        self.assertEqual(self.row()["streak"], 0)  # a free tap breaks nothing, but the week is not over
+        self.later(days=6)
+        self.assertEqual(self.row()["streak"], 1)  # (the best streak still holds the 7 clean days before the limit)
+        self.tap(4)                                # second week: above the limit
+        self.later(days=7)
+        self.assertEqual(self.row()["streak"], 0)
+
+    def test_taps_on_pause_days_use_no_free_taps(self):
+        game.set_pause(self.db, UID, self.now, "2026-12-15")
+        self.later(days=7)
+        self.tap(3)
+        self.later(days=1)                         # Tuesday, a pause day: no battle, no free tap used
+        self.tap(2)
+        self.later(days=1)
+        self.tap()                                 # Wednesday: the fourth counting tap
+        self.later(days=1)
+        self.assertEqual(self.attacks_on("2026-12-16"), ["Snack"])
+
+    def test_changing_the_limit_waits_for_next_monday(self):
+        self.later(days=12)   # Saturday: raising the limit now would make today's taps free
+        game.edit_quest(self.db, UID, self.now, self.h, "Snack", 2, week_goal=20)
+        self.assertEqual(json.loads(self.row()["pending"]), {"week_goal": 20, "week_from": "2026-12-21"})
+        self.tap(4)
+        self.later(days=1)
+        self.assertEqual(self.attacks_on("2026-12-19"), ["Snack"])
+        game.edit_quest(self.db, UID, self.now, self.h, "Snack", 2, week_goal=0)   # no limit any more
+        self.later(days=1)
+        self.assertIsNone(self.row()["week_goal"])
+        self.assertEqual(self.row()["streak"], 0)   # weeks and clean days are different things
+
+    def test_no_week_preview_and_wrong_limits(self):
+        self.later(days=7)
+        days = game.week_preview(self.db, UID, self.now)["days"]
+        self.assertEqual([d["week_goals"] for d in days if d["week_goals"]], [])
+        self.assertIsNotNone(game.add_quest(self.db, UID, self.now, "Smoke", "habit", 2, bad=True,
+                                            week_goal=game.WEEK_LIMIT_MAX))
+        for limit in (game.WEEK_LIMIT_MAX + 1, -1, "x", True):
+            with self.assertRaises(game.GameError):
+                game.add_quest(self.db, UID, self.now, "Smoke", "habit", 2, bad=True, week_goal=limit)
 
 
 class TestWeekStart(TestWeekGoal):

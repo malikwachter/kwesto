@@ -23,13 +23,13 @@ A habit is tapped instead of checked off, as often as it happens. When creating 
 | | Good habit (e.g. "drank water") | Bad habit (e.g. "doomscrolling") |
 |---|---|---|
 | Tap | +10 XP and +4 gold per weight level, but only for the **first 3 taps** a day | no reward |
-| Battle | counts **once** a day as a hit (its weight fills the budget), however often tapped | **every tap = one boss attack** tonight, like a missed quest of this weight, at most **3** a day |
-| Own streak | 🔥 +1 for every day it was tapped, 0 otherwise | ✨ +1 for every clean day without a tap, 0 otherwise |
+| Battle | counts **once** a day as a hit (its weight fills the budget), however often tapped | **every tap = one boss attack** tonight, like a missed quest of this weight, at most **3** a day (with a weekly limit only the taps above it) |
+| Own streak | 🔥 +1 for every day it was tapped, 0 otherwise (weeks with a weekly goal) | ✨ +1 for every clean day without a tap, 0 otherwise (weeks with a weekly limit) |
 
 - A good habit fills the budget but does not count as "planned", so it cannot water down tonight's attacks from missed quests.
 - Habits never count for the profile streak 🔥: one quick tap must not save a day.
 - The ↶ button takes one tap back, but only until the day is closed (like dailies). A deleted habit still counts on the day it is deleted. Pause days leave its streak alone.
-- Habits have no checklist and no rhythm. Only title, weight and weekly goal can be edited (weight from tomorrow, weekly goal from the next week).
+- Habits have no checklist and no rhythm. Only title, weight and weekly goal or limit can be edited (weight from tomorrow, weekly goal or limit from the next week).
 
 #### Weekly goal
 
@@ -42,7 +42,19 @@ A good habit can get a **weekly goal**: on how many days a week (1 to 6) it shou
 - **Pause days lower the goal:** with 4 days off only 3 days are left, so a goal of 5 needs just 3. A week that was short only because of pause days leaves the streak as it is (no bonus, no 0). If the week's last day is a pause day, the last day before it settles the week, so a paused week end is no escape.
 - **Deleting the habit counts the missing days** in that day's battle, it is no escape either. To stop a goal without a cost, set it to 0: the week runs out, and from the next week on there is none. (A habit deleted on a pause day is not settled: that day has no battle.)
 - With a weekly goal the streak counts **weeks** in a row, not days. Switching between "no goal" and a goal starts the streak at 0. The best streak counts when the week is settled.
-- Bad habits have no weekly goal.
+- Bad habits have no weekly goal, but a weekly limit (below).
+
+#### Weekly limit
+
+A bad habit can get a **weekly limit**: how many taps a week (1 to 20) are free, e.g. "snacks at most 3 times a week". The counterpart of the weekly goal.
+
+- **Starts with the next week**, also when it is set or changed: a week that has already begun keeps its limit, so raising it on Saturday makes no tap of this week free.
+- **Taps count, not days:** 2 snacks on one day are 2.
+- **Within the limit** a tap costs nothing. **Above it** every tap is a boss attack the same evening, like a bad habit without a limit, at most **3** a day. Limit 3, 2 taps on Monday and 2 on Tuesday = no attack on Monday, 1 on Tuesday.
+- **No bonus** for staying within the limit: a bad habit you never tap would otherwise pay every week for nothing.
+- The habit's streak ✨ counts **weeks** within the limit: +1 when the week is settled (like the weekly goal, a paused week end is settled the day before), 0 for a week above the limit. Switching between "no limit" and a limit starts it at 0.
+- **Taps on pause days don't count:** there is no battle there, so they use up no free taps. The limit itself stays the same in a week with pause days.
+- To stop a limit, set it to 0: from the next week on every tap attacks again.
 
 #### Planning a habit firmly
 

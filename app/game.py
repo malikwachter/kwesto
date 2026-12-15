@@ -86,6 +86,7 @@ HABIT_BAD_MAX_ATTACKS = 3       # a bad habit attacks once per tap in the evenin
 WEEK_GOAL_MAX = 6               # a good habit's weekly goal: 1 to 6 days a week (every day = plan it as a daily)
 WEEK_GOAL_MAX_ATTACKS = 3       # a missed weekly goal: one attack per missing day, at most 3
 WEEK_GOAL_BONUS = 0.5           # goal reached: half a tap's XP and gold extra for every goal day
+WEEK_LIMIT_MAX = 20             # a bad habit's weekly limit: 1 to 20 free taps a week, every tap above it attacks
 WEEK_STARTS = (0, 6)            # weeks start on Monday (0) or Sunday (6), Python's weekday numbers
 PROJECT_MAX_ATTACKS = 3         # a project's check day: one attack per missing task, at most 3; after the deadline 1 a day
 PROJECT_MILESTONES_MAX = 12     # the time until the deadline in 1 to 12 equal parts; at part k, k/N of the tasks are due
@@ -560,8 +561,9 @@ def add_quest(db, uid, now, title, kind, weight=2, rhythm_expr="* * *", due=None
     if kind == "habit":
         checklist = None   # a habit is one tap, a list of steps makes no sense there
     bad = kind == "habit" and bool(bad)
-    goal = clean_week_goal(week_goal) if kind == "habit" and not bad else None
+    goal = clean_week_goal(week_goal, bad) if kind == "habit" else None
     # The goal waits in `pending` like an edit: a week that has already begun never gets a goal.
+    # A bad habit's limit too: free taps for a week that has already begun would be a way out of attacks.
     pending = json.dumps({"week_goal": goal, "week_from": next_week_start(db, uid, today)}) if goal else None
     cur = db.execute(
         "INSERT INTO quests (user_id, title, kind, weight, rhythm, start_day, due, created_day, source, bad, habit_id,"
@@ -574,10 +576,13 @@ def add_quest(db, uid, now, title, kind, weight=2, rhythm_expr="* * *", due=None
     return cur.lastrowid
 
 
-def clean_week_goal(goal):
-    """A weekly goal: 1 to WEEK_GOAL_MAX days, or None for no goal (empty or 0)."""
+def clean_week_goal(goal, bad=False):
+    """A good habit's weekly goal: 1 to WEEK_GOAL_MAX days. A bad habit's weekly limit (same column
+    `week_goal`, it was always empty for bad habits): 1 to WEEK_LIMIT_MAX taps. None for none (empty or 0)."""
     if goal in (None, "", 0, "0"):
         return None
+    if bad:
+        return clean_int(goal, 1, WEEK_LIMIT_MAX, "error.bad_week_limit")
     return clean_int(goal, 1, WEEK_GOAL_MAX, "error.bad_week_goal")
 
 
@@ -761,8 +766,11 @@ def tap_habit(db, uid, now, quest_id, undo=False):
     db.execute("INSERT OR REPLACE INTO habit_taps (quest_id, day, taps) VALUES (?, ?, ?)", (q["id"], today, after))
     messages = []
     if q["bad"]:
-        if not undo:
-            messages.append(msg("msg.habit_bad", attacks=min(after, HABIT_BAD_MAX_ATTACKS), max=HABIT_BAD_MAX_ATTACKS))
+        attacks = 0 if undo else bad_habit_attacks(db, q, today)
+        if not undo and q["week_goal"] and not attacks:   # still within the weekly limit: a free tap
+            messages.append(msg("msg.habit_free", left=q["week_goal"] - week_taps(db, q, today), limit=q["week_goal"]))
+        elif not undo:
+            messages.append(msg("msg.habit_bad", attacks=attacks, max=HABIT_BAD_MAX_ATTACKS))
     else:
         tap = before if undo else after   # the tap that is added or taken back: was it a paid one?
         if tap <= HABIT_REWARDED_TAPS:
@@ -784,6 +792,25 @@ def tapped_days(db, q, day):
     """On how many days of the week of `day` the habit `q` was tapped."""
     return db.execute("SELECT count(*) FROM habit_taps WHERE quest_id = ? AND day BETWEEN ? AND ? AND taps > 0",
                       (q["id"], *week_of(db, q["user_id"], day))).fetchone()[0]
+
+
+def week_taps(db, q, day):
+    """How often the habit `q` was tapped in the week of `day`, up to and including `day`.
+    Taps on pause days do not count: there is no battle there, so they must not use up the free taps either."""
+    return db.execute("SELECT coalesce(sum(taps), 0) FROM habit_taps WHERE quest_id = ? AND day BETWEEN ? AND ?"
+                      " AND day NOT IN (SELECT day FROM pauses WHERE user_id = ?)",
+                      (q["id"], week_start(db, q["user_id"], day), day, q["user_id"])).fetchone()[0]
+
+
+def bad_habit_attacks(db, q, day):
+    """A bad habit's attacks in the battle of `day`: one per tap, at most HABIT_BAD_MAX_ATTACKS.
+    With a weekly limit (`week_goal` of a bad habit) the first taps of the week are free and only
+    the taps of `day` above the limit attack: limit 3, taps 2 on Monday and 2 on Tuesday = 1 attack on Tuesday."""
+    taps = habit_taps(db, q["id"], day)
+    if q["week_goal"] and taps:
+        free_left = max(0, q["week_goal"] - (week_taps(db, q, day) - taps))   # what earlier days left over
+        taps = max(0, taps - free_left)
+    return min(taps, HABIT_BAD_MAX_ATTACKS)
 
 
 def week_goal_tap(db, uid, now, q, today, undo, messages):
@@ -841,8 +868,8 @@ def edit_quest(db, uid, now, quest_id, title, weight, rhythm_expr=None, due=None
     quest's values at the day change, so changing them today could take the sting out of it:
     a lighter weight, a rhythm that skips today, an overdue to-do pushed into next week.
     They wait in `pending` until settle() reaches tomorrow. The kind (daily/to-do) stays,
-    and so does a daily's streak. A good habit's weekly goal waits even longer, until the next week starts:
-    lowering it on Saturday would take the sting out of the running week.
+    and so does a daily's streak. A habit's weekly goal (or a bad habit's limit) waits even longer, until
+    the next week starts: lowering a goal or raising a limit on Saturday would take the sting out of the running week.
     week_goal=None keeps the goal, 0 removes it from the next week on."""
     q = own_quest(db, uid, quest_id)
     if q["habit_id"] or is_work(q):   # title and weight come from the habit or project, only the rhythm is its own
@@ -862,8 +889,8 @@ def edit_quest(db, uid, now, quest_id, title, weight, rhythm_expr=None, due=None
     if changes:
         changes["from"] = tomorrow
     old = json.loads(q["pending"]) if q["pending"] else {}
-    goal = old.get("week_goal", q["week_goal"]) if week_goal is None else clean_week_goal(week_goal)
-    if q["kind"] == "habit" and not q["bad"] and goal != q["week_goal"]:
+    goal = old.get("week_goal", q["week_goal"]) if week_goal is None else clean_week_goal(week_goal, q["bad"])
+    if q["kind"] == "habit" and goal != q["week_goal"]:   # a goal (good) or a limit (bad), both from next week on
         changes |= {"week_goal": goal, "week_from": next_week_start(db, uid, today_of(db, uid, now).isoformat())}
     note = q["note"] if note is None else clean_note(note)
     db.execute("UPDATE quests SET title = ?, pending = ?, note = ? WHERE id = ?",
@@ -1345,8 +1372,8 @@ def day_balance(db, uid, day):
             if not taps:
                 continue   # a habit is never due: not tapping costs nothing (apart from its weekly goal)
             if q["bad"]:
-                for _ in range(min(taps, HABIT_BAD_MAX_ATTACKS)):
-                    attacks.append(q)   # every tap one attack, worth as much as a missed quest of this weight
+                for _ in range(bad_habit_attacks(db, q, day)):
+                    attacks.append(q)   # every tap (above the weekly limit) one attack, like a missed quest of this weight
                     planned += w
             elif q["id"] not in planned_habits:
                 hits.append(q)   # once a day, however often tapped. Like a to-do without a date:
@@ -1382,8 +1409,9 @@ def day_balance(db, uid, day):
 def week_check_day(db, q, day):
     """Is `day` the day the habit's week is settled? Normally its last day. If the days up to it
     are pause days (no battle there), the last day before them, so a paused week end is no escape.
-    And the day the habit is deleted: deleting it counts the missing days, it is no escape either."""
-    if not q["week_goal"] or q["bad"] or q["goal_week"] == week_start(db, q["user_id"], day):
+    And the day the habit is deleted: deleting it counts the missing days, it is no escape either.
+    For a bad habit with a weekly limit it is the day its week streak is settled."""
+    if not q["week_goal"] or q["goal_week"] == week_start(db, q["user_id"], day):
         return False
     if q["deleted_from"] == day_plus(day, 1):
         return True
@@ -1406,7 +1434,7 @@ def week_goal_missing(db, q, day):
 
 
 def week_goal_attacks(db, q, day):
-    if not week_check_day(db, q, day):
+    if q["bad"] or not week_check_day(db, q, day):   # a bad habit's limit attacks tap by tap, not at the week's end
         return 0
     return min(week_goal_missing(db, q, day), WEEK_GOAL_MAX_ATTACKS)
 
@@ -1414,11 +1442,17 @@ def week_goal_attacks(db, q, day):
 def settle_week_goals(db, uid, day):
     """At the settlement of a habit's week (see week_check_day): goal reached = the week stays in
     the streak (added when it was reached) and may raise the best streak. Only short because of pause
-    days = the streak stays as it is, like pause days leave every streak alone. Missed = back to 0."""
+    days = the streak stays as it is, like pause days leave every streak alone. Missed = back to 0.
+    A bad habit's limit: the week counts (+1) if it stayed within the limit, else the streak is back to 0.
+    No bonus for that: a bad habit you never tap would pay every week for nothing."""
     for q in db.execute("SELECT * FROM quests WHERE user_id = ? AND kind = 'habit'", (uid,)).fetchall():
         if not counts_on(q, day) or not week_check_day(db, q, day):
             continue
-        if tapped_days(db, q, day) >= q["week_goal"]:
+        if q["bad"]:
+            kept = week_taps(db, q, day) <= q["week_goal"]
+            db.execute("UPDATE quests SET streak = streak + 1, best_streak = MAX(best_streak, streak + 1)"
+                       " WHERE id = ?" if kept else "UPDATE quests SET streak = 0 WHERE id = ?", (q["id"],))
+        elif tapped_days(db, q, day) >= q["week_goal"]:
             db.execute("UPDATE quests SET best_streak = MAX(best_streak, streak) WHERE id = ?", (q["id"],))
         elif week_goal_missing(db, q, day):
             db.execute("UPDATE quests SET streak = 0 WHERE id = ?", (q["id"],))
@@ -2027,7 +2061,7 @@ def week_preview(db, uid, now):
             p = planned(q, d)
             if q["kind"] == "daily" and scheduled_on(p, d) and not (is_work(q) and work_ended(db, q, d)):
                 result[d]["dailies"].append(q["id"])
-            elif q["kind"] == "habit" and week_check_day(db, p, d):
+            elif q["kind"] == "habit" and not q["bad"] and week_check_day(db, p, d):   # a limit has nothing to plan
                 missing = week_goal_missing(db, p, d)
                 done = tapped_days(db, q, d)
                 result[d]["week_goals"].append({"id": q["id"], "done": done, "goal": done + missing})
@@ -2063,7 +2097,8 @@ def visible_quests(db, uid, today):
         if q["kind"] == "habit":
             d["taps"] = habit_taps(db, q["id"], today)
             d["done"] = not q["bad"] and d["taps"] > 0
-            d["week_days"] = tapped_days(db, q, today)   # for the weekly goal "2/3 this week"
+            # for the weekly goal "2/3 this week" (days), for a bad habit's limit "2/3 this week" (taps)
+            d["week_days"] = week_taps(db, q, today) if q["bad"] else tapped_days(db, q, today)
             d["has_plan"] = db.execute("SELECT 1 FROM quests WHERE habit_id = ? AND deleted_from IS NULL",
                                        (q["id"],)).fetchone() is not None
         d["due_today"] = q["kind"] == "todo" or scheduled_on(q, today)

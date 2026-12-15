@@ -531,15 +531,16 @@ function habitRow(q) {
   const parts = [t(q.bad ? "habit.bad" : "habit.good")];
   if (q.taps) parts.push(t("quest.taps", { n: q.taps }));
   if (q.has_plan) parts.push(t("habit.has_plan"));
-  if (q.week_goal) parts.push(t("habit.week", { n: q.week_days, goal: q.week_goal }));
-  // With a weekly goal the streak counts weeks reached in a row, not days
+  // A good habit's weekly goal counts days, a bad habit's limit counts taps (week_days is that number then)
+  if (q.week_goal) parts.push(t(q.bad ? "habit.limit" : "habit.week", { n: q.week_days, goal: q.week_goal }));
+  // With a weekly goal or limit the streak counts weeks in a row, not days
   if (q.streak > 0) parts.push(q.week_goal ? t("quest.streak_weeks", { weeks: q.streak })
                                            : t(q.bad ? "quest.clean" : "quest.streak", { days: q.streak }));
   const p = q.pending || {};
   if ("weight" in p) parts.push(t("quest.pending", { changes: pendingText(p) }));
   // A new weekly goal waits until the next week starts (week_from), so it gets its own date
-  if ("week_goal" in p) parts.push(t(p.week_goal ? "habit.goal_from" : "habit.goal_off_from",
-                                     { date: fmtDate(p.week_from), goal: p.week_goal }));
+  const [on, off] = q.bad ? ["habit.limit_from", "habit.limit_off_from"] : ["habit.goal_from", "habit.goal_off_from"];
+  if ("week_goal" in p) parts.push(t(p.week_goal ? on : off, { date: fmtDate(p.week_from), goal: p.week_goal }));
   const meta = stars(q.weight) + " " + parts.map((p) => `<span>${esc(p)}</span>`).join(" · ");
   const locked = S.closed ? "disabled" : "";   // after "close day" today's taps are fixed (like dailies)
   return `<div class="${classes}" data-action="edit" data-id="${q.id}" title="${t("quest.edit")}">
@@ -1740,7 +1741,12 @@ function updateForm() {
   $("#deadline-hint").hidden = !(project && editId);   // only when there is a deadline to move
   $("#milestones-field").hidden = !project;
   $("#habit-fields").hidden = !habit || !!editId || copyMode;
-  $("#goal-field").hidden = !habit || f.bad.value === "1";   // only good habits have a weekly goal
+  // Good habits have a weekly goal (days), bad ones a weekly limit (free taps): one field, two meanings
+  const bad = f.bad.value === "1";
+  $("#goal-field").hidden = !habit;
+  $("#goal-good").hidden = bad;
+  $("#goal-bad").hidden = !bad;
+  f.week_goal.max = bad ? "20" : "6";
   $("#checklist-fields").hidden = habit || planMode || project;   // a habit is a single tap; a project's steps are its tasks
   const mode = f.rmode.value;
   // Switching to "advanced": take over the rhythm chosen so far as text
@@ -1812,7 +1818,7 @@ async function saveQuest() {
     title: f.title.value, weight: Number(f.weight.value),
     rhythm: daily ? expressionFromButtons() : null,
     due: dated ? f.due.value || null : null,
-    week_goal: f.kind.value === "habit" && f.bad.value === "0" ? Number(f.week_goal.value) : null,
+    week_goal: f.kind.value === "habit" ? Number(f.week_goal.value) : null,
     milestones: project ? Number(f.milestones.value) : null,
     note: f.note.value,   // "" removes the note
   };
