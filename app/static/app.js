@@ -77,7 +77,8 @@ const byId = (list, id) => list.find((x) => x.id === Number(id));
 // Returns a Promise: true/false, or, when `value` is given, the typed text (null = cancelled).
 // Use it with await: if (await ask(t("confirm.delete"))) { … }
 // maxLength: as long as the server allows for that field (it checks again anyway).
-function ask(text, { level = "warn", value = null, maxLength = 30, extra = null } = {}) {
+// secret: the field shows dots (a password), and the answer is not trimmed (spaces may belong to it).
+function ask(text, { level = "warn", value = null, maxLength = 30, extra = null, secret = false } = {}) {
   const box = $("#ask");
   const input = $("#ask-input");
   // extra = { label, onClick }: a third button that does something and leaves the question open.
@@ -92,6 +93,7 @@ function ask(text, { level = "warn", value = null, maxLength = 30, extra = null 
   $("#ask-ok").textContent = t(level === "danger" ? "ask.ok_danger" : "ok");
   $("#ask-ok").className = "btn" + (level === "danger" ? " red" : "");
   input.hidden = value === null;
+  input.type = secret ? "password" : "text";
   input.value = value ?? "";
   input.maxLength = maxLength;
   box.returnValue = "";
@@ -102,8 +104,15 @@ function ask(text, { level = "warn", value = null, maxLength = 30, extra = null 
   // With an input: the typed text, "" if OK with an empty field, null if cancelled.
   return new Promise((resolve) => box.addEventListener("close", () => {
     const ok = box.returnValue === "ok";   // Esc and "Cancel" leave returnValue empty
-    resolve(value === null ? ok : ok ? input.value.trim() : null);
+    resolve(value === null ? ok : ok ? (secret ? input.value : input.value.trim()) : null);
   }, { once: true }));
+}
+
+// An admin's changes to accounts ask for the admin's own password (the server checks it).
+// Returns { admin_password } to send along, or null when cancelled or left empty.
+async function adminPassword(text = t("prompt.admin_password"), level = "info") {
+  const password = await ask(text, { level, value: "", maxLength: 256, secret: true });
+  return password ? { admin_password: password } : null;
 }
 $("#ask-cancel").addEventListener("click", () => $("#ask").close(""));
 
@@ -1897,7 +1906,8 @@ document.addEventListener("submit", async (e) => {
   if (e.target.id === "account-form") {
     e.preventDefault();
     const f = e.target;
-    if (await run("/api/accounts", { name: f.username.value, password: f.password.value, role: f.role.value })) {
+    const confirm = await adminPassword();
+    if (confirm && await run("/api/accounts", { name: f.username.value, password: f.password.value, role: f.role.value, ...confirm })) {
       toast(t("settings.account_created"));
     }
   }
@@ -1951,7 +1961,10 @@ document.addEventListener("change", async (e) => {
     return;
   }
   const id = el.dataset.role;
-  if (id && !(await run(`/api/accounts/${id}/role`, { role: e.target.value }))) draw();   // refused: show the old role again
+  if (!id) return;
+  const confirm = await adminPassword(t("prompt.admin_role", { name: byId(S.accounts, id).name }));
+  // Cancelled or refused: show the old role again
+  if (!confirm || !(await run(`/api/accounts/${id}/role`, { role: e.target.value, ...confirm }))) draw();
 });
 
 // ------------------------------------------------------------------ Clicks
@@ -2057,14 +2070,15 @@ document.addEventListener("click", async (e) => {
     case "account-password": {
       const name = byId(S.accounts, id).name;
       const password = await ask(t("prompt.new_password", { name }), { level: "info", value: "", maxLength: 256 });
-      if (password && await run(`/api/accounts/${id}/password`, { password })) toast(t("settings.password_changed"));
+      const confirm = password && await adminPassword();
+      if (confirm && await run(`/api/accounts/${id}/password`, { password, ...confirm })) toast(t("settings.password_changed"));
       break;
     }
-    case "account-delete":
-      if (await ask(t("confirm.delete_account", { name: byId(S.accounts, id).name }), { level: "danger" })) {
-        await run(`/api/accounts/${id}/delete`);
-      }
+    case "account-delete": {   // one popup: the warning and the admin's password together
+      const confirm = await adminPassword(t("confirm.delete_account", { name: byId(S.accounts, id).name }), "danger");
+      if (confirm) await run(`/api/accounts/${id}/delete`, confirm);
       break;
+    }
     case "dev-reset":
       if (await ask(t("confirm.dev_reset"), { level: "danger" })) await run("/api/dev/reset");
       break;

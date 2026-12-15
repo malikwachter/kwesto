@@ -328,7 +328,11 @@ def api_accounts(db, uid, now, data, g):
     return {"accounts": accounts.overview(db, accounts.get(db, uid)["timezone"])}
 
 
+# An admin's changes to accounts ask for the admin's own password ("admin_password"), like the
+# player's own risky actions do: with a stolen admin cookie alone nobody can make themselves an
+# admin account, reset the admin's password or delete accounts.
 def api_account_new(db, uid, now, data, g):
+    accounts.require_password(db, uid, data.get("admin_password"))
     new_id = accounts.create(db, data.get("name"), data.get("password"), data.get("role", "user"))
     game.settle(db, new_id, now)   # creates the hero right away
     log.info("account created: %r (%s) by %r", name_of(db, new_id), accounts.get(db, new_id)["role"], name_of(db, uid))
@@ -336,18 +340,21 @@ def api_account_new(db, uid, now, data, g):
 
 
 def api_account_role(db, uid, now, data, g):
+    accounts.require_password(db, uid, data.get("admin_password"))
     accounts.set_role(db, int(g[0]), data.get("role"))
     log.info("role changed: %r is now %s, by %r", name_of(db, int(g[0])), accounts.get(db, int(g[0]))["role"],
              name_of(db, uid))
 
 
 def api_account_password(db, uid, now, data, g):
+    accounts.require_password(db, uid, data.get("admin_password"))
     keep = this_request.session if int(g[0]) == uid else None   # the admin's own account: keep this device logged in
     accounts.set_password(db, int(g[0]), data.get("password"), keep_session=keep)
     log.info("password reset: %r by %r", name_of(db, int(g[0])), name_of(db, uid))
 
 
 def api_account_delete(db, uid, now, data, g):
+    accounts.require_password(db, uid, data.get("admin_password"))
     name = name_of(db, int(g[0]))   # before deleting, afterwards it is gone
     accounts.delete(db, int(g[0]))
     log.warning("account deleted: %r by %r", name, name_of(db, uid))
