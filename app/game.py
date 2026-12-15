@@ -2437,11 +2437,12 @@ def start_ranking(db, uid, today):
     """After importing a file this server can't check (from another server, or changed by hand):
     the game is all yours, but the leaderboard only counts what happens here from today on.
     So a made-up past is worth nothing there, and an honest move needs no test badge.
-    Days and bosses dated after today can't come from a real game: they would count as
-    "since the import" at once, so they go."""
+    Days and bosses from today on would count as "since the import" at once (the leaderboard counts
+    from ranked_from = today), so they go. A boss of the file that started today is lost too: a new
+    one comes on the next request."""
     day = today.isoformat()
     db.execute("DELETE FROM days WHERE user_id = ? AND day >= ?", (uid, day))   # today isn't settled yet either
-    db.execute("DELETE FROM bosses WHERE user_id = ? AND start_day > ?", (uid, day))
+    db.execute("DELETE FROM bosses WHERE user_id = ? AND start_day >= ?", (uid, day))
     db.execute("UPDATE accounts SET ranked_from = ?, ranked_best = 0, ranked_level = "
                "(SELECT level FROM player WHERE user_id = ?) WHERE id = ?", (day, uid, uid))
 

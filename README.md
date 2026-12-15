@@ -69,7 +69,7 @@ podman run -d --name kwesto --restart unless-stopped \
 |---|---|---|
 | `KW_PASSWORD` | password of the first account `admin`, only read on the very first start | – |
 | `KW_COOKIE_SECURE` | `0` = allow login over plain HTTP (only for a quick local test) | `1` |
-| `KW_TRUST_PROXY` | `1` = take the client address for the log from `X-Forwarded-For`. Only behind a proxy, otherwise it can be faked | `0` |
+| `KW_TRUST_PROXY` | `1` = take the client address for the log and the login lock from `X-Forwarded-For`. Only behind a proxy, otherwise it can be faked | `0` |
 | `KW_HA_TOKEN` | shared Home Assistant token (accounts can also make their own in the settings) | off |
 | `KW_HA_USER` | whose game Home Assistant plays with `KW_HA_TOKEN` | `admin` |
 | `KW_PORT` | port inside the container | `8080` |

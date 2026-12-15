@@ -22,6 +22,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "app"))
 import server  # noqa: E402
 
 server.log.setLevel(logging.CRITICAL)   # quiet test output; assertLogs switches it on where needed
+server.LOGIN_DELAY_SECONDS = 0           # no wait after a wrong password: keeps the tests fast
+ADMIN = {"admin_password": "test"}       # an admin's changes to accounts ask for the admin's password
 
 
 class TestServer(unittest.TestCase):
@@ -184,7 +186,11 @@ class TestServer(unittest.TestCase):
 
     def test_7_accounts_and_roles(self):
         self.log_in()
-        status, body, _ = self.request("/api/accounts", {"name": "anna", "password": "secret123", "role": "user"})
+        new = {"name": "anna", "password": "secret123", "role": "user"}
+        for wrong in ({}, {"admin_password": "wrong"}):   # a stolen admin cookie alone makes no accounts
+            status, body, _ = self.request("/api/accounts", new | wrong)
+            self.assertEqual((status, json.loads(body)["error"]), (400, "error.wrong_old_password"))
+        status, body, _ = self.request("/api/accounts", new | ADMIN)
         self.assertEqual(status, 200, body)
         listed = {a["name"]: a for a in json.loads(self.request("/api/accounts")[1])["accounts"]}
         self.assertEqual(sorted(listed), ["admin", "anna"])
@@ -212,7 +218,7 @@ class TestServer(unittest.TestCase):
 
     def test_9_dev_mode(self):
         self.log_in()
-        self.request("/api/accounts", {"name": "tina", "password": "secret123", "role": "tester"})
+        self.request("/api/accounts", {"name": "tina", "password": "secret123", "role": "tester"} | ADMIN)
         self.log_in("tina", "secret123")
         self.assertEqual(json.loads(self.request("/api/dev/gold", {})[1])["error"], "error.dev_off")
         self.assertEqual(self.request("/api/dev/enable", {})[0], 200)
@@ -223,7 +229,7 @@ class TestServer(unittest.TestCase):
 
     def test_9_export_import(self):
         self.log_in()
-        self.request("/api/accounts", {"name": "cleo", "password": "secret123", "role": "user"})
+        self.request("/api/accounts", {"name": "cleo", "password": "secret123", "role": "user"} | ADMIN)
         self.log_in("cleo", "secret123")
         file = json.loads(self.request("/api/export", {"settings": True})[1])
         self.assertTrue(file["name"].endswith("-all.json"))
@@ -243,13 +249,13 @@ class TestServer(unittest.TestCase):
 
         self.log_in()
         admin = self.cookie
-        self.request("/api/accounts", {"name": "bert", "password": "secret123", "role": "user"})
+        self.request("/api/accounts", {"name": "bert", "password": "secret123", "role": "user"} | ADMIN)
         bert_id = next(a["id"] for a in json.loads(self.request("/api/accounts")[1])["accounts"] if a["name"] == "bert")
         self.log_in("bert", "secret123")
         bert = self.cookie
 
         # Admin resets the password: bert's old cookie stops working.
-        self.assertEqual(as_cookie(admin, f"/api/accounts/{bert_id}/password", {"password": "reset-1234"}), 200)
+        self.assertEqual(as_cookie(admin, f"/api/accounts/{bert_id}/password", {"password": "reset-1234"} | ADMIN), 200)
         self.assertEqual(as_cookie(bert, "/api/state"), 401)
 
         # bert changes it himself: wrong old password fails, the right one logs out his other devices only.
@@ -266,15 +272,16 @@ class TestServer(unittest.TestCase):
         self.assertEqual(as_cookie(new_cookie, f"/api/accounts/{bert_id}/delete", {}), 403)   # not an admin
 
         # Role, last admin, delete.
-        self.assertEqual(as_cookie(admin, f"/api/accounts/{bert_id}/role", {"role": "tester"}), 200)
-        status, body, _ = self.request("/api/accounts/1/role", {"role": "user"})
+        self.assertEqual(as_cookie(admin, f"/api/accounts/{bert_id}/role", {"role": "tester"} | ADMIN), 200)
+        status, body, _ = self.request("/api/accounts/1/role", {"role": "user"} | ADMIN)
         self.assertEqual(json.loads(body)["error"], "error.last_admin")
-        self.assertEqual(self.request(f"/api/accounts/{bert_id}/delete", {})[0], 200)
+        self.assertEqual(self.request(f"/api/accounts/{bert_id}/delete", {})[0], 400)   # without the admin's password
+        self.assertEqual(self.request(f"/api/accounts/{bert_id}/delete", ADMIN)[0], 200)
         self.assertEqual(as_cookie(new_cookie, "/api/state"), 401)
 
         # Deleting your own account: password needed, then this device's cookie is cleared.
         type(self).cookie = admin
-        self.request("/api/accounts", {"name": "cleo", "password": "secret123", "role": "user"})
+        self.request("/api/accounts", {"name": "cleo", "password": "secret123", "role": "user"} | ADMIN)
         self.log_in("cleo", "secret123")
         cleo = self.cookie
         status, body, _ = self.request("/api/account/delete", {"password": "wrong"})
@@ -303,7 +310,7 @@ class TestServer(unittest.TestCase):
 
         self.log_in()
         admin = self.cookie
-        self.request("/api/accounts", {"name": "dora", "password": "secret123", "role": "user"})
+        self.request("/api/accounts", {"name": "dora", "password": "secret123", "role": "user"} | ADMIN)
         firefox = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64; rv:133.0) Gecko/20100101 Firefox/133.0"}
         type(self).cookie = None
         _, _, headers = self.request("/api/login", {"name": "dora", "password": "secret123"}, firefox)
@@ -379,6 +386,17 @@ class TestServer(unittest.TestCase):
         finally:
             slow.close()
 
+    def test_9_big_import_needs_a_signed_cookie_first(self):
+        """5 MB announced, nothing sent, a made-up cookie: refused at once, without waiting for the body.
+        Otherwise a visitor without login could make the server hold many big requests."""
+        bad = socket.create_connection(self.httpd.server_address, timeout=3)
+        bad.sendall(("POST /api/import HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\n"
+                     "Cookie: kw_session=1.key.9999999999.forged\r\nContent-Length: 5000000\r\n\r\n").encode())
+        try:
+            self.assertIn(b" 401 ", bad.recv(200))   # a timeout here would mean: the server waits for the body
+        finally:
+            bad.close()
+
     def test_8_login_lock(self):
         type(self).cookie = None
         old_delay, server.LOGIN_DELAY_SECONDS = server.LOGIN_DELAY_SECONDS, 0   # keep the test fast
@@ -388,12 +406,22 @@ class TestServer(unittest.TestCase):
             status, body, _ = self.request("/api/login", {"name": "GuessMe", "password": "no"})   # any spelling
             self.assertEqual((status, json.loads(body)["error"]), (429, "error.too_many_logins"))
             # While locked, the right password is refused too, so guessing cannot go on.
-            server.FAILED_LOGINS["admin"] = (server.LOGIN_MAX_FAILS, server.time.time() + 60)
+            here, elsewhere = ("admin", "127.0.0.1"), ("admin", "203.0.113.9")
+            server.FAILED_LOGINS[here] = (server.LOGIN_MAX_FAILS, server.time.time() + 60, server.time.time())
             self.assertEqual(self.request("/api/login", {"name": "admin", "password": "test"})[0], 429)
-            # Other names are not affected, and a right password clears the count.
-            server.FAILED_LOGINS["admin"] = (2, 0)
+            # A stranger's guesses from another address don't lock you out of your own name.
+            server.FAILED_LOGINS[here] = (2, 0, server.time.time())
+            server.FAILED_LOGINS[elsewhere] = (server.LOGIN_MAX_FAILS, server.time.time() + 60, server.time.time())
             self.log_in()
-            self.assertNotIn("admin", server.FAILED_LOGINS)
+            self.assertNotIn(here, server.FAILED_LOGINS)   # a right password clears the count
+            self.assertIn(elsewhere, server.FAILED_LOGINS)
+            # Cleaning up after a flood of made-up names forgets only old counts, never a running one.
+            server.FAILED_LOGINS.clear()
+            old = server.time.time() - server.LOGIN_FORGET_SECONDS - 1
+            server.FAILED_LOGINS.update({(f"made-up{i}", "x"): (1, 0, old) for i in range(1001)})
+            server.FAILED_LOGINS[here] = (3, 0, server.time.time())
+            server.forget_old_fails(server.time.time())
+            self.assertEqual(list(server.FAILED_LOGINS), [here])
         finally:
             server.LOGIN_DELAY_SECONDS = old_delay
             server.FAILED_LOGINS.clear()
@@ -416,6 +444,19 @@ class TestServer(unittest.TestCase):
         self.assertEqual(e.exception.code, 400)
         e.exception.close()
         self.assertEqual(self.request("/api/quests/" + "9" * 30 + "/check", {})[0], 404)
+        # Only JSON itself, not a type that merely mentions it; a charset is fine.
+        for kind, status in (("text/plain; application/json", 415), ("Application/JSON; charset=utf-8", 200)):
+            req = urllib.request.Request(self.url + "/api/news/seen", data=b"{}",
+                                         headers={"Content-Type": kind, "Cookie": self.cookie})
+            try:
+                with urllib.request.urlopen(req) as r:
+                    self.assertEqual(r.status, status, kind)
+            except urllib.error.HTTPError as e:
+                with e:
+                    self.assertEqual(e.code, status, kind)
+
+    def test_session_key_is_private(self):
+        self.assertEqual((Path(FOLDER) / "session_key").stat().st_mode & 0o777, 0o600)
 
     def test_9_logging(self):
         type(self).cookie = None

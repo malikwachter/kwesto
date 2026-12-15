@@ -19,9 +19,21 @@ import sessions  # noqa: E402
 class TestAccounts(unittest.TestCase):
     def setUp(self):
         self.db = database.connect(":memory:")
+        accounts.FAILED_PASSWORDS.clear()   # in memory: every test starts without wrong passwords
 
     def tearDown(self):
         self.db.close()
+
+    def test_asking_the_password_again_locks_after_too_many_wrong_ones(self):
+        """Like the login: with a stolen cookie the password can't be guessed as fast as scrypt runs."""
+        uid = accounts.create(self.db, "Anna", "secret123")
+        for _ in range(accounts.MAX_FAILS):
+            self.assertEqual(self.error(accounts.require_password, uid, "wrong", 1000), "error.wrong_old_password")
+        # Locked: the right password doesn't help either, otherwise guessing would just go on.
+        self.assertEqual(self.error(accounts.require_password, uid, "secret123", 1000), "error.too_many_logins")
+        later = 1000 + accounts.LOCK_SECONDS + 1
+        self.assertEqual(accounts.require_password(self.db, uid, "secret123", later)["id"], uid)
+        self.assertNotIn(uid, accounts.FAILED_PASSWORDS)   # the right one wipes the count
 
     def test_first_admin_only_once(self):
         self.assertEqual(accounts.ensure_first_admin(self.db, "test"), 1)   # id 1 gets the old game

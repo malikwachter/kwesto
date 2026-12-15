@@ -64,11 +64,13 @@ log = logging.getLogger("kwesto")
 STATIC = (Path(__file__).parent / "static").resolve()
 BODY_MAX = 100_000                 # biggest request the app sends (a quest with a long checklist) …
 BODY_MAX_IMPORT = 2 * backup.IMPORT_MAX_BYTES   # … except an imported file (sent as text, its quotes and line breaks get escaped)
-LOGIN_DELAY_SECONDS = 1.5          # wait after every wrong password
-LOGIN_MAX_FAILS = 5                # wrong passwords in a row for one name ...
-LOGIN_LOCK_SECONDS = 300           # ... then that name has to wait 5 minutes
-# name -> (wrong passwords in a row, locked until). Only in memory: a restart forgets it, which is fine.
-# Counted per name, not per address: behind a reverse proxy every request seems to come from the proxy.
+LOGIN_DELAY_SECONDS = 1.5          # wait after every wrong password (login, or asked again)
+LOGIN_MAX_FAILS = accounts.MAX_FAILS        # wrong passwords in a row for one name ...
+LOGIN_LOCK_SECONDS = accounts.LOCK_SECONDS  # ... then that name has to wait 5 minutes
+LOGIN_FORGET_SECONDS = 3600       # a count with no wrong password for an hour may be forgotten
+# (name, address) -> (wrong passwords in a row, locked until, last try). Only in memory: a restart
+# forgets it, which is fine. Per name AND address: a stranger can't lock you out of your own name.
+# Behind a reverse proxy the address is only right with KW_TRUST_PROXY=1 (see client_ip).
 FAILED_LOGINS = {}
 
 DATA.mkdir(parents=True, exist_ok=True)
@@ -92,8 +94,10 @@ accounts.ensure_first_admin(DB, PASSWORD)   # very first start: account "admin" 
 # Secret key for signing the login cookies. Created once and stored.
 _key_file = DATA / "session_key"
 if not _key_file.exists():
-    _key_file.write_text(secrets.token_hex(32))
-    _key_file.chmod(0o600)
+    # os.open with 0o600 creates it readable for the owner only from the first moment
+    # (write_text + chmod left it readable for others for a short while).
+    with os.fdopen(os.open(_key_file, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as f:
+        f.write(secrets.token_hex(32))
 KEY = _key_file.read_text().strip().encode()
 
 # Sent with every answer. The browser then only runs scripts from this server (a smuggled-in
@@ -132,15 +136,32 @@ def create_session(db, uid, agent):
     return f"{content}.{sign(content)}"
 
 
-def cookie_session(db, value, agent=""):
-    """The session (a row of the table) from a valid cookie, otherwise None."""
+def cookie_parts(value):
+    """(account id, session key) from a cookie whose signature fits and that hasn't run out, otherwise
+    None. Needs no database (so no LOCK): the server checks it before reading a big request."""
     try:
         uid, key, expires, signature = value.split(".")
         if hmac.compare_digest(signature, sign(f"{uid}.{key}.{expires}")) and int(expires) > time.time():
-            return sessions.find(db, int(uid), key, agent)
+            return int(uid), key
     except (ValueError, AttributeError, TypeError):   # TypeError: compare_digest refuses characters like "ä"
         pass
     return None
+
+
+def cookie_session(db, value, agent=""):
+    """The session (a row of the table) from a valid cookie, otherwise None."""
+    parts = cookie_parts(value)
+    return sessions.find(db, *parts, agent) if parts else None
+
+
+def forget_old_fails(now):
+    """Many made-up names fill FAILED_LOGINS. Past 1000 entries, those that are not locked and had no
+    wrong password for LOGIN_FORGET_SECONDS go. A running count stays, even if it is not locked yet:
+    otherwise a flood of names would reset it and the guessing could go on. Call it inside the LOCK."""
+    if len(FAILED_LOGINS) > 1000:
+        for old in [w for w, (_, until, last) in FAILED_LOGINS.items()
+                    if until < now and last < now - LOGIN_FORGET_SECONDS]:
+            del FAILED_LOGINS[old]
 
 
 # Which session the request that is running right now came with. Most API functions don't need it,
@@ -328,7 +349,11 @@ def api_accounts(db, uid, now, data, g):
     return {"accounts": accounts.overview(db, accounts.get(db, uid)["timezone"])}
 
 
+# An admin's changes to accounts ask for the admin's own password ("admin_password"), like the
+# player's own risky actions do: with a stolen admin cookie alone nobody can make themselves an
+# admin account, reset the admin's password or delete accounts.
 def api_account_new(db, uid, now, data, g):
+    accounts.require_password(db, uid, data.get("admin_password"))
     new_id = accounts.create(db, data.get("name"), data.get("password"), data.get("role", "user"))
     game.settle(db, new_id, now)   # creates the hero right away
     log.info("account created: %r (%s) by %r", name_of(db, new_id), accounts.get(db, new_id)["role"], name_of(db, uid))
@@ -336,18 +361,21 @@ def api_account_new(db, uid, now, data, g):
 
 
 def api_account_role(db, uid, now, data, g):
+    accounts.require_password(db, uid, data.get("admin_password"))
     accounts.set_role(db, int(g[0]), data.get("role"))
     log.info("role changed: %r is now %s, by %r", name_of(db, int(g[0])), accounts.get(db, int(g[0]))["role"],
              name_of(db, uid))
 
 
 def api_account_password(db, uid, now, data, g):
+    accounts.require_password(db, uid, data.get("admin_password"))
     keep = this_request.session if int(g[0]) == uid else None   # the admin's own account: keep this device logged in
     accounts.set_password(db, int(g[0]), data.get("password"), keep_session=keep)
     log.info("password reset: %r by %r", name_of(db, int(g[0])), name_of(db, uid))
 
 
 def api_account_delete(db, uid, now, data, g):
+    accounts.require_password(db, uid, data.get("admin_password"))
     name = name_of(db, int(g[0]))   # before deleting, afterwards it is gone
     accounts.delete(db, int(g[0]))
     log.warning("account deleted: %r by %r", name, name_of(db, uid))
@@ -585,13 +613,18 @@ class Handler(BaseHTTPRequestHandler):
         data = json.loads(self.rfile.read(length), parse_constant=reject_constant)
         return data if isinstance(data, dict) else {}
 
-    def session(self):
-        """This device's session (sessions.py), or None. Call it inside the LOCK (it reads the database)."""
+    def cookie_value(self):
+        """The login cookie as the browser sent it, or None."""
         for part in (self.headers.get("Cookie") or "").split(";"):
             name, _, value = part.strip().partition("=")
             if name == "kw_session":
-                return cookie_session(DB, value, self.headers.get("User-Agent"))
+                return value
         return None
+
+    def session(self):
+        """This device's session (sessions.py), or None. Call it inside the LOCK (it reads the database)."""
+        value = self.cookie_value()
+        return cookie_session(DB, value, self.headers.get("User-Agent")) if value is not None else None
 
     def logged_in(self):
         """The logged-in account, or None. Call it inside the LOCK."""
@@ -628,6 +661,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.file(path)
             self.error(405, "error.method_not_allowed")
         except game.GameError as e:
+            if e.key == "error.wrong_old_password":   # asked again (accounts.require_password): slow down guessing,
+                time.sleep(LOGIN_DELAY_SECONDS)       # here, outside the lock, so others don't wait
             self.error(400, e.key, **e.params)
         except (ValueError, KeyError, TypeError, json.JSONDecodeError) as e:
             # Details into the log, not to the outside (they could show how the server is built).
@@ -638,7 +673,9 @@ class Handler(BaseHTTPRequestHandler):
             self.error(500, "error.internal")
 
     def api(self, method, path):
-        if method == "POST" and "application/json" not in (self.headers.get("Content-Type") or ""):
+        # The media type exactly ("text/plain; application/json" is not JSON), a charset after ";" is fine.
+        media_type = (self.headers.get("Content-Type") or "").split(";")[0].strip().lower()
+        if method == "POST" and media_type != "application/json":
             return self.error(415, "error.json_only")   # also protects against foreign forms
         if method == "POST" and self.foreign_origin():
             log.warning("foreign page refused: origin=%r path=%r ip=%s",
@@ -666,7 +703,13 @@ class Handler(BaseHTTPRequestHandler):
                 continue
             # Read the request body before taking the lock: a phone with a weak signal may take
             # a while to send it, and nobody else should have to wait for that.
-            limit = BODY_MAX_IMPORT if path.startswith("/api/import") else BODY_MAX
+            limit = BODY_MAX
+            if path.startswith("/api/import"):
+                # Up to 10 MB: only for a cookie with a fitting signature (checked without the database),
+                # so a visitor without login can't make the server hold many big requests at once.
+                if not cookie_parts(self.cookie_value()):
+                    return self.error(401, "error.login_required")
+                limit = BODY_MAX_IMPORT
             data = self.read_json(limit) if method == "POST" else {}
             with database_turn():
                 # Fresh for every request: a thread might serve more than one, and a value left over
@@ -710,36 +753,44 @@ class Handler(BaseHTTPRequestHandler):
 
     def login(self):
         """The wait after a wrong password slows down one guesser. Many guesses sent at the same
-        time would not wait for each other, so after LOGIN_MAX_FAILS the name itself is locked for a while.
-        While locked, no password is checked at all, the right one neither: otherwise guessing could just go on."""
+        time would not wait for each other, so after LOGIN_MAX_FAILS the name is locked for a while
+        (for that address only, see FAILED_LOGINS).
+        While locked, no password is checked at all, the right one neither: otherwise guessing could just go on.
+        scrypt (the slow part, on purpose) runs outside the LOCK: a flood of made-up logins must not
+        hold up everyone else's requests. So guesses really run at the same time now; that is why each
+        one is counted BEFORE it is checked (and the count wiped when it was right): otherwise many
+        guesses sent at once could all slip through before the first one is counted."""
         data = self.read_json()
         name = str(data.get("name") or "").strip().lower()   # "Admin" and "admin" count together
-        now = time.time()
-        with database_turn():
-            fails, locked_until = FAILED_LOGINS.get(name, (0, 0))
+        ip, shown = self.client_ip(), name[:60]
+        who, now = (name, ip), time.time()
+        with database_turn():   # quick: memory and one read, no scrypt
+            fails, locked_until, _ = FAILED_LOGINS.get(who, (0, 0, 0))
             locked = locked_until > now
-            uid = None if locked else accounts.log_in(DB, data.get("name"), data.get("password"))
-            session = uid and create_session(DB, uid, self.headers.get("User-Agent"))
-            ip, shown = self.client_ip(), name[:60]
-            if session:
-                FAILED_LOGINS.pop(name, None)
-                log.info("login: %r ip=%s", shown, ip)
-            elif locked:
-                log.warning("login refused, name is locked: %r ip=%s", shown, ip)
-            else:
+            if not locked:
                 fails += 1
-                FAILED_LOGINS[name] = (fails, now + LOGIN_LOCK_SECONDS if fails >= LOGIN_MAX_FAILS else 0)
-                log.warning("login failed: %r ip=%s (%d in a row)", shown, ip, fails)
-                if fails == LOGIN_MAX_FAILS:
-                    log.warning("login locked for %d min: %r", LOGIN_LOCK_SECONDS // 60, shown)
-                if len(FAILED_LOGINS) > 1000:   # many made-up names: forget those that are not locked
-                    for old in [n for n, (_, until) in FAILED_LOGINS.items() if until < now]:
-                        del FAILED_LOGINS[old]
+                FAILED_LOGINS[who] = (fails, now + LOGIN_LOCK_SECONDS if fails >= LOGIN_MAX_FAILS else 0, now)
+                forget_old_fails(now)
+                account = accounts.find(DB, data.get("name"))
+        if locked:
+            log.warning("login refused, name is locked: %r ip=%s", shown, ip)
+            return self.error(429, "error.too_many_logins", minutes=LOGIN_LOCK_SECONDS // 60)
+        uid = accounts.check_login(account, data.get("password"))   # scrypt: others may work meanwhile
+        session = None
+        if uid:
+            with database_turn():
+                now_stored = accounts.get(DB, uid)
+                # Same password as when it was checked (not reset meanwhile, account not deleted)
+                if now_stored and now_stored["password"] == account["password"]:
+                    session = create_session(DB, uid, self.headers.get("User-Agent"))
+                    FAILED_LOGINS.pop(who, None)
         if session:
+            log.info("login: %r ip=%s", shown, ip)
             return self.respond(200, {"ok": True},
                                 headers={"Set-Cookie": self.cookie(session, sessions.lifetime())})
-        if locked:
-            return self.error(429, "error.too_many_logins", minutes=LOGIN_LOCK_SECONDS // 60)
+        log.warning("login failed: %r ip=%s (%d in a row)", shown, ip, fails)
+        if fails == LOGIN_MAX_FAILS:
+            log.warning("login locked for %d min: %r ip=%s", LOGIN_LOCK_SECONDS // 60, shown, ip)
         time.sleep(LOGIN_DELAY_SECONDS)   # outside the lock, so others don't wait
         self.error(401, "error.wrong_password")
 
