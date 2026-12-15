@@ -57,6 +57,15 @@ The browser looks the key up in `app/static/i18n.js`, so a new item, boss or mes
 | `Containerfile`, `deploy/` | container image, Quadlet and compose file | deployment |
 | `.github/workflows/` | tests on every push, release on every version tag | CI and releases |
 
+## Android app
+
+The Android app shows this page in a WebView and talks to it in two ways (in a browser neither exists):
+
+- Before the page's scripts run, the app puts `globalThis.kwestoApp` into it: `{ version, news, changes }`, each entry `{ version, text: { en, de } }`, newest first. `app.js` shows `news` in the same "New in …" popup as the server's (one popup for both) and the app's version with its history in ⚙.
+- `KwestoApp.postMessage()` sends `app-news-seen` to the app when the popup with its news was closed. The app also listens for the page's own login, color scheme and file export.
+
+The app sends its WebView's User-Agent plus `KwestoAndroid/<version>`; `sessions.py` names such a login "Kwesto App · Android".
+
 ## Security and log
 
 - Every answer carries a Content-Security-Policy (only scripts from this server, no embedding in foreign pages). Game data is sent with `Cache-Control: no-store`.

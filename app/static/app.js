@@ -905,10 +905,11 @@ function releaseNotes(text) {
 
 let newsOpen = false;   // the popup shows "New in …": closing it marks the news as seen
 
+// An entry with "app" is one of the Android app's versions (see "Android app" below).
 function showChanges(title, list, news = false) {
   $("#changes-title").textContent = title;
   $("#changes-body").innerHTML = list.map((e) => `
-    <h3 class="release">v${esc(e.version)} <span class="muted">${e.date ? fmtDate(e.date) : ""}</span></h3>
+    <h3 class="release">${e.app ? esc(t("version.app")) + " " : ""}v${esc(e.version)} <span class="muted">${e.date ? fmtDate(e.date) : ""}</span></h3>
     <div class="note-text">${releaseNotes(e.text)}</div>`).join("");
   newsOpen = news;
   showSheet($("#changes-dialog"));   // a long text: on a phone it gets the whole space between the bars
@@ -916,17 +917,26 @@ function showChanges(title, list, news = false) {
 }
 
 // Once after an update: the versions this account has not seen yet (all of them, if several were skipped).
+// The Android app's news go into the same popup, below the server's: one popup, not two.
 function showNews() {
   const news = S.account.news;
-  if (!news.length || newsOpen || $("#changes-dialog").open) return;
-  showChanges(t("version.news", { version: news[0].version }), news, true);
+  if ((!news.length && !appNews.length) || newsOpen || $("#changes-dialog").open) return;
+  const title = news.length ? t("version.news", { version: news[0].version })
+    : t("version.app_news", { version: appNews[0].version });
+  showChanges(title, [...news, ...appEntries(appNews)], true);
 }
 
 $("#changes-dialog").addEventListener("close", () => {
   if (!newsOpen) return;
   newsOpen = false;
-  S.account.news = [];   // no second popup before the next load, even if the request is slow
-  api("/api/news/seen", {}).catch((e) => toast(e.message, "error"));
+  if (S.account.news.length) {
+    S.account.news = [];   // no second popup before the next load, even if the request is slow
+    api("/api/news/seen", {}).catch((e) => toast(e.message, "error"));
+  }
+  if (appNews.length) {
+    appNews = [];
+    tellApp({ type: "app-news-seen" });   // the app remembers it, not the account: it's this phone's app
+  }
 });
 
 async function openChanges() {
@@ -942,7 +952,31 @@ function drawVersion() {
   const v = S.account.version;
   const legal = legalShown.length ? `<p class="version">${legalLinks()}</p>` : "";
   return (v === "dev" ? `<p class="muted version">${versionName(v)}</p>`
-    : `<p class="version"><button class="link" data-action="changes">${esc(versionName(v))}</button></p>`) + legal;
+    : `<p class="version"><button class="link" data-action="changes">${esc(versionName(v))}</button></p>`)
+    + drawAppVersion() + legal;
+}
+
+// ------------------------------------------------------------------ Android app
+// Inside the Kwesto Android app, the app puts globalThis.kwestoApp into the page before this script
+// runs: { version: "0.2.0", news: [...], changes: [...] }, each entry { version, text: { en, de } },
+// newest first. "news" are the app's versions this phone hasn't seen yet. The app listens on
+// KwestoApp (only for this server's own page); in a browser both are missing and nothing happens.
+const APP = globalThis.kwestoApp && typeof globalThis.kwestoApp === "object" ? globalThis.kwestoApp : null;
+let appNews = Array.isArray(APP?.news) ? APP.news : [];
+
+function tellApp(message) {
+  try { globalThis.KwestoApp?.postMessage(JSON.stringify(message)); } catch { /* old app: nothing to tell */ }
+}
+
+// The app's entries in the shape showChanges() wants, in the page's language (English if missing).
+const appEntries = (list) => list.map((e) => ({ version: e.version, text: e.text?.[LANG] || e.text?.en || "", app: true }));
+
+function drawAppVersion() {
+  if (!APP) return "";
+  const name = esc(`${t("version.app")} v${APP.version}`);
+  return Array.isArray(APP.changes) && APP.changes.length
+    ? `<p class="version"><button class="link" data-action="app-changes">${name}</button></p>`
+    : `<p class="muted version">${name}</p>`;
 }
 
 // ------------------------------------------------------------------ Imprint and privacy notice (legal.py)
@@ -2024,6 +2058,7 @@ document.addEventListener("click", async (e) => {
     case "archive-open": await openArchivedProject(id); break;
     case "close-archive": $("#archive-dialog").close(); break;
     case "changes": openChanges(); break;
+    case "app-changes": showChanges(t("version.app_title"), appEntries(APP.changes)); break;
     case "legal": openLegal(el.dataset.kind); break;
     case "md": mdTool(questForm.note, el.dataset.md); break;
     case "item-check": await run(`/api/checklist/${id}/check`); drawChecklist(); break;
