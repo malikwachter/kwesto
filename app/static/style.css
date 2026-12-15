@@ -560,6 +560,19 @@ dialog .card { display: grid; gap: .8rem; margin: 0; }
 /* Quest form: title on the left, the quest's id for Home Assistant small on the right */
 .form-head { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
 .badge.quest-id { background: transparent; color: inherit; flex-shrink: 0; }
+/* New project from a course: one row per lesson (tick, title, stars, length, link). Long courses scroll inside. */
+#course-fields .row { margin-top: .4rem; }
+.lessons { list-style: none; padding: 0; margin: .5rem 0; display: grid; gap: .4rem; max-height: 55vh; overflow-y: auto; }
+.lesson {
+  display: grid; grid-template-columns: auto 1fr; gap: .3rem .6rem; align-items: center;
+  padding: .4rem; border: 2px solid var(--border); background: var(--panel-light);
+}
+.lesson .lesson-title { padding: .35rem .5rem; }
+.lesson-meta { grid-column: 2; display: flex; gap: .6rem; align-items: center; }
+.lesson-meta select { width: auto; padding: .2rem .4rem; }
+.lesson-meta a { text-decoration: none; }
+.lesson.off { opacity: .5; }
+#course-paste textarea { margin: .4rem 0; resize: vertical; }
 #password-form { margin-top: 1rem; }
 /* A small red card inside a card: here something can't be undone (deleting the own account). */
 .danger-zone {

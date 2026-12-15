@@ -42,6 +42,7 @@ from urllib.parse import urlsplit
 import accounts
 import backup
 import changes
+import courses
 import db as database
 import game
 import legal
@@ -460,6 +461,38 @@ def api_import(db, uid, now, data, g):
     return {"messages": messages}
 
 
+def api_course_preview(db, uid, now, data, g):
+    """Fetches a course page and lists its lessons. Changes nothing (like /api/import/check)."""
+    found = courses.preview(data.get("url"))
+    for lesson in found["lessons"]:
+        lesson["weight"] = courses.weight_for(lesson["minutes"])
+    log.info("course preview by %r: %s lessons from %r (%s)", name_of(db, uid), len(found["lessons"]),
+             found["url"], found["method"])
+    return found
+
+
+def api_course_create(db, uid, now, data, g):
+    """Creates a project with one task per lesson, from the list the player kept in the preview.
+    Everything is checked first, so a bad lesson stops it before anything exists."""
+    lessons = data.get("lessons")
+    if not isinstance(lessons, list) or not 1 <= len(lessons) <= courses.LESSONS_MAX:
+        raise game.GameError("error.course_no_lessons")
+    tasks = []
+    for lesson in lessons:
+        if not isinstance(lesson, dict):
+            raise game.GameError("error.invalid_input")
+        url = lesson.get("url")
+        tasks.append((game.clean_title(lesson.get("title")), game.clean_weight(lesson.get("weight", 1)),
+                      url if isinstance(url, str) and url.startswith(("http://", "https://")) else None))
+    # The course page goes into the project's note, unless the player wrote one
+    note = data.get("note") or (data.get("url") if isinstance(data.get("url"), str) else None)
+    project_id = game.add_quest(db, uid, now, data.get("title"), "project", data.get("weight", 2),
+                                due=data.get("due"), milestones=data.get("milestones"), note=note)
+    for title, weight, url in tasks:
+        game.add_quest(db, uid, now, title, "todo", weight, project_id=project_id, note=url)
+    return {"id": project_id, "tasks": len(tasks)}
+
+
 def api_ha_status(db, uid, now, data, g):
     return game.ha_status(db, uid, now)
 
@@ -501,6 +534,8 @@ ROUTES = [
     ("POST", r"/api/export", api_export, "app"),
     ("POST", r"/api/import/check", api_import_check, "app"),
     ("POST", r"/api/import", api_import, "app"),
+    ("POST", r"/api/course/preview", api_course_preview, "app"),
+    ("POST", r"/api/course/create", api_course_create, "app"),
     ("POST", r"/api/dev/enable", api_dev_enable, "tester"),
     ("POST", r"/api/dev/(\w+)", api_dev_tool, "tester"),
     ("GET", r"/api/state", api_state, "app"),

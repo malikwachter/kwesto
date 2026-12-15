@@ -1717,6 +1717,7 @@ function openQuestForm(q, habit = null, project = null, work = null) {
   }
   formItems = q ? q.checklist.map(({ id, text }) => ({ id, text })) : [];
   $("#checklist-new").value = "";
+  clearCourse();
   drawChecklistEdit();
   updateForm();
   // The hourglass only for a project with a deadline and one in the bag; the server checks the rest.
@@ -1770,6 +1771,7 @@ function updateForm() {
   $("#due-field").hidden = daily || habit || taskMode || intoProject;
   $("#deadline-hint").hidden = !(project && editId);   // only when there is a deadline to move
   $("#milestones-field").hidden = !project;
+  $("#course-fields").hidden = !project || !!editId || copyMode;   // only a new project gets lessons
   $("#habit-fields").hidden = !habit || !!editId || copyMode;
   // Good habits have a weekly goal (days), bad ones a weekly limit (free taps): one field, two meanings
   const bad = f.bad.value === "1";
@@ -1854,6 +1856,12 @@ async function saveQuest() {
   };
   if (editId && !$("#move-field").hidden) values.project_id = Number(f.move.value) || null;
   if (editId && project && f.hourglass.checked) values.hourglass = true;
+  const lessons = !editId && project && !$("#course-fields").hidden ? chosenLessons() : [];
+  if (lessons.length) {   // a project with one task per lesson, all at once (server.api_course_create)
+    const r = await run("/api/course/create", { ...values, url: course.url, lessons });
+    if (r) { toast(t("course.created", { n: r.tasks })); dialog.close(); f.title.value = ""; f.due.value = ""; clearCourse(); }
+    return !!r;
+  }
   const r = editId
     ? await run(`/api/quests/${editId}/edit`, values)
     : await run("/api/quests", { ...values, kind: f.kind.value, start: daily ? startValue() : null,
@@ -1861,6 +1869,101 @@ async function saveQuest() {
   if (r) { dialog.close(); f.title.value = ""; f.due.value = ""; }
   return !!r;
 }
+
+// ------------------------------------------------------------------ Project from a course
+// In the form of a new project: the server fetches the course page and lists its lessons
+// (courses.py), the player picks and renames them here, and saving makes one task per lesson.
+// Stars come suggested by the lesson's length; without one the project's stars count.
+// When the page shows no lessons, a pasted list (one lesson per line) does the same.
+let course = null;   // { url, lessons: [{ title, url, minutes, weight, on }] } or null
+const chosenLessons = () => (course?.lessons || []).filter((l) => l.on)
+  .map(({ title, url, weight }) => ({ title, url, weight }));
+
+function clearCourse() {
+  course = null;
+  questForm.course_url.value = "";
+  questForm.course_text.value = "";
+  $("#course-paste").hidden = true;
+  $("#course-status").textContent = "";
+  drawCourse();
+}
+
+async function loadCourse() {
+  const field = questForm.course_url;
+  if (!field.value.trim() || !field.reportValidity()) return field.focus();
+  $("#course-status").textContent = t("course.loading");
+  try {
+    const found = await api("/api/course/preview", { url: field.value.trim() });
+    const stars = Number(questForm.weight.value);
+    course = { url: found.url, lessons: found.lessons.map((l) => ({ ...l, weight: l.weight ?? stars, on: true })) };
+    if (!questForm.title.value.trim()) questForm.title.value = found.title;
+    $("#course-paste").hidden = true;
+    drawCourse();
+  } catch (err) {   // nothing found or not reachable: offer the list to paste instead
+    course = null;
+    drawCourse();
+    $("#course-status").textContent = err.message;
+    $("#course-paste").hidden = false;
+  }
+}
+
+// One lesson per line. "1. Title", "- Title" and a link in the line are understood.
+function pasteCourse() {
+  const stars = Number(questForm.weight.value);
+  const lessons = questForm.course_text.value.split("\n").map((line) => {
+    const url = (/https?:\/\/[^\s<>"']+/.exec(line) || [null])[0];
+    const title = line.replace(url || "", "").replace(/^\s*(?:[-*•]|\d{1,3}[.):])\s*/, "").trim().slice(0, 100);
+    return { title, url, minutes: null, weight: stars, on: true };
+  }).filter((l) => l.title).slice(0, 100);   // 100 = courses.LESSONS_MAX
+  if (!lessons.length) return questForm.course_text.focus();
+  course = { url: questForm.course_url.value.trim() || null, lessons };
+  $("#course-paste").hidden = true;
+  drawCourse();
+}
+
+function courseStatus() {
+  if (course) $("#course-status").textContent = t("course.found", { chosen: chosenLessons().length, n: course.lessons.length });
+}
+
+// Inputs via value/textContent-safe esc(): lesson titles come from someone else's page.
+function drawCourse() {
+  const box = $("#course-lessons");
+  if (!course) { box.innerHTML = ""; return; }
+  const weights = (w) => [1, 2, 3].map((n) => `<option value="${n}" ${n === w ? "selected" : ""}>${"★".repeat(n)}</option>`).join("");
+  box.innerHTML = `
+    <div class="row course-tools">
+      <button type="button" class="btn small grey" data-action="course-all" data-on="1">${t("course.all")}</button>
+      <button type="button" class="btn small grey" data-action="course-all" data-on="">${t("course.none")}</button>
+      <button type="button" class="btn small grey" data-action="course-clear">${t("course.clear")}</button>
+    </div>
+    <ol class="lessons">${course.lessons.map((l, i) => `
+      <li class="lesson ${l.on ? "" : "off"}">
+        <input type="checkbox" data-lesson="${i}" data-field="on" ${l.on ? "checked" : ""} aria-label="${esc(l.title)}">
+        <input class="lesson-title" data-lesson="${i}" data-field="title" value="${esc(l.title)}" maxlength="100">
+        <span class="lesson-meta">
+          <select data-lesson="${i}" data-field="weight" aria-label="${t("course.stars")}">${weights(l.weight)}</select>
+          ${l.minutes ? `<span class="muted">${t("course.minutes", { n: l.minutes })}</span>` : ""}
+          ${l.url ? `<a href="${esc(l.url)}" target="_blank" rel="noopener noreferrer" title="${esc(l.url)}">🔗</a>` : ""}
+        </span>
+      </li>`).join("")}
+    </ol>`;
+  courseStatus();
+}
+
+// Typing a title, ticking a lesson or changing its stars: keep it in `course`, no redraw (the cursor stays).
+$("#course-lessons").addEventListener("input", (e) => {
+  const i = e.target.dataset.lesson;
+  if (i === undefined || !course) return;
+  const lesson = course.lessons[Number(i)];
+  const field = e.target.dataset.field;
+  lesson[field] = field === "on" ? e.target.checked : field === "weight" ? Number(e.target.value) : e.target.value;
+  if (field === "on") e.target.closest(".lesson").classList.toggle("off", !lesson.on);
+  courseStatus();
+});
+// Enter in the address field loads the lessons instead of creating the project
+questForm.course_url.addEventListener("keydown", (e) => {
+  if (e.key === "Enter") { e.preventDefault(); loadCourse(); }
+});
 
 // ------------------------------------------------------------------ Forms in shop and chronicle
 // The drafts' saves (see DRAFTS) return true when the server took them: "save all" goes on only then.
@@ -2028,6 +2131,10 @@ document.addEventListener("click", async (e) => {
     case "md": mdTool(questForm.note, el.dataset.md); break;
     case "item-check": await run(`/api/checklist/${id}/check`); drawChecklist(); break;
     case "checklist-add": addFormItem(); break;
+    case "course-load": await loadCourse(); break;
+    case "course-paste": pasteCourse(); break;
+    case "course-clear": clearCourse(); break;
+    case "course-all": course.lessons.forEach((l) => (l.on = !!el.dataset.on)); drawCourse(); break;
     case "checklist-remove": formItems.splice(Number(id), 1); drawChecklistEdit(); break;
     case "duplicate-quest": {   // unsaved changes ask first: save them (and copy them), or copy what is saved
       const q = byId(S.quests, editId);
