@@ -181,6 +181,9 @@ class TestBackup(unittest.TestCase):
         content["tables"].setdefault("bosses", []).append({
             "id": 999, "key": next(iter(BOSSES)), "strength": 1, "hp_max": 10, "hp": 0,
             "start_day": "2026-12-20", "end_day": "2026-12-21", "status": "defeated"})
+        content["tables"]["bosses"].append({   # beaten today, the import day: counted from today on
+            "id": 998, "key": next(iter(BOSSES)), "strength": 1, "hp_max": 10, "hp": 0,
+            "start_day": "2026-12-08", "end_day": "2026-12-14", "status": "defeated"})
         content["account"] = {"test_account": 0, "time_offset": 600}
         self.import_(json.dumps(content))
         account = accounts.get(self.db, self.anna)
