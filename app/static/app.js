@@ -440,7 +440,8 @@ function raidBoss(p) {
 }
 
 // A project as a card with its progress. In the list a tap opens its view, in its view the edit form
-// (there the raid boss takes the place of the progress bar).
+// (there the raid boss takes the place of the progress bar; a server older than the page sends no
+// `raid`, then the plain bar stays).
 function projectCard(p, action) {
   const parts = [t("project.tasks", p.tasks)];
   parts.push(p.deadline ? dueText(p, p.deadline) : t("project.no_deadline"));
@@ -451,7 +452,7 @@ function projectCard(p, action) {
   const classes = ["quest", "project", "stacked", p.done && "done", p.overdue && "overdue", p.due_is_today && "due-today"].filter(Boolean).join(" ");
   return `<div class="${classes}" data-action="${action}" data-id="${p.id}">
     <div class="title">${esc(p.title)}</div>
-    ${action === "edit" ? raidBoss(p) : bar(p.tasks.done, p.tasks.total || 1, "", `${p.tasks.done}/${p.tasks.total}`)}
+    ${action === "edit" && p.raid ? raidBoss(p) : bar(p.tasks.done, p.tasks.total || 1, "", `${p.tasks.done}/${p.tasks.total}`)}
     <div class="note-line">
       <div class="meta">${stars(p.weight)} ${parts.map((x) => `<span>${esc(x)}</span>`).join(" · ")}</div>
       ${noteButton(p)}
