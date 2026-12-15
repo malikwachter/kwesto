@@ -64,9 +64,9 @@ log = logging.getLogger("kwesto")
 STATIC = (Path(__file__).parent / "static").resolve()
 BODY_MAX = 100_000                 # biggest request the app sends (a quest with a long checklist) …
 BODY_MAX_IMPORT = 2 * backup.IMPORT_MAX_BYTES   # … except an imported file (sent as text, its quotes and line breaks get escaped)
-LOGIN_DELAY_SECONDS = 1.5          # wait after every wrong password
-LOGIN_MAX_FAILS = 5                # wrong passwords in a row for one name ...
-LOGIN_LOCK_SECONDS = 300           # ... then that name has to wait 5 minutes
+LOGIN_DELAY_SECONDS = 1.5          # wait after every wrong password (login, or asked again)
+LOGIN_MAX_FAILS = accounts.MAX_FAILS        # wrong passwords in a row for one name ...
+LOGIN_LOCK_SECONDS = accounts.LOCK_SECONDS  # ... then that name has to wait 5 minutes
 # name -> (wrong passwords in a row, locked until). Only in memory: a restart forgets it, which is fine.
 # Counted per name, not per address: behind a reverse proxy every request seems to come from the proxy.
 FAILED_LOGINS = {}
@@ -628,6 +628,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.file(path)
             self.error(405, "error.method_not_allowed")
         except game.GameError as e:
+            if e.key == "error.wrong_old_password":   # asked again (accounts.require_password): slow down guessing,
+                time.sleep(LOGIN_DELAY_SECONDS)       # here, outside the lock, so others don't wait
             self.error(400, e.key, **e.params)
         except (ValueError, KeyError, TypeError, json.JSONDecodeError) as e:
             # Details into the log, not to the outside (they could show how the server is built).

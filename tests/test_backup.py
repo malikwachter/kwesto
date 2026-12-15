@@ -20,6 +20,7 @@ MONDAY = datetime(2026, 12, 7, 8, 0)
 class TestBackup(unittest.TestCase):
     def setUp(self):
         game.rng.seed(1)
+        accounts.FAILED_PASSWORDS.clear()   # wrong passwords of earlier tests must not lock this one
         self.db = database.connect(":memory:")
         self.anna = accounts.create(self.db, "Anna", "secret123")
         self.ben = accounts.create(self.db, "Ben", "secret456")

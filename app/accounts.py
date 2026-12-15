@@ -14,6 +14,7 @@ import json
 import hmac
 import re
 import secrets
+import time
 import zoneinfo
 from datetime import datetime, timedelta
 
@@ -32,6 +33,8 @@ NAME_PATTERN = r"[A-Za-z0-9_.-]{1,30}"    # only plain letters: "аdmin" with a 
 PASSWORD_MIN = 8
 PASSWORD_MAX = 256                        # long passphrases are welcome, endless ones are not
 SCRYPT = {"n": 2**14, "r": 8, "p": 1}     # how much work one hash costs: slows down guessing
+MAX_FAILS = 5                             # wrong passwords in a row (login, or asked again) ...
+LOCK_SECONDS = 300                        # ... then 5 minutes without any password check
 HA_TOKEN_BYTES = 32                       # random bytes in a Home Assistant token: far too many to guess
 HA_TOKEN_PREFIX = "kw_"                   # makes the token recognisable (in HA's config, in a leak scanner)
 # Display settings: name -> allowed values, the first one is the default. They change nothing in the game,
@@ -173,12 +176,28 @@ def set_password(db, uid, password, keep_session=None):
     db.commit()   # both together: never a new password with the old logins still alive
 
 
-def require_password(db, uid, password):
-    """For actions that need the password once more (new password, HA token, deleting, importing),
-    so someone at an unlocked phone or with a stolen cookie can't do them. Returns the account."""
+# account id -> (wrong passwords in a row, locked until) for require_password. Only in memory,
+# like the login's counters (server.py): a restart forgets it, which is fine.
+FAILED_PASSWORDS = {}
+
+
+def require_password(db, uid, password, when=None):
+    """For actions that need the password once more (new password, HA token, deleting, importing,
+    an admin's changes to accounts), so someone at an unlocked phone or with a stolen cookie can't
+    do them. Returns the account. Like the login, MAX_FAILS wrong passwords lock it for a while:
+    otherwise a stolen cookie could guess the password as fast as scrypt runs. While locked the
+    right password doesn't help either, so guessing can't just go on. (The server waits a moment
+    after every wrong one, see server.py.)"""
     account = get_or_fail(db, uid)
+    when = time.time() if when is None else when
+    fails, locked_until = FAILED_PASSWORDS.get(uid, (0, 0))
+    if locked_until > when:
+        raise GameError("error.too_many_logins", minutes=LOCK_SECONDS // 60)
     if not password_ok(str(password or ""), account["password"]):
+        fails += 1
+        FAILED_PASSWORDS[uid] = (fails, when + LOCK_SECONDS if fails >= MAX_FAILS else 0)
         raise GameError("error.wrong_old_password")
+    FAILED_PASSWORDS.pop(uid, None)
     return account
 
 
