@@ -85,6 +85,7 @@ class TestBackup(unittest.TestCase):
         game.settle(self.db, self.ben, self.now)
         messages = self.import_(self.export(), uid=self.ben, password="secret456")
         self.assertIn(game.msg("msg.imported_ranked"), messages)
+        self.assertIn(game.msg("msg.imported_other_account"), messages)   # the preview couldn't tell
         self.assertFalse(accounts.get(self.db, self.ben)["test_account"])
         self.assertEqual(accounts.get(self.db, self.ben)["ranked_from"], "2026-12-08")
         anna, ben = self.quests(self.anna), self.quests(self.ben)
@@ -150,10 +151,13 @@ class TestBackup(unittest.TestCase):
         self.assertFalse(backup.read(self.db, self.ben, self.now, KEY, other_server)[1]["trusted"])
 
     def test_origin_tells_the_cases_apart(self):
-        def where(text, uid=None):
-            return backup.read(self.db, uid or self.anna, self.now, KEY, text)[1]["origin"]
+        def where(text, uid=None, others=True):
+            return backup.read(self.db, uid or self.anna, self.now, KEY, text, others)[1]["origin"]
         own = self.export()
         self.assertEqual(where(own), "own")
+        # The preview (no password) doesn't try every other account: one HMAC over the file each.
+        self.assertEqual(where(own, self.ben, others=False), "this_server")
+        self.assertEqual(where(own, others=False), "own")
         self.assertEqual(where(own, self.ben), "other_account")
         self.assertEqual(where(own.replace('"gold": ', '"gold": 9')), "edited")
         self.assertEqual(where(self.export(key=b"another server")), "other_server")

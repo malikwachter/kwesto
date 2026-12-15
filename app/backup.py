@@ -80,11 +80,14 @@ def server_id(key):
     return hmac.new(key, b"kwesto server", hashlib.sha256).hexdigest()[:16]
 
 
-def origin(db, uid, key, content, sent):
+def origin(db, uid, key, content, sent, others=True):
     """Where the file comes from, for the message before importing:
     own (signature fits this account), other_account (fits another account of this server,
     deleted ones too), edited (from this server, but no signature fits), other_server,
-    unknown (an older file without server mark: edited or foreign can't be told apart)."""
+    unknown (an older file without server mark: edited or foreign can't be told apart).
+    others=False skips trying every other account (one HMAC over the whole file each): the preview
+    has no password and no lock-out, so it must stay cheap. It says this_server instead of
+    other_account/edited; the real import (with password) tells them apart."""
     if not isinstance(sent, str) or not sent.isascii():   # compare_digest refuses other characters
         sent = ""
     text = json.dumps(content, sort_keys=True, separators=(",", ":"))   # the form signature() uses
@@ -96,6 +99,8 @@ def origin(db, uid, key, content, sent):
     mark = content.get("server")
     if mark is not None and mark != server_id(key):
         return "other_server"
+    if not others:
+        return "this_server" if mark is not None else "unknown"
     last = accounts.last_account_id(db)
     if any(fits(i) for i in range(1, last + 1) if i != uid):   # a few hundred HMACs at most: quick
         return "other_account"
@@ -151,9 +156,9 @@ def settings_of(db, account):
 # ---------------------------------------------------------------------------
 # Import
 # ---------------------------------------------------------------------------
-def read(db, uid, now, key, text):
+def read(db, uid, now, key, text, others=False):
     """Reads and checks a file. Returns (content, facts): facts are what the player sees before
-    importing (date, kind, signature fits, unknown things)."""
+    importing (date, kind, signature fits, unknown things). others: see origin()."""
     if not isinstance(text, str) or len(text) > IMPORT_MAX_BYTES:
         raise game.GameError("error.import_bad_file")
     try:
@@ -172,7 +177,7 @@ def read(db, uid, now, key, text):
     if (game.today_of(db, uid, now) - day).days > IMPORT_MAX_AGE_DAYS:
         raise game.GameError("error.import_too_old_backup", days=IMPORT_MAX_AGE_DAYS)
     sent = content.pop("signature", None)
-    where = origin(db, uid, key, content, sent)
+    where = origin(db, uid, key, content, sent, others)
     facts = {
         "day": content["day"],
         "settings": isinstance(content.get("settings"), dict),
@@ -223,10 +228,12 @@ def import_file(db, uid, now, key, text, password):
     """Replaces the account's whole game with the file's. Asks for the password: a stolen cookie
     must not be enough to wipe a game. Returns messages for the app."""
     account = accounts.require_password(db, uid, password)
-    content, facts = read(db, uid, now, key, text)
+    content, facts = read(db, uid, now, key, text, others=True)
     trial_run(db, uid, now, content, facts, account)
     test, moved = replace_game(db, uid, now, content, facts, account)
     messages = [game.msg("msg.imported")]
+    if facts["origin"] == "other_account":   # the preview couldn't tell (see origin)
+        messages.append(game.msg("msg.imported_other_account"))
     if test and not account["test_account"]:
         messages.append(game.msg("msg.imported_test"))
     if moved:
