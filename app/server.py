@@ -46,6 +46,7 @@ import changes
 import db as database
 import game
 import legal
+import qr
 import rhythm
 import sessions
 
@@ -184,7 +185,14 @@ def signup_wait(ip, now):
 # Which session the request that is running right now came with. Most API functions don't need it,
 # only those about logins ("this device"). Every request runs in its own thread; threading.local
 # gives each thread its own value, so two requests can never mix them up.
+# Also the server's address as the browser named it (only for the label in the authenticator app).
 this_request = threading.local()
+
+
+def shown_host(host):
+    """The Host header without the port, if it looks like an address, else "" (it is only a label)."""
+    host = (host or "").rsplit(":", 1)[0] if (host or "").count(":") == 1 else (host or "")
+    return host if re.fullmatch(r"[A-Za-z0-9.\-\[\]:]{1,100}", host) else ""
 
 
 # ---------------------------------------------------------------------------
@@ -421,6 +429,37 @@ def api_legal_save(db, uid, now, data, g):
     log.info("imprint/privacy changed by %r, now shown: %s", name_of(db, uid), legal.shown(db) or "none")
 
 
+def api_totp_setup(db, uid, now, data, g):
+    """Step 1 of the two-factor setup: a new secret, as text and as QR code for the authenticator app."""
+    result = accounts.totp_setup(db, uid, data.get("password"), this_request.host)
+    return result | {"qr": qr.encode(result["uri"])}
+
+
+def api_totp_enable(db, uid, now, data, g):
+    """Step 2: the first code from the app. Returns the recovery codes, shown only this once."""
+    codes = accounts.totp_enable(db, uid, data.get("code"))
+    log.info("two-factor login switched on: %r", name_of(db, uid))
+    return {"recovery": codes}
+
+
+def api_totp_recovery(db, uid, now, data, g):
+    codes = accounts.totp_new_recovery(db, uid, data.get("password"))
+    log.info("new recovery codes: %r", name_of(db, uid))
+    return {"recovery": codes}
+
+
+def api_totp_disable(db, uid, now, data, g):
+    accounts.totp_disable(db, uid, data.get("password"))
+    log.info("two-factor login switched off: %r", name_of(db, uid))
+
+
+def api_account_totp_off(db, uid, now, data, g):
+    """An admin switches off someone's two-factor login (phone and recovery codes lost)."""
+    accounts.require_password(db, uid, data.get("admin_password"))
+    accounts.totp_disable(db, int(g[0]), check=False)
+    log.warning("two-factor login switched off: %r by %r", name_of(db, int(g[0])), name_of(db, uid))
+
+
 def api_password(db, uid, now, data, g):
     """Change your own password. All other devices are logged out, this one stays."""
     accounts.change_own_password(db, uid, data.get("old"), data.get("new"), this_request.session)
@@ -515,6 +554,11 @@ ROUTES = [
     ("POST", r"/api/accounts/(\d{1,18})/role", api_account_role, "admin"),
     ("POST", r"/api/accounts/(\d{1,18})/password", api_account_password, "admin"),
     ("POST", r"/api/accounts/(\d{1,18})/delete", api_account_delete, "admin"),
+    ("POST", r"/api/accounts/(\d{1,18})/totp/delete", api_account_totp_off, "admin"),
+    ("POST", r"/api/totp/setup", api_totp_setup, "app"),
+    ("POST", r"/api/totp/enable", api_totp_enable, "app"),
+    ("POST", r"/api/totp/recovery", api_totp_recovery, "app"),
+    ("POST", r"/api/totp/delete", api_totp_disable, "app"),
     ("POST", r"/api/password", api_password, "app"),
     ("POST", r"/api/account/delete", api_delete_own_account, "app"),
     ("GET", r"/api/sessions", api_sessions, "app"),
@@ -740,6 +784,7 @@ class Handler(BaseHTTPRequestHandler):
                 # Fresh for every request: a thread might serve more than one, and a value left over
                 # from the last one must never count as "this device".
                 this_request.session = None
+                this_request.host = shown_host(self.headers.get("Host"))
                 if who == "public":   # no account, no game: nothing to settle
                     return self.respond(200, {"ok": True, **(function(DB, None, None, data, match.groups()) or {})})
                 # Whose game is it? For the app: the account from the cookie. For HA: see ha_account().
@@ -801,23 +846,36 @@ class Handler(BaseHTTPRequestHandler):
             log.warning("login refused, name is locked: %r ip=%s", shown, ip)
             return self.error(429, "error.too_many_logins", minutes=LOGIN_LOCK_SECONDS // 60)
         uid = accounts.check_login(account, data.get("password"))   # scrypt: others may work meanwhile
-        session = None
+        session = second = None
         if uid:
             with database_turn():
                 now_stored = accounts.get(DB, uid)
                 # Same password as when it was checked (not reset meanwhile, account not deleted)
                 if now_stored and now_stored["password"] == account["password"]:
-                    session = create_session(DB, uid, self.headers.get("User-Agent"))
-                    FAILED_LOGINS.pop(who, None)
+                    # With two-factor login the code comes along, in the same request as the password.
+                    # Until it is right the try stays counted: guessing codes locks the name like
+                    # guessing passwords (the page sends the password again with the code).
+                    second = accounts.second_factor(DB, now_stored, data.get("code"))
+                    if second in ("ok", "recovery"):
+                        session = create_session(DB, uid, self.headers.get("User-Agent"))
+                        FAILED_LOGINS.pop(who, None)
+                        left = accounts.recovery_left(accounts.get(DB, uid))
         if session:
-            log.info("login: %r ip=%s", shown, ip)
-            return self.respond(200, {"ok": True},
+            log.info("login%s: %r ip=%s", " with a recovery code" if second == "recovery" else "", shown, ip)
+            extra = {"recovery_left": left} if second == "recovery" else {}
+            return self.respond(200, {"ok": True, **extra},
                                 headers={"Set-Cookie": self.cookie(session, sessions.lifetime())})
-        log.warning("login failed: %r ip=%s (%d in a row)", shown, ip, fails)
+        if second == "missing":   # right password: the page asks for the code now (no wait, nothing wrong yet)
+            log.info("login needs the code: %r ip=%s", shown, ip)
+            return self.error(401, "error.code_required")
+        if second == "wrong":
+            log.warning("login failed, wrong code: %r ip=%s (%d in a row)", shown, ip, fails)
+        else:
+            log.warning("login failed: %r ip=%s (%d in a row)", shown, ip, fails)
         if fails == LOGIN_MAX_FAILS:
             log.warning("login locked for %d min: %r ip=%s", LOGIN_LOCK_SECONDS // 60, shown, ip)
         time.sleep(LOGIN_DELAY_SECONDS)   # outside the lock, so others don't wait
-        self.error(401, "error.wrong_password")
+        self.error(401, "error.wrong_code" if second == "wrong" else "error.wrong_password")
 
     def signup(self):
         """Open sign-up (if the admin switched it on): a new account with role "user", logged in

@@ -204,7 +204,7 @@ class TestServer(unittest.TestCase):
         self.assertEqual(state["account"], {"name": "anna", "role": "user", "language": None, "test_account": False,
                                             "on_leaderboard": True, "ha_token": False, "ha_token_used": None,
                                             "day_change_hour": 4, "timezone": "", "battle_deadline_hour": 12,
-                                            "prefs": None, "custom_css": "", "clock_next": None,
+                                            "prefs": None, "custom_css": "", "clock_next": None, "totp": False, "totp_recovery_left": 0,
                                         "version": server.changes.CURRENT, "news": [], "ha_linked": False})
         self.assertIsNone(state["dev"])
         status, body, _ = self.request("/api/dev/enable", {})
@@ -352,6 +352,81 @@ class TestServer(unittest.TestCase):
             account = server.accounts.find(server.DB, name)
             if account:
                 self.request(f"/api/accounts/{account['id']}/delete", ADMIN)
+
+    def test_9_two_factor_login(self):
+        totp = server.accounts.totp
+        server.FAILED_LOGINS.clear()
+        self.log_in()
+        self.request("/api/accounts", {"name": "twofa", "password": "secret123", "role": "user", **ADMIN})
+        self.log_in("twofa", "secret123")
+        # Setup: password, then the secret (text, link, QR rows), then the first code switches it on.
+        self.assertEqual(self.request("/api/totp/setup", {"password": "wrong"})[0], 400)
+        status, body, _ = self.request("/api/totp/setup", {"password": "secret123"})
+        setup = json.loads(body)
+        self.assertEqual(status, 200)
+        self.assertTrue(setup["uri"].startswith("otpauth://totp/Kwesto%3Atwofa%40127.0.0.1?secret=" + setup["secret"]))
+        self.assertEqual(len(setup["qr"]), len(setup["qr"][0]))   # square
+        self.assertFalse(json.loads(self.request("/api/state")[1])["account"]["totp"])   # not yet on
+        self.assertEqual(json.loads(self.request("/api/totp/enable", {"code": "000000x"})[1])["error"], "error.wrong_code")
+        now = server.time.time()
+        status, body, _ = self.request("/api/totp/enable", {"code": totp.code_at(setup["secret"], int(now // 30))})
+        codes = json.loads(body)["recovery"]
+        self.assertEqual(len(codes), totp.RECOVERY_COUNT)
+        account = json.loads(self.request("/api/state")[1])["account"]
+        self.assertEqual((account["totp"], account["totp_recovery_left"]), (True, 10))
+
+        def login(**extra):
+            type(self).cookie = None
+            status, body, headers = self.request("/api/login", {"name": "twofa", "password": "secret123", **extra})
+            return status, json.loads(body), headers
+
+        # The password alone: no cookie, the page asks for the code.
+        status, body, headers = login()
+        self.assertEqual((status, body["error"]), (401, "error.code_required"))
+        self.assertIsNone(headers["Set-Cookie"])
+        self.assertEqual(login(password="wrong")[1]["error"], "error.wrong_password")   # the code doesn't help guessing
+        self.assertEqual(login(code="123")[1]["error"], "error.wrong_code")
+        # The next step's code works once; the same code a second time does not.
+        next_code = totp.code_at(setup["secret"], int(server.time.time() // 30) + 1)
+        status, body, headers = login(code=next_code[:3] + " " + next_code[3:])
+        self.assertEqual(status, 200)
+        self.assertIn("kw_session=", headers["Set-Cookie"])
+        self.assertEqual(login(code=next_code)[1]["error"], "error.wrong_code")
+        # A recovery code works once too, and says how many are left.
+        server.FAILED_LOGINS.clear()
+        status, body, _ = login(code=codes[0].upper())
+        self.assertEqual((status, body["recovery_left"]), (200, 9))
+        self.assertEqual(login(code=codes[0])[1]["error"], "error.wrong_code")
+        # Wrong codes count like wrong passwords: the name locks.
+        for _ in range(server.LOGIN_MAX_FAILS):
+            login(code="999999")
+        self.assertEqual(login(code=codes[1])[0], 429)
+        server.FAILED_LOGINS.clear()
+
+        # Logged in: new recovery codes, then off (both with the password).
+        status, _, headers = login(code=codes[1])
+        type(self).cookie = headers["Set-Cookie"].split(";")[0]
+        self.assertEqual(json.loads(self.request("/api/totp/setup", {"password": "secret123"})[1])["error"],
+                         "error.totp_on_already")
+        new_codes = json.loads(self.request("/api/totp/recovery", {"password": "secret123"})[1])["recovery"]
+        self.assertEqual(len(set(new_codes) & set(codes)), 0)
+        self.assertEqual(self.request("/api/totp/delete", {"password": "wrong"})[0], 400)
+        self.assertEqual(self.request("/api/totp/delete", {"password": "secret123"})[0], 200)
+        self.assertEqual(login()[0], 200)   # the password alone again
+
+        # An admin can switch it off for someone who lost phone and codes.
+        type(self).cookie = login()[2]["Set-Cookie"].split(";")[0]
+        secret = json.loads(self.request("/api/totp/setup", {"password": "secret123"})[1])["secret"]
+        self.request("/api/totp/enable", {"code": totp.code_at(secret, int(server.time.time() // 30))})
+        self.log_in()
+        uid = server.accounts.find(server.DB, "twofa")["id"]
+        listed = {a["name"]: a for a in json.loads(self.request("/api/accounts")[1])["accounts"]}
+        self.assertEqual(listed["twofa"]["totp"], 1)
+        self.assertEqual(self.request(f"/api/accounts/{uid}/totp/delete", {})[0], 400)   # needs the admin's password
+        self.assertEqual(self.request(f"/api/accounts/{uid}/totp/delete", ADMIN)[0], 200)
+        self.assertEqual(login()[0], 200)
+        self.log_in()
+        self.request(f"/api/accounts/{uid}/delete", ADMIN)
 
     def test_8_wrong_login_and_forged_cookie(self):
         type(self).cookie = None

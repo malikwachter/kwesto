@@ -864,3 +864,9 @@ code { background: var(--night); padding: 0 .25em; color: var(--gold); }
   align-items: stretch; text-align: center; font-size: .7rem; color: var(--muted); }
 .bars.weekdays div i { flex: none; height: calc(var(--h) * .7); }   /* room for the labels below */
 .bars.weekdays b { color: var(--text); font-weight: 400; margin-top: .2rem; }
+
+/* ⚙ two-factor login: QR code to scan (always black on white, whatever the theme: scanners need contrast),
+   the key to type and the recovery codes in a fixed-width font */
+.qr { display: block; width: min(240px, 100%); height: auto; margin: .6rem 0; border: 3px solid var(--ink); }
+.totp-secret, .recovery-codes { font-family: ui-monospace, monospace; letter-spacing: .05em; user-select: all; }
+.recovery-codes { columns: 2; margin: .6rem 0; padding: .6rem; border: 2px dashed currentColor; white-space: pre; }

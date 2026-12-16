@@ -27,6 +27,7 @@ and the page loads nothing from other servers (no fonts, no analytics, no ads).
 | Settings: language, time zone, day change, display settings, own CSS, the last version whose news the player has seen | the app itself, the same on every device | until the account is deleted |
 | Logins, one per device: a rough device name guessed from the browser ("Firefox · Linux", the player may rename it), when it was made and last active, and a hash of the cookie's key. Not the full browser string, not the IP address | the list of logged-in devices in ⚙, logging out one device | until logout, 90 days, a new password or the account is deleted |
 | Home Assistant token, only as a hash, and when it was last used | if the player made one in ⚙ | until it is deleted |
+| Two-factor login: the secret shared with the player's authenticator app, the time step of the last code used, the recovery codes only as hashes | if the player switched it on in ⚙ | until it is switched off or the account is deleted |
 | Name, level, streaks, bosses and projects defeated, completion rate on the leaderboard, visible to the other accounts on this server | the leaderboard; each player can hide in ⚙ | while shown |
 
 A player can delete their own account in ⚙; the game is deleted with it and the database overwrites

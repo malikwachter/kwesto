@@ -15,6 +15,7 @@ Runs as an installable web app (PWA) on phone and desktop.
 - An evening battle: every missed quest is a hit from the boss, items and a pet help you
 - Statistics, logbooks and a leaderboard for several accounts; a chronicle with an archive of everything done
 - Accounts made by the admin, or open sign-up: switched on in ⚙, anyone who reaches the server creates their own
+- Optional two-factor login with any authenticator app (6-digit code, QR code to scan, recovery codes)
 - German and English, seven color schemes, your own CSS
 - Export and import of your game, optional [Home Assistant](docs/home-assistant.md) connection
 - Small and simple: Python standard library and SQLite, no other dependencies

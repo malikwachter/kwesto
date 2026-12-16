@@ -23,6 +23,7 @@ from db import delete_game
 import game
 from game import GameError
 import sessions
+import totp
 
 # ---------------------------------------------------------------------------
 # Tuning knobs
@@ -230,6 +231,99 @@ def require_password(db, uid, password, when=None):
     return account
 
 
+# ---------------------------------------------------------------------------
+# Two-factor login (6-digit code from an authenticator app, see totp.py)
+# ---------------------------------------------------------------------------
+# Optional for every account. Set up in ⚙: password, then scan the QR code, then type the first code
+# (only then is it switched on: a mistyped secret can't lock anybody out). An admin can switch it off
+# for an account whose phone and recovery codes are both gone.
+def totp_setup(db, uid, password, host=""):
+    """A new secret, waiting for its first code (totp_enable). Returns what the page shows."""
+    account = require_password(db, uid, password)
+    if account["totp_secret"]:
+        raise GameError("error.totp_on_already")
+    secret = totp.new_secret()
+    db.execute("UPDATE accounts SET totp_pending = ? WHERE id = ?", (secret, uid))
+    db.commit()
+    return {"secret": secret, "uri": totp.uri(secret, account["name"], host)}
+
+
+def totp_enable(db, uid, code, when=None):
+    """The first code from the app proves it has the secret: now the login asks for codes.
+    Returns the recovery codes, shown this once."""
+    account = get_or_fail(db, uid)
+    if not account["totp_pending"]:
+        raise GameError("error.totp_no_setup")
+    step = totp.matching_step(account["totp_pending"], totp.normalize(code), time.time() if when is None else when)
+    if step is None:
+        raise GameError("error.wrong_code")
+    codes = totp.new_recovery_codes()
+    db.execute("""UPDATE accounts SET totp_secret = totp_pending, totp_pending = NULL, totp_step = ?,
+                  totp_recovery = ? WHERE id = ?""", (step, json.dumps([totp.recovery_hash(c) for c in codes]), uid))
+    db.commit()
+    return codes
+
+
+def totp_new_recovery(db, uid, password):
+    """New recovery codes; the old ones stop working (e.g. after the paper with them got lost)."""
+    account = require_password(db, uid, password)
+    if not account["totp_secret"]:
+        raise GameError("error.totp_off")
+    codes = totp.new_recovery_codes()
+    db.execute("UPDATE accounts SET totp_recovery = ? WHERE id = ?",
+               (json.dumps([totp.recovery_hash(c) for c in codes]), uid))
+    db.commit()
+    return codes
+
+
+def totp_disable(db, uid, password=None, check=True):
+    """Switch the two-factor login off: by the player (with the password) or by an admin (check=False,
+    the admin's own password was asked for before)."""
+    if check:
+        require_password(db, uid, password)
+    else:
+        get_or_fail(db, uid)
+    db.execute("""UPDATE accounts SET totp_secret = NULL, totp_pending = NULL, totp_step = NULL,
+                  totp_recovery = NULL WHERE id = ?""", (uid,))
+    db.commit()
+
+
+def recovery_left(account):
+    return len(json.loads(account["totp_recovery"] or "[]"))
+
+
+def second_factor(db, account, code, when=None):
+    """The login's second step, after the right password. Returns
+    "ok"       no two-factor login, or the right 6-digit code
+    "recovery" a recovery code was used (it is gone now)
+    "missing"  a code is needed but none came: the page asks for it
+    "wrong"    neither a fitting code nor an unused recovery code
+    Call it inside the server's lock: the used step is written, so the same code can't log in twice."""
+    if not account["totp_secret"]:
+        return "ok"
+    if not isinstance(code, str) or not code.strip():
+        return "missing"
+    text = totp.normalize(code)
+    if not text:
+        return "wrong"
+    if totp.is_code(text):
+        step = totp.matching_step(account["totp_secret"], text, time.time() if when is None else when,
+                                  account["totp_step"])
+        if step is None:
+            return "wrong"
+        db.execute("UPDATE accounts SET totp_step = ? WHERE id = ?", (step, account["id"]))
+        db.commit()
+        return "ok"
+    hashes = json.loads(account["totp_recovery"] or "[]")
+    digest = totp.recovery_hash(text)
+    if digest not in hashes:
+        return "wrong"
+    hashes.remove(digest)
+    db.execute("UPDATE accounts SET totp_recovery = ? WHERE id = ?", (json.dumps(hashes), account["id"]))
+    db.commit()
+    return "recovery"
+
+
 def log_out_others(db, uid, password, this_session):
     """"Log out all other devices": with the password, so someone with a stolen cookie can't
     throw the owner out of all their devices. Returns how many were logged out."""
@@ -326,7 +420,8 @@ def all_ids(db):
 def overview(db, zone=None):
     """The list for the admin. Without password hashes, of course. "Last active" in the admin's
     time zone (`zone`): to the admin, 20:00 should mean 20:00 on their own clock."""
-    rows = db.execute("SELECT id, name, role, test_account, last_active FROM accounts ORDER BY name")
+    rows = db.execute("""SELECT id, name, role, test_account, last_active, totp_secret IS NOT NULL AS totp
+                         FROM accounts ORDER BY name""")
     return [dict(r) | {"last_active": sessions.shown(r["last_active"], zone)} for r in rows]
 
 
@@ -338,6 +433,7 @@ def view(account):
             "day_change_hour": account["day_change_hour"], "timezone": account["timezone"],
             "battle_deadline_hour": account["battle_deadline_hour"], "prefs": prefs(account),
             "custom_css": account["custom_css"] or "",
+            "totp": bool(account["totp_secret"]), "totp_recovery_left": recovery_left(account),
             "clock_next": json.loads(account["clock_next"]) if account["clock_next"] else None,
             "version": changes.CURRENT, "news": changes.unseen(account["news_seen"])}
 

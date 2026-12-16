@@ -1258,7 +1258,7 @@ function drawSettings() {
         <p class="muted">${t("settings.password_logout_hint")}</p>
         <button class="btn">${t("save")}</button>
       </form>
-    </div>`, drawSessions(), drawBackup())}
+    </div>`, drawTotp(), drawSessions(), drawBackup())}
     ${group("extras", drawOwnCss(), drawHaToken())}
     ${admin ? group("admin", drawDev(), S.account.role === "admin" ? drawAccounts() + drawLegal() : "") : ""}
     <div class="wide">${drawVersion()}</div>`;
@@ -1511,6 +1511,67 @@ function drawHaToken() {
     </div>`;
 }
 
+// Two-factor login (server: totp.py): off → password → QR code and first code → on, with recovery
+// codes shown once. totpSetup/totpCodes live outside S, so a redraw after any click keeps them.
+let totpSetup = null;   // { secret, uri, qr } while setting up
+let totpCodes = null;   // recovery codes right after they were made
+
+// A QR code as SVG, from the server's rows of "1" (dark) and "0" (light), with the quiet zone around it.
+function qrSvg(rows) {
+  const size = rows.length;
+  let path = "";
+  rows.forEach((row, y) => [...row].forEach((c, x) => { if (c === "1") path += `M${x} ${y}h1v1h-1z`; }));
+  return `<svg class="qr" viewBox="-4 -4 ${size + 8} ${size + 8}" shape-rendering="crispEdges" role="img"
+      aria-label="${t("settings.totp_qr")}"><rect x="-4" y="-4" width="${size + 8}" height="${size + 8}" fill="#fff"/>
+      <path d="${path}" fill="#000"/></svg>`;
+}
+
+function drawTotp() {
+  const a = S.account;
+  let body;
+  if (totpCodes) {
+    body = `
+      <p>${t("settings.totp_codes_hint")}</p>
+      <pre class="recovery-codes">${totpCodes.map(esc).join("\n")}</pre>
+      <div class="dev-tools">
+        <button type="button" class="btn small grey" data-action="totp-copy">${t("settings.totp_copy")}</button>
+        <button type="button" class="btn small" data-action="totp-codes-done">${t("settings.totp_codes_done")}</button>
+      </div>`;
+  } else if (a.totp) {
+    body = `
+      <p>✅ ${t("settings.totp_is_on")} <span class="muted">${t("settings.totp_left", { count: a.totp_recovery_left })}</span></p>
+      <form id="totp-form">
+        <input name="password" type="password" placeholder="${t("settings.old_password")}" required maxlength="256" autocomplete="current-password">
+        <div class="dev-tools">
+          <button type="button" class="btn small grey" data-action="totp-recovery">${t("settings.totp_new_codes")}</button>
+          <button type="button" class="btn small red" data-action="totp-off">${t("settings.totp_off")}</button>
+        </div>
+      </form>`;
+  } else if (totpSetup) {
+    const grouped = totpSetup.secret.match(/.{1,4}/g).join(" ");
+    body = `
+      <p>${t("settings.totp_scan")}</p>
+      ${qrSvg(totpSetup.qr)}
+      <p class="muted">${t("settings.totp_manual")}<br><code class="totp-secret">${esc(grouped)}</code></p>
+      <p><a href="${esc(totpSetup.uri)}">${t("settings.totp_open_app")}</a></p>
+      <form id="totp-enable-form">
+        <input name="code" placeholder="${t("login.code")}" required maxlength="10" inputmode="numeric" autocomplete="one-time-code">
+        <div class="dev-tools">
+          <button class="btn">${t("settings.totp_enable")}</button>
+          <button type="button" class="btn grey" data-action="totp-cancel">${t("cancel")}</button>
+        </div>
+      </form>`;
+  } else {
+    body = `
+      <p class="muted">${t("settings.totp_hint")}</p>
+      <form id="totp-setup-form">
+        <input name="password" type="password" placeholder="${t("settings.old_password")}" required maxlength="256" autocomplete="current-password">
+        <button class="btn">${t("settings.totp_setup")}</button>
+      </form>`;
+  }
+  return `<div class="card" id="totp-card"><h2>${t("settings.totp")}</h2>${body}</div>`;
+}
+
 // Only for testers and admins. Before switching on: a warning and one button.
 // After: the tools. Each button sends its tool (and step) to /api/dev/<tool>; the server decides.
 function drawDev() {
@@ -1542,13 +1603,15 @@ function drawDev() {
 function accountRow(a) {
   const roles = ["user", "tester", "admin"].map((r) =>
     `<option value="${r}" ${r === a.role ? "selected" : ""}>${t("role." + r)}</option>`).join("");
-  const test = a.test_account ? `<span class="badge test">TEST</span>` : "";
+  const test = (a.test_account ? `<span class="badge test">TEST</span>` : "")
+    + (a.totp ? ` <span class="badge here" title="${t("settings.totp")}">2FA</span>` : "");
   const seen = a.last_active ? t("settings.account_seen", { when: `${fmtDate(a.last_active)} ${fmtTime(a.last_active)}` })
     : t("settings.account_never_seen");
   return `<div class="shop-row session">
       <span class="title">${esc(a.name)} ${test} <small class="muted">${esc(seen)}</small></span>
       <select data-role="${a.id}" aria-label="${t("settings.role")}">${roles}</select>
       <button class="btn small" data-action="account-password" data-id="${a.id}" title="${t("settings.reset_password")}">🔑</button>
+      ${a.totp ? `<button class="btn small grey" data-action="account-totp-off" data-id="${a.id}" title="${t("settings.totp_admin_off")}">🔓</button>` : ""}
       <button class="btn small red" data-action="account-delete" data-id="${a.id}" title="${t("settings.delete_account")}">🗑</button>
     </div>`;
 }
@@ -1582,6 +1645,7 @@ function showLogin() {
   $("#battle").hidden = true;
   $("#login").hidden = false;
   showSignup(false, false);
+  showCodeStep(false);
   $("#login-signup").hidden = !signupOpen;
   $("#login-legal").innerHTML = legalLinks();
   $("#signup-form .signup-legal").innerHTML = legalLinks();
@@ -1590,14 +1654,35 @@ function showLogin() {
   try { localStorage.removeItem(CSS_STORAGE); } catch { /* blocked: nothing kept anyway */ }
 }
 
+// With two-factor login the server answers the right password with "error.code_required": then the
+// code field shows, and the next try sends name, password and code together.
 $("#login-form").addEventListener("submit", async (e) => {
   e.preventDefault();
+  const form = e.target;
+  const asking = !$("#login-code").hidden;
   try {
-    await api("/api/login", { name: e.target.username.value, password: e.target.password.value });
-    e.target.reset();
+    const r = await api("/api/login", { name: form.username.value, password: form.password.value,
+      ...(asking ? { code: form.code.value } : {}) });
+    form.reset();
+    showCodeStep(false);
+    if (r.recovery_left !== undefined) toast(t("login.recovery_used", { count: r.recovery_left }));
     await load();
-  } catch (err) { toast(err.message, "error"); }
+  } catch (err) {
+    if (err.key === "error.code_required") return showCodeStep(true);
+    toast(err.message, "error");
+    if (asking) form.code.select();
+  }
 });
+
+function showCodeStep(on, recovery = false) {
+  const form = $("#login-form");
+  $("#login-code").hidden = !on;
+  form.code.required = on;
+  form.code.inputMode = recovery ? "text" : "numeric";
+  form.code.placeholder = t(recovery ? "login.recovery_code" : "login.code");
+  form.username.readOnly = form.password.readOnly = on;   // the code belongs to this name and password
+  if (on) { form.code.value = ""; form.code.focus(); }
+}
 
 // The login card or, with open sign-up, the card for a new account in its place.
 function showSignup(on, focus = true) {
@@ -1982,6 +2067,23 @@ document.addEventListener("submit", async (e) => {
       toast(t("settings.account_created"));
     }
   }
+  if (e.target.id === "totp-setup-form") {
+    e.preventDefault();
+    try {
+      totpSetup = await api("/api/totp/setup", { password: e.target.password.value });
+      draw();
+    } catch (err) { toast(err.message, "error"); }
+  }
+  if (e.target.id === "totp-enable-form") {
+    e.preventDefault();
+    const r = await run("/api/totp/enable", { code: e.target.code.value });
+    if (r) {
+      totpSetup = null;
+      totpCodes = r.recovery;
+      draw();
+      toast(t("settings.totp_on_now"));
+    }
+  }
   if (e.target.id === "ha-token-form") {
     e.preventDefault();
     const r = await run("/api/ha-token", { password: e.target.password.value });
@@ -2153,6 +2255,30 @@ document.addEventListener("click", async (e) => {
       if (confirm && await run(`/api/accounts/${id}/password`, { password, ...confirm })) toast(t("settings.password_changed"));
       break;
     }
+    case "account-totp-off": {
+      const confirm = await adminPassword(t("prompt.totp_admin_off", { name: byId(S.accounts, id).name }), "danger");
+      if (confirm && await run(`/api/accounts/${id}/totp/delete`, confirm)) toast(t("settings.totp_off_done"));
+      break;
+    }
+    case "totp-cancel": totpSetup = null; draw(); break;
+    case "totp-codes-done": totpCodes = null; draw(); break;
+    case "totp-copy":
+      try {
+        await navigator.clipboard.writeText(totpCodes.join("\n"));
+        toast(t("settings.totp_copied"));
+      } catch { toast(t("settings.totp_copy_failed"), "error"); }
+      break;
+    case "totp-recovery": case "totp-off": {
+      const form = $("#totp-form");
+      if (!form.reportValidity()) break;
+      const action = el.dataset.action;
+      if (action === "totp-off" && !(await ask(t("confirm.totp_off"), { level: "danger" }))) break;
+      const r = await run(action === "totp-off" ? "/api/totp/delete" : "/api/totp/recovery", { password: form.password.value });
+      if (r && r.recovery) { totpCodes = r.recovery; draw(); }
+      if (r && action === "totp-off") toast(t("settings.totp_off_done"));
+      break;
+    }
+    case "login-recovery": showCodeStep(true, true); break;
     case "account-delete": {   // one popup: the warning and the admin's password together
       const confirm = await adminPassword(t("confirm.delete_account", { name: byId(S.accounts, id).name }), "danger");
       if (confirm) await run(`/api/accounts/${id}/delete`, confirm);

@@ -35,7 +35,9 @@ The browser looks the key up in `app/static/i18n.js`, so a new item, boss or mes
 | `app/items.py` | all items, bosses, pets, drop chances | new items, bosses, values |
 | `app/game.py` | **all game rules**; tuning knobs at the top | difficulty, new mechanics |
 | `app/db.py` | database tables (SQLite), upgrades of older databases | new columns/tables |
-| `app/accounts.py` | accounts, roles, password hashes, settings | roles, account rules |
+| `app/accounts.py` | accounts, roles, password hashes, two-factor login, settings | roles, account rules |
+| `app/totp.py` | two-factor codes (TOTP, RFC 6238) and recovery codes: only the math | – |
+| `app/qr.py` | QR codes for the two-factor setup, standard library only (byte mode, level M, versions 1-20) | – |
 | `app/backup.py` | export and import of one account's game (signed file) | what a backup holds, file format |
 | `app/rhythm.py` | rhythm of dailies: cron-style or "every X days" from an anchor date | new kinds of rhythm |
 | `app/changes.py` | the running version and the release notes (from `app/changes.json`, made at release time), which ones a player hasn't seen | – |
@@ -62,7 +64,7 @@ The browser looks the key up in `app/static/i18n.js`, so a new item, boss or mes
 The Android app shows this page in a WebView and talks to it in two ways (in a browser neither exists):
 
 - Before the page's scripts run, the app puts `globalThis.kwestoApp` into it: `{ version, news, changes }`, each entry `{ version, text: { en, de } }`, newest first. `app.js` shows `news` in the same "New in …" popup as the server's (one popup for both) and the app's version with its history in ⚙.
-- The app's native login also offers a new account when `/api/logged-in` says `"signup": true` (it calls `/api/signup` like the page does).
+- The app's native login also offers a new account when `/api/logged-in` says `"signup": true` (it calls `/api/signup` like the page does), and asks for the two-factor code when `/api/login` answers `error.code_required`.
 - `KwestoApp.postMessage()` sends `app-news-seen` to the app when the popup with its news was closed. The app also listens for the page's own login, color scheme and file export.
 
 The app sends its WebView's User-Agent plus `KwestoAndroid/<version>`; `sessions.py` names such a login "Kwesto App · Android".
@@ -73,6 +75,7 @@ The app sends its WebView's User-Agent plus `KwestoAndroid/<version>`; `sessions
 - POST requests from a browser must come from the app itself (`Origin` = `Host`) and send exactly `Content-Type: application/json`.
 - Every API address needs a login, except the few marked `"public"` in `ROUTES` (imprint and privacy notice). Those may only be GET; `server.py` refuses to start otherwise, and `test_server.py` tries every address without a login.
 - Open sign-up is off until an admin switches it on in ⚙ (with the admin's own password; stored in the table `site`). `POST /api/signup` then creates a "user" account with the same rules as an admin's new account and logs it in. Every try counts per client address, at most 10 an hour (`SIGNUP_MAX`), so nobody fills the server with accounts or tests many names.
+- Two-factor login (optional per account, ⚙ → Account): the password and the 6-digit code go in the same `POST /api/login` (`"code"`). Right password without code: `401 error.code_required`, no cookie. A code works only once (the used time step is stored), the code before and after the current one are accepted too (a clock 30 s off). 10 recovery codes, stored as hashes, each works once. A wrong code counts like a wrong password, so guessing codes locks the name as well. An admin can switch it off for an account (lost phone), with the admin's own password.
 - After 5 wrong passwords in a row a name is locked for 5 minutes, counted per name **and** client address (so a stranger can't lock you out). Behind a reverse proxy set `KW_TRUST_PROXY=1`, otherwise every request seems to come from the proxy. The slow password hash runs outside the database lock, so a flood of logins doesn't stall the app.
 - Actions that ask for the password again (import, Home Assistant token, password change, deleting, logging out other devices, and an admin's changes to accounts) lock the same way, per account.
 - Big requests (an import, up to 10 MB) are only read after the login cookie's signature fits. Every other request is at most 100 KB.
