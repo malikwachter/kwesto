@@ -947,52 +947,94 @@ function drawShop() {
 
 // ------------------------------------------------------------------ Chronicle and archive
 // The archive has its own address (/api/archive): it grows with every done to-do, so it is only
-// fetched while this page is open. Notes and checklists come one at a time, when an entry is tapped.
-let AR = null;   // last archive from the server: {projects, todos}
+// fetched while this page is open, one page at a time ("load more" fetches the next one).
+// One list of all kinds, newest first, with a filter and a search (both done by the server, so
+// old entries are found too). Notes and checklists come one at a time, when a project is tapped.
+const ARCHIVE_SHOWS = ["all", "project", "todo", "deleted"];
+let AR = { show: "all", words: "", entries: null, next: null };   // entries null = not loaded yet
 
-async function loadArchive() {
+// more = true: the next page is added below; otherwise the list starts again (new filter or search).
+async function loadArchive(more = false) {
+  const { show, words } = AR;
+  const query = new URLSearchParams({ show });
+  if (words) query.set("q", words);
+  if (more && AR.next) query.set("before", AR.next);
   try {
-    AR = await api("/api/archive");
+    const page = await api("/api/archive?" + query);
+    if (AR.show !== show || AR.words !== words) return;   // a newer filter or search was asked meanwhile
+    AR.entries = more ? [...AR.entries, ...page.entries] : page.entries;
+    AR.next = page.next;
     drawChronicle();
   } catch (e) { toast(e.message, "error"); }
 }
 
 function drawChronicle() {
-  // Chronicle on the left, the archive stacked on the right (on a phone: one below the other).
+  // draw() runs after every action: keep what is being typed in the search field and its focus.
+  const field = $("#archive-q");
+  const typed = field ? field.value : AR.words;
+  const focused = field && document.activeElement === field;
+  // Chronicle on the left, the archive on the right (on a phone: one below the other).
   $("#page-chronicle").innerHTML = `
     <div class="card">
       <h2>${t("chronicle.title")}</h2>
       <ul class="chronicle">${S.events.map((e) => `<li><time>${fmtDate(e.time)} ${fmtTime(e.time)}</time>${esc(tm(e))}</li>`).join("")}</ul>
     </div>
-    <div class="stack">
-      ${archiveCard("archive.projects", AR?.projects)}
-      ${archiveCard("archive.todos", AR?.todos)}
+    <div class="card">
+      <h2>${t("archive.title")}</h2>
+      <form id="archive-search" class="archive-search" role="search">
+        <input id="archive-q" name="q" type="search" maxlength="100" autocomplete="off" placeholder="${t("search.placeholder")}" aria-label="${t("archive.search")}">
+        <button type="submit" class="btn small" title="${t("archive.search")}" aria-label="${t("archive.search")}">🔍</button>
+      </form>
+      <div class="review-pick">${ARCHIVE_SHOWS.map((s) =>
+        `<button type="button" class="${s === AR.show ? "active" : ""}" data-action="archive-show" data-id="${s}">${t("archive.show_" + s)}</button>`).join("")}</div>
+      ${archiveList()}
     </div>`;
+  const input = $("#archive-q");
+  input.value = typed;   // set here, not in the HTML: then no typed text can ever become HTML
+  if (focused) input.focus();
 }
 
-// One archive list. No card while it is empty (or not loaded yet).
-function archiveCard(title, entries) {
-  if (!entries?.length) return "";
-  return `<div class="card">
-      <h2>${t(title)} <span class="muted">${entries.length}</span></h2>
-      ${entries.map(archiveRow).join("")}
-    </div>`;
+// The entries, "nothing found" or "load more" below the last one.
+function archiveList() {
+  if (!AR.entries) return "";
+  if (!AR.entries.length) return `<p class="muted">${t(AR.words ? "search.nothing" : "archive.empty")}</p>`;
+  return AR.entries.map((q) => archiveRow(q)).join("")
+    + (AR.next ? `<button type="button" class="btn small grey archive-more" data-action="archive-more">${t("archive.more")}</button>` : "");
+}
+
+// A new filter or search: the list starts again at the newest entry.
+function archiveFilter(show, words) {
+  AR = { show, words, entries: AR.entries, next: null };
+  drawChronicle();
+  loadArchive();
 }
 
 // One entry: title and day, a small line below with everything worth knowing. Only a project is
-// a button (it opens its tasks); a to-do shows all it has right here.
-function archiveRow(q) {
-  const inner = `<span class="title">${q.kind === "project" ? "🏁 " : ""}${esc(q.title)}<br><small class="muted">${archiveDetails(q)}</small></span>
-      <span>${fmtDate(q.done_day)}</span>`;
+// a button (it opens its tasks); everything else shows all it has right here.
+// label = false: no kind in front (a project's tasks in its popup are all to-dos).
+function archiveRow(q, label = true) {
+  const day = q.kind === "project" || q.kind === "todo" ? fmtDate(q.done_day) : "🗑 " + fmtDate(q.deleted_day);
+  const inner = `<span class="title">${q.kind === "project" ? "🏁 " : ""}${esc(q.title)}<br><small class="muted">${archiveDetails(q, true, label)}</small></span>
+      <span>${day}</span>`;
   return q.kind === "project"
     ? `<button type="button" class="shop-row archive-row" data-action="archive-open" data-id="${q.id}">${inner}</button>`
     : `<div class="shop-row">${inner}</div>`;
 }
 
 // The small line. A project: what finishing it brought. A to-do: weight, created, deadline and
-// how many days before (or after) it, as the server counted them.
+// how many days before (or after) it, as the server counted them. A deleted daily or habit:
+// its rhythm or good/bad, weight, created, best streak and how often it was done or tapped.
 // count = false: no "tasks: n" (in the project's popup its tasks are listed right below).
-function archiveDetails(q, count = true) {
+function archiveDetails(q, count = true, label = true) {
+  if (q.kind === "daily" || q.kind === "habit") {
+    return [
+      q.kind === "daily" ? `${t("kind.daily")}: ${rhythmText(q.rhythm_parts)}` : t(q.bad ? "archive.bad_habit" : "kind.habit"),
+      "★".repeat(q.weight),
+      t("archive.created", { date: fmtDate(q.created_day) }),
+      q.best_streak ? `🏆 ${q.best_streak}${q.weeks ? " " + t("stats.weeks_unit") : ""}` : "",
+      t(q.kind === "daily" ? "archive.done_days" : "archive.taps", { n: q.count }),
+    ].filter(Boolean).join(" · ");
+  }
   const parts = q.kind === "project" ? [
     q.xp === null ? "" : t("archive.bonus", { xp: q.xp, gold: q.gold }),   // null: no chronicle entry
     q.crit ? `💥 ×${q.crit}` : "",
@@ -1000,6 +1042,7 @@ function archiveDetails(q, count = true) {
     t("archive.active_days", { n: q.active_days }),
     count ? t("archive.task_count", { n: q.tasks }) : "",
   ] : [
+    label ? t("kind.todo") : "",
     "★".repeat(q.weight),
     t("archive.created", { date: fmtDate(q.created_day) }),
     q.due ? t("archive.due", { date: fmtDate(q.due) }) : "",
@@ -1021,7 +1064,7 @@ async function openArchivedProject(id) {
     <p class="muted">${t("archive.done", { date: fmtDate(p.done_day) })} · ${archiveDetails(p, false)}</p>
     ${p.note ? `<div class="note-text">${markdown(p.note)}</div>` : ""}
     <h3>${t("archive.tasks")}</h3>
-    ${p.task_list.map(archiveRow).join("")}`;   // markdown() escapes every piece
+    ${p.task_list.map((q) => archiveRow(q, false)).join("")}`;   // markdown() escapes every piece
   $("#archive-dialog").showModal();
   $("#archive-body").scrollTop = 0;
 }
@@ -2311,7 +2354,16 @@ function saveLegal() {
   });
 }
 
+// The archive's search field emptied (also with its ✕): the whole archive again, without Enter.
+document.addEventListener("input", (e) => {
+  if (e.target.id === "archive-q" && !e.target.value && AR.words) archiveFilter(AR.show, "");
+});
+
 document.addEventListener("submit", async (e) => {
+  if (e.target.id === "archive-search") {   // the server searches, so only on Enter or 🔍, not per key
+    e.preventDefault();
+    archiveFilter(AR.show, e.target.q.value.trim());
+  }
   if (e.target.id === "reward-form") {
     e.preventDefault();
     await saveReward();
@@ -2461,6 +2513,8 @@ document.addEventListener("click", async (e) => {
     case "week": await openWeek(); break;
     case "close-week": $("#week-dialog").close(); break;
     case "archive-open": await openArchivedProject(id); break;
+    case "archive-show": archiveFilter(id, AR.words); break;
+    case "archive-more": await loadArchive(true); break;
     case "close-archive": $("#archive-dialog").close(); break;
     case "changes": openChanges(); break;
     case "signup-show": showSignup(true); break;

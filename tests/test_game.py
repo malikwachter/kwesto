@@ -1356,9 +1356,9 @@ class TestProjects(Basics):
         self.assertEqual([(c["title"], c["factor"]) for c in crit], [("Move", 1.47)])
         self.assertGreater(crit[0]["damage"], 0)
         # The archive takes it the day after, when it left the quest list
-        self.assertEqual(game.archive(self.db, UID, self.now)["projects"], [])
+        self.assertEqual(game.archive(self.db, UID, self.now, "project")["entries"], [])
         self.later(days=1)
-        self.assertEqual(game.archive(self.db, UID, self.now)["projects"], [
+        self.assertEqual(game.archive(self.db, UID, self.now, "project")["entries"], [
             {"id": pid, "kind": "project", "title": "Move", "weight": 2, "created_day": "2026-12-07",
              "done_day": "2026-12-09", "due": None, "note": False, "xp": 30, "gold": 12,
              "crit": 1.47, "late": 0, "active_days": 3, "tasks": 3}])
@@ -1371,21 +1371,100 @@ class TestProjects(Basics):
         _, (task,) = self.project(tasks=1)
         self.check(early), self.check(thrown), self.check(task)
         game.delete_quest(self.db, UID, self.now, thrown)
-        self.assertEqual(game.archive(self.db, UID, self.now)["todos"], [])   # still in the list today
+        self.assertEqual(game.archive(self.db, UID, self.now, "todo")["entries"], [])   # still in the list today
         self.later(days=1)
         self.check(late)   # one day after its due date
         self.later(days=1)
-        todos = game.archive(self.db, UID, self.now)["todos"]
+        todos = game.archive(self.db, UID, self.now, "todo")["entries"]
         self.assertEqual([(t["title"], t["weight"], t["early"]) for t in todos], [("Call", 1, -1), ("Taxes", 3, 3)])
 
-    def test_archive_shows_only_the_newest_entries_and_keeps_the_rest_saved(self):
+    def test_archive_pages_go_on_after_a_bookmark_even_when_new_entries_arrive(self):
         with mock.patch.object(game, "ARCHIVE_SIZE", 2):
             for i in range(3):
                 self.check(game.add_quest(self.db, UID, self.now, f"Done {i}", "todo"))
             self.later(days=1)
-            todos = game.archive(self.db, UID, self.now)["todos"]
-        self.assertEqual([t["title"] for t in todos], ["Done 2", "Done 1"])   # newest first, the oldest left out
-        self.assertEqual(self.db.execute("SELECT count(*) FROM quests WHERE done_day IS NOT NULL").fetchone()[0], 3)
+            first = game.archive(self.db, UID, self.now)
+            self.assertEqual([t["title"] for t in first["entries"]], ["Done 2", "Done 1"])   # newest first
+            self.assertIsNotNone(first["next"])
+            # Meanwhile something new lands in the archive: the next page still starts after "Done 1"
+            self.check(game.add_quest(self.db, UID, self.now, "Newer", "todo"))
+            self.later(days=1)
+            second = game.archive(self.db, UID, self.now, before=first["next"])
+        self.assertEqual([t["title"] for t in second["entries"]], ["Done 0"])
+        self.assertIsNone(second["next"])   # nothing left: no "load more"
+
+    def test_archive_mixes_projects_todos_and_deleted_dailies_and_habits_newest_first(self):
+        pid, tasks = self.project(tasks=1)
+        self.check(tasks[0])
+        daily = game.add_quest(self.db, UID, self.now, "Run", "daily", 3)
+        habit = game.add_quest(self.db, UID, self.now, "Snack", "habit", 1, bad=True)
+        water = game.add_quest(self.db, UID, self.now, "Water", "habit")
+        game.add_quest(self.db, UID, self.now, "Plan", "daily", habit_id=water)   # goes along with its habit
+        self.check(daily)
+        game.tap_habit(self.db, UID, self.now, habit)
+        game.tap_habit(self.db, UID, self.now, habit)
+        self.later(days=1)
+        todo = game.add_quest(self.db, UID, self.now, "Taxes", "todo")
+        self.check(todo)
+        game.delete_quest(self.db, UID, self.now, daily)
+        game.delete_quest(self.db, UID, self.now, habit)
+        game.delete_quest(self.db, UID, self.now, water)
+        self.assertEqual([e["title"] for e in game.archive(self.db, UID, self.now)["entries"]], ["Move"])  # deleted today: still counts
+        self.later(days=1)
+        entries = game.archive(self.db, UID, self.now)["entries"]
+        # Same day: the newer quest first. The plan is not listed on its own.
+        self.assertEqual([(e["kind"], e["title"]) for e in entries],
+                         [("todo", "Taxes"), ("habit", "Water"), ("habit", "Snack"), ("daily", "Run"), ("project", "Move")])
+        snack, run = entries[2], entries[3]
+        self.assertEqual((snack["deleted_day"], snack["count"], snack["bad"], snack["rhythm_parts"]),
+                         ("2026-12-08", 2, True, None))
+        self.assertEqual((run["created_day"], run["deleted_day"], run["count"], run["weight"]), ("2026-12-07", "2026-12-08", 1, 3))
+        self.assertIsNotNone(run["rhythm_parts"])
+        # The filters show one kind each
+        self.assertEqual([e["title"] for e in game.archive(self.db, UID, self.now, "deleted")["entries"]], ["Water", "Snack", "Run"])
+        self.assertEqual([e["title"] for e in game.archive(self.db, UID, self.now, "project")["entries"]], ["Move"])
+
+    def test_archive_leaves_out_what_went_along_and_unfinished_projects(self):
+        done_pid, (task,) = self.project(tasks=1)
+        game.add_quest(self.db, UID, self.now, "Work", "daily", work_of=done_pid)
+        self.check(task)
+        open_pid, _ = self.project(tasks=1)
+        game.delete_quest(self.db, UID, self.now, open_pid)   # its tasks and daily go along, it was never finished
+        self.later(days=1)
+        game.delete_quest(self.db, UID, self.now, done_pid)
+        self.later(days=1)
+        entries = game.archive(self.db, UID, self.now)["entries"]
+        self.assertEqual([(e["kind"], e["id"]) for e in entries], [("project", done_pid)])
+
+    def test_archive_search_finds_title_or_note_in_any_case_also_beyond_the_first_page(self):
+        game.add_quest(self.db, UID, self.now, "Äpfel kaufen", "todo")
+        game.add_quest(self.db, UID, self.now, "Shop", "todo", note="Buy ÄPFEL and 50% off")
+        for quest_id in [r["id"] for r in self.db.execute("SELECT id FROM quests WHERE kind = 'todo'")]:
+            self.check(quest_id)
+        with mock.patch.object(game, "ARCHIVE_SIZE", 1):
+            for i in range(3):
+                self.check(game.add_quest(self.db, UID, self.now, f"Other {i}", "todo"))
+            self.later(days=1)
+            first = game.archive(self.db, UID, self.now, words="  äpfel ")
+            self.assertEqual([e["title"] for e in first["entries"]], ["Shop"])   # newest hit first
+            second = game.archive(self.db, UID, self.now, words="äpfel", before=first["next"])
+            self.assertEqual([e["title"] for e in second["entries"]], ["Äpfel kaufen"])
+            self.assertIsNone(second["next"])
+            # "%" and "_" are plain characters, no wildcards
+            self.assertEqual([e["title"] for e in game.archive(self.db, UID, self.now, words="50%")["entries"]], ["Shop"])
+            self.assertEqual(game.archive(self.db, UID, self.now, words="_")["entries"], [])
+            self.assertEqual(game.archive(self.db, UID, self.now, "deleted", words="äpfel")["entries"], [])
+
+    def test_archive_refuses_broken_input_and_never_shows_another_account(self):
+        self.check(game.add_quest(self.db, UID, self.now, "Mine", "todo", note="secret"))
+        self.later(days=1)
+        for show, before, words in [("nope", None, None), ("all", "x", None), ("all", "2026-12-09,abc", None),
+                                    ("all", "2026-13-01,1", None), ("all", None, "x" * 101), ("all", None, ["x"])]:
+            with self.assertRaises(game.GameError):
+                game.archive(self.db, UID, self.now, show, before, words)
+        game.settle(self.db, 2, self.now)
+        self.assertEqual(game.archive(self.db, 2, self.now)["entries"], [])
+        self.assertEqual(game.archive(self.db, 2, self.now, words="secret")["entries"], [])
 
     def test_archived_project_shows_its_note_and_tasks_and_nothing_else_is_reachable(self):
         pid, (a, b) = self.project()

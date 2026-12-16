@@ -16,6 +16,7 @@ up in static/i18n.js and shows the text in the player's language.
 
 The rules in words are in RULES.md.
 """
+import itertools
 import json
 import math
 import random
@@ -69,7 +70,8 @@ PET_NAME_MAX = 30
 RHYTHM_MAX = 100                # a rhythm expression is short ("1-5 * *"); more is never needed
 HEATMAP_WEEKS = 53              # statistics: the activity map shows the last 53 weeks (one year)
 STATS_TOP_STREAKS = 5           # statistics: the quests with the longest streaks
-ARCHIVE_SIZE = 15               # chronicle: newest finished projects and done to-dos shown (older ones stay in the database)
+ARCHIVE_SIZE = 15               # chronicle: archive entries per page ("load more" fetches the next ones)
+ARCHIVE_SEARCH_MAX = 100        # longest search text for the archive (like the 🔍 search field)
 PREVIEW_DAYS = 7                # week preview: the next 7 days from tomorrow on (today is in the quest list already)
 LEADERBOARD_RATE_DAYS = 30      # leaderboard: completion rate over the last 30 days
 REVIEW_PERIODS = {"week": 7, "month": 30, "half_year": 182, "year": 365}   # statistics: look-backs in days
@@ -2343,22 +2345,69 @@ def todo_summary(q):
             "early": days_until(q["done_day"], q["due"]) if q["due"] else None}
 
 
-def archive(db, uid, now):
-    """Finished projects (deleted ones too: they were finished, the total in the statistics counts them)
-    and done to-dos outside projects (not deleted ones: deleting means "throw away"; a project's tasks
-    are in its own view), newest first, at most ARCHIVE_SIZE of each. A project's note and tasks come with archived_project,
-    so a long archive stays a small answer."""
-    today = today_of(db, uid, now).isoformat()
-    bonus = project_bonuses(db, uid)
-    return {
-        "projects": [project_summary(db, p, bonus) for p in db.execute(
-            "SELECT * FROM quests WHERE user_id = ? AND kind = 'project' AND done_day < ?"
-            " ORDER BY done_day DESC, id DESC LIMIT ?", (uid, today, ARCHIVE_SIZE)).fetchall()],
-        "todos": [todo_summary(q) for q in db.execute(
-            "SELECT * FROM quests WHERE user_id = ? AND kind = 'todo' AND project_id IS NULL"
-            " AND deleted_from IS NULL AND done_day < ? ORDER BY done_day DESC, id DESC LIMIT ?",
-            (uid, today, ARCHIVE_SIZE)).fetchall()],
-    }
+def deleted_summary(db, q):
+    """One deleted daily or habit for the archive. count = days a daily was done, or a habit's taps in all."""
+    if q["kind"] == "daily":
+        count = db.execute("SELECT count(*) FROM completions WHERE quest_id = ?", (q["id"],)).fetchone()[0]
+    else:
+        count = db.execute("SELECT COALESCE(SUM(taps), 0) FROM habit_taps WHERE quest_id = ?", (q["id"],)).fetchone()[0]
+    return {"id": q["id"], "kind": q["kind"], "title": q["title"], "weight": q["weight"],
+            "created_day": q["created_day"], "deleted_day": day_plus(q["deleted_from"], -1),
+            "rhythm_parts": rhythm.describe(q["rhythm"]) if q["kind"] == "daily" else None,
+            "bad": bool(q["bad"]), "weeks": bool(q["week_goal"]), "best_streak": q["best_streak"], "count": count}
+
+
+# What the archive holds, by filter. Each kind only once:
+# - finished projects (deleted ones too: they were finished, the total in the statistics counts them),
+# - done to-dos outside projects (not deleted ones: deleting means "throw away", and moving a to-do
+#   deletes the original, which would then show up twice; a project's tasks are in its own view),
+# - deleted dailies and habits, without a habit's plan and a project's "keep working on" daily
+#   (they went along with their habit or project, they are no quests of their own).
+ARCHIVE_FILTERS = {
+    "project": "kind = 'project' AND done_day IS NOT NULL",
+    "todo": "kind = 'todo' AND project_id IS NULL AND deleted_from IS NULL AND done_day IS NOT NULL",
+    "deleted": "kind IN ('daily', 'habit') AND habit_id IS NULL AND project_id IS NULL AND deleted_from IS NOT NULL",
+}
+ARCHIVE_FILTERS["all"] = " OR ".join(f"({where})" for where in ARCHIVE_FILTERS.values())
+
+
+def archive(db, uid, now, show="all", before=None, words=None):
+    """One page of the archive, newest first: at most ARCHIVE_SIZE entries, mixed kinds.
+    show = one of ARCHIVE_FILTERS. words: only entries with these words in the title or note.
+    before = "day,id" from the last page's "next": the page goes on after that entry.
+    A bookmark instead of a count ("skip 15"): if something lands in the archive meanwhile,
+    counting would show an entry twice, the bookmark doesn't.
+
+    "gone" is the first day an entry was no longer in the quest list: the day after it was done,
+    or its deleted_from. Something done or deleted today still counts today (it can be taken back),
+    so it lands in the archive tomorrow. A project's note and tasks come with archived_project,
+    so a page stays a small answer."""
+    if show not in ARCHIVE_FILTERS:
+        raise GameError("error.invalid_input")
+    # Upper and lower case alike, also for "Ä" (SQLite's LIKE only knows A–Z): compared here in Python.
+    words = clean_text(words, ARCHIVE_SEARCH_MAX, missing=None).casefold()
+    sql = ("SELECT * FROM (SELECT *, CASE WHEN kind IN ('daily', 'habit') THEN deleted_from"
+           " ELSE date(done_day, '+1 day') END AS gone FROM quests WHERE user_id = :uid AND ("
+           + ARCHIVE_FILTERS[show] + ")) WHERE gone <= :today")
+    params = {"uid": uid, "today": today_of(db, uid, now).isoformat()}
+    if before:
+        day, _, quest_id = str(before).partition(",")
+        try:
+            params["day"] = date.fromisoformat(day).isoformat()
+        except ValueError:
+            raise GameError("error.invalid_input") from None
+        params["id"] = clean_int(quest_id, 1, ID_MAX, "error.invalid_input")
+        sql += " AND (gone, id) < (:day, :id)"   # everything after the bookmark in the order below
+    sql += " ORDER BY gone DESC, id DESC"
+    rows = db.execute(sql + ("" if words else " LIMIT :limit"), params | {"limit": ARCHIVE_SIZE + 1})
+    if words:
+        rows = (r for r in rows if words in r["title"].casefold() or words in (r["note"] or "").casefold())
+    page = list(itertools.islice(rows, ARCHIVE_SIZE + 1))   # one more than shown: is there a next page?
+    bonus = project_bonuses(db, uid) if any(r["kind"] == "project" for r in page) else {}
+    entries = [project_summary(db, r, bonus) if r["kind"] == "project" else todo_summary(r) if r["kind"] == "todo"
+               else deleted_summary(db, r) for r in page[:ARCHIVE_SIZE]]
+    last = page[ARCHIVE_SIZE - 1] if len(page) > ARCHIVE_SIZE else None
+    return {"entries": entries, "next": f"{last['gone']},{last['id']}" if last else None}
 
 
 def archived_project(db, uid, now, project_id):

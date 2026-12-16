@@ -366,6 +366,10 @@ def upgrade(db):
             db.execute(f"ALTER TABLE accounts ADD COLUMN {column}")
     if not db.execute("SELECT 1 FROM discoveries LIMIT 1").fetchone():
         backfill_discoveries(db)
+    # 2026-12: the archive goes back to the very first quest. An index lets SQLite jump to one
+    # account's quests of one kind instead of reading the whole table. Here, after any
+    # rebuild_quests() (a rebuilt table loses its indexes), so it is there after every start.
+    db.execute("CREATE INDEX IF NOT EXISTS quests_user_kind ON quests (user_id, kind)")
     db.commit()
 
 

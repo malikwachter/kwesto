@@ -461,8 +461,10 @@ main { padding: 1rem; padding-bottom: 6rem; max-width: 640px; margin: 0 auto; }
 .archive-row { width: 100%; background: none; border: 0; border-bottom: 2px dashed var(--panel-light);
   color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .archive-row:hover, .archive-row:focus-visible { background: var(--panel-light); }
-/* .stack = cards stacked in one grid cell (the archive beside the chronicle). No rule of its own:
-   a plain block, the cards' own margin is the gap. */
+/* The archive's search: the field takes the width, 🔍 beside it. "Load more" below the last entry. */
+.archive-search { display: flex; gap: .4rem; margin-bottom: .5rem; }
+.archive-search input { flex: 1; min-width: 0; }
+.archive-more { display: block; width: 100%; margin-top: .6rem; }
 /* Sunk into the card: darker ground, the shadow inside on top and left (light comes from top left) */
 :is(#note-text, .note-text) {
   white-space: pre-wrap; overflow-wrap: anywhere; overflow-y: auto;

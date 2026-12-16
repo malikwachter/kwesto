@@ -165,6 +165,11 @@ class TestServer(unittest.TestCase):
         self.assertEqual(json.loads(body)["error"], "error.title_missing")
         body = json.loads(self.request("/api/rhythm", {"expression": "* *"})[1])
         self.assertEqual((body["valid"], body["error"]), (False, "rhythm.three_fields"))
+        # GET values after "?" reach the game: a page of the archive, a wrong filter, too many values
+        status, body, _ = self.request("/api/archive?show=todo&q=%C3%84pfel")
+        self.assertEqual((status, json.loads(body)["entries"]), (200, []))
+        self.assertEqual(json.loads(self.request("/api/archive?show=nope")[1])["error"], "error.invalid_input")
+        self.assertEqual(self.request("/api/archive?" + "&".join(f"a{i}=1" for i in range(11)))[0], 400)
 
     def test_4_home_assistant(self):
         ha = {"Authorization": "Bearer haTest"}

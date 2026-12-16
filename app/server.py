@@ -39,7 +39,7 @@ from contextlib import contextmanager
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import parse_qsl, urlsplit
 
 import accounts
 import backup
@@ -256,8 +256,9 @@ def api_stats(db, uid, now, data, g):
 
 def api_archive(db, uid, now, data, g):
     """The archive in the chronicle. Its own address: it grows with every done to-do, so it is only
-    read when the page is opened, and without the projects' notes and tasks (see api_archive_project)."""
-    return game.archive(db, uid, now)
+    read when the page is opened, one page at a time, and without the projects' notes and tasks
+    (see api_archive_project). ?show=all|project|todo|deleted &q=search words &before=bookmark."""
+    return game.archive(db, uid, now, data.get("show", "all"), data.get("before"), data.get("q"))
 
 
 def api_week(db, uid, now, data, g):
@@ -843,7 +844,10 @@ class Handler(BaseHTTPRequestHandler):
                 if not cookie_parts(self.cookie_value()):
                     return self.error(401, "error.login_required")
                 limit = BODY_MAX_IMPORT
-            data = self.read_json(limit) if method == "POST" else {}
+            # GET: the values after "?" in the address (like /api/archive?show=todo), as texts.
+            # max_num_fields: a request with thousands of them is refused (ValueError → "invalid input").
+            data = (self.read_json(limit) if method == "POST"
+                    else dict(parse_qsl(urlsplit(self.path).query, max_num_fields=10)))
             with database_turn():
                 # Fresh for every request: a thread might serve more than one, and a value left over
                 # from the last one must never count as "this device".
