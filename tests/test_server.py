@@ -353,6 +353,25 @@ class TestServer(unittest.TestCase):
             if account:
                 self.request(f"/api/accounts/{account['id']}/delete", ADMIN)
 
+    def test_9_client_group_and_signup_window(self):
+        self.assertEqual(server.client_group("203.0.113.7"), "203.0.113.7")
+        self.assertEqual(server.client_group("2001:db8:1:2:aaaa::1"), "2001:db8:1:2::/64")
+        self.assertEqual(server.client_group("2001:db8:1:2:bbbb::9"), "2001:db8:1:2::/64")   # same /64, same client
+        self.assertEqual(server.client_group("::ffff:203.0.113.7"), "203.0.113.7")
+        server.SIGNUPS.clear()
+        start = 1_000_000
+        for i in range(server.SIGNUP_MAX):
+            self.assertEqual(server.signup_wait("a", start + i), 0)
+        self.assertAlmostEqual(server.signup_wait("a", start + 60), server.SIGNUP_WINDOW_SECONDS - 60)
+        # An hour after the first try one try is free again (not only after the last one).
+        self.assertEqual(server.signup_wait("a", start + server.SIGNUP_WINDOW_SECONDS + 0.5), 0)
+        # All clients together: SIGNUP_MAX_ALL.
+        server.SIGNUPS.clear()
+        for i in range(server.SIGNUP_MAX_ALL):
+            self.assertEqual(server.signup_wait(f"client{i}", start), 0)
+        self.assertGreater(server.signup_wait("newcomer", start), 0)
+        server.SIGNUPS.clear()
+
     def test_9_two_factor_login(self):
         totp = server.accounts.totp
         server.FAILED_LOGINS.clear()
@@ -402,6 +421,15 @@ class TestServer(unittest.TestCase):
             login(code="999999")
         self.assertEqual(login(code=codes[1])[0], 429)
         server.FAILED_LOGINS.clear()
+
+        # Per account, too: a guesser with many addresses (a new count per address) still gets only
+        # MAX_FAILS wrong codes, then even the right one waits.
+        for _ in range(server.accounts.MAX_FAILS):
+            server.FAILED_LOGINS.clear()
+            login(code="999999")
+        server.FAILED_LOGINS.clear()
+        self.assertEqual(login(code=codes[1])[0], 429)
+        server.accounts.FAILED_CODES.clear()
 
         # Logged in: new recovery codes, then off (both with the password).
         status, _, headers = login(code=codes[1])

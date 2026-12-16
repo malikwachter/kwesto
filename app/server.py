@@ -75,8 +75,9 @@ LOGIN_FORGET_SECONDS = 3600       # a count with no wrong password for an hour m
 # Behind a reverse proxy the address is only right with KW_TRUST_PROXY=1 (see client_ip).
 FAILED_LOGINS = {}
 SIGNUP_MAX = 10                   # tries to create an account per client address ...
+SIGNUP_MAX_ALL = 50               # ... and from all addresses together ...
 SIGNUP_WINDOW_SECONDS = 3600      # ... within an hour (a bot can't fill the server, nor test many names)
-# address -> times of its recent sign-up tries. Only in memory, like FAILED_LOGINS.
+# address (or "*" for all) -> times of its recent sign-up tries. Only in memory, like FAILED_LOGINS.
 SIGNUPS = {}
 
 DATA.mkdir(parents=True, exist_ok=True)
@@ -170,15 +171,35 @@ def forget_old_fails(now):
             del FAILED_LOGINS[old]
 
 
-def signup_wait(ip, now):
-    """Seconds this address has to wait before its next sign-up try, 0 = it may. Counts the try.
-    Call it inside the LOCK. Addresses without a recent try are forgotten here."""
-    for old in [a for a, times in SIGNUPS.items() if times[-1] <= now - SIGNUP_WINDOW_SECONDS]:
-        del SIGNUPS[old]
-    recent = SIGNUPS.setdefault(ip, [])
-    if len(recent) >= SIGNUP_MAX:
-        return recent[0] + SIGNUP_WINDOW_SECONDS - now
-    recent.append(now)
+def client_group(ip):
+    """Who counts as one client for the limits: an IPv4 address, or a whole IPv6 /64 network.
+    One home or one server gets a /64 and can use any of its addresses, so counting single
+    IPv6 addresses would let one machine try without end."""
+    try:
+        address = ipaddress.ip_address(ip)
+    except ValueError:
+        return ip
+    if address.version == 6 and address.ipv4_mapped:
+        return str(address.ipv4_mapped)
+    if address.version == 6:
+        return str(ipaddress.ip_network(f"{address}/64", strict=False))
+    return str(address)
+
+
+def signup_wait(client, now):
+    """Seconds this client (client_group) has to wait before its next sign-up try, 0 = it may.
+    Counts the try, for the client and for all together (SIGNUP_MAX_ALL: many addresses at once).
+    Call it inside the LOCK. Tries older than the window are forgotten here."""
+    for key in list(SIGNUPS):
+        SIGNUPS[key] = [t for t in SIGNUPS[key] if t > now - SIGNUP_WINDOW_SECONDS]
+        if not SIGNUPS[key]:
+            del SIGNUPS[key]
+    mine, everyone = SIGNUPS.setdefault(client, []), SIGNUPS.setdefault("*", [])
+    for recent, limit in ((mine, SIGNUP_MAX), (everyone, SIGNUP_MAX_ALL)):
+        if len(recent) >= limit:
+            return recent[0] + SIGNUP_WINDOW_SECONDS - now
+    mine.append(now)
+    everyone.append(now)
     return 0
 
 
@@ -833,7 +854,7 @@ class Handler(BaseHTTPRequestHandler):
         data = self.read_json()
         name = str(data.get("name") or "").strip().lower()   # "Admin" and "admin" count together
         ip, shown = self.client_ip(), name[:60]
-        who, now = (name, ip), time.time()
+        who, now = (name, client_group(ip)), time.time()
         with database_turn():   # quick: memory and one read, no scrypt
             fails, locked_until, _ = FAILED_LOGINS.get(who, (0, 0, 0))
             locked = locked_until > now
@@ -865,6 +886,9 @@ class Handler(BaseHTTPRequestHandler):
             extra = {"recovery_left": left} if second == "recovery" else {}
             return self.respond(200, {"ok": True, **extra},
                                 headers={"Set-Cookie": self.cookie(session, sessions.lifetime())})
+        if second == "locked":
+            log.warning("login refused, too many wrong codes for %r ip=%s", shown, ip)
+            return self.error(429, "error.too_many_logins", minutes=LOGIN_LOCK_SECONDS // 60)
         if second == "missing":   # right password: the page asks for the code now (no wait, nothing wrong yet)
             log.info("login needs the code: %r ip=%s", shown, ip)
             return self.error(401, "error.code_required")
@@ -885,7 +909,7 @@ class Handler(BaseHTTPRequestHandler):
         ip = self.client_ip()
         with database_turn():   # the answer goes out after the lock: a slow client holds up nobody
             closed = not accounts.signup_open(DB)
-            wait = 0 if closed else signup_wait(ip, time.time())
+            wait = 0 if closed else signup_wait(client_group(ip), time.time())
             if not closed and not wait:
                 uid = accounts.create(DB, data.get("name"), data.get("password"))   # checks name and password
                 account = accounts.get(DB, uid)

@@ -1646,6 +1646,7 @@ function showLogin() {
   $("#login").hidden = false;
   showSignup(false, false);
   showCodeStep(false);
+  totpSetup = totpCodes = null;   // never shown to the next person who logs in on this browser
   $("#login-signup").hidden = !signupOpen;
   $("#login-legal").innerHTML = legalLinks();
   $("#signup-form .signup-legal").innerHTML = legalLinks();
@@ -2279,6 +2280,11 @@ document.addEventListener("click", async (e) => {
       break;
     }
     case "login-recovery": showCodeStep(true, true); break;
+    case "login-code-back":   // another name, or a typo in the password: back to both fields
+      showCodeStep(false);
+      $("#login-form").password.value = "";
+      $("#login-form").password.focus();
+      break;
     case "account-delete": {   // one popup: the warning and the admin's password together
       const confirm = await adminPassword(t("confirm.delete_account", { name: byId(S.accounts, id).name }), "danger");
       if (confirm) await run(`/api/accounts/${id}/delete`, confirm);
