@@ -63,9 +63,9 @@ The browser looks the key up in `app/static/i18n.js`, so a new item, boss or mes
 
 The Android app shows this page in a WebView and talks to it in two ways (in a browser neither exists):
 
-- Before the page's scripts run, the app puts `globalThis.kwestoApp` into it: `{ version, news, changes }`, each entry `{ version, text: { en, de } }`, newest first. `app.js` shows `news` in the same "New in …" popup as the server's (one popup for both) and the app's version with its history in ⚙.
+- Before the page's scripts run, the app puts `globalThis.kwestoApp` into it: `{ version, news, changes, vibrate }`, each entry `{ version, text: { en, de } }`, newest first. `app.js` shows `news` in the same "New in …" popup as the server's (one popup for both) and the app's version with its history in ⚙. `vibrate: true` means the app has the permission to vibrate: only then does the page use `navigator.vibrate()` inside the app (`buzz()` in `app.js`; in a phone's browser it always may) and shows the "Vibrate" switch in ⚙.
 - The app's native login also offers a new account when `/api/logged-in` says `"signup": true` (it calls `/api/signup` like the page does), and asks for the two-factor code when `/api/login` answers `error.code_required`.
-- `KwestoApp.postMessage()` sends `app-news-seen` to the app when the popup with its news was closed, and `app-about` when "About the app" is tapped in ⚙ (the app shows its license, source code and libraries). The app also listens for the page's own login, color scheme and file export.
+- `KwestoApp.postMessage()` sends `app-news-seen` to the app when the popup with its news was closed, and `app-about` when "About the app" is tapped in ⚙ (the app shows its license, source code and libraries), and `keep-awake` (`on: true` when a battle opens and at every turn, `on: false` when it closes; the app keeps the screen on for a while after each). The app also listens for the page's own login, color scheme and file export.
 
 The app sends its WebView's User-Agent plus `KwestoAndroid/<version>`; `sessions.py` names such a login "Kwesto App · Android".
 

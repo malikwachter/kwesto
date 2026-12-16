@@ -44,6 +44,7 @@ PREFS = {
     "start": ("quests", "hero", "shop", "chronicle", "stats", "settings"),   # page shown after opening the app
     "font": ("normal", "small", "large"),
     "calm": (False, True),             # fewer animations
+    "vibrate": (True, False),          # short vibration patterns (boss hit, critical hit, level-up), phones only
     "rail": (False, True),             # desktop sidebar folded to icons
     "done": ("fold", "normal", "end"),  # done quests: folded behind one line / where they are / at the end
     "confirm_delete": (True, False),   # ask before deleting a quest

@@ -27,6 +27,7 @@ async function run(path, data = {}) {
   try {
     const r = await api(path, data);
     (r.messages || []).forEach((m) => toast(tm(m)));
+    if ((r.messages || []).some((m) => m.key === "msg.level_up")) buzz("level_up");
     await load();
     return r;
   } catch (e) { toast(e.message, "error"); }
@@ -299,7 +300,7 @@ let doneOpen = false;         // the folded done quests stay open while you work
 function loadPrefs() {
   let saved = {};
   try { saved = JSON.parse(localStorage.getItem(PREFS_STORAGE)) || {}; } catch { /* blocked or broken: defaults */ }
-  return { start: "quests", font: "normal", calm: false, rail: false, done: "fold", confirm_delete: true, weight: 2, milestones: 1, sort: "weight", theme: "dark", css: true, date: "auto", clock: "24", ...saved };
+  return { start: "quests", font: "normal", calm: false, vibrate: true, rail: false, done: "fold", confirm_delete: true, weight: 2, milestones: 1, sort: "weight", theme: "dark", css: true, date: "auto", clock: "24", ...saved };
 }
 
 function cachePrefs() {
@@ -1110,6 +1111,22 @@ function tellApp(message) {
   try { globalThis.KwestoApp?.postMessage(JSON.stringify(message)); } catch { /* old app: nothing to tell */ }
 }
 
+// ------------------------------------------------------------------ Vibration
+// Short patterns in milliseconds: vibrate, pause, vibrate … Each one is over before the battle shows
+// its next message (650 ms), because a new pattern would cut off the running one.
+const BUZZ = {
+  boss: [120],                        // the boss hits you: one short knock
+  crit: [60, 40, 60, 40, 180],        // a finished project's critical hit: rat-a-tat, boom
+  level_up: [80, 60, 80, 60, 250],    // level-up: a little fanfare
+};
+// A phone's browser can vibrate by itself. Inside the app the WebView needs the app's permission:
+// an app that has it says so in kwestoApp (an older app, without it, doesn't, and stays silent).
+const canVibrate = typeof navigator.vibrate === "function" && (!APP || APP.vibrate === true);
+
+function buzz(kind) {
+  if (canVibrate && prefs.vibrate) navigator.vibrate(BUZZ[kind]);
+}
+
 // The app's entries in the shape showChanges() wants, in the page's language (English if missing).
 const appEntries = (list) => list.map((e) => ({ version: e.version, text: e.text?.[LANG] || e.text?.en || "", app: true }));
 
@@ -1427,6 +1444,7 @@ function drawDisplay() {
       <h3>${t("settings.font")}</h3>
       <div class="choice">${fonts}</div>
       <label class="check-line"><input type="checkbox" data-pref="calm" ${prefs.calm ? "checked" : ""}> ${t("settings.calm")}</label>
+      ${canVibrate ? `<label class="check-line"><input type="checkbox" data-pref="vibrate" ${prefs.vibrate ? "checked" : ""}> ${t("settings.vibrate")}</label>` : ""}
       <h3>${t("settings.date_time")}</h3>
       <label class="field-line">${t("settings.date")} <select data-pref="date">${dates}</select></label>
       <label class="field-line">${t("settings.time")} <select data-pref="clock">${clocks}</select></label>
