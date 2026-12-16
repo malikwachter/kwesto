@@ -65,12 +65,13 @@ The Android app shows this page in a WebView and talks to it in two ways (in a b
 
 - Before the page's scripts run, the app puts `globalThis.kwestoApp` into it: `{ version, news, changes }`, each entry `{ version, text: { en, de } }`, newest first. `app.js` shows `news` in the same "New in …" popup as the server's (one popup for both) and the app's version with its history in ⚙.
 - The app's native login also offers a new account when `/api/logged-in` says `"signup": true` (it calls `/api/signup` like the page does), and asks for the two-factor code when `/api/login` answers `error.code_required`.
-- `KwestoApp.postMessage()` sends `app-news-seen` to the app when the popup with its news was closed. The app also listens for the page's own login, color scheme and file export.
+- `KwestoApp.postMessage()` sends `app-news-seen` to the app when the popup with its news was closed, and `app-about` when "About the app" is tapped in ⚙ (the app shows its license, source code and libraries). The app also listens for the page's own login, color scheme and file export.
 
 The app sends its WebView's User-Agent plus `KwestoAndroid/<version>`; `sessions.py` names such a login "Kwesto App · Android".
 
 ## Security and log
 
+- Kwesto is under the AGPL: the login page and ⚙ link to the source code (`KW_SOURCE_URL`, default this repository). Whoever runs a changed version must point it to their code.
 - Every answer carries a Content-Security-Policy (only scripts from this server, no embedding in foreign pages). Game data is sent with `Cache-Control: no-store`.
 - POST requests from a browser must come from the app itself (`Origin` = `Host`) and send exactly `Content-Type: application/json`.
 - Every API address needs a login, except the few marked `"public"` in `ROUTES` (imprint and privacy notice). Those may only be GET; `server.py` refuses to start otherwise, and `test_server.py` tries every address without a login.

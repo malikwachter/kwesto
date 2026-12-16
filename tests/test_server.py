@@ -70,7 +70,8 @@ class TestServer(unittest.TestCase):
 
     def test_1_login_page_gets_only_the_version(self):
         answer = json.loads(self.request("/api/logged-in")[1])
-        self.assertEqual(answer, {"logged_in": False, "version": server.changes.CURRENT, "legal": [], "signup": False})
+        self.assertEqual(answer, {"logged_in": False, "version": server.changes.CURRENT, "legal": [], "signup": False,
+                                  "source": server.SOURCE_URL_DEFAULT})
 
     def test_1_only_public_routes_without_login(self):
         """Every address except the "public" ones must refuse a visitor without a cookie."""

@@ -958,7 +958,14 @@ function drawVersion() {
   const legal = legalShown.length ? `<p class="version">${legalLinks()}</p>` : "";
   return (v === "dev" ? `<p class="muted version">${versionName(v)}</p>`
     : `<p class="version"><button class="link" data-action="changes">${esc(versionName(v))}</button></p>`)
-    + drawAppVersion() + legal;
+    + drawAppVersion() + legal + `<p class="muted version">${licenseNote()}</p>`;
+}
+
+// Kwesto is under the AGPL: every user may get the source code (server: KW_SOURCE_URL).
+let sourceUrl = "";   // from /api/logged-in
+function licenseNote() {
+  const source = sourceUrl ? ` · <a href="${esc(sourceUrl)}" target="_blank" rel="noopener">${t("version.source")}</a>` : "";
+  return `${t("version.license")}${source}`;
 }
 
 // ------------------------------------------------------------------ Android app
@@ -979,9 +986,11 @@ const appEntries = (list) => list.map((e) => ({ version: e.version, text: e.text
 function drawAppVersion() {
   if (!APP) return "";
   const name = esc(`${t("version.app")} v${APP.version}`);
+  // "About the app": the app shows its license, source code and libraries itself (its own screen).
+  const about = ` · <button class="link" data-action="app-about">${t("version.app_about")}</button>`;
   return Array.isArray(APP.changes) && APP.changes.length
-    ? `<p class="version"><button class="link" data-action="app-changes">${name}</button></p>`
-    : `<p class="muted version">${name}</p>`;
+    ? `<p class="version"><button class="link" data-action="app-changes">${name}</button>${about}</p>`
+    : `<p class="muted version">${name}${about}</p>`;
 }
 
 // ------------------------------------------------------------------ Imprint and privacy notice (legal.py)
@@ -2206,6 +2215,7 @@ document.addEventListener("click", async (e) => {
     case "signup-show": showSignup(true); break;
     case "signup-back": showSignup(false); break;
     case "app-changes": showChanges(t("version.app_title"), appEntries(APP.changes)); break;
+    case "app-about": tellApp({ type: "app-about" }); break;
     case "legal": openLegal(el.dataset.kind); break;
     case "md": mdTool(questForm.note, el.dataset.md); break;
     case "item-check": await run(`/api/checklist/${id}/check`); drawChecklist(); break;
@@ -2346,6 +2356,8 @@ api("/api/logged-in").then((r) => {
   $("#login-version").textContent = versionName(r.version);
   legalShown = r.legal || [];
   signupOpen = r.signup === true;
+  sourceUrl = typeof r.source === "string" && /^https?:\/\//.test(r.source) ? r.source : "";
+  $("#login-license").innerHTML = licenseNote();
   openLegalFromLink();   // opened with /#imprint or /#privacy
   return r.logged_in ? load() : showLogin();
 }).catch(() => toast(t("error.server_unreachable"), "error"));

@@ -17,6 +17,7 @@ Settings via environment variables:
   KW_DATA           folder for the database (default: data)
   KW_PORT           port (default: 8080)
   KW_COOKIE_SECURE  1 = cookie only over HTTPS (default), 0 for local tests
+  KW_SOURCE_URL     where this server's source code is (AGPL: changed it? point to your version)
 
 Errors are sent as {"error": key, "params": {...}}. The app translates the key
 (see static/i18n.js), so the server itself stays free of any language.
@@ -58,6 +59,12 @@ PORT = int(os.environ.get("KW_PORT", "8080"))
 COOKIE_SECURE = os.environ.get("KW_COOKIE_SECURE", "1") == "1"
 TRUST_PROXY = os.environ.get("KW_TRUST_PROXY", "0") == "1"
 HA_TOKEN_MIN = 32                  # shorter tokens get a warning at the start
+# Kwesto is under the AGPL: everyone who uses it over the network may get its source code. The page
+# links there (login page and ⚙). Whoever runs a changed version sets KW_SOURCE_URL to their own code.
+SOURCE_URL_DEFAULT = "https://github.com/malikwachter/kwesto"
+SOURCE_URL = os.environ.get("KW_SOURCE_URL", SOURCE_URL_DEFAULT).strip()
+if not re.fullmatch(r"https?://[^\s\"'<>]{1,300}", SOURCE_URL):
+    SOURCE_URL = SOURCE_URL_DEFAULT   # (a warning follows at the start, see main())
 
 # One log line per event, with time and level. Podman/journald collect it from the terminal output.
 # Never into the log: passwords, tokens, cookies, quest titles. Typed input like a login name is
@@ -785,7 +792,8 @@ class Handler(BaseHTTPRequestHandler):
             # "legal": which of imprint/privacy are filled in, so the page knows which links to show.
             with database_turn():
                 return self.respond(200, {"logged_in": bool(self.logged_in()), "version": changes.CURRENT,
-                                          "legal": legal.shown(DB), "signup": accounts.signup_open(DB)})
+                                          "legal": legal.shown(DB), "signup": accounts.signup_open(DB),
+                                          "source": SOURCE_URL})
 
         for r_method, pattern, function, who in ROUTES:
             match = re.fullmatch(pattern, path)
@@ -956,6 +964,8 @@ def main():
     elif len(HA_TOKEN) < HA_TOKEN_MIN:
         log.warning("KW_HA_TOKEN is shorter than %d characters: easy to guess, better use a long random one",
                     HA_TOKEN_MIN)
+    if os.environ.get("KW_SOURCE_URL", SOURCE_URL).strip() != SOURCE_URL:
+        log.warning("KW_SOURCE_URL is not an http(s) address, the page links to %s", SOURCE_URL)
     if not COOKIE_SECURE:
         log.warning("KW_COOKIE_SECURE=0: the login cookie also travels over plain HTTP. Only for local tests!")
     if TRUST_PROXY:
