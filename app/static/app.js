@@ -1121,7 +1121,9 @@ const BUZZ = {
 };
 // A phone's browser can vibrate by itself. Inside the app the WebView needs the app's permission:
 // an app that has it says so in kwestoApp (an older app, without it, doesn't, and stays silent).
-const canVibrate = typeof navigator.vibrate === "function" && (!APP || APP.vibrate === true);
+// Desktop Chromium has navigator.vibrate too but no motor, so a browser also needs a touch screen.
+const canVibrate = typeof navigator.vibrate === "function" &&
+  (APP ? APP.vibrate === true : navigator.maxTouchPoints > 0);
 
 function buzz(kind) {
   if (canVibrate && prefs.vibrate) navigator.vibrate(BUZZ[kind]);
