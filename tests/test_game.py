@@ -4,6 +4,7 @@ Every test gets a fresh database in memory and a fixed time.
 If you change a rule, the tests turn red afterwards if something broke.
 """
 import json
+import re
 import sys
 import unittest
 from unittest import mock
@@ -1483,6 +1484,92 @@ class TestProjects(Basics):
         with self.assertRaises(game.GameError):   # someone else's archive
             game.settle(self.db, 2, self.now)
             game.archived_project(self.db, 2, self.now, pid)
+
+    def test_archived_copy_gives_the_form_values_of_todos_dailies_and_habits_but_not_projects(self):
+        todo = game.add_quest(self.db, UID, self.now, "Taxes", "todo", 3, due="2026-12-09", note="Form A",
+                              checklist=[{"text": "Receipts"}, {"text": "Sign"}])
+        game.check_item(self.db, UID, self.now, game.checklist_rows(self.db, todo)[0]["id"])
+        daily = game.add_quest(self.db, UID, self.now, "Run", "daily", rhythm_expr="every 3 2026-12-07")
+        habit = game.add_quest(self.db, UID, self.now, "Snack", "habit", 1, bad=True, week_goal=3)
+        pid, (task,) = self.project(tasks=1)
+        for quest_id in (todo, task):
+            self.check(quest_id)
+        with self.assertRaises(game.GameError):   # not in the archive yet
+            game.archived_copy(self.db, UID, self.now, todo)
+        game.delete_quest(self.db, UID, self.now, daily)
+        game.delete_quest(self.db, UID, self.now, habit)
+        self.later(days=1)
+        copy = game.archived_copy(self.db, UID, self.now, todo)
+        self.assertEqual((copy["kind"], copy["title"], copy["weight"], copy["due"], copy["note"]),
+                         ("todo", "Taxes", 3, "2026-12-09", "Form A"))
+        self.assertEqual(copy["checklist"], [{"text": "Receipts"}, {"text": "Sign"}])   # texts only, no ticks
+        self.assertEqual(game.archived_copy(self.db, UID, self.now, daily)["rhythm"], "every 3 2026-12-07")
+        snack = game.archived_copy(self.db, UID, self.now, habit)
+        self.assertEqual((snack["bad"], snack["week_goal"]), (True, None))   # the limit waits in `pending` until next week
+        for quest_id in (pid, task, 10**6):   # a project, a task (it is in its project's view), nothing
+            with self.assertRaises(game.GameError):
+                game.archived_copy(self.db, UID, self.now, quest_id)
+        game.settle(self.db, 2, self.now)
+        with self.assertRaises(game.GameError):   # someone else's archive
+            game.archived_copy(self.db, 2, self.now, todo)
+
+    def test_purge_erases_the_texts_for_good_and_changes_nothing_else(self):
+        pid, (a, b) = self.project()
+        game.edit_quest(self.db, UID, self.now, pid, "Move", 2, note="Secret plan")
+        game.set_checklist(self.db, a, [{"text": "Boxes"}])
+        game.add_quest(self.db, UID, self.now, "Work", "daily", work_of=pid)
+        self.check(a), self.check(b)
+        water = game.add_quest(self.db, UID, self.now, "Water", "habit")
+        plan = game.add_quest(self.db, UID, self.now, "Plan", "daily", habit_id=water)
+        self.check(plan)
+        todo = game.add_quest(self.db, UID, self.now, "Taxes", "todo")
+        self.check(todo)
+        with self.assertRaises(game.GameError):   # done today: it may still be taken back
+            game.purge_quest(self.db, UID, self.now, todo)
+        self.later(days=1)
+        game.delete_quest(self.db, UID, self.now, water)
+        self.later(days=1)
+
+        def counted():
+            """Everything that counts: the game's numbers, days, battles, streaks, done days.
+            Only the statistics' nemesis loses its title (it shows the quest's title of today)."""
+            stats = re.sub(r'("nemesis": \{"title": )"[^"]*"', r'\1"…"', json.dumps(game.stats(self.db, UID, self.now)))
+            return (stats, dict(game.player(self.db, UID)),
+                    [tuple(r) for r in self.db.execute("SELECT * FROM days ORDER BY day")],
+                    [tuple(r) for r in self.db.execute("SELECT * FROM battles ORDER BY day")],
+                    [tuple(r) for r in self.db.execute("SELECT * FROM completions ORDER BY quest_id, day")],
+                    [tuple(r) for r in self.db.execute(
+                        "SELECT id, kind, weight, done_day, deleted_from, streak, best_streak FROM quests ORDER BY id")])
+        before = counted()
+        events = self.db.execute("SELECT count(*) FROM events").fetchone()[0]
+        for quest_id in (pid, water, todo):
+            game.purge_quest(self.db, UID, self.now, quest_id)
+        self.assertEqual(counted(), before)
+        self.assertEqual(self.db.execute("SELECT count(*) FROM events").fetchone()[0], events)   # the chronicle stays
+        # Texts gone, also of what went along (tasks, "keep working on", the habit's plan)
+        rows = self.db.execute("SELECT title, note, purged FROM quests").fetchall()
+        self.assertEqual({(r["title"], r["note"], r["purged"]) for r in rows}, {("", None, "2026-12-09")})
+        self.assertEqual(self.db.execute("SELECT count(*) FROM checklist").fetchone()[0], 0)
+        self.assertEqual(game.archive(self.db, UID, self.now)["entries"], [])   # never in the archive again
+        for call in (game.purge_quest, game.archived_copy, game.archived_project):
+            with self.assertRaises(game.GameError):
+                call(self.db, UID, self.now, pid)
+        with self.assertRaises(game.GameError):   # not editable: that could bring a text back
+            game.edit_quest(self.db, UID, self.now, todo, "Back", 2)
+
+    def test_purge_only_reaches_this_accounts_archive(self):
+        daily = game.add_quest(self.db, UID, self.now, "Run", "daily")
+        todo = game.add_quest(self.db, UID, self.now, "Taxes", "todo")
+        self.later(days=1)
+        for quest_id in (daily, todo, 10**6, "x"):   # still in the quest list, or nothing
+            with self.assertRaises(game.GameError):
+                game.purge_quest(self.db, UID, self.now, quest_id)
+        self.check(todo)
+        self.later(days=1)
+        game.settle(self.db, 2, self.now)
+        with self.assertRaises(game.GameError):
+            game.purge_quest(self.db, 2, self.now, todo)
+        self.assertEqual(self.db.execute("SELECT title FROM quests WHERE id = ?", (todo,)).fetchone()[0], "Taxes")
 
     def test_milestones_land_in_the_chronicle(self):
         _, tasks = self.project(due="2026-12-10", tasks=4, milestones=3)   # checks Tue (1 due), Wed (2), Thu (4)

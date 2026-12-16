@@ -32,7 +32,8 @@ from items import BOSSES, ITEMS, PETS
 # ---------------------------------------------------------------------------
 # The file layout; raise it when the meaning of stored data changes.
 # 2: a daily's rhythm may be an interval ("every 3 2026-12-16"), which version 1 cannot read.
-FORMAT = 2
+# 3: an erased quest (column "purged") has an empty title, which versions 1 and 2 refuse.
+FORMAT = 3
 OLDEST_FORMAT = 1           # older files are refused: raise it only if old files can no longer be read right
 IMPORT_MAX_BYTES = 5_000_000   # a year of playing is well below 1 MB
 TEXT_MAX = 200_000          # longest single value (a battle's plan and log are the longest)
@@ -308,8 +309,11 @@ def write_tables(db, uid, tables):
             values = {k: v for k, v in row.items() if k in known}
             for column, v in values.items():
                 values[column] = check_value(v, column in whole)
-            for column in values.keys() & {c for t, c in TEXTS if t == table}:
-                values[column] = fit(values[column], table, column)
+            if table == "quests" and values.get("purged"):
+                values["title"], values["note"] = "", None   # erased for good (game.purge_quest): stays erased
+            else:
+                for column in values.keys() & {c for t, c in TEXTS if t == table}:
+                    values[column] = fit(values[column], table, column)
             for (t, column), (lowest, highest) in CLAMPED.items():
                 if t == table and values.get(column) is not None:
                     values[column] = min(max(values[column], lowest), highest)

@@ -270,6 +270,16 @@ def api_archive_project(db, uid, now, data, g):
     return {"project": game.archived_project(db, uid, now, int(g[0]))}
 
 
+def api_archive_copy(db, uid, now, data, g):
+    """The values for "make a copy" of an archive entry. Creating the copy is the normal /api/quests."""
+    return {"quest": game.archived_copy(db, uid, now, int(g[0]))}
+
+
+def api_archive_purge(db, uid, now, data, g):
+    game.purge_quest(db, uid, now, int(g[0]))
+    return {}
+
+
 def api_changes(db, uid, now, data, g):
     """All versions with their release notes: only read when the player taps the version."""
     return {"version": changes.CURRENT, "changes": changes.VERSIONS}
@@ -638,6 +648,8 @@ ROUTES = [
     ("GET", r"/api/stats", api_stats, "app"),
     ("GET", r"/api/archive", api_archive, "app"),
     ("GET", r"/api/archive/(\d{1,18})", api_archive_project, "app"),
+    ("GET", r"/api/archive/(\d{1,18})/copy", api_archive_copy, "app"),
+    ("POST", r"/api/archive/(\d{1,18})/purge", api_archive_purge, "app"),
     ("GET", r"/api/week", api_week, "app"),
     ("GET", r"/api/changes", api_changes, "app"),
     ("POST", r"/api/news/seen", api_news_seen, "app"),

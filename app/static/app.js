@@ -1009,14 +1009,14 @@ function archiveFilter(show, words) {
   loadArchive();
 }
 
-// One entry: title and day, a small line below with everything worth knowing. Only a project is
-// a button (it opens its tasks); everything else shows all it has right here.
-// label = false: no kind in front (a project's tasks in its popup are all to-dos).
+// One entry: title and day, a small line below with everything worth knowing. A button: it opens
+// the entry's popup (note, a project's tasks, "make a copy", "erase for good").
+// label = false: a project's task in its popup, a plain row without kind (they are all to-dos).
 function archiveRow(q, label = true) {
   const day = q.kind === "project" || q.kind === "todo" ? fmtDate(q.done_day) : "🗑 " + fmtDate(q.deleted_day);
   const inner = `<span class="title">${q.kind === "project" ? "🏁 " : ""}${esc(q.title)}<br><small class="muted">${archiveDetails(q, true, label)}</small></span>
       <span>${day}</span>`;
-  return q.kind === "project"
+  return label
     ? `<button type="button" class="shop-row archive-row" data-action="archive-open" data-id="${q.id}">${inner}</button>`
     : `<div class="shop-row">${inner}</div>`;
 }
@@ -1052,21 +1052,45 @@ function archiveDetails(q, count = true, label = true) {
   return parts.filter(Boolean).join(" · ");
 }
 
-// A finished project, read only: what it brought, its note and its tasks as plain rows
-// (like the to-do archive, nothing to tap or tick).
-async function openArchivedProject(id) {
-  let p;
+// One archive entry in a popup, read only: its note, a finished project also its tasks as plain rows
+// (nothing to tap or tick). Below: "make a copy" (not for projects, see game.archived_copy) and
+// "erase for good". archived = the entry and, for a copy, its full values from the server.
+let archived = null;
+async function openArchived(id) {
+  const entry = AR.entries.find((q) => q.id === id);
+  if (!entry) return;
+  const project = entry.kind === "project";
+  let full;
   try {
-    p = (await api(`/api/archive/${id}`)).project;
+    full = project ? (await api(`/api/archive/${id}`)).project : (await api(`/api/archive/${id}/copy`)).quest;
   } catch (e) { toast(e.message, "error"); return; }
-  $("#archive-title").textContent = "🏁 " + p.title;
+  archived = { entry, full };
+  $("#archive-title").textContent = (project ? "🏁 " : "") + entry.title;
+  const when = project ? t("archive.done", { date: fmtDate(entry.done_day) }) + " · " : "";
   $("#archive-body").innerHTML = `
-    <p class="muted">${t("archive.done", { date: fmtDate(p.done_day) })} · ${archiveDetails(p, false)}</p>
-    ${p.note ? `<div class="note-text">${markdown(p.note)}</div>` : ""}
-    <h3>${t("archive.tasks")}</h3>
-    ${p.task_list.map((q) => archiveRow(q, false)).join("")}`;   // markdown() escapes every piece
+    <p class="muted">${when}${archiveDetails(entry, !project)}</p>
+    ${full.note ? `<div class="note-text">${markdown(full.note)}</div>` : ""}
+    ${project ? `<h3>${t("archive.tasks")}</h3>${full.task_list.map((q) => archiveRow(q, false)).join("")}` : ""}`;   // markdown() escapes every piece
+  $("#archive-copy").hidden = project;
   $("#archive-dialog").showModal();
   $("#archive-body").scrollTop = 0;
+}
+
+// A copy goes through the edit form like "duplicate" in the quest list: every rule of a new quest holds.
+function copyArchived() {
+  $("#archive-dialog").close();
+  startCopy(archived.full);
+}
+
+// Title, note and checklist are gone for good; the days it was done keep counting (game.purge_quest).
+async function purgeArchived() {
+  if (!(await ask(t("archive.purge_ask", { title: archived.entry.title }), { level: "danger" }))) return;
+  try {
+    await api(`/api/archive/${archived.entry.id}/purge`, {});
+  } catch (e) { toast(e.message, "error"); return; }
+  $("#archive-dialog").close();
+  toast(t("archive.purged"));
+  archiveFilter(AR.show, AR.words);   // the list again from the top: the entry is gone
 }
 
 // ------------------------------------------------------------------ Version and release notes
@@ -1339,7 +1363,7 @@ function drawReview(r, kpi) {
       ${n.best_day ? `<div class="shop-row"><span>${t("stats.best_day")}</span>
         <span>${fmtDate(n.best_day.day)} · ★ ${n.best_day.stars}</span></div>` : ""}
       ${n.nemesis ? `<div class="shop-row"><span>${t("stats.nemesis")}</span>
-        <span><span class="title">${esc(n.nemesis.title)}</span> · ${t("stats.attacks_n", { n: n.nemesis.attacks })}</span></div>` : ""}
+        <span><span class="title">${esc(n.nemesis.title || t("archive.erased"))}</span> · ${t("stats.attacks_n", { n: n.nemesis.attacks })}</span></div>` : ""}
     </div>`;
 }
 
@@ -2512,7 +2536,9 @@ document.addEventListener("click", async (e) => {
     case "close-search": $("#search-dialog").close(); break;
     case "week": await openWeek(); break;
     case "close-week": $("#week-dialog").close(); break;
-    case "archive-open": await openArchivedProject(id); break;
+    case "archive-open": await openArchived(Number(id)); break;
+    case "archive-copy": copyArchived(); break;
+    case "archive-purge": await purgeArchived(); break;
     case "archive-show": archiveFilter(id, AR.words); break;
     case "archive-more": await loadArchive(true); break;
     case "close-archive": $("#archive-dialog").close(); break;
