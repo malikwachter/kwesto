@@ -1649,6 +1649,40 @@ class TestProjects(Basics):
         self.assertEqual(self.attacks_on(pid, "2026-12-12"), 1)
         self.assertEqual(self.attacks_on(pid, "2026-12-17"), 3)   # 4 due, 1 done: at most 3
 
+    def ha_project(self):
+        projects = game.ha_status(self.db, UID, self.now)["projects"]
+        return projects[0] if projects else None
+
+    def test_home_assistant_sees_next_check_and_deadline(self):
+        pid, tasks = self.project(due="2026-12-27", tasks=8, milestones=4)
+        p = self.ha_project()
+        self.assertEqual((p["deadline"], p["deadline_days"]), ("2026-12-27", 20))
+        self.assertEqual(p["next_check"], {"day": "2026-12-12", "days_left": 5, "k": 1, "n": 4,
+                                           "missing": 2, "is_deadline": False})
+        self.check(tasks[0])
+        self.assertEqual(self.ha_project()["next_check"]["missing"], 1)
+        self.later(days=19)   # the deadline itself is the last check
+        self.assertEqual(self.ha_project()["next_check"],
+                         {"day": "2026-12-27", "days_left": 1, "k": 4, "n": 4, "missing": 7, "is_deadline": True})
+        self.later(days=2)    # past the deadline: no check any more, open tasks attack daily
+        p = self.ha_project()
+        self.assertEqual((p["next_check"], p["deadline_days"], p["overdue_tasks"]), (None, -1, 7))
+
+    def test_home_assistant_deadline_moves_past_pause_days(self):
+        self.project(due="2026-12-09")
+        game.set_pause(self.db, UID, self.now, "2026-12-09")
+        p = self.ha_project()
+        self.assertEqual((p["deadline"], p["deadline_days"], p["next_check"]["day"]), ("2026-12-10", 3, "2026-12-10"))
+
+    def test_home_assistant_never_sees_a_purged_project(self):
+        pid, tasks = self.project(due="2026-12-27", tasks=1)
+        self.check(tasks[0])   # the last task finishes the project
+        self.assertIsNone(self.ha_project()["next_check"])   # done today: still shown, nothing to check
+        self.later(days=1)
+        self.assertIsNone(self.ha_project())   # in the archive now, not in HA
+        game.purge_quest(self.db, UID, self.now, pid)
+        self.assertIsNone(self.ha_project())
+
     def test_goal_is_rounded_down(self):
         pid, _ = self.project(due="2026-12-22", tasks=5, milestones=3)   # check 1: 5 × 1/3 = 1.67 → 1
         self.assertEqual(self.attacks_on(pid, "2026-12-12"), 1)
@@ -2239,7 +2273,8 @@ class TestWeekLimit(Basics):
         p = game.add_quest(self.db, UID, self.now, "Shed", "project")
         game.add_quest(self.db, UID, self.now, "Wood", "todo", 3, project_id=p)
         self.assertEqual(game.ha_status(self.db, UID, self.now)["projects"],
-                         [{"title": "Shed", "hp": 3, "hp_max": 3}])
+                         [{"id": p, "title": "Shed", "hp": 3, "hp_max": 3, "deadline": None, "deadline_days": None,
+                           "next_check": None, "overdue_tasks": 0}])   # no deadline: no checks
 
     def test_no_week_preview_and_wrong_limits(self):
         self.later(days=7)

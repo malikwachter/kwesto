@@ -348,4 +348,4 @@ Line breaks and tabs become one space. Invisible characters (e.g. direction mark
 
 - Whoever has access to the database can cheat. It's your own game.
 - The browser reports the slider hit quality to the server. The server only checks that it lies between 0 and 1.
-- No push notifications from the app itself. Reminders run via Home Assistant (see `docs/home-assistant.md`).
+- No push notifications from the app itself. Reminders run via Home Assistant (see `docs/home-assistant.md`). For each open project it gets the next milestone (the deadline being the last one) with the days left and the tasks still missing as of today, the deadline and the open tasks past it: game days (day change hour, pause days) as in the app, only titles and numbers, never notes. Finished projects leave the next day; deleted ones never show.

@@ -2660,6 +2660,24 @@ def battle_view(db, uid, now):
     }
 
 
+def ha_project(db, q, today):
+    """One project for Home Assistant: only id, title, numbers and days, never the note.
+    The days left come from the game day (day change hour, pause days), so HA need not count itself.
+    `next_check` includes the deadline as the last check (`is_deadline`), so a single automation
+    can warn before every check. Its `missing` is the goal of that check minus the tasks done today."""
+    check = next_check(db, q, today) if not q["done_day"] else None
+    return {
+        "id": q["id"], "title": q["title"], "hp": q["raid"]["hp"], "hp_max": q["raid"]["hp_max"],
+        "deadline": q["deadline"],
+        "deadline_days": days_until(today, q["deadline"]) if q["deadline"] else None,
+        "next_check": None if not check else {
+            "day": check[1], "days_left": days_until(today, check[1]), "k": check[2], "n": check[3],
+            "missing": shortfall(db, q, check[0], today, check[2], check[3]), "is_deadline": check[2] == check[3]},
+        # Past the deadline: one attack a day while tasks are open (see project_attacks).
+        "overdue_tasks": overdue(db, q, today) if q["overdue"] else 0,
+    }
+
+
 def ha_status(db, uid, now):
     """Compact values for Home Assistant sensors."""
     today = today_of(db, uid, now).isoformat()
@@ -2691,9 +2709,9 @@ def ha_status(db, uid, now):
         "limits": [{"title": q["title"], "taps": q["week_days"], "limit": q["week_goal"],
                     "free_left": max(0, q["week_goal"] - q["week_days"])}
                    for q in quests if q["kind"] == "habit" and q["bad"] and q["week_goal"]],
-        # A project's raid boss (the stars of its open tasks), the same picture as in the app.
-        "projects": [{"title": q["title"], "hp": q["raid"]["hp"], "hp_max": q["raid"]["hp_max"]}
-                     for q in quests if q["kind"] == "project"],
+        # A project's raid boss (the stars of its open tasks), next check and deadline, as in the app.
+        # visible_quests has no deleted (and so no purged) projects: they are only in the archive.
+        "projects": [ha_project(db, q, today) for q in quests if q["kind"] == "project"],
     }
 
 
