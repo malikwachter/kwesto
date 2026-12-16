@@ -23,6 +23,7 @@ from db import delete_game
 import game
 from game import GameError
 import sessions
+import totp
 
 # ---------------------------------------------------------------------------
 # Tuning knobs
@@ -129,6 +130,30 @@ def ensure_first_admin(db, password):
     return create(db, "admin", password, "admin", check_password=False)
 
 
+# ---------------------------------------------------------------------------
+# Open sign-up
+# ---------------------------------------------------------------------------
+# Off by default: only the admin creates accounts. Switched on in ⚙ (accounts), anybody who can
+# reach the server may create one for themselves (role "user"), in the browser or the Android app.
+# Stored in the table "site" like the imprint: it belongs to the server, no backup holds it.
+def signup_open(db):
+    return db.execute("SELECT 1 FROM site WHERE key = 'signup' AND value = '1'").fetchone() is not None
+
+
+def set_signup(db, admin_uid, admin_password, on):
+    """Switch open sign-up on or off. Asks for the admin's own password, like every other change to
+    accounts: with a stolen admin cookie alone nobody can open the door for their own accounts."""
+    require_password(db, admin_uid, admin_password)
+    if not isinstance(on, bool):
+        raise GameError("error.invalid_input")
+    if on:
+        db.execute("INSERT INTO site (key, value) VALUES ('signup', '1') "
+                   "ON CONFLICT (key) DO UPDATE SET value = excluded.value")
+    else:
+        db.execute("DELETE FROM site WHERE key = 'signup'")
+    db.commit()
+
+
 def check_new_password(password):
     if not isinstance(password, str) or len(password) < PASSWORD_MIN:
         raise GameError("error.password_too_short", min=PASSWORD_MIN)
@@ -217,6 +242,123 @@ def require_password(db, uid, password, when=None):
         raise GameError("error.wrong_old_password")
     FAILED_PASSWORDS.pop(uid, None)
     return account
+
+
+# ---------------------------------------------------------------------------
+# Two-factor login (6-digit code from an authenticator app, see totp.py)
+# ---------------------------------------------------------------------------
+# Optional for every account. Set up in ⚙: password, then scan the QR code, then type the first code
+# (only then is it switched on: a mistyped secret can't lock anybody out). An admin can switch it off
+# for an account whose phone and recovery codes are both gone.
+def totp_setup(db, uid, password, host=""):
+    """A new secret, waiting for its first code (totp_enable). Returns what the page shows."""
+    account = require_password(db, uid, password)
+    if account["totp_secret"]:
+        raise GameError("error.totp_on_already")
+    secret = totp.new_secret()
+    db.execute("UPDATE accounts SET totp_pending = ? WHERE id = ?", (secret, uid))
+    db.commit()
+    return {"secret": secret, "uri": totp.uri(secret, account["name"], host)}
+
+
+def totp_enable(db, uid, code, when=None):
+    """The first code from the app proves it has the secret: now the login asks for codes.
+    Returns the recovery codes, shown this once."""
+    account = get_or_fail(db, uid)
+    if not account["totp_pending"]:
+        raise GameError("error.totp_no_setup")
+    step = totp.matching_step(account["totp_pending"], totp.normalize(code), time.time() if when is None else when)
+    if step is None:
+        raise GameError("error.wrong_code")
+    db.execute("UPDATE accounts SET totp_secret = totp_pending, totp_pending = NULL, totp_step = ? WHERE id = ?",
+               (step, uid))
+    return new_recovery_codes(db, uid)   # commits both together
+
+
+def totp_new_recovery(db, uid, password):
+    """New recovery codes; the old ones stop working (e.g. after the paper with them got lost)."""
+    account = require_password(db, uid, password)
+    if not account["totp_secret"]:
+        raise GameError("error.totp_off")
+    return new_recovery_codes(db, uid)
+
+
+def new_recovery_codes(db, uid):
+    """Stores the hashes of new recovery codes (the old ones stop working) and returns the codes."""
+    codes = totp.new_recovery_codes()
+    db.execute("UPDATE accounts SET totp_recovery = ? WHERE id = ?",
+               (json.dumps([totp.recovery_hash(c) for c in codes]), uid))
+    db.commit()
+    return codes
+
+
+def totp_disable(db, uid, password=None, check=True):
+    """Switch the two-factor login off: by the player (with the password) or by an admin (check=False,
+    the admin's own password was asked for before)."""
+    if check:
+        require_password(db, uid, password)
+    else:
+        get_or_fail(db, uid)
+    db.execute("""UPDATE accounts SET totp_secret = NULL, totp_pending = NULL, totp_step = NULL,
+                  totp_recovery = NULL WHERE id = ?""", (uid,))
+    db.commit()
+    FAILED_CODES.pop(uid, None)
+
+
+def recovery_left(account):
+    return len(json.loads(account["totp_recovery"] or "[]"))
+
+
+# account id -> (wrong codes in a row, locked until). Per account, not per address: only someone who
+# knows the password gets this far, and a guesser with many addresses must not get more tries.
+FAILED_CODES = {}
+
+
+def second_factor(db, account, code, when=None):
+    """The login's second step, after the right password. Returns
+    "ok"       no two-factor login, or the right 6-digit code
+    "recovery" a recovery code was used (it is gone now)
+    "missing"  a code is needed but none came: the page asks for it
+    "wrong"    neither a fitting code nor an unused recovery code
+    "locked"   MAX_FAILS wrong codes in a row: no code is checked for LOCK_SECONDS
+    Call it inside the server's lock: the used step is written, so the same code can't log in twice."""
+    if not account["totp_secret"]:
+        return "ok"
+    if not isinstance(code, str) or not code.strip():
+        return "missing"
+    when = time.time() if when is None else when
+    uid = account["id"]
+    fails, locked_until = FAILED_CODES.get(uid, (0, 0))
+    if locked_until > when:
+        return "locked"
+    result = check_code(db, account, totp.normalize(code), when)
+    if result == "wrong":
+        fails += 1
+        FAILED_CODES[uid] = (fails, when + LOCK_SECONDS if fails >= MAX_FAILS else 0)
+    else:
+        FAILED_CODES.pop(uid, None)
+    return result
+
+
+def check_code(db, account, text, when):
+    """second_factor() without the counting: "ok", "recovery" or "wrong"."""
+    if not text:
+        return "wrong"
+    if totp.is_code(text):
+        step = totp.matching_step(account["totp_secret"], text, when, account["totp_step"])
+        if step is None:
+            return "wrong"
+        db.execute("UPDATE accounts SET totp_step = ? WHERE id = ?", (step, account["id"]))
+        db.commit()
+        return "ok"
+    hashes = json.loads(account["totp_recovery"] or "[]")
+    digest = totp.recovery_hash(text)
+    if digest not in hashes:
+        return "wrong"
+    hashes.remove(digest)
+    db.execute("UPDATE accounts SET totp_recovery = ? WHERE id = ?", (json.dumps(hashes), account["id"]))
+    db.commit()
+    return "recovery"
 
 
 def log_out_others(db, uid, password, this_session):
@@ -315,7 +457,8 @@ def all_ids(db):
 def overview(db, zone=None):
     """The list for the admin. Without password hashes, of course. "Last active" in the admin's
     time zone (`zone`): to the admin, 20:00 should mean 20:00 on their own clock."""
-    rows = db.execute("SELECT id, name, role, test_account, last_active FROM accounts ORDER BY name")
+    rows = db.execute("""SELECT id, name, role, test_account, last_active, totp_secret IS NOT NULL AS totp
+                         FROM accounts ORDER BY name""")
     return [dict(r) | {"last_active": sessions.shown(r["last_active"], zone)} for r in rows]
 
 
@@ -327,6 +470,7 @@ def view(account):
             "day_change_hour": account["day_change_hour"], "timezone": account["timezone"],
             "battle_deadline_hour": account["battle_deadline_hour"], "prefs": prefs(account),
             "custom_css": account["custom_css"] or "",
+            "totp": bool(account["totp_secret"]), "totp_recovery_left": recovery_left(account),
             "clock_next": json.loads(account["clock_next"]) if account["clock_next"] else None,
             "version": changes.CURRENT, "news": changes.unseen(account["news_seen"])}
 

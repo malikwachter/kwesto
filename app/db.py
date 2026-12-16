@@ -39,7 +39,11 @@ CREATE TABLE IF NOT EXISTS accounts (
     clock_next      TEXT,                          -- JSON {"day_change_hour": 5, "timezone": "…"} waiting for the next game day (accounts.set_clock)
     ranked_from     TEXT,                          -- game day of an import this server couldn't check: the leaderboard counts from here (NULL = all)
     ranked_level    INTEGER,                       -- the level right after that import: the leaderboard shows only what came after
-    ranked_best     INTEGER NOT NULL DEFAULT 0     -- best streak since that import
+    ranked_best     INTEGER NOT NULL DEFAULT 0,    -- best streak since that import
+    totp_secret     TEXT,                          -- two-factor login (totp.py): the shared secret, NULL = off
+    totp_pending    TEXT,                          -- a secret being set up, until its first code was right
+    totp_step       INTEGER,                       -- the last time step whose code was used (each works once)
+    totp_recovery   TEXT                           -- JSON list of the sha256 hashes of the unused recovery codes
 );
 
 -- One row per account: the hero.
@@ -356,6 +360,10 @@ def upgrade(db):
         db.execute("ALTER TABLE accounts ADD COLUMN last_active INTEGER")
         db.execute("""UPDATE accounts SET last_active =
                       (SELECT MAX(last_seen) FROM sessions WHERE sessions.user_id = accounts.id)""")
+    # 2026-12: two-factor login. Empty (NULL) = off, which is how every account starts.
+    if "totp_secret" not in columns(db, "accounts"):
+        for column in ("totp_secret TEXT", "totp_pending TEXT", "totp_step INTEGER", "totp_recovery TEXT"):
+            db.execute(f"ALTER TABLE accounts ADD COLUMN {column}")
     if not db.execute("SELECT 1 FROM discoveries LIMIT 1").fetchone():
         backfill_discoveries(db)
     db.commit()

@@ -17,6 +17,7 @@ Settings via environment variables:
   KW_DATA           folder for the database (default: data)
   KW_PORT           port (default: 8080)
   KW_COOKIE_SECURE  1 = cookie only over HTTPS (default), 0 for local tests
+  KW_SOURCE_URL     where this server's source code is (AGPL: changed it? point to your version)
 
 Errors are sent as {"error": key, "params": {...}}. The app translates the key
 (see static/i18n.js), so the server itself stays free of any language.
@@ -26,6 +27,7 @@ import hmac
 import ipaddress
 import json
 import logging
+import math
 import mimetypes
 import os
 import re
@@ -46,6 +48,7 @@ import courses
 import db as database
 import game
 import legal
+import qr
 import rhythm
 import sessions
 
@@ -57,6 +60,12 @@ PORT = int(os.environ.get("KW_PORT", "8080"))
 COOKIE_SECURE = os.environ.get("KW_COOKIE_SECURE", "1") == "1"
 TRUST_PROXY = os.environ.get("KW_TRUST_PROXY", "0") == "1"
 HA_TOKEN_MIN = 32                  # shorter tokens get a warning at the start
+# Kwesto is under the AGPL: everyone who uses it over the network may get its source code. The page
+# links there (login page and ⚙). Whoever runs a changed version sets KW_SOURCE_URL to their own code.
+SOURCE_URL_DEFAULT = "https://github.com/malikwachter/kwesto"
+SOURCE_URL = os.environ.get("KW_SOURCE_URL", SOURCE_URL_DEFAULT).strip()
+if not re.fullmatch(r"https?://[^\s\"'<>]{1,300}", SOURCE_URL):
+    SOURCE_URL = SOURCE_URL_DEFAULT   # (a warning follows at the start, see main())
 
 # One log line per event, with time and level. Podman/journald collect it from the terminal output.
 # Never into the log: passwords, tokens, cookies, quest titles. Typed input like a login name is
@@ -73,6 +82,11 @@ LOGIN_FORGET_SECONDS = 3600       # a count with no wrong password for an hour m
 # forgets it, which is fine. Per name AND address: a stranger can't lock you out of your own name.
 # Behind a reverse proxy the address is only right with KW_TRUST_PROXY=1 (see client_ip).
 FAILED_LOGINS = {}
+SIGNUP_MAX = 10                   # tries to create an account per client address ...
+SIGNUP_MAX_ALL = 50               # ... and from all addresses together ...
+SIGNUP_WINDOW_SECONDS = 3600      # ... within an hour (a bot can't fill the server, nor test many names)
+# address (or "*" for all) -> times of its recent sign-up tries. Only in memory, like FAILED_LOGINS.
+SIGNUPS = {}
 
 DATA.mkdir(parents=True, exist_ok=True)
 DB = database.connect(DATA / "kwesto.db")
@@ -165,10 +179,49 @@ def forget_old_fails(now):
             del FAILED_LOGINS[old]
 
 
+def client_group(ip):
+    """Who counts as one client for the limits: an IPv4 address, or a whole IPv6 /64 network.
+    One home or one server gets a /64 and can use any of its addresses, so counting single
+    IPv6 addresses would let one machine try without end."""
+    try:
+        address = ipaddress.ip_address(ip)
+    except ValueError:
+        return ip
+    if address.version == 6 and address.ipv4_mapped:
+        return str(address.ipv4_mapped)
+    if address.version == 6:
+        return str(ipaddress.ip_network(f"{address}/64", strict=False))
+    return str(address)
+
+
+def signup_wait(client, now):
+    """Seconds this client (client_group) has to wait before its next sign-up try, 0 = it may.
+    Counts the try, for the client and for all together (SIGNUP_MAX_ALL: many addresses at once).
+    Call it inside the LOCK. Tries older than the window are forgotten here."""
+    for key in list(SIGNUPS):
+        SIGNUPS[key] = [t for t in SIGNUPS[key] if t > now - SIGNUP_WINDOW_SECONDS]
+        if not SIGNUPS[key]:
+            del SIGNUPS[key]
+    mine, everyone = SIGNUPS.setdefault(client, []), SIGNUPS.setdefault("*", [])
+    for recent, limit in ((mine, SIGNUP_MAX), (everyone, SIGNUP_MAX_ALL)):
+        if len(recent) >= limit:
+            return recent[0] + SIGNUP_WINDOW_SECONDS - now
+    mine.append(now)
+    everyone.append(now)
+    return 0
+
+
 # Which session the request that is running right now came with. Most API functions don't need it,
 # only those about logins ("this device"). Every request runs in its own thread; threading.local
 # gives each thread its own value, so two requests can never mix them up.
+# Also the server's address as the browser named it (only for the label in the authenticator app).
 this_request = threading.local()
+
+
+def shown_host(host):
+    """The Host header without the port, if it looks like an address, else "" (it is only a label)."""
+    host = (host or "").rsplit(":", 1)[0] if (host or "").count(":") == 1 else (host or "")
+    return host if re.fullmatch(r"[A-Za-z0-9.\-\[\]:]{1,100}", host) else ""
 
 
 # ---------------------------------------------------------------------------
@@ -347,7 +400,12 @@ def api_ha_token_delete(db, uid, now, data, g):
 
 
 def api_accounts(db, uid, now, data, g):
-    return {"accounts": accounts.overview(db, accounts.get(db, uid)["timezone"])}
+    return {"accounts": accounts.overview(db, accounts.get(db, uid)["timezone"]), "signup": accounts.signup_open(db)}
+
+
+def api_signup_setting(db, uid, now, data, g):
+    accounts.set_signup(db, uid, data.get("admin_password"), data.get("open"))
+    log.info("open sign-up switched %s by %r", "on" if data.get("open") else "off", name_of(db, uid))
 
 
 # An admin's changes to accounts ask for the admin's own password ("admin_password"), like the
@@ -398,6 +456,37 @@ def api_legal(db, uid, now, data, g):
 def api_legal_save(db, uid, now, data, g):
     legal.save(db, data)
     log.info("imprint/privacy changed by %r, now shown: %s", name_of(db, uid), legal.shown(db) or "none")
+
+
+def api_totp_setup(db, uid, now, data, g):
+    """Step 1 of the two-factor setup: a new secret, as text and as QR code for the authenticator app."""
+    result = accounts.totp_setup(db, uid, data.get("password"), this_request.host)
+    return result | {"qr": qr.encode(result["uri"])}
+
+
+def api_totp_enable(db, uid, now, data, g):
+    """Step 2: the first code from the app. Returns the recovery codes, shown only this once."""
+    codes = accounts.totp_enable(db, uid, data.get("code"))
+    log.info("two-factor login switched on: %r", name_of(db, uid))
+    return {"recovery": codes}
+
+
+def api_totp_recovery(db, uid, now, data, g):
+    codes = accounts.totp_new_recovery(db, uid, data.get("password"))
+    log.info("new recovery codes: %r", name_of(db, uid))
+    return {"recovery": codes}
+
+
+def api_totp_disable(db, uid, now, data, g):
+    accounts.totp_disable(db, uid, data.get("password"))
+    log.info("two-factor login switched off: %r", name_of(db, uid))
+
+
+def api_account_totp_off(db, uid, now, data, g):
+    """An admin switches off someone's two-factor login (phone and recovery codes lost)."""
+    accounts.require_password(db, uid, data.get("admin_password"))
+    accounts.totp_disable(db, int(g[0]), check=False)
+    log.warning("two-factor login switched off: %r by %r", name_of(db, int(g[0])), name_of(db, uid))
 
 
 def api_password(db, uid, now, data, g):
@@ -522,9 +611,15 @@ ROUTES = [
     ("POST", r"/api/ha-token/delete", api_ha_token_delete, "app"),
     ("GET", r"/api/accounts", api_accounts, "admin"),
     ("POST", r"/api/accounts", api_account_new, "admin"),
+    ("POST", r"/api/accounts/signup", api_signup_setting, "admin"),
     ("POST", r"/api/accounts/(\d{1,18})/role", api_account_role, "admin"),
     ("POST", r"/api/accounts/(\d{1,18})/password", api_account_password, "admin"),
     ("POST", r"/api/accounts/(\d{1,18})/delete", api_account_delete, "admin"),
+    ("POST", r"/api/accounts/(\d{1,18})/totp/delete", api_account_totp_off, "admin"),
+    ("POST", r"/api/totp/setup", api_totp_setup, "app"),
+    ("POST", r"/api/totp/enable", api_totp_enable, "app"),
+    ("POST", r"/api/totp/recovery", api_totp_recovery, "app"),
+    ("POST", r"/api/totp/delete", api_totp_disable, "app"),
     ("POST", r"/api/password", api_password, "app"),
     ("POST", r"/api/account/delete", api_delete_own_account, "app"),
     ("GET", r"/api/sessions", api_sessions, "app"),
@@ -718,6 +813,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.error(403, "error.foreign_origin")
         if path == "/api/login" and method == "POST":
             return self.login()
+        if path == "/api/signup" and method == "POST":
+            return self.signup()
         if path == "/api/logout" and method == "POST":
             with database_turn():
                 session = self.session()
@@ -730,7 +827,8 @@ class Handler(BaseHTTPRequestHandler):
             # "legal": which of imprint/privacy are filled in, so the page knows which links to show.
             with database_turn():
                 return self.respond(200, {"logged_in": bool(self.logged_in()), "version": changes.CURRENT,
-                                          "legal": legal.shown(DB)})
+                                          "legal": legal.shown(DB), "signup": accounts.signup_open(DB),
+                                          "source": SOURCE_URL})
 
         for r_method, pattern, function, who in ROUTES:
             match = re.fullmatch(pattern, path)
@@ -750,6 +848,7 @@ class Handler(BaseHTTPRequestHandler):
                 # Fresh for every request: a thread might serve more than one, and a value left over
                 # from the last one must never count as "this device".
                 this_request.session = None
+                this_request.host = shown_host(self.headers.get("Host"))
                 if who == "public":   # no account, no game: nothing to settle
                     return self.respond(200, {"ok": True, **(function(DB, None, None, data, match.groups()) or {})})
                 # Whose game is it? For the app: the account from the cookie. For HA: see ha_account().
@@ -798,7 +897,7 @@ class Handler(BaseHTTPRequestHandler):
         data = self.read_json()
         name = str(data.get("name") or "").strip().lower()   # "Admin" and "admin" count together
         ip, shown = self.client_ip(), name[:60]
-        who, now = (name, ip), time.time()
+        who, now = (name, client_group(ip)), time.time()
         with database_turn():   # quick: memory and one read, no scrypt
             fails, locked_until, _ = FAILED_LOGINS.get(who, (0, 0, 0))
             locked = locked_until > now
@@ -811,23 +910,61 @@ class Handler(BaseHTTPRequestHandler):
             log.warning("login refused, name is locked: %r ip=%s", shown, ip)
             return self.error(429, "error.too_many_logins", minutes=LOGIN_LOCK_SECONDS // 60)
         uid = accounts.check_login(account, data.get("password"))   # scrypt: others may work meanwhile
-        session = None
+        session = second = None
         if uid:
             with database_turn():
                 now_stored = accounts.get(DB, uid)
                 # Same password as when it was checked (not reset meanwhile, account not deleted)
                 if now_stored and now_stored["password"] == account["password"]:
-                    session = create_session(DB, uid, self.headers.get("User-Agent"))
-                    FAILED_LOGINS.pop(who, None)
+                    # With two-factor login the code comes along, in the same request as the password.
+                    # Until it is right the try stays counted: guessing codes locks the name like
+                    # guessing passwords (the page sends the password again with the code).
+                    second = accounts.second_factor(DB, now_stored, data.get("code"))
+                    if second in ("ok", "recovery"):
+                        session = create_session(DB, uid, self.headers.get("User-Agent"))
+                        FAILED_LOGINS.pop(who, None)
+                        left = accounts.recovery_left(accounts.get(DB, uid))
         if session:
-            log.info("login: %r ip=%s", shown, ip)
-            return self.respond(200, {"ok": True},
+            log.info("login%s: %r ip=%s", " with a recovery code" if second == "recovery" else "", shown, ip)
+            extra = {"recovery_left": left} if second == "recovery" else {}
+            return self.respond(200, {"ok": True, **extra},
                                 headers={"Set-Cookie": self.cookie(session, sessions.lifetime())})
-        log.warning("login failed: %r ip=%s (%d in a row)", shown, ip, fails)
+        if second == "locked":
+            log.warning("login refused, too many wrong codes for %r ip=%s", shown, ip)
+            return self.error(429, "error.too_many_logins", minutes=LOGIN_LOCK_SECONDS // 60)
+        if second == "missing":   # right password: the page asks for the code now (no wait, nothing wrong yet)
+            log.info("login needs the code: %r ip=%s", shown, ip)
+            return self.error(401, "error.code_required")
+        if second == "wrong":
+            log.warning("login failed, wrong code: %r ip=%s (%d in a row)", shown, ip, fails)
+        else:
+            log.warning("login failed: %r ip=%s (%d in a row)", shown, ip, fails)
         if fails == LOGIN_MAX_FAILS:
             log.warning("login locked for %d min: %r ip=%s", LOGIN_LOCK_SECONDS // 60, shown, ip)
         time.sleep(LOGIN_DELAY_SECONDS)   # outside the lock, so others don't wait
-        self.error(401, "error.wrong_password")
+        self.error(401, "error.wrong_code" if second == "wrong" else "error.wrong_password")
+
+    def signup(self):
+        """Open sign-up (if the admin switched it on): a new account with role "user", logged in
+        right away like after a login. Every try counts against the address (SIGNUP_MAX an hour),
+        so nobody can fill the server with accounts or find out many taken names."""
+        data = self.read_json()
+        ip = self.client_ip()
+        with database_turn():   # the answer goes out after the lock: a slow client holds up nobody
+            closed = not accounts.signup_open(DB)
+            wait = 0 if closed else signup_wait(client_group(ip), time.time())
+            if not closed and not wait:
+                uid = accounts.create(DB, data.get("name"), data.get("password"))   # checks name and password
+                account = accounts.get(DB, uid)
+                game.settle(DB, uid, accounts.now(account))   # creates the hero right away
+                session = create_session(DB, uid, self.headers.get("User-Agent"))
+        if closed:
+            return self.error(403, "error.signup_closed")
+        if wait:
+            log.warning("sign-up refused, too many from ip=%s", ip)
+            return self.error(429, "error.too_many_signups", minutes=max(1, math.ceil(wait / 60)))
+        log.info("sign-up: %r ip=%s", account["name"], ip)
+        return self.respond(200, {"ok": True}, headers={"Set-Cookie": self.cookie(session, sessions.lifetime())})
 
     def file(self, path):
         if path == "/":
@@ -862,6 +999,8 @@ def main():
     elif len(HA_TOKEN) < HA_TOKEN_MIN:
         log.warning("KW_HA_TOKEN is shorter than %d characters: easy to guess, better use a long random one",
                     HA_TOKEN_MIN)
+    if os.environ.get("KW_SOURCE_URL", SOURCE_URL).strip() != SOURCE_URL:
+        log.warning("KW_SOURCE_URL is not an http(s) address, the page links to %s", SOURCE_URL)
     if not COOKIE_SECURE:
         log.warning("KW_COOKIE_SECURE=0: the login cookie also travels over plain HTTP. Only for local tests!")
     if TRUST_PROXY:

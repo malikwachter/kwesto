@@ -15,6 +15,8 @@ Runs as an installable web app (PWA) on phone and desktop.
 - Every list sorted and filtered on its own: importance, age, urgency, streak, progress; stars, today, checklist, note, overdue
 - An evening battle: every missed quest is a hit from the boss, items and a pet help you
 - Statistics, logbooks and a leaderboard for several accounts; a chronicle with an archive of everything done
+- Accounts made by the admin, or open sign-up: switched on in ⚙, anyone who reaches the server creates their own
+- Optional two-factor login with any authenticator app (6-digit code, QR code to scan, recovery codes)
 - German and English, seven color schemes, your own CSS
 - Export and import of your game, optional [Home Assistant](docs/home-assistant.md) connection
 - Small and simple: Python standard library and SQLite, no other dependencies
@@ -28,7 +30,7 @@ It needs **HTTPS in front** (a reverse proxy such as Caddy, nginx or Traefik), b
 The proxy has to pass on the original `Host` header (most do by default).
 
 After the first start, log in with the name `admin` and the password from `KW_PASSWORD`.
-Running it for others? The admin can add an imprint and a privacy notice in ⚙; [docs/privacy-template.md](docs/privacy-template.md) lists what Kwesto stores.
+Running it for others? The admin can switch on open sign-up and add an imprint and a privacy notice in ⚙; [docs/privacy-template.md](docs/privacy-template.md) lists what Kwesto stores.
 
 ### Podman Quadlet (recommended)
 
@@ -70,6 +72,7 @@ podman run -d --name kwesto --restart unless-stopped \
 |---|---|---|
 | `KW_PASSWORD` | password of the first account `admin`, only read on the very first start | – |
 | `KW_COOKIE_SECURE` | `0` = allow login over plain HTTP (only for a quick local test) | `1` |
+| `KW_SOURCE_URL` | where the page's "Source code" link points. Kwesto is under the AGPL: if you run a changed version, point it to your changed code | this repository |
 | `KW_TRUST_PROXY` | `1` = take the client address for the log and the login lock from `X-Forwarded-For`. Only behind a proxy, otherwise it can be faked | `0` |
 | `KW_HA_TOKEN` | shared Home Assistant token (accounts can also make their own in the settings) | off |
 | `KW_HA_USER` | whose game Home Assistant plays with `KW_HA_TOKEN` | `admin` |

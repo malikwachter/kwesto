@@ -14,7 +14,11 @@ async function api(path, data) {
   const response = await fetch(path, options);
   const json = await response.json().catch(() => ({}));
   if (response.status === 401 && !path.startsWith("/api/login")) { showLogin(); throw new Error(t("error.login_required")); }
-  if (!response.ok) throw new Error(json.error ? t(json.error, json.params) : t("error.http", { status: response.status }));
+  if (!response.ok) {
+    const error = new Error(json.error ? t(json.error, json.params) : t("error.http", { status: response.status }));
+    error.key = json.error;   // for the few places that react to one error in particular
+    throw error;
+  }
   return json;
 }
 
@@ -40,6 +44,7 @@ async function load() {
     // Imprint and privacy only change when the admin saves them ("legal-form"): fetched once, not after every click
     const [list, legal] = await Promise.all([api("/api/accounts"), legalTexts ? null : api("/api/legal")]);
     S.accounts = list.accounts;
+    S.signup = list.signup;   // open sign-up switched on (only the admin sees it)
     if (legal) {
       legalTexts = legal.texts;
       legalShown = LEGAL_KINDS.filter((kind) => legalTexts[kind]);   // after saving, the links follow right away
@@ -1035,10 +1040,11 @@ function releaseNotes(text) {
 
 let newsOpen = false;   // the popup shows "New in …": closing it marks the news as seen
 
+// An entry with "app" is one of the Android app's versions (see "Android app" below).
 function showChanges(title, list, news = false) {
   $("#changes-title").textContent = title;
   $("#changes-body").innerHTML = list.map((e) => `
-    <h3 class="release">v${esc(e.version)} <span class="muted">${e.date ? fmtDate(e.date) : ""}</span></h3>
+    <h3 class="release">${e.app ? esc(t("version.app")) + " " : ""}v${esc(e.version)} <span class="muted">${e.date ? fmtDate(e.date) : ""}</span></h3>
     <div class="note-text">${releaseNotes(e.text)}</div>`).join("");
   newsOpen = news;
   showSheet($("#changes-dialog"));   // a long text: on a phone it gets the whole space between the bars
@@ -1046,17 +1052,26 @@ function showChanges(title, list, news = false) {
 }
 
 // Once after an update: the versions this account has not seen yet (all of them, if several were skipped).
+// The Android app's news go into the same popup, below the server's: one popup, not two.
 function showNews() {
   const news = S.account.news;
-  if (!news.length || newsOpen || $("#changes-dialog").open) return;
-  showChanges(t("version.news", { version: news[0].version }), news, true);
+  if ((!news.length && !appNews.length) || newsOpen || $("#changes-dialog").open) return;
+  const title = news.length ? t("version.news", { version: news[0].version })
+    : t("version.app_news", { version: appNews[0].version });
+  showChanges(title, [...news, ...appEntries(appNews)], true);
 }
 
 $("#changes-dialog").addEventListener("close", () => {
   if (!newsOpen) return;
   newsOpen = false;
-  S.account.news = [];   // no second popup before the next load, even if the request is slow
-  api("/api/news/seen", {}).catch((e) => toast(e.message, "error"));
+  if (S.account.news.length) {
+    S.account.news = [];   // no second popup before the next load, even if the request is slow
+    api("/api/news/seen", {}).catch((e) => toast(e.message, "error"));
+  }
+  if (appNews.length) {
+    appNews = [];
+    tellApp({ type: "app-news-seen" });   // the app remembers it, not the account: it's this phone's app
+  }
 });
 
 async function openChanges() {
@@ -1072,7 +1087,40 @@ function drawVersion() {
   const v = S.account.version;
   const legal = legalShown.length ? `<p class="version">${legalLinks()}</p>` : "";
   return (v === "dev" ? `<p class="muted version">${versionName(v)}</p>`
-    : `<p class="version"><button class="link" data-action="changes">${esc(versionName(v))}</button></p>`) + legal;
+    : `<p class="version"><button class="link" data-action="changes">${esc(versionName(v))}</button></p>`)
+    + drawAppVersion() + legal + `<p class="muted version">${licenseNote()}</p>`;
+}
+
+// Kwesto is under the AGPL: every user may get the source code (server: KW_SOURCE_URL).
+let sourceUrl = "";   // from /api/logged-in
+function licenseNote() {
+  const source = sourceUrl ? ` · <a href="${esc(sourceUrl)}" target="_blank" rel="noopener">${t("version.source")}</a>` : "";
+  return `${t("version.license")}${source}`;
+}
+
+// ------------------------------------------------------------------ Android app
+// Inside the Kwesto Android app, the app puts globalThis.kwestoApp into the page before this script
+// runs: { version: "0.2.0", news: [...], changes: [...] }, each entry { version, text: { en, de } },
+// newest first. "news" are the app's versions this phone hasn't seen yet. The app listens on
+// KwestoApp (only for this server's own page); in a browser both are missing and nothing happens.
+const APP = globalThis.kwestoApp && typeof globalThis.kwestoApp === "object" ? globalThis.kwestoApp : null;
+let appNews = Array.isArray(APP?.news) ? APP.news : [];
+
+function tellApp(message) {
+  try { globalThis.KwestoApp?.postMessage(JSON.stringify(message)); } catch { /* old app: nothing to tell */ }
+}
+
+// The app's entries in the shape showChanges() wants, in the page's language (English if missing).
+const appEntries = (list) => list.map((e) => ({ version: e.version, text: e.text?.[LANG] || e.text?.en || "", app: true }));
+
+function drawAppVersion() {
+  if (!APP) return "";
+  const name = esc(`${t("version.app")} v${APP.version}`);
+  // "About the app": the app shows its license, source code and libraries itself (its own screen).
+  const about = ` · <button class="link" data-action="app-about">${t("version.app_about")}</button>`;
+  return Array.isArray(APP.changes) && APP.changes.length
+    ? `<p class="version"><button class="link" data-action="app-changes">${name}</button>${about}</p>`
+    : `<p class="muted version">${name}${about}</p>`;
 }
 
 // ------------------------------------------------------------------ Imprint and privacy notice (legal.py)
@@ -1349,7 +1397,7 @@ function drawSettings() {
         <p class="muted">${t("settings.password_logout_hint")}</p>
         <button class="btn">${t("save")}</button>
       </form>
-    </div>`, drawSessions(), drawBackup())}
+    </div>`, drawTotp(), drawSessions(), drawBackup())}
     ${group("extras", drawOwnCss(), drawHaToken())}
     ${admin ? group("admin", drawDev(), S.account.role === "admin" ? drawAccounts() + drawLegal() : "") : ""}
     <div class="wide">${drawVersion()}</div>`;
@@ -1600,6 +1648,67 @@ function drawHaToken() {
     </div>`;
 }
 
+// Two-factor login (server: totp.py): off → password → QR code and first code → on, with recovery
+// codes shown once. totpSetup/totpCodes live outside S, so a redraw after any click keeps them.
+let totpSetup = null;   // { secret, uri, qr } while setting up
+let totpCodes = null;   // recovery codes right after they were made
+
+// A QR code as SVG, from the server's rows of "1" (dark) and "0" (light), with the quiet zone around it.
+function qrSvg(rows) {
+  const size = rows.length;
+  let path = "";
+  rows.forEach((row, y) => [...row].forEach((c, x) => { if (c === "1") path += `M${x} ${y}h1v1h-1z`; }));
+  return `<svg class="qr" viewBox="-4 -4 ${size + 8} ${size + 8}" shape-rendering="crispEdges" role="img"
+      aria-label="${t("settings.totp_qr")}"><rect x="-4" y="-4" width="${size + 8}" height="${size + 8}" fill="#fff"/>
+      <path d="${path}" fill="#000"/></svg>`;
+}
+
+function drawTotp() {
+  const a = S.account;
+  let body;
+  if (totpCodes) {
+    body = `
+      <p>${t("settings.totp_codes_hint")}</p>
+      <pre class="recovery-codes">${totpCodes.map(esc).join("\n")}</pre>
+      <div class="dev-tools">
+        <button type="button" class="btn small grey" data-action="totp-copy">${t("settings.totp_copy")}</button>
+        <button type="button" class="btn small" data-action="totp-codes-done">${t("settings.totp_codes_done")}</button>
+      </div>`;
+  } else if (a.totp) {
+    body = `
+      <p>✅ ${t("settings.totp_is_on")} <span class="muted">${t("settings.totp_left", { count: a.totp_recovery_left })}</span></p>
+      <form id="totp-form">
+        <input name="password" type="password" placeholder="${t("settings.old_password")}" required maxlength="256" autocomplete="current-password">
+        <div class="dev-tools">
+          <button type="button" class="btn small grey" data-action="totp-recovery">${t("settings.totp_new_codes")}</button>
+          <button type="button" class="btn small red" data-action="totp-off">${t("settings.totp_off")}</button>
+        </div>
+      </form>`;
+  } else if (totpSetup) {
+    const grouped = totpSetup.secret.match(/.{1,4}/g).join(" ");
+    body = `
+      <p>${t("settings.totp_scan")}</p>
+      ${qrSvg(totpSetup.qr)}
+      <p class="muted">${t("settings.totp_manual")}<br><code class="totp-secret">${esc(grouped)}</code></p>
+      <p><a href="${esc(totpSetup.uri)}">${t("settings.totp_open_app")}</a></p>
+      <form id="totp-enable-form">
+        <input name="code" placeholder="${t("login.code")}" required maxlength="10" inputmode="numeric" autocomplete="one-time-code">
+        <div class="dev-tools">
+          <button class="btn">${t("settings.totp_enable")}</button>
+          <button type="button" class="btn grey" data-action="totp-cancel">${t("cancel")}</button>
+        </div>
+      </form>`;
+  } else {
+    body = `
+      <p class="muted">${t("settings.totp_hint")}</p>
+      <form id="totp-setup-form">
+        <input name="password" type="password" placeholder="${t("settings.old_password")}" required maxlength="256" autocomplete="current-password">
+        <button class="btn">${t("settings.totp_setup")}</button>
+      </form>`;
+  }
+  return `<div class="card" id="totp-card"><h2>${t("settings.totp")}</h2>${body}</div>`;
+}
+
 // Only for testers and admins. Before switching on: a warning and one button.
 // After: the tools. Each button sends its tool (and step) to /api/dev/<tool>; the server decides.
 function drawDev() {
@@ -1631,13 +1740,15 @@ function drawDev() {
 function accountRow(a) {
   const roles = ["user", "tester", "admin"].map((r) =>
     `<option value="${r}" ${r === a.role ? "selected" : ""}>${t("role." + r)}</option>`).join("");
-  const test = a.test_account ? `<span class="badge test">TEST</span>` : "";
+  const test = (a.test_account ? `<span class="badge test">TEST</span>` : "")
+    + (a.totp ? ` <span class="badge here" title="${t("settings.totp")}">2FA</span>` : "");
   const seen = a.last_active ? t("settings.account_seen", { when: `${fmtDate(a.last_active)} ${fmtTime(a.last_active)}` })
     : t("settings.account_never_seen");
   return `<div class="shop-row session">
       <span class="title">${esc(a.name)} ${test} <small class="muted">${esc(seen)}</small></span>
       <select data-role="${a.id}" aria-label="${t("settings.role")}">${roles}</select>
       <button class="btn small" data-action="account-password" data-id="${a.id}" title="${t("settings.reset_password")}">🔑</button>
+      ${a.totp ? `<button class="btn small grey" data-action="account-totp-off" data-id="${a.id}" title="${t("settings.totp_admin_off")}">🔓</button>` : ""}
       <button class="btn small red" data-action="account-delete" data-id="${a.id}" title="${t("settings.delete_account")}">🗑</button>
     </div>`;
 }
@@ -1650,6 +1761,9 @@ function drawAccounts() {
       <h2>${t("settings.accounts")}</h2>
       <p class="muted">${t("settings.admin_hint")}</p>
       ${(S.accounts || []).map(accountRow).join("")}
+      <h3>${t("settings.signup")}</h3>
+      <label class="check-line"><input type="checkbox" data-signup ${S.signup ? "checked" : ""}> ${t("settings.signup_on")}</label>
+      <p class="muted">${t("settings.signup_hint")}</p>
       <h3>${t("settings.new_account")}</h3>
       <form id="account-form">
         <input name="username" placeholder="${t("login.name")}" required maxlength="30" pattern="[A-Za-z0-9_.\\-]+" autocomplete="off">
@@ -1661,23 +1775,75 @@ function drawAccounts() {
 }
 
 // ------------------------------------------------------------------ Login
+let signupOpen = false;   // from /api/logged-in: the admin lets anybody create an account
+
 function showLogin() {
   $("#app").hidden = true;
   $("#battle").hidden = true;
   $("#login").hidden = false;
+  showSignup(false, false);
+  showCodeStep(false);
+  totpSetup = totpCodes = null;   // never shown to the next person who logs in on this browser
+  $("#login-signup").hidden = !signupOpen;
   $("#login-legal").innerHTML = legalLinks();
+  $("#signup-form .signup-legal").innerHTML = legalLinks();
   // The login page always stays usable, and the next person on this browser doesn't get your CSS.
   applyOwnCss("", false);
   try { localStorage.removeItem(CSS_STORAGE); } catch { /* blocked: nothing kept anyway */ }
 }
 
+// With two-factor login the server answers the right password with "error.code_required": then the
+// code field shows, and the next try sends name, password and code together.
 $("#login-form").addEventListener("submit", async (e) => {
   e.preventDefault();
+  const form = e.target;
+  const asking = !$("#login-code").hidden;
   try {
-    await api("/api/login", { name: e.target.username.value, password: e.target.password.value });
-    e.target.reset();
+    const r = await api("/api/login", { name: form.username.value, password: form.password.value,
+      ...(asking ? { code: form.code.value } : {}) });
+    form.reset();
+    showCodeStep(false);
+    if (r.recovery_left !== undefined) toast(t("login.recovery_used", { count: r.recovery_left }));
     await load();
-  } catch (err) { toast(err.message, "error"); }
+  } catch (err) {
+    if (err.key === "error.code_required") return showCodeStep(true);
+    toast(err.message, "error");
+    if (asking) form.code.select();
+  }
+});
+
+function showCodeStep(on, recovery = false) {
+  const form = $("#login-form");
+  $("#login-code").hidden = !on;
+  form.code.required = on;
+  form.code.inputMode = recovery ? "text" : "numeric";
+  form.code.placeholder = t(recovery ? "login.recovery_code" : "login.code");
+  form.username.readOnly = form.password.readOnly = on;   // the code belongs to this name and password
+  if (on) { form.code.value = ""; form.code.focus(); }
+}
+
+// The login card or, with open sign-up, the card for a new account in its place.
+function showSignup(on, focus = true) {
+  $("#login-form").hidden = on;
+  $("#signup-form").hidden = !on;
+  if (focus) (on ? $("#signup-form") : $("#login-form")).username.focus();
+}
+
+$("#signup-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const form = e.target;
+  if (form.password.value !== form.repeat.value) return toast(t("error.passwords_differ"), "error");
+  try {
+    await api("/api/signup", { name: form.username.value, password: form.password.value });
+    form.reset();
+    await load();
+  } catch (err) {
+    toast(err.message, "error");
+    if (err.key === "error.signup_closed") {   // switched off meanwhile: back to the login
+      signupOpen = false;
+      showLogin();
+    }
+  }
 });
 
 // ------------------------------------------------------------------ New quest
@@ -2142,6 +2308,23 @@ document.addEventListener("submit", async (e) => {
       toast(t("settings.account_created"));
     }
   }
+  if (e.target.id === "totp-setup-form") {
+    e.preventDefault();
+    try {
+      totpSetup = await api("/api/totp/setup", { password: e.target.password.value });
+      draw();
+    } catch (err) { toast(err.message, "error"); }
+  }
+  if (e.target.id === "totp-enable-form") {
+    e.preventDefault();
+    const r = await run("/api/totp/enable", { code: e.target.code.value });
+    if (r) {
+      totpSetup = null;
+      totpCodes = r.recovery;
+      draw();
+      toast(t("settings.totp_on_now"));
+    }
+  }
   if (e.target.id === "ha-token-form") {
     e.preventDefault();
     const r = await run("/api/ha-token", { password: e.target.password.value });
@@ -2189,6 +2372,11 @@ document.addEventListener("change", async (e) => {
     const numbers = ["day_change", "battle_deadline", "week_start"];   // hours and weekdays go as numbers
     const value = numbers.includes(el.dataset.setting) ? Number(el.value) : el.value;
     if (!(await run("/api/settings", { [el.dataset.setting]: value }))) draw();
+    return;
+  }
+  if ("signup" in el.dataset) {   // open sign-up on/off: asks for the admin's password like account changes
+    const confirm = await adminPassword(t(el.checked ? "prompt.signup_on" : "prompt.signup_off"));
+    if (!confirm || !(await run("/api/accounts/signup", { open: el.checked, ...confirm }))) draw();
     return;
   }
   const id = el.dataset.role;
@@ -2255,6 +2443,10 @@ document.addEventListener("click", async (e) => {
     case "archive-open": await openArchivedProject(id); break;
     case "close-archive": $("#archive-dialog").close(); break;
     case "changes": openChanges(); break;
+    case "signup-show": showSignup(true); break;
+    case "signup-back": showSignup(false); break;
+    case "app-changes": showChanges(t("version.app_title"), appEntries(APP.changes)); break;
+    case "app-about": tellApp({ type: "app-about" }); break;
     case "legal": openLegal(el.dataset.kind); break;
     case "md": mdTool(questForm.note, el.dataset.md); break;
     case "item-check": await run(`/api/checklist/${id}/check`); drawChecklist(); break;
@@ -2317,6 +2509,35 @@ document.addEventListener("click", async (e) => {
       if (confirm && await run(`/api/accounts/${id}/password`, { password, ...confirm })) toast(t("settings.password_changed"));
       break;
     }
+    case "account-totp-off": {
+      const confirm = await adminPassword(t("prompt.totp_admin_off", { name: byId(S.accounts, id).name }), "danger");
+      if (confirm && await run(`/api/accounts/${id}/totp/delete`, confirm)) toast(t("settings.totp_off_done"));
+      break;
+    }
+    case "totp-cancel": totpSetup = null; draw(); break;
+    case "totp-codes-done": totpCodes = null; draw(); break;
+    case "totp-copy":
+      try {
+        await navigator.clipboard.writeText(totpCodes.join("\n"));
+        toast(t("settings.totp_copied"));
+      } catch { toast(t("settings.totp_copy_failed"), "error"); }
+      break;
+    case "totp-recovery": case "totp-off": {
+      const form = $("#totp-form");
+      if (!form.reportValidity()) break;
+      const action = el.dataset.action;
+      if (action === "totp-off" && !(await ask(t("confirm.totp_off"), { level: "danger" }))) break;
+      const r = await run(action === "totp-off" ? "/api/totp/delete" : "/api/totp/recovery", { password: form.password.value });
+      if (r && r.recovery) { totpCodes = r.recovery; draw(); }
+      if (r && action === "totp-off") toast(t("settings.totp_off_done"));
+      break;
+    }
+    case "login-recovery": showCodeStep(true, true); break;
+    case "login-code-back":   // another name, or a typo in the password: back to both fields
+      showCodeStep(false);
+      $("#login-form").password.value = "";
+      $("#login-form").password.focus();
+      break;
     case "account-delete": {   // one popup: the warning and the admin's password together
       const confirm = await adminPassword(t("confirm.delete_account", { name: byId(S.accounts, id).name }), "danger");
       if (confirm) await run(`/api/accounts/${id}/delete`, confirm);
@@ -2377,6 +2598,9 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden && S)
 api("/api/logged-in").then((r) => {
   $("#login-version").textContent = versionName(r.version);
   legalShown = r.legal || [];
+  signupOpen = r.signup === true;
+  sourceUrl = typeof r.source === "string" && /^https?:\/\//.test(r.source) ? r.source : "";
+  $("#login-license").innerHTML = licenseNote();
   openLegalFromLink();   // opened with /#imprint or /#privacy
   return r.logged_in ? load() : showLogin();
 }).catch(() => toast(t("error.server_unreachable"), "error"));
