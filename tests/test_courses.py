@@ -1,9 +1,11 @@
 """Tests for the course import (courses.py). No network: the pages are written here.
 Run with:  python3 -m unittest discover tests
 """
+import json
 import sys
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "app"))
 
@@ -35,6 +37,31 @@ SCHEMA_PAGE = """<html><head><title>Python</title>
     {"@type": "Course", "name": "Schleifen", "url": "/py/2"}]}]}</script>
 </head><body><a href="/py/1">x</a></body></html>"""
 
+# A page built by JavaScript (Gatsby): the HTML is an empty shell, the steps are in page-data.json.
+# Shaped like such a file, shortened: steps carry their address in "fields", newer courses a "module".
+SHELL_PAGE = '<html><head><title></title></head><body><div id="___gatsby"></div></body></html>'
+DATA_URL = "https://learn.example.org/learn/gardening-v2"
+
+
+def step(block, name, module=None):
+    return {"challenge": {"fields": {"slug": f"/learn/gardening-v2/{block}/{name}"},
+                          "block": block, "title": name, "module": module}}
+
+
+PAGE_DATA_MODULES = json.dumps({"result": {"data": {"allNodes": {"nodes": [
+    step("lecture-soil-basics", "what-is-soil", "soil-and-compost"),
+    step("lecture-soil-basics", "soil-types", "soil-and-compost"),
+    step("workshop-compost-heap", "step-1", "soil-and-compost"),
+    step("lecture-sowing", "when-to-sow", "sowing-and-html-labels"),
+]}, "structure": {"nodes": [{"blocks": ["lecture-soil-basics"]}]}}, "pageContext": {}}})
+
+PAGE_DATA_BLOCKS = json.dumps({"result": {"data": {"allNodes": {"nodes": [
+    step("learn-watering-by-building-a-rain-barrel", "step-1"),
+    step("learn-watering-by-building-a-rain-barrel", "step-2"),
+    step("lab-tomatoes", "step-1"),
+    {"challenge": {"fields": {"slug": "/learn/other-course/x/step-1"}, "block": "x"}},
+]}}}})
+
 
 class TestCourses(unittest.TestCase):
     def test_lessons_from_links(self):
@@ -51,6 +78,39 @@ class TestCourses(unittest.TestCase):
         self.assertEqual([(l["title"], l["url"], l["minutes"]) for l in course["lessons"]],
                          [("Variablen", "https://school.example.org/py/1", 90),
                           ("Schleifen", "https://school.example.org/py/2", None)])
+
+    def test_page_data_by_module(self):
+        """Every step names a module: one lesson per module, linked to its first step."""
+        course = courses.read_page_data(PAGE_DATA_MODULES, DATA_URL + "/")
+        self.assertEqual(course["method"], "page-data")
+        self.assertEqual(course["title"], "Gardening v2")
+        self.assertEqual([(l["title"], l["url"]) for l in course["lessons"]],
+                         [("Soil and Compost", DATA_URL + "/lecture-soil-basics/what-is-soil"),
+                          ("Sowing and HTML Labels", DATA_URL + "/lecture-sowing/when-to-sow")])
+
+    def test_page_data_by_folder(self):
+        """Older courses without modules: one lesson per folder below the course; other courses are left out."""
+        course = courses.read_page_data(PAGE_DATA_BLOCKS, DATA_URL)
+        self.assertEqual([l["title"] for l in course["lessons"]],
+                         ["Learn Watering by Building a Rain Barrel", "Lab Tomatoes"])
+
+    def test_page_data_url_and_shell(self):
+        self.assertEqual(courses.page_data_url(DATA_URL + "/"),
+                         "https://learn.example.org/page-data/learn/gardening-v2/page-data.json")
+        self.assertIn(courses.GATSBY_SHELL, SHELL_PAGE)
+        for bad in ("not json", "{}", '{"result": {"data": {"nodes": []}}}'):
+            with self.assertRaises(GameError, msg=bad) as e:
+                courses.read_page_data(bad, DATA_URL)
+            self.assertEqual(e.exception.key, "error.course_no_lessons")
+
+    def test_shell_page_loads_its_data_file(self):
+        """preview(): an empty Gatsby page makes a second request for page-data.json (network faked)."""
+        pages = {DATA_URL: SHELL_PAGE, courses.page_data_url(DATA_URL): PAGE_DATA_MODULES}
+        with mock.patch.object(courses, "fetch", lambda url: (pages[url], url)):
+            self.assertEqual(len(courses.preview(DATA_URL)["lessons"]), 2)
+        pages = {BASE: LINK_PAGE}   # a normal page never asks for a data file (KeyError otherwise)
+        with mock.patch.object(courses, "fetch", lambda url: (pages[url], url)):
+            self.assertEqual(courses.preview(BASE)["method"], "links")
 
     def test_no_lessons(self):
         with self.assertRaises(GameError) as e:

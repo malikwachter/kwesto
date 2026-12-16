@@ -11,6 +11,8 @@ How lessons are found, first match wins:
      /courses/intro-gardening  ->  /courses/intro-gardening/sowing-seeds
   A duration in the link text ("ca. 6 Min.", "12 minutes") is read and removed from the title.
 
+  c) if the page is an empty shell built by JavaScript (Gatsby), its data file: see read_page_data().
+
 The server fetches the page itself, so an address must never reach the home network
 (Home Assistant, the router ...): see fetch().
 """
@@ -221,7 +223,85 @@ def preview(url):
     if not isinstance(url, str) or len(url) > 2000:
         raise GameError("error.course_bad_url")
     html, final_url = fetch(url.strip())
-    return read_course(html, final_url)
+    try:
+        return read_course(html, final_url)
+    except GameError as e:
+        if e.key != "error.course_no_lessons" or GATSBY_SHELL not in html:
+            raise
+    data, _ = fetch(page_data_url(final_url))   # empty page built by JavaScript: ask for its data file
+    return read_page_data(data, final_url)
+
+
+# ---------------------------------------------------------------------------
+# Pages built by JavaScript (Gatsby)
+#
+# Some sites are made with Gatsby and build a page only in the browser: the HTML is an empty shell
+# (<div id="___gatsby">) without links. Gatsby keeps each page's data in a file of its own,
+# /page-data/<path>/page-data.json. In a course page's file every step is listed with its address
+# ("slug"), often a thousand or more. One task per step would be far too many, so the steps are grouped:
+#   - by "module" if every step names one (a few dozen in a big course),
+#   - else by the folder one level below the course address, like lessons_from_links():
+#     /learn/gardening/soil-basics/step-1  ->  group "soil-basics"
+# The group's first step is the lesson's link.
+
+GATSBY_SHELL = 'id="___gatsby"'
+# Words that are not just capitalized when a dashed name becomes a title.
+TITLE_WORDS ={"javascript": "JavaScript", "js": "JavaScript", "html": "HTML", "css": "CSS", "dom": "DOM",
+             "api": "API", "apis": "APIs", "sql": "SQL", "crud": "CRUD", "json": "JSON", "http": "HTTP",
+             "a11y": "Accessibility", "localstorage": "localStorage", "typescript": "TypeScript"}
+SMALL_WORDS = {"a", "an", "and", "by", "for", "in", "of", "on", "or", "the", "to", "with"}
+
+
+def page_data_url(url):
+    """'https://learn.example.org/learn/gardening/' -> '.../page-data/learn/gardening/page-data.json'"""
+    parts = urlsplit(url)
+    return f"{parts.scheme}://{parts.netloc}/page-data{parts.path.rstrip('/')}/page-data.json"
+
+
+def dashed_title(dashed):
+    """'learn-html-by-building-a-garden-app' -> 'Learn HTML by Building a Garden App'"""
+    words = []
+    for i, word in enumerate(dashed.split("-")):
+        if word in TITLE_WORDS:
+            words.append(TITLE_WORDS[word])
+        elif i and (word in SMALL_WORDS or re.fullmatch(r"v\d+", word)):
+            words.append(word)   # "and", "to" ... and versions like "v2" stay small
+        else:
+            words.append(word.capitalize())
+    return " ".join(words)[:TITLE_MAX]
+
+
+def read_page_data(text, url):
+    """Lessons from a Gatsby page-data.json (see above). Used by preview() and by the tests."""
+    prefix = urlsplit(url).path.rstrip("/") + "/"
+
+    def steps(node):   # every dict with an address below the course, in the file's order
+        if isinstance(node, list):
+            for n in node:
+                yield from steps(n)
+        elif isinstance(node, dict):
+            fields = node.get("fields")   # Gatsby often keeps the address in "fields"
+            slug = node.get("slug") or (fields.get("slug") if isinstance(fields, dict) else None)
+            if isinstance(slug, str) and slug.startswith(prefix) and slug[len(prefix):].strip("/"):
+                yield node, slug   # a step: its inner dicts are not looked at again
+                return
+            for value in node.values():
+                yield from steps(value)
+
+    try:
+        found = list(steps(json.loads(text)))
+    except ValueError:
+        raise GameError("error.course_no_lessons") from None
+    by_module = bool(found) and all(isinstance(node.get("module"), str) and node["module"] for node, _ in found)
+    first_step = {}   # group name -> address of its first step; dicts keep the course order
+    for node, slug in found:
+        group = node["module"] if by_module else slug[len(prefix):].split("/")[0]
+        first_step.setdefault(group, urljoin(url, slug))
+    lessons = [{"title": dashed_title(group), "url": link, "minutes": None} for group, link in first_step.items()]
+    if not lessons:
+        raise GameError("error.course_no_lessons")
+    return {"title": dashed_title(prefix.strip("/").split("/")[-1]), "url": url, "method": "page-data",
+            "lessons": lessons[:LESSONS_MAX]}
 
 
 def weight_for(minutes):
