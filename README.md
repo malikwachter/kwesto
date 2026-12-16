@@ -10,8 +10,9 @@ Runs as an installable web app (PWA) on phone and desktop.
 
 - Dailies, to-dos and good or bad habits, with checklists, notes, rhythms (weekdays, dates, every X days) and streaks
 - Weekly goals for good habits, weekly limits for bad ones; projects with milestones, shown as a raid boss
-- Projects: many to-dos with a deadline, a bonus and a critical hit at the end
+- Projects: many to-dos with a deadline, a bonus and a critical hit at the end; made from an online course with one task per lesson
 - A week preview of what comes next and a search through all quests and notes
+- Every list sorted and filtered on its own: importance, age, urgency, streak, progress; stars, today, checklist, note, overdue
 - An evening battle: every missed quest is a hit from the boss, items and a pet help you
 - Statistics, logbooks and a leaderboard for several accounts; a chronicle with an archive of everything done
 - German and English, seven color schemes, your own CSS

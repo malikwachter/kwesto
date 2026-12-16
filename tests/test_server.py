@@ -122,6 +122,24 @@ class TestServer(unittest.TestCase):
         self.assertEqual(self.request("/api/news/seen", {})[0], 200)
         self.assertEqual(json.loads(self.request("/api/state")[1])["account"]["news"], [])
 
+    def test_2_course_becomes_a_project(self):
+        self.log_in()
+        lessons = [{"title": "Soil basics", "url": "https://learn.example.org/c/soil", "weight": 1},
+                   {"title": "Sowing seeds", "url": "javascript:alert(1)", "weight": 2}]
+        status, body, _ = self.request("/api/course/create", {"title": "Gardening", "url": "https://learn.example.org/c",
+                                                             "lessons": lessons})
+        self.assertEqual(status, 200, body)
+        pid = json.loads(body)["id"]
+        state = json.loads(self.request("/api/state")[1])
+        tasks = sorted((q for q in state["quests"] if q.get("project_id") == pid), key=lambda q: q["id"])
+        self.assertEqual([(q["title"], q["note"]) for q in tasks],
+                         [("Soil basics", "https://learn.example.org/c/soil"), ("Sowing seeds", None)])
+        # A bad lesson stops it before anything is created
+        bad = self.request("/api/course/create", {"title": "Gardening 2", "lessons": [{"title": ""}]})
+        self.assertEqual(bad[0], 400)
+        state = json.loads(self.request("/api/state")[1])
+        self.assertNotIn("Gardening 2", [q["title"] for q in state["quests"]])
+
     def test_2_edit_moves_a_todo_into_a_project(self):
         self.log_in()
         new = lambda data: json.loads(self.request("/api/quests", data)[1])["id"]
