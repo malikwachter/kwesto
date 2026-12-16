@@ -476,6 +476,10 @@ class TestServer(unittest.TestCase):
         self.assertEqual(listed["twofa"]["totp"], 1)
         self.assertEqual(self.request(f"/api/accounts/{uid}/totp/delete", {})[0], 400)   # needs the admin's password
         self.assertEqual(self.request(f"/api/accounts/{uid}/totp/delete", ADMIN)[0], 200)
+        # The player finds a note in their chronicle, naming the admin.
+        note = server.DB.execute("SELECT params FROM events WHERE user_id = ? AND key = 'event.totp_off_by_admin'",
+                                 (uid,)).fetchone()
+        self.assertEqual(json.loads(note[0]), {"admin": "admin"})
         self.assertEqual(login()[0], 200)
         self.log_in()
         self.request(f"/api/accounts/{uid}/delete", ADMIN)

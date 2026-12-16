@@ -33,6 +33,15 @@ and the page loads nothing from other servers (no fonts, no analytics, no ads).
 A player can delete their own account in ⚙; the game is deleted with it and the database overwrites
 the deleted rows with zeros. A player can also export their game as a file (⚙ → Backup).
 
+A single archived quest can be **erased for good** (📜 → archive): its title, note and checklist are
+gone, but its numbers stay (done days, streaks, weight, battles), and chronicle entries written
+earlier keep the title they had. Backups the player made before still hold the text.
+
+**Course import:** when a player creates a project from an online course, the server loads the
+course page they pasted (and, for pages built in the browser, its data file) once, at that moment.
+That site sees the server's IP address, not the player's. Only the lessons the player keeps are
+stored, as tasks; addresses in your own network are never loaded.
+
 ## Cookie and browser storage
 
 - `kw_session`: the login cookie. Technically necessary (no login without it), `HttpOnly`, valid for

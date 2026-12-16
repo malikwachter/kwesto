@@ -496,7 +496,11 @@ def api_totp_disable(db, uid, now, data, g):
 def api_account_totp_off(db, uid, now, data, g):
     """An admin switches off someone's two-factor login (phone and recovery codes lost)."""
     accounts.require_password(db, uid, data.get("admin_password"))
-    accounts.totp_disable(db, int(g[0]), check=False)
+    target = accounts.get_or_fail(db, int(g[0]))
+    # A note in the player's own chronicle (in their game time), so they notice if they didn't ask
+    # for it. Written first: totp_disable() commits both together.
+    game.event(db, target["id"], accounts.now(target), "event.totp_off_by_admin", admin=name_of(db, uid))
+    accounts.totp_disable(db, target["id"], check=False)
     log.warning("two-factor login switched off: %r by %r", name_of(db, int(g[0])), name_of(db, uid))
 
 
