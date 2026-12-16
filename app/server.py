@@ -26,6 +26,7 @@ import hmac
 import ipaddress
 import json
 import logging
+import math
 import mimetypes
 import os
 import re
@@ -72,6 +73,10 @@ LOGIN_FORGET_SECONDS = 3600       # a count with no wrong password for an hour m
 # forgets it, which is fine. Per name AND address: a stranger can't lock you out of your own name.
 # Behind a reverse proxy the address is only right with KW_TRUST_PROXY=1 (see client_ip).
 FAILED_LOGINS = {}
+SIGNUP_MAX = 10                   # tries to create an account per client address ...
+SIGNUP_WINDOW_SECONDS = 3600      # ... within an hour (a bot can't fill the server, nor test many names)
+# address -> times of its recent sign-up tries. Only in memory, like FAILED_LOGINS.
+SIGNUPS = {}
 
 DATA.mkdir(parents=True, exist_ok=True)
 DB = database.connect(DATA / "kwesto.db")
@@ -162,6 +167,18 @@ def forget_old_fails(now):
         for old in [w for w, (_, until, last) in FAILED_LOGINS.items()
                     if until < now and last < now - LOGIN_FORGET_SECONDS]:
             del FAILED_LOGINS[old]
+
+
+def signup_wait(ip, now):
+    """Seconds this address has to wait before its next sign-up try, 0 = it may. Counts the try.
+    Call it inside the LOCK. Addresses without a recent try are forgotten here."""
+    for old in [a for a, times in SIGNUPS.items() if times[-1] <= now - SIGNUP_WINDOW_SECONDS]:
+        del SIGNUPS[old]
+    recent = SIGNUPS.setdefault(ip, [])
+    if len(recent) >= SIGNUP_MAX:
+        return recent[0] + SIGNUP_WINDOW_SECONDS - now
+    recent.append(now)
+    return 0
 
 
 # Which session the request that is running right now came with. Most API functions don't need it,
@@ -346,7 +363,12 @@ def api_ha_token_delete(db, uid, now, data, g):
 
 
 def api_accounts(db, uid, now, data, g):
-    return {"accounts": accounts.overview(db, accounts.get(db, uid)["timezone"])}
+    return {"accounts": accounts.overview(db, accounts.get(db, uid)["timezone"]), "signup": accounts.signup_open(db)}
+
+
+def api_signup_setting(db, uid, now, data, g):
+    accounts.set_signup(db, uid, data.get("admin_password"), data.get("open"))
+    log.info("open sign-up switched %s by %r", "on" if data.get("open") else "off", name_of(db, uid))
 
 
 # An admin's changes to accounts ask for the admin's own password ("admin_password"), like the
@@ -489,6 +511,7 @@ ROUTES = [
     ("POST", r"/api/ha-token/delete", api_ha_token_delete, "app"),
     ("GET", r"/api/accounts", api_accounts, "admin"),
     ("POST", r"/api/accounts", api_account_new, "admin"),
+    ("POST", r"/api/accounts/signup", api_signup_setting, "admin"),
     ("POST", r"/api/accounts/(\d{1,18})/role", api_account_role, "admin"),
     ("POST", r"/api/accounts/(\d{1,18})/password", api_account_password, "admin"),
     ("POST", r"/api/accounts/(\d{1,18})/delete", api_account_delete, "admin"),
@@ -683,6 +706,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.error(403, "error.foreign_origin")
         if path == "/api/login" and method == "POST":
             return self.login()
+        if path == "/api/signup" and method == "POST":
+            return self.signup()
         if path == "/api/logout" and method == "POST":
             with database_turn():
                 session = self.session()
@@ -695,7 +720,7 @@ class Handler(BaseHTTPRequestHandler):
             # "legal": which of imprint/privacy are filled in, so the page knows which links to show.
             with database_turn():
                 return self.respond(200, {"logged_in": bool(self.logged_in()), "version": changes.CURRENT,
-                                          "legal": legal.shown(DB)})
+                                          "legal": legal.shown(DB), "signup": accounts.signup_open(DB)})
 
         for r_method, pattern, function, who in ROUTES:
             match = re.fullmatch(pattern, path)
@@ -793,6 +818,28 @@ class Handler(BaseHTTPRequestHandler):
             log.warning("login locked for %d min: %r ip=%s", LOGIN_LOCK_SECONDS // 60, shown, ip)
         time.sleep(LOGIN_DELAY_SECONDS)   # outside the lock, so others don't wait
         self.error(401, "error.wrong_password")
+
+    def signup(self):
+        """Open sign-up (if the admin switched it on): a new account with role "user", logged in
+        right away like after a login. Every try counts against the address (SIGNUP_MAX an hour),
+        so nobody can fill the server with accounts or find out many taken names."""
+        data = self.read_json()
+        ip = self.client_ip()
+        with database_turn():   # the answer goes out after the lock: a slow client holds up nobody
+            closed = not accounts.signup_open(DB)
+            wait = 0 if closed else signup_wait(ip, time.time())
+            if not closed and not wait:
+                uid = accounts.create(DB, data.get("name"), data.get("password"))   # checks name and password
+                account = accounts.get(DB, uid)
+                game.settle(DB, uid, accounts.now(account))   # creates the hero right away
+                session = create_session(DB, uid, self.headers.get("User-Agent"))
+        if closed:
+            return self.error(403, "error.signup_closed")
+        if wait:
+            log.warning("sign-up refused, too many from ip=%s", ip)
+            return self.error(429, "error.too_many_signups", minutes=max(1, math.ceil(wait / 60)))
+        log.info("sign-up: %r ip=%s", account["name"], ip)
+        return self.respond(200, {"ok": True}, headers={"Set-Cookie": self.cookie(session, sessions.lifetime())})
 
     def file(self, path):
         if path == "/":

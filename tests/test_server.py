@@ -70,7 +70,7 @@ class TestServer(unittest.TestCase):
 
     def test_1_login_page_gets_only_the_version(self):
         answer = json.loads(self.request("/api/logged-in")[1])
-        self.assertEqual(answer, {"logged_in": False, "version": server.changes.CURRENT, "legal": []})
+        self.assertEqual(answer, {"logged_in": False, "version": server.changes.CURRENT, "legal": [], "signup": False})
 
     def test_1_only_public_routes_without_login(self):
         """Every address except the "public" ones must refuse a visitor without a cookie."""
@@ -293,6 +293,65 @@ class TestServer(unittest.TestCase):
         status, _, _ = self.request("/api/login", {"name": "cleo", "password": "secret123"})
         self.assertEqual(status, 401)
         type(self).cookie = admin
+
+    def test_9_open_signup(self):
+        def signup(name, password="secret123", headers=None):
+            type(self).cookie = None
+            status, body, answer_headers = self.request("/api/signup", {"name": name, "password": password}, headers)
+            return status, json.loads(body), answer_headers
+
+        server.SIGNUPS.clear()
+        # Off by default: nobody can create an account, and the login page offers none.
+        self.assertEqual(signup("newbie")[:2], (403, {"error": "error.signup_closed", "params": {}}))
+        self.assertFalse(json.loads(self.request("/api/logged-in")[1])["signup"])
+
+        # Only an admin switches it on, and only with the own password.
+        self.log_in()
+        self.assertEqual(self.request("/api/accounts/signup", {"open": True})[0], 400)   # no password
+        self.assertEqual(self.request("/api/accounts/signup", {"open": True, "admin_password": "wrong"})[0], 400)
+        self.assertEqual(self.request("/api/accounts/signup", {"open": True, **ADMIN})[0], 200)
+        self.assertTrue(json.loads(self.request("/api/accounts")[1])["signup"])
+        type(self).cookie = None
+        self.assertTrue(json.loads(self.request("/api/logged-in")[1])["signup"])
+
+        # A new account, logged in right away, with role "user" and a hero.
+        with self.assertLogs("kwesto", "INFO") as logs:
+            status, body, headers = signup("Newbie")
+        self.assertEqual((status, body), (200, {"ok": True}))
+        self.assertTrue(any("sign-up: 'Newbie'" in line for line in logs.output))
+        type(self).cookie = headers["Set-Cookie"].split(";")[0]
+        state = json.loads(self.request("/api/state")[1])
+        self.assertEqual((state["account"]["name"], state["account"]["role"]), ("Newbie", "user"))
+        self.assertEqual(state["player"]["level"], 1)
+        self.assertEqual(self.request("/api/accounts")[0], 403)   # a user, not an admin
+
+        # The same rules as for an admin's new account.
+        self.assertEqual(signup("Newbie")[1]["error"], "error.account_exists")
+        self.assertEqual(signup("two words")[1]["error"], "error.bad_account_name")
+        self.assertEqual(signup("shorty", "1234567")[1], {"error": "error.password_too_short", "params": {"min": 8}})
+        # From a foreign page: refused like every other POST.
+        self.assertEqual(signup("evil", headers={"Origin": "https://evil.example"})[1]["error"], "error.foreign_origin")
+
+        # Every try counts: SIGNUP_MAX an hour per address, then it waits.
+        for i in range(server.SIGNUP_MAX - len(server.SIGNUPS["127.0.0.1"])):
+            self.assertEqual(signup(f"bot{i}")[0], 200)
+        status, body, _ = signup("onemore")
+        self.assertEqual(status, 429)
+        self.assertEqual(body["error"], "error.too_many_signups")
+        self.assertGreaterEqual(body["params"]["minutes"], 59)
+        server.SIGNUPS.clear()
+
+        # Switched off again: closed, the accounts stay.
+        self.log_in()
+        self.assertEqual(self.request("/api/accounts/signup", {"open": False, **ADMIN})[0], 200)
+        self.assertEqual(signup("latecomer")[0], 403)
+        self.log_in()
+        names = [a["name"] for a in json.loads(self.request("/api/accounts")[1])["accounts"]]
+        self.assertIn("Newbie", names)
+        for name in ["Newbie"] + [f"bot{i}" for i in range(server.SIGNUP_MAX)]:   # leave no accounts for later tests
+            account = server.accounts.find(server.DB, name)
+            if account:
+                self.request(f"/api/accounts/{account['id']}/delete", ADMIN)
 
     def test_8_wrong_login_and_forged_cookie(self):
         type(self).cookie = None

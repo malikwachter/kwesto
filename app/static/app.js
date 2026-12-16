@@ -14,7 +14,11 @@ async function api(path, data) {
   const response = await fetch(path, options);
   const json = await response.json().catch(() => ({}));
   if (response.status === 401 && !path.startsWith("/api/login")) { showLogin(); throw new Error(t("error.login_required")); }
-  if (!response.ok) throw new Error(json.error ? t(json.error, json.params) : t("error.http", { status: response.status }));
+  if (!response.ok) {
+    const error = new Error(json.error ? t(json.error, json.params) : t("error.http", { status: response.status }));
+    error.key = json.error;   // for the few places that react to one error in particular
+    throw error;
+  }
   return json;
 }
 
@@ -40,6 +44,7 @@ async function load() {
     // Imprint and privacy only change when the admin saves them ("legal-form"): fetched once, not after every click
     const [list, legal] = await Promise.all([api("/api/accounts"), legalTexts ? null : api("/api/legal")]);
     S.accounts = list.accounts;
+    S.signup = list.signup;   // open sign-up switched on (only the admin sees it)
     if (legal) {
       legalTexts = legal.texts;
       legalShown = LEGAL_KINDS.filter((kind) => legalTexts[kind]);   // after saving, the links follow right away
@@ -1556,6 +1561,9 @@ function drawAccounts() {
       <h2>${t("settings.accounts")}</h2>
       <p class="muted">${t("settings.admin_hint")}</p>
       ${(S.accounts || []).map(accountRow).join("")}
+      <h3>${t("settings.signup")}</h3>
+      <label class="check-line"><input type="checkbox" data-signup ${S.signup ? "checked" : ""}> ${t("settings.signup_on")}</label>
+      <p class="muted">${t("settings.signup_hint")}</p>
       <h3>${t("settings.new_account")}</h3>
       <form id="account-form">
         <input name="username" placeholder="${t("login.name")}" required maxlength="30" pattern="[A-Za-z0-9_.\\-]+" autocomplete="off">
@@ -1567,11 +1575,16 @@ function drawAccounts() {
 }
 
 // ------------------------------------------------------------------ Login
+let signupOpen = false;   // from /api/logged-in: the admin lets anybody create an account
+
 function showLogin() {
   $("#app").hidden = true;
   $("#battle").hidden = true;
   $("#login").hidden = false;
+  showSignup(false, false);
+  $("#login-signup").hidden = !signupOpen;
   $("#login-legal").innerHTML = legalLinks();
+  $("#signup-form .signup-legal").innerHTML = legalLinks();
   // The login page always stays usable, and the next person on this browser doesn't get your CSS.
   applyOwnCss("", false);
   try { localStorage.removeItem(CSS_STORAGE); } catch { /* blocked: nothing kept anyway */ }
@@ -1584,6 +1597,30 @@ $("#login-form").addEventListener("submit", async (e) => {
     e.target.reset();
     await load();
   } catch (err) { toast(err.message, "error"); }
+});
+
+// The login card or, with open sign-up, the card for a new account in its place.
+function showSignup(on, focus = true) {
+  $("#login-form").hidden = on;
+  $("#signup-form").hidden = !on;
+  if (focus) (on ? $("#signup-form") : $("#login-form")).username.focus();
+}
+
+$("#signup-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const form = e.target;
+  if (form.password.value !== form.repeat.value) return toast(t("error.passwords_differ"), "error");
+  try {
+    await api("/api/signup", { name: form.username.value, password: form.password.value });
+    form.reset();
+    await load();
+  } catch (err) {
+    toast(err.message, "error");
+    if (err.key === "error.signup_closed") {   // switched off meanwhile: back to the login
+      signupOpen = false;
+      showLogin();
+    }
+  }
 });
 
 // ------------------------------------------------------------------ New quest
@@ -1994,6 +2031,11 @@ document.addEventListener("change", async (e) => {
     if (!(await run("/api/settings", { [el.dataset.setting]: value }))) draw();
     return;
   }
+  if ("signup" in el.dataset) {   // open sign-up on/off: asks for the admin's password like account changes
+    const confirm = await adminPassword(t(el.checked ? "prompt.signup_on" : "prompt.signup_off"));
+    if (!confirm || !(await run("/api/accounts/signup", { open: el.checked, ...confirm }))) draw();
+    return;
+  }
   const id = el.dataset.role;
   if (!id) return;
   const confirm = await adminPassword(t("prompt.admin_role", { name: byId(S.accounts, id).name }));
@@ -2058,6 +2100,8 @@ document.addEventListener("click", async (e) => {
     case "archive-open": await openArchivedProject(id); break;
     case "close-archive": $("#archive-dialog").close(); break;
     case "changes": openChanges(); break;
+    case "signup-show": showSignup(true); break;
+    case "signup-back": showSignup(false); break;
     case "app-changes": showChanges(t("version.app_title"), appEntries(APP.changes)); break;
     case "legal": openLegal(el.dataset.kind); break;
     case "md": mdTool(questForm.note, el.dataset.md); break;
@@ -2169,6 +2213,7 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden && S)
 api("/api/logged-in").then((r) => {
   $("#login-version").textContent = versionName(r.version);
   legalShown = r.legal || [];
+  signupOpen = r.signup === true;
   openLegalFromLink();   // opened with /#imprint or /#privacy
   return r.logged_in ? load() : showLogin();
 }).catch(() => toast(t("error.server_unreachable"), "error"));

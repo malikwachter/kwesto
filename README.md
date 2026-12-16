@@ -14,6 +14,7 @@ Runs as an installable web app (PWA) on phone and desktop.
 - A week preview of what comes next and a search through all quests and notes
 - An evening battle: every missed quest is a hit from the boss, items and a pet help you
 - Statistics, logbooks and a leaderboard for several accounts; a chronicle with an archive of everything done
+- Accounts made by the admin, or open sign-up: switched on in ⚙, anyone who reaches the server creates their own
 - German and English, seven color schemes, your own CSS
 - Export and import of your game, optional [Home Assistant](docs/home-assistant.md) connection
 - Small and simple: Python standard library and SQLite, no other dependencies
@@ -27,7 +28,7 @@ It needs **HTTPS in front** (a reverse proxy such as Caddy, nginx or Traefik), b
 The proxy has to pass on the original `Host` header (most do by default).
 
 After the first start, log in with the name `admin` and the password from `KW_PASSWORD`.
-Running it for others? The admin can add an imprint and a privacy notice in ⚙; [docs/privacy-template.md](docs/privacy-template.md) lists what Kwesto stores.
+Running it for others? The admin can switch on open sign-up and add an imprint and a privacy notice in ⚙; [docs/privacy-template.md](docs/privacy-template.md) lists what Kwesto stores.
 
 ### Podman Quadlet (recommended)
 

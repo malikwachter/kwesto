@@ -22,8 +22,22 @@
       <input name="username" data-i18n-placeholder="login.name" autocomplete="username" autocapitalize="none" required maxlength="30">
       <input type="password" name="password" data-i18n-placeholder="login.password" autocomplete="current-password" required maxlength="256">
       <button class="btn big" data-i18n="login.go"></button>
+      <!-- Only if the admin switched on open sign-up (⚙ accounts): /api/logged-in says "signup" -->
+      <p id="login-signup" class="version" hidden><button type="button" class="link" data-action="signup-show" data-i18n="login.signup_link"></button></p>
       <p id="login-version" class="muted version"></p>
       <p id="login-legal" class="version"></p>   <!-- imprint/privacy links, only if the admin filled them in -->
+    </form>
+    <form id="signup-form" class="card" hidden>
+      <h1>Kwesto</h1>
+      <h2 data-i18n="login.signup_title"></h2>
+      <input name="username" data-i18n-placeholder="login.name" autocomplete="username" autocapitalize="none" required maxlength="30" pattern="[A-Za-z0-9_.\-]+">
+      <p class="muted" data-i18n="login.signup_name_hint"></p>
+      <input type="password" name="password" data-i18n-placeholder="settings.password_hint" autocomplete="new-password" required minlength="8" maxlength="256">
+      <input type="password" name="repeat" data-i18n-placeholder="login.repeat" autocomplete="new-password" required minlength="8" maxlength="256">
+      <p class="muted" data-i18n="login.signup_info"></p>
+      <button class="btn big" data-i18n="login.signup_go"></button>
+      <p class="version"><button type="button" class="link" data-action="signup-back" data-i18n="login.signup_back"></button></p>
+      <p class="signup-legal version"></p>
     </form>
   </div>
 

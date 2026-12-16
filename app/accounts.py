@@ -116,6 +116,30 @@ def ensure_first_admin(db, password):
     return create(db, "admin", password, "admin", check_password=False)
 
 
+# ---------------------------------------------------------------------------
+# Open sign-up
+# ---------------------------------------------------------------------------
+# Off by default: only the admin creates accounts. Switched on in ⚙ (accounts), anybody who can
+# reach the server may create one for themselves (role "user"), in the browser or the Android app.
+# Stored in the table "site" like the imprint: it belongs to the server, no backup holds it.
+def signup_open(db):
+    return db.execute("SELECT 1 FROM site WHERE key = 'signup' AND value = '1'").fetchone() is not None
+
+
+def set_signup(db, admin_uid, admin_password, on):
+    """Switch open sign-up on or off. Asks for the admin's own password, like every other change to
+    accounts: with a stolen admin cookie alone nobody can open the door for their own accounts."""
+    require_password(db, admin_uid, admin_password)
+    if not isinstance(on, bool):
+        raise GameError("error.invalid_input")
+    if on:
+        db.execute("INSERT INTO site (key, value) VALUES ('signup', '1') "
+                   "ON CONFLICT (key) DO UPDATE SET value = excluded.value")
+    else:
+        db.execute("DELETE FROM site WHERE key = 'signup'")
+    db.commit()
+
+
 def check_new_password(password):
     if not isinstance(password, str) or len(password) < PASSWORD_MIN:
         raise GameError("error.password_too_short", min=PASSWORD_MIN)

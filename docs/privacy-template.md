@@ -43,10 +43,13 @@ the deleted rows with zeros. A player can also export their game as a file (⚙ 
 ## Server log
 
 Kwesto writes a log line (to standard output, so it ends up wherever your container or service
-manager keeps logs) for: logins, failed and locked logins, logouts, account changes, refused or
-broken requests and errors. These lines contain the **account name** and the **IP address**.
+manager keeps logs) for: logins, failed and locked logins, logouts, account changes, sign-ups (if
+open sign-up is on), refused or broken requests and errors. These lines contain the **account name** and the **IP address**.
 Passwords, tokens, cookies, quest titles and notes are never logged. How long the lines are kept is
 up to your setup (for example the journal's or the container runtime's retention).
+
+With open sign-up switched on, the server also remembers the IP address of each sign-up try for one
+hour, in memory only (not in the database), to limit how many accounts one address can create.
 
 A reverse proxy in front of Kwesto usually keeps its own access log with IP addresses; mention it too.
 
