@@ -123,7 +123,7 @@ class TestAccounts(unittest.TestCase):
         self.assertIsNone(prefs())   # never saved: the browser may hand over its old ones
         accounts.set_prefs(self.db, uid, {"font": "large", "done": "fold"})
         accounts.set_prefs(self.db, uid, {"confirm_delete": False})   # a second change keeps the first
-        self.assertEqual(prefs(), {"start": "quests", "font": "large", "calm": False, "rail": False,
+        self.assertEqual(prefs() | {"lists": None}, {"lists": None, "start": "quests", "font": "large", "calm": False, "rail": False,
                                    "done": "fold", "confirm_delete": False, "weight": 2, "milestones": 1,
                                    "sort": "weight", "theme": "dark", "css": True, "date": "auto", "clock": "24"})
         # dark, auto and 24 are the defaults: older accounts keep their look
@@ -140,6 +140,26 @@ class TestAccounts(unittest.TestCase):
                     {"date": "ymd"}, {"clock": 12}, {"milestones": 13}, {"milestones": "4"}):
             self.assertEqual(self.error(accounts.set_prefs, uid, bad), "error.invalid_input")
         self.assertEqual(prefs()["font"], "large")
+
+    def test_list_views(self):
+        """⇅ and ⏷ above each quest list: saved per list, the others stay; checked like every pref."""
+        uid = accounts.create(self.db, "Anna", "secret123")
+        lists = lambda: accounts.view(accounts.get(self.db, uid))["prefs"]["lists"]
+        accounts.set_prefs(self.db, uid, {"sort": "created"})   # saved before lists existed
+        self.assertEqual(lists()["todo"], {"sort": "created", "rev": False, "stars": [1, 2, 3], "today": False, "only": []})
+        daily = {"sort": "streak", "rev": True, "stars": [3], "today": True, "only": ["checklist"]}
+        accounts.set_prefs(self.db, uid, {"lists": {"daily": daily}})
+        self.assertEqual(lists()["daily"], daily)
+        self.assertEqual(lists()["habit"]["sort"], "created")   # the others keep the old order
+        accounts.set_prefs(self.db, uid, {"sort": "title"})       # the old setting no longer moves them
+        self.assertEqual(lists()["daily"]["sort"], "streak")
+        good = {"sort": "weight", "rev": False, "stars": [1, 2, 3], "today": False, "only": []}
+        for bad in ({"moon": good}, {"daily": good | {"sort": "random"}}, {"habit": good | {"sort": "urgency"}},
+                    {"habit": good | {"only": ["checklist"]}}, {"todo": good | {"stars": [4]}},
+                    {"todo": good | {"stars": [1, 1]}}, {"todo": good | {"stars": [True]}}, {"todo": good | {"rev": 1}},
+                    {"todo": {"sort": "weight"}}, {"todo": good | {"extra": 1}}, ["daily"]):
+            self.assertEqual(self.error(accounts.set_prefs, uid, {"lists": bad}), "error.invalid_input", bad)
+        self.assertEqual(lists()["daily"], daily)
 
     def test_custom_css(self):
         uid = accounts.create(self.db, "Anna", "secret123")

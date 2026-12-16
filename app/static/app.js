@@ -276,7 +276,19 @@ function showHint(el) {
 const PREFS_STORAGE = "kw-prefs";   // key in localStorage
 const PAGES = ["quests", "hero", "shop", "chronicle", "stats", "settings"];
 const DONE_MODES = ["normal", "end", "fold"];
-const SORTS = ["weight", "created", "title"];
+// What each quest list can be ordered and filtered by (⇅ and ⏷ above it). Same as accounts.LISTS.
+const LIST_SORTS = {
+  daily: ["weight", "created", "title", "urgency", "streak", "progress"],
+  todo: ["weight", "created", "title", "urgency", "progress"],
+  habit: ["weight", "created", "title", "streak"],
+  project: ["weight", "created", "title", "urgency", "progress"],
+  task: ["weight", "created", "title", "progress"],
+};
+const LIST_ONLY = {
+  daily: ["checklist", "note"], todo: ["checklist", "note", "overdue"], habit: ["note"],
+  project: ["note", "overdue"], task: ["checklist", "note"],
+};
+const SORT_DOWN = ["weight", "streak", "progress"];   // most first; the others start with the smallest (oldest, A, soonest)
 const DATE_LOOKS = ["auto", "dmy", "mdy", "iso"];   // the same lists as accounts.PREFS "date" and "clock"
 const CLOCKS = ["24", "12"];
 // FONT_SIZES, THEMES and applyLook() come from theme.js, which runs earlier in <head>.
@@ -311,7 +323,7 @@ function savePref(key, value) {
   prefs[key] = value;
   cachePrefs();
   applyPrefs();
-  if (key === "done" || key === "sort") drawQuests();
+  if (key === "done") drawQuests();
   if (key === "date" || key === "clock") draw();   // dates and times are on every page
   api("/api/settings", { prefs: { [key]: value } }).catch((err) => toast(err.message, "error"));
 }
@@ -415,20 +427,20 @@ function drawQuests() {
       </div>
     </div>
     <div class="card">
-      <h2>${t("quests.dailies")}</h2>
-      ${questList(dailies, t("quests.no_dailies"))}
+      ${listHead("daily", t("quests.dailies"))}
+      ${questList("daily", dailies, t("quests.no_dailies"))}
     </div>
     <div class="card">
-      <h2>${t("quests.todos")}</h2>
-      ${questList(todos, t("quests.nothing_open"))}
+      ${listHead("todo", t("quests.todos"))}
+      ${questList("todo", todos, t("quests.nothing_open"))}
     </div>
     ${projects.length ? `<div class="card">
-      <h2>${t("quests.projects")}</h2>
-      ${questList(projects, "", (p) => projectCard(p, "open-project"))}
+      ${listHead("project", t("quests.projects"))}
+      ${questList("project", projects, "", (p) => projectCard(p, "open-project"))}
     </div>` : ""}
     <div class="card">
-      <h2>${t("quests.habits")}</h2>
-      ${sorted(habits).map(habitRow).join("") || `<p class="muted">${t("quests.no_habits")}</p>`}
+      ${listHead("habit", t("quests.habits"))}
+      ${habitList(habits)}
     </div>
     <div class="row wide">
       <button class="btn gold" data-action="new">${t("quests.add")}</button>
@@ -482,7 +494,8 @@ function drawProject(p) {
     <div class="row wide"><button class="btn grey" data-action="close-project">${t("project.back")}</button></div>
     <div class="card wide">${projectCard(p, "edit")}</div>
     <div class="card wide">
-      ${questList(tasks, t("project.no_tasks"))}
+      ${listHead("task", t("list.tasks"))}
+      ${questList("task", tasks, t("project.no_tasks"))}
       <div class="row">
         <button class="btn gold" data-action="new-task" ${p.done && S.closed ? "disabled" : ""}>${t("project.add_task")}</button>
         ${p.has_work || p.done ? "" : `<button class="btn" data-action="new-work">${t("work.add")}</button>`}
@@ -497,24 +510,139 @@ const questTitle = (q) => isWork(q) ? t("work.title", { title: q.title }) : q.ti
 // Done quests as chosen in ⚙: where they are ("normal"), at the end ("end") or folded behind
 // one line ("fold"). Folded, not hidden: a tick set by mistake can still be taken back.
 // `row` draws one entry: a quest row by default, the project list passes its cards.
-function questList(list, empty, row = questRow) {
-  list = sorted(list);
+function questList(name, all, empty, row = questRow) {
+  const { list, hidden } = viewList(name, all);
+  const more = hiddenLine(name, hidden);
   const open = list.filter((q) => !q.done);
   const done = list.filter((q) => q.done);
-  if (!list.length) return `<p class="muted">${empty}</p>`;
-  if (prefs.done === "normal") return list.map(row).join("");
-  if (prefs.done === "end" || !done.length) return [...open, ...done].map(row).join("");
+  if (!list.length) return hidden ? more : `<p class="muted">${empty}</p>`;
+  if (prefs.done === "normal") return list.map(row).join("") + more;
+  if (prefs.done === "end" || !done.length) return [...open, ...done].map(row).join("") + more;
   return open.map(row).join("") + `<details class="done-fold" ${doneOpen ? "open" : ""}>
-    <summary>${t("quests.done_folded", { count: done.length })}</summary>${done.map(row).join("")}</details>`;
+    <summary>${t("quests.done_folded", { count: done.length })}</summary>${done.map(row).join("")}</details>` + more;
 }
 
-// Order as chosen in ⚙. The server already sends heavy quests first, then the older ones ("weight").
-// sort() keeps equal entries in their order, so "title" falls back to that too.
-function sorted(list) {
-  if (prefs.sort === "created") return [...list].sort((a, b) => a.id - b.id);
-  if (prefs.sort === "title") return [...list].sort((a, b) => a.title.localeCompare(b.title, LANG, { sensitivity: "base" }));
-  return list;
+// Habits are tapped, never "done" for good: no folding, just order and filter.
+function habitList(all) {
+  const { list, hidden } = viewList("habit", all);
+  if (!list.length && !hidden) return `<p class="muted">${t("quests.no_habits")}</p>`;
+  return list.map(habitRow).join("") + hiddenLine("habit", hidden);
 }
+
+// ------------------------------------------------------------------ Order and filter of the lists
+// Every list (dailies, to-dos, habits, projects, a project's tasks) has its own order and filter,
+// saved in the account (prefs.lists, checked by accounts.LISTS), so phone and desktop show the same.
+// Until a list is changed it starts from the old single order setting (prefs.sort).
+let revealId = null;   // the search's target is shown even when the filter would hide it
+
+function listView(name) {
+  const old = LIST_SORTS[name].includes(prefs.sort) ? prefs.sort : "weight";
+  return prefs.lists?.[name] || { sort: old, rev: false, stars: [1, 2, 3], today: false, only: [] };
+}
+const filterChanged = (name, v) => v.stars.length < 3 || v.only.length > 0 || (name === "daily" && v.today);
+
+// The value a quest is ordered by; null = it has none (no date, no checklist) and goes last either way.
+function sortValue(name, sort, q) {
+  if (sort === "weight") return q.weight;
+  if (sort === "created") return q.id;   // ids grow with every new quest
+  if (sort === "title") return q.title;
+  if (sort === "streak") return q.streak || 0;
+  if (sort === "urgency") {
+    if (name === "daily") return q.due_today ? (q.done ? 1 : 0) : q.starts_later ? 3 : 2;   // open today first
+    if (name === "project") return q.milestone?.day || q.deadline || null;   // the next check day
+    return q.due || null;
+  }
+  if (name === "project") return q.tasks.total ? q.tasks.done / q.tasks.total : null;   // progress
+  return q.checklist.length ? q.checklist.filter((i) => i.done).length / q.checklist.length : null;
+}
+
+function keepQuest(name, v, q) {
+  if (q.id === revealId) return true;
+  if (!v.stars.includes(q.weight)) return false;
+  if (name === "daily" && !v.today && !q.due_today) return false;
+  return v.only.every((o) => o === "checklist" ? q.checklist.length > 0 : o === "note" ? !!q.note : q.overdue);
+}
+
+function viewList(name, all) {
+  const v = listView(name);
+  const list = all.filter((q) => keepQuest(name, v, q));
+  const turn = (SORT_DOWN.includes(v.sort) ? -1 : 1) * (v.rev ? -1 : 1);
+  list.sort((a, b) => {
+    const x = sortValue(name, v.sort, a), y = sortValue(name, v.sort, b);
+    if (x === null || y === null) {
+      if (x !== y) return x === null ? 1 : -1;
+    } else {
+      const c = typeof x === "string" ? x.localeCompare(y, LANG, { sensitivity: "base" }) : x - y;
+      if (c) return c * turn;
+    }
+    return b.weight - a.weight || a.id - b.id;   // equal: important first, then older first
+  });
+  return { list, hidden: all.length - list.length };
+}
+
+function listHead(name, title) {
+  const v = listView(name);
+  return `<div class="list-head"><h2>${title}</h2>
+    <span class="list-tools">
+      <button type="button" class="tool-btn" data-action="list-sort" data-list="${name}" title="${t("list.sort")}" aria-label="${t("list.sort")}">⇅</button>
+      <button type="button" class="tool-btn ${filterChanged(name, v) ? "active" : ""}" data-action="list-filter" data-list="${name}" title="${t("list.filter")}" aria-label="${t("list.filter")}">⏷</button>
+    </span></div>`;
+}
+
+const hiddenLine = (name, n) => n
+  ? `<button type="button" class="hidden-line" data-action="list-filter" data-list="${name}">${t("list.hidden", { n })}</button>` : "";
+
+// The small menu below ⇅ or ⏷. It stays open while choosing; a tap outside or Esc closes it.
+let listMenu = null;   // { name, kind: "sort" | "filter" }
+function openListMenu(button, kind) {
+  listMenu = { name: button.dataset.list, kind };
+  drawListMenu();
+  const box = $("#list-menu");
+  box.showModal();
+  const r = button.getBoundingClientRect();
+  const width = box.offsetWidth;
+  box.style.left = Math.max(8, Math.min(innerWidth - width - 8, r.right - width)) + "px";
+  box.style.top = Math.min(r.bottom + 6, innerHeight - box.offsetHeight - 8) + "px";
+}
+
+function drawListMenu() {
+  const { name, kind } = listMenu;
+  const v = listView(name);
+  const body = kind === "sort"
+    ? `<h3>${t("list.sort")}</h3>
+      ${LIST_SORTS[name].map((s) => `<button type="button" class="menu-item ${s === v.sort ? "active" : ""}" data-action="list-sort-pick" data-sort="${s}">
+        <span>${t("sort." + s)}</span>${s === v.sort ? `<small>${t(`sort.${s}_${v.rev ? 1 : 0}`)} ${v.rev ? "↑" : "↓"}</small>` : ""}</button>`).join("")}
+      <p class="muted">${t("list.sort_hint")}</p>`
+    : `<h3>${t("list.filter")}</h3>
+      <div class="choice small">${[1, 2, 3].map((w) => `<label><input type="checkbox" data-list-star="${w}" ${v.stars.includes(w) ? "checked" : ""}><span>${"★".repeat(w)}</span></label>`).join("")}</div>
+      ${name === "daily" ? `<label class="check-line"><input type="checkbox" data-list-today ${v.today ? "checked" : ""}> ${t("list.today")}</label>` : ""}
+      ${LIST_ONLY[name].map((o) => `<label class="check-line"><input type="checkbox" data-list-only="${o}" ${v.only.includes(o) ? "checked" : ""}> ${t("list.only_" + o)}</label>`).join("")}
+      <button type="button" class="btn small grey" data-action="list-reset" ${filterChanged(name, v) ? "" : "disabled"}>${t("list.reset")}</button>`;
+  $("#list-menu-body").innerHTML = body;
+}
+
+// Saves one list's view (the server keeps the others) and redraws the list and the open menu.
+function setListView(name, view) {
+  prefs.lists = { ...listViews(), [name]: view };
+  cachePrefs();
+  drawQuests();
+  if (listMenu) drawListMenu();
+  api("/api/settings", { prefs: { lists: { [name]: view } } }).catch((err) => toast(err.message, "error"));
+}
+const listViews = () => Object.fromEntries(Object.keys(LIST_SORTS).map((n) => [n, listView(n)]));
+
+$("#list-menu").addEventListener("click", (e) => { if (e.target === e.currentTarget) e.currentTarget.close(); });   // tap beside it
+$("#list-menu").addEventListener("close", () => (listMenu = null));
+$("#list-menu").addEventListener("change", (e) => {
+  const { name } = listMenu, v = listView(name), d = e.target.dataset;
+  if (d.listStar) {
+    const w = Number(d.listStar);
+    setListView(name, { ...v, stars: e.target.checked ? [...v.stars, w].sort() : v.stars.filter((x) => x !== w) });
+  } else if ("listToday" in d) setListView(name, { ...v, today: e.target.checked });
+  else if (d.listOnly) {
+    setListView(name, { ...v, only: e.target.checked ? [...v.only, d.listOnly] : v.only.filter((x) => x !== d.listOnly) });
+  }
+});
 
 function questRow(q) {
   const classes = ["quest", q.done && "done", !q.due_today && "not-today", q.overdue && "overdue", q.due_is_today && "due-today"].filter(Boolean).join(" ");
@@ -626,7 +754,7 @@ function openSearch() {
 function drawSearch() {
   const words = $("#search-input").value.trim().toLocaleLowerCase();
   if (!words) { $("#search-results").innerHTML = ""; return; }
-  const hits = sorted(S.quests.filter((q) =>
+  const hits = (S.quests.filter((q) =>
     questTitle(q).toLocaleLowerCase().includes(words) || (q.note || "").toLocaleLowerCase().includes(words)));
   $("#search-results").innerHTML = hits.map((q) => searchRow(q, words)).join("")
     || `<p class="muted">${t("search.nothing")}</p>`;
@@ -653,7 +781,9 @@ async function goToQuest(id) {
   $("#search-dialog").close();
   openTab("quests");
   projectOpen = q.kind === "project" ? q.id : q.kind === "todo" ? q.project_id : null;
+  revealId = q.id;   // found by the search: shown this once even if the list's filter hides it
   drawQuests();
+  revealId = null;
   const el = document.querySelector(`#page-quests .quest[data-id="${q.id}"]`);
   if (!el) return;
   const fold = el.closest("details");
@@ -1276,7 +1406,6 @@ function drawSettings() {
 // Display settings: saved in the account (see loadPrefs).
 function drawDisplay() {
   const done = DONE_MODES.map((m) => `<option value="${m}" ${m === prefs.done ? "selected" : ""}>${t("settings.done_" + m)}</option>`).join("");
-  const sorts = SORTS.map((m) => `<option value="${m}" ${m === prefs.sort ? "selected" : ""}>${t("settings.sort_" + m)}</option>`).join("");
   const weights = [1, 2, 3].map((w) =>
     `<label><input type="radio" name="pref-weight" value="${w}" data-pref="weight" ${w === prefs.weight ? "checked" : ""}><span>${t("weight." + w)}</span></label>`).join("");
   // 1 to 12 = game.PROJECT_MILESTONES_MAX, like the field in the quest form
@@ -1302,7 +1431,6 @@ function drawDisplay() {
       <label class="field-line">${t("settings.date")} <select data-pref="date">${dates}</select></label>
       <label class="field-line">${t("settings.time")} <select data-pref="clock">${clocks}</select></label>
       <h3>${t("settings.lists")}</h3>
-      <label class="field-line">${t("settings.sort")} <select data-pref="sort">${sorts}</select></label>
       <label class="field-line">${t("settings.done")} <select data-pref="done">${done}</select></label>
       <label class="check-line"><input type="checkbox" data-pref="confirm_delete" ${prefs.confirm_delete ? "checked" : ""}> ${t("settings.confirm_delete")}</label>
       <h3>${t("settings.weight")}</h3>
@@ -1883,6 +2011,7 @@ function openQuestForm(q, habit = null, project = null, work = null) {
   }
   formItems = q ? q.checklist.map(({ id, text }) => ({ id, text })) : [];
   $("#checklist-new").value = "";
+  clearCourse();
   drawChecklistEdit();
   updateForm();
   // The hourglass only for a project with a deadline and one in the bag; the server checks the rest.
@@ -1936,6 +2065,7 @@ function updateForm() {
   $("#due-field").hidden = daily || habit || taskMode || intoProject;
   $("#deadline-hint").hidden = !(project && editId);   // only when there is a deadline to move
   $("#milestones-field").hidden = !project;
+  $("#course-fields").hidden = !project || !!editId || copyMode;   // only a new project gets lessons
   $("#habit-fields").hidden = !habit || !!editId || copyMode;
   // Good habits have a weekly goal (days), bad ones a weekly limit (free taps): one field, two meanings
   const bad = f.bad.value === "1";
@@ -2020,6 +2150,12 @@ async function saveQuest() {
   };
   if (editId && !$("#move-field").hidden) values.project_id = Number(f.move.value) || null;
   if (editId && project && f.hourglass.checked) values.hourglass = true;
+  const lessons = !editId && project && !$("#course-fields").hidden ? chosenLessons() : [];
+  if (lessons.length) {   // a project with one task per lesson, all at once (server.api_course_create)
+    const r = await run("/api/course/create", { ...values, url: course.url, lessons });
+    if (r) { toast(t("course.created", { n: r.tasks })); dialog.close(); f.title.value = ""; f.due.value = ""; clearCourse(); }
+    return !!r;
+  }
   const r = editId
     ? await run(`/api/quests/${editId}/edit`, values)
     : await run("/api/quests", { ...values, kind: f.kind.value, start: daily ? startValue() : null,
@@ -2027,6 +2163,101 @@ async function saveQuest() {
   if (r) { dialog.close(); f.title.value = ""; f.due.value = ""; }
   return !!r;
 }
+
+// ------------------------------------------------------------------ Project from a course
+// In the form of a new project: the server fetches the course page and lists its lessons
+// (courses.py), the player picks and renames them here, and saving makes one task per lesson.
+// Stars come suggested by the lesson's length; without one the project's stars count.
+// When the page shows no lessons, a pasted list (one lesson per line) does the same.
+let course = null;   // { url, lessons: [{ title, url, minutes, weight, on }] } or null
+const chosenLessons = () => (course?.lessons || []).filter((l) => l.on)
+  .map(({ title, url, weight }) => ({ title, url, weight }));
+
+function clearCourse() {
+  course = null;
+  questForm.course_url.value = "";
+  questForm.course_text.value = "";
+  $("#course-paste").hidden = true;
+  $("#course-status").textContent = "";
+  drawCourse();
+}
+
+async function loadCourse() {
+  const field = questForm.course_url;
+  if (!field.value.trim() || !field.reportValidity()) return field.focus();
+  $("#course-status").textContent = t("course.loading");
+  try {
+    const found = await api("/api/course/preview", { url: field.value.trim() });
+    const stars = Number(questForm.weight.value);
+    course = { url: found.url, lessons: found.lessons.map((l) => ({ ...l, weight: l.weight ?? stars, on: true })) };
+    if (!questForm.title.value.trim()) questForm.title.value = found.title;
+    $("#course-paste").hidden = true;
+    drawCourse();
+  } catch (err) {   // nothing found or not reachable: offer the list to paste instead
+    course = null;
+    drawCourse();
+    $("#course-status").textContent = err.message;
+    $("#course-paste").hidden = false;
+  }
+}
+
+// One lesson per line. "1. Title", "- Title" and a link in the line are understood.
+function pasteCourse() {
+  const stars = Number(questForm.weight.value);
+  const lessons = questForm.course_text.value.split("\n").map((line) => {
+    const url = (/https?:\/\/[^\s<>"']+/.exec(line) || [null])[0];
+    const title = line.replace(url || "", "").replace(/^\s*(?:[-*•]|\d{1,3}[.):])\s*/, "").trim().slice(0, 100);
+    return { title, url, minutes: null, weight: stars, on: true };
+  }).filter((l) => l.title).slice(0, 100);   // 100 = courses.LESSONS_MAX
+  if (!lessons.length) return questForm.course_text.focus();
+  course = { url: questForm.course_url.value.trim() || null, lessons };
+  $("#course-paste").hidden = true;
+  drawCourse();
+}
+
+function courseStatus() {
+  if (course) $("#course-status").textContent = t("course.found", { chosen: chosenLessons().length, n: course.lessons.length });
+}
+
+// Inputs via value/textContent-safe esc(): lesson titles come from someone else's page.
+function drawCourse() {
+  const box = $("#course-lessons");
+  if (!course) { box.innerHTML = ""; return; }
+  const weights = (w) => [1, 2, 3].map((n) => `<option value="${n}" ${n === w ? "selected" : ""}>${"★".repeat(n)}</option>`).join("");
+  box.innerHTML = `
+    <div class="row course-tools">
+      <button type="button" class="btn small grey" data-action="course-all" data-on="1">${t("course.all")}</button>
+      <button type="button" class="btn small grey" data-action="course-all" data-on="">${t("course.none")}</button>
+      <button type="button" class="btn small grey" data-action="course-clear">${t("course.clear")}</button>
+    </div>
+    <ol class="lessons">${course.lessons.map((l, i) => `
+      <li class="lesson ${l.on ? "" : "off"}">
+        <input type="checkbox" data-lesson="${i}" data-field="on" ${l.on ? "checked" : ""} aria-label="${esc(l.title)}">
+        <input class="lesson-title" data-lesson="${i}" data-field="title" value="${esc(l.title)}" maxlength="100">
+        <span class="lesson-meta">
+          <select data-lesson="${i}" data-field="weight" aria-label="${t("course.stars")}">${weights(l.weight)}</select>
+          ${l.minutes ? `<span class="muted">${t("course.minutes", { n: l.minutes })}</span>` : ""}
+          ${l.url ? `<a href="${esc(l.url)}" target="_blank" rel="noopener noreferrer" title="${esc(l.url)}">🔗</a>` : ""}
+        </span>
+      </li>`).join("")}
+    </ol>`;
+  courseStatus();
+}
+
+// Typing a title, ticking a lesson or changing its stars: keep it in `course`, no redraw (the cursor stays).
+$("#course-lessons").addEventListener("input", (e) => {
+  const i = e.target.dataset.lesson;
+  if (i === undefined || !course) return;
+  const lesson = course.lessons[Number(i)];
+  const field = e.target.dataset.field;
+  lesson[field] = field === "on" ? e.target.checked : field === "weight" ? Number(e.target.value) : e.target.value;
+  if (field === "on") e.target.closest(".lesson").classList.toggle("off", !lesson.on);
+  courseStatus();
+});
+// Enter in the address field loads the lessons instead of creating the project
+questForm.course_url.addEventListener("keydown", (e) => {
+  if (e.key === "Enter") { e.preventDefault(); loadCourse(); }
+});
 
 // ------------------------------------------------------------------ Forms in shop and chronicle
 // The drafts' saves (see DRAFTS) return true when the server took them: "save all" goes on only then.
@@ -2220,6 +2451,18 @@ document.addEventListener("click", async (e) => {
     case "md": mdTool(questForm.note, el.dataset.md); break;
     case "item-check": await run(`/api/checklist/${id}/check`); drawChecklist(); break;
     case "checklist-add": addFormItem(); break;
+    case "list-sort": openListMenu(el, "sort"); break;
+    case "list-filter": openListMenu(el, "filter"); break;
+    case "list-sort-pick": {   // another order, or the same one again: turned round
+      const v = listView(listMenu.name);
+      setListView(listMenu.name, { ...v, sort: el.dataset.sort, rev: el.dataset.sort === v.sort && !v.rev });
+      break;
+    }
+    case "list-reset": setListView(listMenu.name, { ...listView(listMenu.name), stars: [1, 2, 3], today: false, only: [] }); break;
+    case "course-load": await loadCourse(); break;
+    case "course-paste": pasteCourse(); break;
+    case "course-clear": clearCourse(); break;
+    case "course-all": course.lessons.forEach((l) => (l.on = !!el.dataset.on)); drawCourse(); break;
     case "checklist-remove": formItems.splice(Number(id), 1); drawChecklistEdit(); break;
     case "duplicate-quest": {   // unsaved changes ask first: save them (and copy them), or copy what is saved
       const q = byId(S.quests, editId);
