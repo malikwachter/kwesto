@@ -816,7 +816,7 @@ dialog .card { display: grid; gap: .8rem; margin: 0; }
 .kpis + h3, .shop-row + h3 { margin-top: 1rem; }
 
 .slot.unknown { opacity: .7; }
-.px.silhouette { filter: brightness(0); opacity: .8; }   /* undiscovered: only the outline */
+.px.silhouette { opacity: .8; }   /* undiscovered: only the outline, drawn in one color (app.js) */
 
 .board-scroll { overflow-x: auto; }
 .board { width: 100%; border-collapse: collapse; font-size: .85rem; }
@@ -1065,7 +1065,12 @@ html[data-theme="arcade"] .hud small { display: block; font-size: .6rem; color: 
 
 /* Handheld: only four tones, flat surfaces, life as a hatched bar */
 html[data-theme="handheld"] :is(.card, .quest, #more-menu) { box-shadow: none; border-width: 2px; }
-html[data-theme="handheld"] .quest { background: var(--panel); }   /* --panel-light is the red here: rows stay light */
+html[data-theme="handheld"] :is(.quest, .slot) { background: var(--panel); }   /* --panel-light is the red here: rows stay light */
+/* Rarity as an inner frame instead of a background: a red or dark box would swallow the picture */
+html[data-theme="handheld"] .slot.rare { background: var(--panel); box-shadow: inset 0 0 0 3px var(--red); }
+html[data-theme="handheld"] .slot.epic { background: var(--panel); box-shadow: inset 0 0 0 3px var(--muted); }
+html[data-theme="handheld"] .slot.unknown { opacity: 1; border-style: dashed; }
+html[data-theme="handheld"] .slot.unknown .px.silhouette { opacity: 1; }
 html[data-theme="handheld"] .btn { box-shadow: 2px 2px 0 var(--border); }
 html[data-theme="handheld"] .btn.red { background: var(--border); color: var(--night); }
 html[data-theme="handheld"] .bar.hp > i { background: repeating-linear-gradient(45deg, var(--red) 0 2px, var(--border) 2px 4px); }
@@ -1073,8 +1078,9 @@ html[data-theme="handheld"] .bar.hp > i { background: repeating-linear-gradient(
 /* Siegel: parchment, ink and wax seal. Double lines instead of shadows, a stamp instead of crossing out */
 html[data-theme="siegel"] :is(.card, .quest, #more-menu) { box-shadow: none; border: 2px solid var(--border);
   outline: 1px solid var(--border); outline-offset: 2px; }
-html[data-theme="siegel"] .quest.overdue { outline-color: var(--red); }
-html[data-theme="siegel"] .quest.due-today { outline-color: var(--gold); }
+/* State colors on both lines (the rule above sets the border back to ink, so name it again here) */
+html[data-theme="siegel"] .quest:is(.overdue, .slipped) { border-color: var(--red); outline-color: var(--red); }
+html[data-theme="siegel"] .quest.due-today { border-color: var(--gold); outline-color: var(--gold); }
 html[data-theme="siegel"] #tabs { box-shadow: 0 -3px 0 var(--panel), 0 -4px 0 var(--border); }
 html[data-theme="siegel"] .quest { position: relative; }
 html[data-theme="siegel"] .quest.done { padding-right: 6.5rem; }   /* room for the stamp, so it never covers the title */
