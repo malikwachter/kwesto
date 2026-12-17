@@ -139,14 +139,21 @@ const SPRITES = {
     ".knnkwkwwkwknnk.", ".knnkkkkkkkknnk.", ".knnnnnnnnnnnnk.", ".kNnnnnnnnnnnNk.",
     ".kNNnnnnnnnnNNk.", "kkNNNNNNNNNNNNkk", "kkkkkkkkkkkkkkkk",
   ],
+  // Symbol rows instead of bars (⚙ Display → Bars): a heart per 10 % life, a gem per 10 % XP.
+  // Same size and build: k = edge, w = shine, r = fill. app.js colors them like the scheme.
+  heart: [".kk.kk.", "kwrkrrk", "krrrrrk", ".krrrk.", "..krk..", "...k..."],
+  gem: ["..kkk..", ".kwrrk.", "kwrrrrk", ".krrrk.", "..krk..", "...k..."],
 };
 
 const _spriteCache = {};
 
 // Returns an <img> as HTML text. size = screen pixels per grid pixel.
-function sprite(name, size = 4, cssClass = "") {
+// colors (optional) replaces the colors of some letters, e.g. { r: "#ff5a2e" }: the same picture
+// in the colors of the scheme. Each color mix is drawn once and then kept like the others.
+function sprite(name, size = 4, cssClass = "", colors = null) {
   const grid = SPRITES[name] || SPRITES.egg;
-  const cacheKey = name + "@" + size;
+  const palette = colors ? { ...COLORS, ...colors } : COLORS;
+  const cacheKey = name + "@" + size + (colors ? JSON.stringify(colors) : "");
   if (!_spriteCache[cacheKey]) {
     const width = Math.max(...grid.map((row) => row.length));
     const c = document.createElement("canvas");
@@ -155,8 +162,8 @@ function sprite(name, size = 4, cssClass = "") {
     const ctx = c.getContext("2d");
     grid.forEach((row, y) => {
       [...row].forEach((char, x) => {
-        if (COLORS[char]) {
-          ctx.fillStyle = COLORS[char];
+        if (palette[char]) {
+          ctx.fillStyle = palette[char];
           ctx.fillRect(x * size, y * size, size, size);
         }
       });
