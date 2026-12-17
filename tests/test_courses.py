@@ -112,6 +112,13 @@ class TestCourses(unittest.TestCase):
         with mock.patch.object(courses, "fetch", lambda url: (pages[url], url)):
             self.assertEqual(courses.preview(BASE)["method"], "links")
 
+    def test_only_web_links(self):
+        """A lesson link from someone else's page is shown as a link: never "javascript:" (network faked)."""
+        page = SCHEMA_PAGE.replace('"/py/2"', '"javascript:alert(1)"')
+        with mock.patch.object(courses, "fetch", lambda url: (page, url)):
+            lessons = courses.preview("https://school.example.org/py")["lessons"]
+        self.assertEqual([l["url"] for l in lessons], ["https://school.example.org/py/1", None])
+
     def test_no_lessons(self):
         with self.assertRaises(GameError) as e:
             courses.read_course("<html><a href='/x'>x</a></html>", BASE)

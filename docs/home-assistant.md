@@ -2,7 +2,7 @@
 
 Home Assistant talks to Kwesto via three addresses, with the header `Authorization: Bearer <token>`. There are two kinds of token:
 
-- **Per account (recommended):** in Kwesto under ⚙ Settings → Home Assistant → "Create token". It starts with `kw_` and is shown only once. Home Assistant then plays the game of exactly that account. A new password deletes the token, so you have to make a new one.
+- **Per account (recommended):** in Kwesto under ⚙ Settings → Home Assistant → "Create token". It needs your password (with two-factor login also a code), starts with `kw_` and is shown only once. Home Assistant then plays the game of exactly that account. A new password deletes the token, so you have to make a new one.
 - **Shared fallback:** the environment variable `KW_HA_TOKEN` on the server. Home Assistant then plays the game of the account named in `KW_HA_USER` (default `admin`). Leave it empty if you only use per-account tokens.
 
 | Address | Method | Purpose |

@@ -84,7 +84,10 @@ def fetch(url):
             raise GameError("error.course_fetch", status=0) from None
         if len(body) > FETCH_MAX_BYTES:
             raise GameError("error.course_too_big")
-        return body.decode(charset, errors="replace"), final_url
+        try:
+            return body.decode(charset, errors="replace"), final_url
+        except LookupError:   # a charset Python doesn't know ("charset=nonsense"): most pages are UTF-8
+            return body.decode("utf-8", errors="replace"), final_url
     raise GameError("error.course_fetch", status=0)
 
 
@@ -224,12 +227,18 @@ def preview(url):
         raise GameError("error.course_bad_url")
     html, final_url = fetch(url.strip())
     try:
-        return read_course(html, final_url)
+        found = read_course(html, final_url)
     except GameError as e:
         if e.key != "error.course_no_lessons" or GATSBY_SHELL not in html:
             raise
-    data, _ = fetch(page_data_url(final_url))   # empty page built by JavaScript: ask for its data file
-    return read_page_data(data, final_url)
+        data, _ = fetch(page_data_url(final_url))   # empty page built by JavaScript: ask for its data file
+        found = read_page_data(data, final_url)
+    # A lesson's link comes from someone else's page and is shown as a link in the preview:
+    # only web addresses, never "javascript:" or the like.
+    for lesson in found["lessons"]:
+        if not str(lesson.get("url") or "").startswith(("http://", "https://")):
+            lesson["url"] = None
+    return found
 
 
 # ---------------------------------------------------------------------------

@@ -403,7 +403,7 @@ def api_settings(db, uid, now, data, g):
 
 def api_ha_token_new(db, uid, now, data, g):
     """A new Home Assistant token for the own account. The answer is the only time it is ever shown."""
-    return {"token": accounts.new_ha_token(db, uid, data.get("password"))}
+    return {"token": accounts.new_ha_token(db, uid, data.get("password"), data.get("code"))}
 
 
 def api_ha_token_delete(db, uid, now, data, g):
@@ -483,13 +483,13 @@ def api_totp_enable(db, uid, now, data, g):
 
 
 def api_totp_recovery(db, uid, now, data, g):
-    codes = accounts.totp_new_recovery(db, uid, data.get("password"))
+    codes = accounts.totp_new_recovery(db, uid, data.get("password"), data.get("code"))
     log.info("new recovery codes: %r", name_of(db, uid))
     return {"recovery": codes}
 
 
 def api_totp_disable(db, uid, now, data, g):
-    accounts.totp_disable(db, uid, data.get("password"))
+    accounts.totp_disable(db, uid, data.get("password"), code=data.get("code"))
     log.info("two-factor login switched off: %r", name_of(db, uid))
 
 
@@ -566,13 +566,18 @@ def api_import(db, uid, now, data, g):
 
 
 def api_course_preview(db, uid, now, data, g):
-    """Fetches a course page and lists its lessons. Changes nothing (like /api/import/check)."""
-    found = courses.preview(data.get("url"))
-    for lesson in found["lessons"]:
-        lesson["weight"] = courses.weight_for(lesson["minutes"])
-    log.info("course preview by %r: %s lessons from %r (%s)", name_of(db, uid), len(found["lessons"]),
-             found["url"], found["method"])
-    return found
+    """Fetches a course page and lists its lessons. Changes nothing (like /api/import/check).
+    The fetch may take seconds: it runs after the lock ("_after_lock"), so nobody else waits for it."""
+    name = name_of(db, uid)
+
+    def fetch_outside_lock():
+        found = courses.preview(data.get("url"))
+        for lesson in found["lessons"]:
+            lesson["weight"] = courses.weight_for(lesson["minutes"])
+        log.info("course preview by %r: %s lessons from %r (%s)", name, len(found["lessons"]),
+                 found["url"], found["method"])
+        return found
+    return {"_after_lock": fetch_outside_lock}
 
 
 def api_course_create(db, uid, now, data, g):
@@ -894,6 +899,11 @@ class Handler(BaseHTTPRequestHandler):
                 game.settle(DB, account["id"], now)          # settle past days first
                 # A function that only does something returns nothing: then the answer is just {"ok": true}.
                 result = function(DB, account["id"], now, data, match.groups()) or {}
+            # Slow work without the database (fetching a course page) comes back as a function and
+            # runs here, after the lock: meanwhile everyone else can play on.
+            after_lock = result.pop("_after_lock", None)
+            if after_lock:
+                result = after_lock()
             # A function may hand out a new login cookie (after a password change),
             # or an empty one that ends the login (after deleting the own account).
             session = result.pop("_session", None)

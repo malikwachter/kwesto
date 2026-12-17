@@ -455,15 +455,22 @@ class TestServer(unittest.TestCase):
         self.assertEqual(login(code=codes[1])[0], 429)
         server.accounts.FAILED_CODES.clear()
 
-        # Logged in: new recovery codes, then off (both with the password).
+        # Logged in: new recovery codes, a Home Assistant token, then off: each with the password AND
+        # a code (a stolen cookie plus the password must not make a lasting way in).
         status, _, headers = login(code=codes[1])
         type(self).cookie = headers["Set-Cookie"].split(";")[0]
         self.assertEqual(json.loads(self.request("/api/totp/setup", {"password": "secret123"})[1])["error"],
                          "error.totp_on_already")
-        new_codes = json.loads(self.request("/api/totp/recovery", {"password": "secret123"})[1])["recovery"]
+        error = lambda path, data: json.loads(self.request(path, data)[1]).get("error")
+        for path in ("/api/totp/recovery", "/api/ha-token", "/api/totp/delete"):
+            self.assertEqual(error(path, {"password": "secret123"}), "error.code_required", path)
+            self.assertEqual(error(path, {"password": "secret123", "code": "999999"}), "error.wrong_code", path)
+        server.accounts.FAILED_CODES.clear()
+        new_codes = json.loads(self.request("/api/totp/recovery", {"password": "secret123", "code": codes[2]})[1])["recovery"]
         self.assertEqual(len(set(new_codes) & set(codes)), 0)
-        self.assertEqual(self.request("/api/totp/delete", {"password": "wrong"})[0], 400)
-        self.assertEqual(self.request("/api/totp/delete", {"password": "secret123"})[0], 200)
+        self.assertIn("token", json.loads(self.request("/api/ha-token", {"password": "secret123", "code": new_codes[0]})[1]))
+        self.assertEqual(self.request("/api/totp/delete", {"password": "wrong", "code": new_codes[1]})[0], 400)
+        self.assertEqual(self.request("/api/totp/delete", {"password": "secret123", "code": new_codes[1]})[0], 200)
         self.assertEqual(login()[0], 200)   # the password alone again
 
         # An admin can switch it off for someone who lost phone and codes.
@@ -575,6 +582,26 @@ class TestServer(unittest.TestCase):
                 self.assertEqual(r.status, 200)
         finally:
             slow.close()
+
+    def test_9_slow_course_page_blocks_nobody(self):
+        """The course preview fetches someone else's page, which may take seconds: never inside the
+        database lock (network faked; the fake looks whether the lock is free meanwhile)."""
+        self.log_in()
+        seen = {}
+
+        def fake_fetch(url):
+            seen["lock_free"] = server.LOCK.acquire(blocking=False)
+            if seen["lock_free"]:
+                server.LOCK.release()
+            return '<html><a href="/c/1">One</a><a href="/c/2">Two</a></html>', url
+        original = server.courses.fetch
+        server.courses.fetch = fake_fetch
+        try:
+            status, body, _ = self.request("/api/course/preview", {"url": "https://learn.example.org/c"})
+        finally:
+            server.courses.fetch = original
+        self.assertEqual((status, len(json.loads(body)["lessons"])), (200, 2))
+        self.assertTrue(seen["lock_free"])
 
     def test_9_big_import_needs_a_signed_cookie_first(self):
         """5 MB announced, nothing sent, a made-up cookie: refused at once, without waiting for the body.

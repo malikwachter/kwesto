@@ -1729,6 +1729,7 @@ function drawHaToken() {
       ${a.ha_token ? "" : `<p>${t("settings.ha_none")}</p>`}
       <form id="ha-token-form">
         <input name="password" type="password" placeholder="${t("settings.old_password")}" required maxlength="256" autocomplete="current-password">
+        ${a.totp ? codeInput() : ""}
         <p class="muted">${t(a.ha_token ? "settings.ha_renew_hint" : "settings.ha_hint")}</p>
         <button class="btn">${t(a.ha_token ? "settings.ha_renew" : "settings.ha_create")}</button>
       </form>
@@ -1739,6 +1740,11 @@ function drawHaToken() {
 // codes shown once. totpSetup/totpCodes live outside S, so a redraw after any click keeps them.
 let totpSetup = null;   // { secret, uri, qr } while setting up
 let totpCodes = null;   // recovery codes right after they were made
+
+// With two-factor login on, lasting changes (switch it off, new recovery codes, HA token) also need a
+// code from the app (or a recovery code), like the login. maxlength 40 = totp.CODE_MAX.
+const codeInput = () =>
+  `<input name="code" placeholder="${t("login.code")}" required maxlength="40" autocomplete="one-time-code" autocapitalize="none">`;
 
 // A QR code as SVG, from the server's rows of "1" (dark) and "0" (light), with the quiet zone around it.
 function qrSvg(rows) {
@@ -1766,6 +1772,7 @@ function drawTotp() {
       <p>✅ ${t("settings.totp_is_on")} <span class="muted">${t("settings.totp_left", { count: a.totp_recovery_left })}</span></p>
       <form id="totp-form">
         <input name="password" type="password" placeholder="${t("settings.old_password")}" required maxlength="256" autocomplete="current-password">
+        ${codeInput()}
         <div class="dev-tools">
           <button type="button" class="btn small grey" data-action="totp-recovery">${t("settings.totp_new_codes")}</button>
           <button type="button" class="btn small red" data-action="totp-off">${t("settings.totp_off")}</button>
@@ -2423,7 +2430,7 @@ document.addEventListener("submit", async (e) => {
   }
   if (e.target.id === "ha-token-form") {
     e.preventDefault();
-    const r = await run("/api/ha-token", { password: e.target.password.value });
+    const r = await run("/api/ha-token", { password: e.target.password.value, code: e.target.code?.value });
     if (r) await ask(t("settings.ha_show"), { level: "info", value: r.token, maxLength: 100 });
   }
   if (e.target.id === "import-form") {
@@ -2627,7 +2634,8 @@ document.addEventListener("click", async (e) => {
       if (!form.reportValidity()) break;
       const action = el.dataset.action;
       if (action === "totp-off" && !(await ask(t("confirm.totp_off"), { level: "danger" }))) break;
-      const r = await run(action === "totp-off" ? "/api/totp/delete" : "/api/totp/recovery", { password: form.password.value });
+      const r = await run(action === "totp-off" ? "/api/totp/delete" : "/api/totp/recovery",
+        { password: form.password.value, code: form.code.value });
       if (r && r.recovery) { totpCodes = r.recovery; draw(); }
       if (r && action === "totp-off") toast(t("settings.totp_off_done"));
       break;

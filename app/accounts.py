@@ -276,11 +276,12 @@ def totp_enable(db, uid, code, when=None):
     return new_recovery_codes(db, uid)   # commits both together
 
 
-def totp_new_recovery(db, uid, password):
+def totp_new_recovery(db, uid, password, code=None):
     """New recovery codes; the old ones stop working (e.g. after the paper with them got lost)."""
     account = require_password(db, uid, password)
     if not account["totp_secret"]:
         raise GameError("error.totp_off")
+    require_code(db, uid, code)
     return new_recovery_codes(db, uid)
 
 
@@ -293,11 +294,12 @@ def new_recovery_codes(db, uid):
     return codes
 
 
-def totp_disable(db, uid, password=None, check=True):
-    """Switch the two-factor login off: by the player (with the password) or by an admin (check=False,
-    the admin's own password was asked for before)."""
+def totp_disable(db, uid, password=None, check=True, code=None):
+    """Switch the two-factor login off: by the player (with the password and a code) or by an admin
+    (check=False, the admin's own password was asked for before)."""
     if check:
         require_password(db, uid, password)
+        require_code(db, uid, code)
     else:
         get_or_fail(db, uid)
     db.execute("""UPDATE accounts SET totp_secret = NULL, totp_pending = NULL, totp_step = NULL,
@@ -339,6 +341,20 @@ def second_factor(db, account, code, when=None):
     else:
         FAILED_CODES.pop(uid, None)
     return result
+
+
+def require_code(db, uid, code, when=None):
+    """With two-factor login on, changes that would keep someone in for good (switching it off,
+    new recovery codes, a Home Assistant token) also need a code: a stolen cookie plus the password
+    are not enough then. A recovery code counts too (phone lost). Wrong codes count like at login.
+    Without two-factor login this does nothing. Call it after require_password()."""
+    result = second_factor(db, get_or_fail(db, uid), code, when)
+    if result == "missing":
+        raise GameError("error.code_required")
+    if result == "wrong":
+        raise GameError("error.wrong_code")
+    if result == "locked":
+        raise GameError("error.too_many_logins", minutes=LOCK_SECONDS // 60)
 
 
 def check_code(db, account, text, when):
@@ -387,11 +403,12 @@ def ha_token_hash(token):
     return hashlib.sha256(token.encode()).hexdigest()
 
 
-def new_ha_token(db, uid, password):
+def new_ha_token(db, uid, password, code=None):
     """Creates a new token (the old one stops working) and returns it. It is shown only this once:
-    only its hash is stored. The password is asked for, so a stolen cookie can't make itself
-    a lasting way in."""
+    only its hash is stored. The password (and with two-factor login a code) is asked for, so a
+    stolen cookie can't make itself a lasting way in."""
     require_password(db, uid, password)
+    require_code(db, uid, code)
     token = HA_TOKEN_PREFIX + secrets.token_urlsafe(HA_TOKEN_BYTES)
     db.execute("UPDATE accounts SET ha_token = ?, ha_token_used = NULL WHERE id = ?", (ha_token_hash(token), uid))
     db.commit()
