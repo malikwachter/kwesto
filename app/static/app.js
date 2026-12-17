@@ -372,6 +372,9 @@ function draw() {
   if (!startPageShown) {
     startPageShown = true;
     openTab(prefs.start);
+    const first = pendingJump;   // opened with /#go=… (see JUMPS)
+    pendingJump = null;
+    jump(first);
   } else if (!$("#page-stats").hidden) loadStats();   // after an action the open statistics page follows
 }
 
@@ -1238,6 +1241,43 @@ globalThis.addEventListener("hashchange", openLegalFromLink);
 $("#legal-dialog").addEventListener("close", () => {
   if (location.hash) history.replaceState(null, "", location.pathname + location.search);
 });
+
+// ------------------------------------------------------------------ Jumps (/#go=…)
+// A link like /#go=new&title=…&note=… opens one part of the page right away: the shortcuts of the
+// installed web app (manifest) and of the Android app, and the app's "share to Kwesto".
+// Behind the #, so a shared text never travels to the server or into its log.
+// "new" only fills in the quest form: the player still taps "Create" (nothing is made by itself).
+const JUMPS = ["new", "today", "battle"];
+// The Android app asks for this list: a server without it gets no shortcuts there.
+globalThis.kwestoJumps = JUMPS;
+let pendingJump = null;   // came before the login: done after the first draw()
+
+function readJump() {
+  if (!location.hash.startsWith("#go=")) return null;
+  const p = new URLSearchParams(location.hash.slice(1));
+  // Away with it: the same jump again (a second share) must count as a change of the address.
+  history.replaceState(null, "", location.pathname + location.search);
+  if (!JUMPS.includes(p.get("go"))) return null;
+  return { go: p.get("go"), title: p.get("title") || "", note: p.get("note") || "" };
+}
+
+async function jump(j) {
+  if (!j) return;
+  if (!S) { pendingJump = j; return; }   // still on the login page
+  if (!(await leaveDrafts("quests"))) return;   // typed text elsewhere: ask first, like a tab tap
+  projectOpen = null;   // "today" means the quest list, not a project's own view
+  drawQuests();
+  openTab("quests");
+  if (j.go === "battle") Battle.open();   // no battle waiting: it says so itself
+  if (j.go === "new") {
+    openQuestForm(null);
+    // Cut like the server does (TITLE_MAX, NOTE_MAX in game.py). Set after openQuestForm(), so the
+    // shared text counts as unsaved: closing the form asks before it is lost.
+    questForm.title.value = j.title.replace(/\s+/g, " ").trim().slice(0, 100);
+    questForm.note.value = j.note.trim().slice(0, 2000);
+  }
+}
+globalThis.addEventListener("hashchange", () => jump(readJump()));
 
 // Only for admins: both texts in Markdown, saved together.
 function drawLegal() {
@@ -2710,5 +2750,6 @@ api("/api/logged-in").then((r) => {
   sourceUrl = typeof r.source === "string" && /^https?:\/\//.test(r.source) ? r.source : "";
   $("#login-license").innerHTML = licenseNote();
   openLegalFromLink();   // opened with /#imprint or /#privacy
+  pendingJump = readJump();   // opened with /#go=…: after the login (or right after load())
   return r.logged_in ? load() : showLogin();
 }).catch(() => toast(t("error.server_unreachable"), "error"));
