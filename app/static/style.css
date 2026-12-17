@@ -1037,7 +1037,8 @@ html[data-theme="verlies"] .btn.red { color: var(--red); }
 html[data-theme="verlies"] #tabs { border-top: 2px solid var(--frame); }
 html[data-theme="verlies"] #tabs button.active { background: none; color: var(--gold); }
 
-/* Spielhalle (Arcade): neon outlines, tube lines over everything, capital letters, a score line at the top */
+/* Spielhalle (Arcade): neon outlines, tube lines over everything, capital letters, a score line at the top
+   (LV, SCORE, STREAK; the concept had only score and streak, the level was added on 2026-12-18) */
 html[data-theme="arcade"] body { text-transform: uppercase; letter-spacing: .04em; }
 html[data-theme="arcade"] :is(input, textarea, select) { text-transform: none; }   /* what you type stays as typed */
 html[data-theme="arcade"] body::after { content: ""; position: fixed; inset: 0; z-index: 100; pointer-events: none;
