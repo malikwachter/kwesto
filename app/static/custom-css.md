@@ -18,7 +18,8 @@ Their wish is at the end of this file.
 
 - Your CSS is loaded **after** the app's own stylesheet, so with the same specificity your rule wins.
 - All colors are CSS variables on `html`. A color scheme (⚙ Display) sets `html[data-theme="…"]`
-  (`dark`, `light`, `contrast`, `forest`, `lava`, `ocean`; "auto" becomes `light` or `dark`).
+  (`glut` = the default, `dark` = Night, `light`, `contrast`, `forest`, `ocean`, `rubin`, `verlies`, `arcade`,
+  `handheld`, `siegel`, `kohle`; "auto" becomes `light` or `glut`).
   To override a variable in every scheme, write `html[data-theme] { --gold: #ffd700; }`.
   For one scheme only: `html[data-theme="light"] { … }`.
 - Text size: `html[data-font="small" | "normal" | "large"]`. Fewer animations: `html.calm`.
@@ -35,8 +36,11 @@ Their wish is at the end of this file.
 | `--text` | normal text |
 | `--muted` | secondary text |
 | `--green` | main color: buttons, XP, done, check marks |
+| `--xp` | XP bar, if a scheme sets its own (otherwise `--green`) |
 | `--gold` | accent: headings, gold, focus outline |
 | `--red` | HP, danger, overdue |
+| `--red-dark` | second color of the warning stripes on danger buttons (only some schemes set it) |
+| `--frame` | frame of the dialog boxes (otherwise `--text`) |
 | `--blue`, `--purple` | extra colors (boss HP bar is purple) |
 | `--ink` | text on bright buttons (green, gold) |
 | `--light` | text on red buttons and on bars |
