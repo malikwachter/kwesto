@@ -42,6 +42,7 @@ Their wish is at the end of this file.
 | `--red-dark` | second color of the warning stripes on danger buttons (only some schemes set it) |
 | `--frame` | frame of the dialog boxes (otherwise `--text`) |
 | `--blue`, `--purple` | extra colors (boss HP bar is purple) |
+| `--boss` | boss HP bar, if a scheme sets its own (otherwise `--purple`) |
 | `--ink` | text on bright buttons (green, gold) |
 | `--light` | text on red buttons and on bars |
 | `--line` | thin dividers |
