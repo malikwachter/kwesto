@@ -73,6 +73,28 @@ function bar(value, max, kind = "", text = "") {
   const p = Math.max(0, Math.min(100, (value / max) * 100));
   return `<div class="bar ${kind}"><i style="width:${p}%"></i><b>${esc(text)}</b></div>`;
 }
+
+// Life and XP: a bar, or a row of ten symbols (⚙ Display → Bars). "standard" follows the color
+// scheme: Rubin starts with symbols, because its main color is red like life (Designkonzept).
+const BARS = ["standard", "bars", "icons"];
+const ICON_SCHEMES = ["rubin"];
+function useIcons() {
+  return prefs.bars === "icons" || (prefs.bars !== "bars" && ICON_SCHEMES.includes(document.documentElement.dataset.theme));
+}
+function meter(value, max, kind, text) {
+  if (!useIcons()) return bar(value, max, kind, text);
+  const css = getComputedStyle(document.documentElement);   // the scheme's colors, so the pixels match it
+  const color = (name) => css.getPropertyValue(name).trim();
+  const share = Math.max(0, Math.min(1, value / max));
+  // Life rounds up: a hero with 1 HP still has a heart. XP rounds down: a gem is only full when earned.
+  const full = kind === "hp" ? Math.ceil(share * 10) : Math.floor(share * 10);
+  const fill = kind === "hp" ? color("--red") : color("--xp") || color("--green");
+  const on = { k: color("--border"), r: fill, w: "#ffffff" };
+  const off = { k: color("--border"), r: color("--panel-light"), w: color("--panel-light") };
+  const shape = kind === "hp" ? "heart" : "gem";
+  const row = Array.from({ length: 10 }, (_, i) => sprite(shape, 2, "", i < full ? on : off)).join("");
+  return `<div class="icons ${kind}" role="img" aria-label="${esc(text)}" title="${esc(text)}">${row}</div>`;
+}
 const stars = (w) => `<span class="stars">${"★".repeat(w)}</span>`;
 const petName = (p) => p.name || t("pet." + p.species);
 // Finds a quest, item or account by its id. Number() because ids from data-id arrive as text.
@@ -300,7 +322,7 @@ let doneOpen = false;         // the folded done quests stay open while you work
 function loadPrefs() {
   let saved = {};
   try { saved = JSON.parse(localStorage.getItem(PREFS_STORAGE)) || {}; } catch { /* blocked or broken: defaults */ }
-  return { start: "quests", font: "normal", calm: false, vibrate: true, rail: false, done: "fold", confirm_delete: true, weight: 2, milestones: 1, sort: "weight", theme: "dark", css: true, date: "auto", clock: "24", ...saved };
+  return { start: "quests", font: "normal", calm: false, vibrate: true, rail: false, done: "fold", confirm_delete: true, weight: 2, milestones: 1, sort: "weight", theme: "glut", bars: "standard", css: true, date: "auto", clock: "24", ...saved };
 }
 
 function cachePrefs() {
@@ -326,6 +348,7 @@ function savePref(key, value) {
   applyPrefs();
   if (key === "done") drawQuests();
   if (key === "date" || key === "clock") draw();   // dates and times are on every page
+  if (key === "theme" || key === "bars") drawHeader();   // bars or symbols, in the new scheme's colors
   api("/api/settings", { prefs: { [key]: value } }).catch((err) => toast(err.message, "error"));
 }
 
@@ -335,7 +358,8 @@ function applyPrefs() {
   applyLook(prefs);
   applyOwnCss(ownCss.text, prefs.css);
 }
-deviceLight.addEventListener("change", applyPrefs);   // "auto" follows when the device switches (e.g. at sunset)
+// "auto" follows when the device switches (e.g. at sunset); symbol rows are redrawn in the new colors
+deviceLight.addEventListener("change", () => { applyPrefs(); if (S) drawHeader(); });
 
 function openTab(page) {
   const tab = document.querySelector(`#tabs button[data-page="${PAGES.includes(page) ? page : "quests"}"]`);
@@ -380,11 +404,15 @@ function draw() {
 
 function drawHeader() {
   const p = S.player;
+  // Arcade shows only a score line at the top (SCORE = gold, STREAK); the CSS hides it in the other
+  // schemes and hides the normal stats in Arcade. The level is on the hero page.
+  const hud = `<div class="hud"><div><small>${t("hud.score")}</small>${String(p.gold).padStart(6, "0")}</div>
+    <div><small>${t("hud.streak")}</small>x${p.streak}</div></div>`;
   $("#header").innerHTML = `
     <div class="avatar">${sprite("hero", 3)}</div>
-    <div class="stats"><span>LV ${p.level}</span><span class="gold">🪙 ${p.gold}</span>${streakBadge(p)}${badges()}</div>
-    ${bar(p.hp, p.hp_max, "hp", `HP ${p.hp}/${p.hp_max}`)}
-    ${bar(p.xp, p.xp_needed, "xp", `XP ${p.xp}/${p.xp_needed}`)}`;
+    <div class="stats">${hud}<span>LV ${p.level}</span><span class="gold">🪙 ${p.gold}</span>${streakBadge(p)}${badges()}</div>
+    ${meter(p.hp, p.hp_max, "hp", `HP ${p.hp}/${p.hp_max}`)}
+    ${meter(p.xp, p.xp_needed, "xp", `XP ${p.xp}/${p.xp_needed}`)}`;
 }
 
 // Small signs at the end of the stats row: ADMIN (red) and TEST (gold), side by side if both apply.
@@ -493,7 +521,7 @@ function projectCard(p, action) {
   if (p.pending) parts.push(t("quest.pending", { changes: pendingText(p.pending) }));
   const classes = ["quest", "project", "stacked", p.done && "done", p.overdue && "overdue", p.due_is_today && "due-today"].filter(Boolean).join(" ");
   return `<div class="${classes}" data-action="${action}" data-id="${p.id}">
-    <div class="title">${esc(p.title)}</div>
+    <div class="title">${esc(p.title)}</div>${stamp(p)}
     ${action === "edit" && p.raid ? raidBoss(p) : bar(p.tasks.done, p.tasks.total || 1, "", `${p.tasks.done}/${p.tasks.total}`)}
     <div class="note-line">
       <div class="meta">${stars(p.weight)} ${parts.map((x) => `<span>${esc(x)}</span>`).join(" · ")}</div>
@@ -660,6 +688,9 @@ $("#list-menu").addEventListener("change", (e) => {
   }
 });
 
+// The tilted "DONE" stamp of the Siegel scheme. Always in the page, the CSS shows it only there.
+const stamp = (q) => q.done ? `<span class="stamp">${t("quest.stamp")}</span>` : "";
+
 function questRow(q) {
   const classes = ["quest", q.done && "done", !q.due_today && "not-today", q.overdue && "overdue", q.due_is_today && "due-today"].filter(Boolean).join(" ");
   // The info as separate pieces: each one stays together, a line only breaks between them (CSS .meta > span).
@@ -685,7 +716,7 @@ function questRow(q) {
   // A click anywhere on the card opens the edit form; check box and clipboard have their own
   // data-action and win, because the click handler looks for the closest one (see below).
   return `<div class="${classes} stacked" data-action="edit" data-id="${q.id}" title="${t("quest.edit")}">
-    <div class="title">${esc(questTitle(q))}</div>
+    <div class="title">${esc(questTitle(q))}</div>${stamp(q)}
     <div class="quest-line">
       ${box}
       <div class="meta">${meta}</div>
@@ -1556,6 +1587,7 @@ function drawDisplay() {
   const fonts = FONT_SIZES.map((f) =>
     `<label><input type="radio" name="font" value="${f}" data-pref="font" ${f === prefs.font ? "checked" : ""}><span>${t("settings.font_" + f)}</span></label>`).join("");
   const themes = THEMES.map((m) => `<option value="${m}" ${m === prefs.theme ? "selected" : ""}>${t("settings.theme_" + m)}</option>`).join("");
+  const barLooks = BARS.map((m) => `<option value="${m}" ${m === prefs.bars ? "selected" : ""}>${t("settings.bars_" + m)}</option>`).join("");
   // Each choice shows itself with today's date / 16:30, so no extra explanation is needed.
   const dates = DATE_LOOKS.map((m) => `<option value="${m}" ${m === prefs.date ? "selected" : ""}>${
     m === "auto" ? `${t("settings.date_auto")} (${fmtDate(S.today, m)})` : fmtDate(S.today, m)}</option>`).join("");
@@ -1565,6 +1597,7 @@ function drawDisplay() {
       <h2>${t("settings.display")}</h2>
       <label class="field-line">${t("settings.start_page")} <select data-pref="start">${pages}</select></label>
       <label class="field-line">${t("settings.theme")} <select data-pref="theme">${themes}</select></label>
+      <label class="field-line">${t("settings.bars")} <select data-pref="bars">${barLooks}</select></label>
       <h3>${t("settings.font")}</h3>
       <div class="choice">${fonts}</div>
       <label class="check-line"><input type="checkbox" data-pref="calm" ${prefs.calm ? "checked" : ""}> ${t("settings.calm")}</label>

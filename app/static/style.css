@@ -176,6 +176,7 @@ html[data-theme="verlies"] {   /* dungeon: gold on deep red, like a role-playing
 html[data-theme="arcade"] {   /* arcade: neon on black */
   --night: #050507; --panel: #0d0a10; --panel-light: #1a1220; --border: #000000;
   --text: #fbe9ef; --muted: #9a8a96; --green: #ff2d55; --xp: #00e5ff; --gold: #ffe600; --red: #ff3b3b; --frame: #ff2d55;
+  --glow: rgba(255, 45, 85, .55);   /* neon light around cards and buttons (Arcade only) */
   --blue: #b26bff; --purple: #b26bff; --ink: #050507; --light: #ffffff; --line: rgba(154, 138, 150, .22);
   --dots: transparent; --backdrop: rgba(5, 5, 7, .85); --rare: #0f2a3a; --epic: #2e1040;
   --scene: #000000; --sky: #12052a; --ground: #0a0018; --zone: rgba(0, 229, 255, .5);
@@ -992,3 +993,96 @@ code { background: var(--night); padding: 0 .25em; color: var(--gold); }
 .qr { display: block; width: min(240px, 100%); height: auto; margin: .6rem 0; border: 3px solid var(--ink); }
 .totp-secret, .recovery-codes { font-family: ui-monospace, monospace; letter-spacing: .05em; user-select: all; }
 .recovery-codes { columns: 2; margin: .6rem 0; padding: .6rem; border: 2px dashed currentColor; white-space: pre; }
+
+/* ---------- Scheme styles (Designkonzept Ausgabe 3) ----------
+   Shapes that belong to one scheme only: they make its character. The colors are in the blocks at the top.
+   html[data-theme="…"] in front makes a rule stronger than the general one, wherever that stands.
+   Quest states keep their colored border: the rules here leave .overdue, .due-today and .slipped alone. */
+
+/* Shown by one scheme only: the Siegel stamp and the Arcade score line. Symbol rows for life and XP. */
+.stamp, .hud { display: none; }
+.icons { display: flex; flex-wrap: wrap; gap: 2px; padding: 2px 0; }
+
+/* Done quests fade like in Night, but not in Handheld (only four tones) and Siegel (the stamp shows it) */
+html[data-theme="handheld"] .quest.done, html[data-theme="siegel"] .quest.done { opacity: 1; }
+
+/* Kohle (OLED): true black, thin lines instead of surfaces and shadows */
+html[data-theme="kohle"] :is(.card, .quest, #more-menu) { background: #000; border-width: 1px; box-shadow: none; }
+html[data-theme="kohle"] :is(.card, #more-menu, .quest:not(.overdue, .due-today, .slipped)) { border-color: var(--line); }
+html[data-theme="kohle"] #tabs { background: #000; border-top: 1px solid var(--line); }
+html[data-theme="kohle"] #tabs button.active { background: #000; color: var(--green); }
+html[data-theme="kohle"] .btn { box-shadow: none; border-width: 1px; border-color: var(--line); }
+html[data-theme="kohle"] .check { background: #000; border: 1px solid var(--muted); }
+html[data-theme="kohle"] :is(.bar, .slider) { border: 1px solid var(--line); }
+
+/* Rubin: buttons with a bevel like console keys (light top left, dark bottom right), sunken check boxes */
+html[data-theme="rubin"] :is(.btn, #tabs button) { box-shadow: inset 2px 2px 0 rgba(255, 255, 255, .28), inset -2px -2px 0 rgba(0, 0, 0, .35); }
+html[data-theme="rubin"] .btn:active { transform: none; box-shadow: inset -2px -2px 0 rgba(255, 255, 255, .28), inset 2px 2px 0 rgba(0, 0, 0, .35); }
+html[data-theme="rubin"] .check { background: var(--night); box-shadow: inset 2px 2px 0 rgba(0, 0, 0, .5); }
+html[data-theme="rubin"] .quest.done .check { background: var(--green); color: #fff; box-shadow: inset 2px 2px 0 rgba(255, 255, 255, .3); }
+html[data-theme="rubin"] :is(.card, .quest) { box-shadow: none; outline: 2px solid var(--border); }
+html[data-theme="rubin"] :is(.card, .quest:not(.overdue, .due-today, .slipped)) { border-color: var(--panel-light); }
+
+/* Verlies: menu windows like in role-playing games, ▶ pointers instead of button surfaces */
+html[data-theme="verlies"] :is(.card, #more-menu) { background: linear-gradient(var(--panel-light), var(--panel));
+  border: 2px solid var(--frame); box-shadow: 0 0 0 2px var(--border), inset 0 0 0 1px var(--border); border-radius: 4px; }
+html[data-theme="verlies"] .quest { background: none; border-color: transparent; box-shadow: none; }
+html[data-theme="verlies"] .check { background: none; border-color: var(--frame); }
+html[data-theme="verlies"] .quest.done .check { background: var(--xp); color: var(--ink); }
+html[data-theme="verlies"] .btn { background: none; border-color: transparent; box-shadow: none; color: var(--text); text-align: left; }
+html[data-theme="verlies"] .btn:not(.grey, .red)::before { content: "▶ "; color: var(--gold); }
+html[data-theme="verlies"] .btn:hover { color: var(--gold); }
+html[data-theme="verlies"] .btn:active { transform: none; }
+html[data-theme="verlies"] .btn.red { color: var(--red); }
+html[data-theme="verlies"] #tabs { border-top: 2px solid var(--frame); }
+html[data-theme="verlies"] #tabs button.active { background: none; color: var(--gold); }
+
+/* Spielhalle (Arcade): neon outlines, tube lines over everything, capital letters, a score line at the top */
+html[data-theme="arcade"] body { text-transform: uppercase; letter-spacing: .04em; }
+html[data-theme="arcade"] :is(input, textarea, select) { text-transform: none; }   /* what you type stays as typed */
+html[data-theme="arcade"] body::after { content: ""; position: fixed; inset: 0; z-index: 100; pointer-events: none;
+  background: repeating-linear-gradient(0deg, rgba(0, 0, 0, .28) 0 1px, transparent 1px 3px); }
+html[data-theme="arcade"] :is(.card, .quest, #more-menu) { background: var(--panel); border-width: 2px;
+  box-shadow: 0 0 6px var(--glow), inset 0 0 4px var(--glow); }
+html[data-theme="arcade"] :is(.card, #more-menu, .quest:not(.overdue, .due-today, .slipped)) { border-color: var(--frame); }
+html[data-theme="arcade"] .btn { background: var(--night); border: 2px solid var(--green); color: var(--green);
+  box-shadow: 0 0 8px var(--glow); text-shadow: 0 0 4px var(--green); }
+html[data-theme="arcade"] .btn:active { transform: none; }
+html[data-theme="arcade"] .btn.gold { border-color: var(--gold); color: var(--gold); text-shadow: 0 0 4px var(--gold); }
+html[data-theme="arcade"] .btn.grey { border-color: var(--muted); color: var(--text); text-shadow: none; box-shadow: none; }
+/* danger is orange and dashed here, so it never looks like the red-pink main color */
+html[data-theme="arcade"] .btn.red { border-style: dashed; border-color: #ff9f1a; color: #ff9f1a; text-shadow: none; box-shadow: none; }
+html[data-theme="arcade"] #tabs button.active { background: var(--night); color: var(--green); }
+html[data-theme="arcade"] .bar { background: #000; border: 2px solid #555; }
+html[data-theme="arcade"] .bar[class] > i { background-image: repeating-linear-gradient(90deg, transparent 0 5px, #000 5px 7px); box-shadow: none; }
+html[data-theme="arcade"] .quest.done .check { background: var(--xp); }
+html[data-theme="arcade"] #header .stats > span { display: none; }   /* level, gold and flame: the score line instead */
+html[data-theme="arcade"] .hud { display: flex; gap: 1.5rem; font-size: 1.1rem; font-weight: 700; color: var(--gold); text-shadow: 0 0 5px var(--gold); }
+html[data-theme="arcade"] .hud small { display: block; font-size: .6rem; color: var(--muted); text-shadow: none; }
+
+/* Handheld: only four tones, flat surfaces, life as a hatched bar */
+html[data-theme="handheld"] :is(.card, .quest, #more-menu) { box-shadow: none; border-width: 2px; }
+html[data-theme="handheld"] .quest { background: var(--panel); }   /* --panel-light is the red here: rows stay light */
+html[data-theme="handheld"] .btn { box-shadow: 2px 2px 0 var(--border); }
+html[data-theme="handheld"] .btn.red { background: var(--border); color: var(--night); }
+html[data-theme="handheld"] .bar.hp > i { background: repeating-linear-gradient(45deg, var(--red) 0 2px, var(--border) 2px 4px); }
+
+/* Siegel: parchment, ink and wax seal. Double lines instead of shadows, a stamp instead of crossing out */
+html[data-theme="siegel"] :is(.card, .quest, #more-menu) { box-shadow: none; border: 2px solid var(--border);
+  outline: 1px solid var(--border); outline-offset: 2px; }
+html[data-theme="siegel"] .quest.overdue { outline-color: var(--red); }
+html[data-theme="siegel"] .quest.due-today { outline-color: var(--gold); }
+html[data-theme="siegel"] #tabs { box-shadow: 0 -3px 0 var(--panel), 0 -4px 0 var(--border); }
+html[data-theme="siegel"] .quest { position: relative; }
+html[data-theme="siegel"] .quest.done { padding-right: 6.5rem; }   /* room for the stamp, so it never covers the title */
+html[data-theme="siegel"] .quest.done .title { text-decoration: none; }
+html[data-theme="siegel"] .stamp { display: block; position: absolute; right: .6rem; top: 50%; transform: translateY(-50%) rotate(-9deg);
+  font-size: .75rem; font-weight: 700; text-transform: uppercase; letter-spacing: .1em; color: var(--green);
+  border: 2px solid var(--green); padding: 0 .3rem; opacity: .85; pointer-events: none; }
+html[data-theme="siegel"] .check { border-radius: 50%; }
+html[data-theme="siegel"] .quest.done .check { background: var(--green); color: #fff; }
+html[data-theme="siegel"] .btn { box-shadow: none; border-radius: 3px; border-width: 2px; }
+html[data-theme="siegel"] .btn:not(.grey, .red, .gold) { box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .25); color: #fff; }
+html[data-theme="siegel"] .btn:active { transform: none; }
+html[data-theme="siegel"] .btn.red { background: none; color: var(--red); border: 2px dashed var(--red); }
+html[data-theme="siegel"] #header .avatar { border: 2px solid var(--border); border-radius: 50%; padding: 4px; background: var(--panel-light); }
