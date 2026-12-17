@@ -14,7 +14,7 @@ function applyLook(p) {
   root.classList.toggle("calm", p.calm === true);
   root.classList.toggle("rail", p.rail === true);
   let theme = THEMES.includes(p.theme) ? p.theme : "glut";
-  if (theme === "auto") theme = deviceLight.matches ? "light" : "dark";
+  if (theme === "auto") theme = deviceLight.matches ? "light" : "glut";   // dark side: the default, Glut
   root.dataset.theme = theme;
   // The phone's status bar takes the page's background color.
   document.querySelector('meta[name="theme-color"]').content = getComputedStyle(root).getPropertyValue("--night").trim();

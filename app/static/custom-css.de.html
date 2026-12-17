@@ -44,8 +44,9 @@
     <ul>
       <li>Dein CSS kommt <b>nach</b> dem Stylesheet der App: Bei gleicher Spezifität gewinnt deine Regel.</li>
       <li>Alle Farben sind <b>CSS-Variablen</b>: benannte Werte, die die ganze App benutzt. Änderst du eine, ändert sie sich überall.</li>
-      <li>Das Farbschema (⚙ Anzeige → Farben) setzt <code>html[data-theme="…"]</code>: <code>dark</code>, <code>light</code>,
-        <code>contrast</code>, <code>forest</code>, <code>glut</code> (Standard), <code>ocean</code> („Auto“ wird zu hell oder dunkel).
+      <li>Das Farbschema (⚙ Anzeige → Farben) setzt <code>html[data-theme="…"]</code>: <code>glut</code> (Standard), <code>dark</code> (Nacht), <code>light</code>,
+        <code>contrast</code>, <code>forest</code>, <code>ocean</code>, <code>rubin</code>, <code>verlies</code>, <code>arcade</code>,
+        <code>handheld</code>, <code>siegel</code>, <code>kohle</code> („Auto“ wird zu hell oder Glut).
         Eine Variable in allen Schemata ändern: <code>html[data-theme] { --gold: #ffd700; }</code>.
         Nur in einem Schema: <code>html[data-theme="light"] { … }</code>.</li>
       <li>Schriftgröße: <code>html[data-font="small"]</code>, <code>"normal"</code>, <code>"large"</code>.
@@ -67,8 +68,11 @@
       <tr><td><i class="swatch" style="background: var(--text)"></i></td><td><code>--text</code></td><td>normaler Text</td></tr>
       <tr><td><i class="swatch" style="background: var(--muted)"></i></td><td><code>--muted</code></td><td>Nebentext</td></tr>
       <tr><td><i class="swatch" style="background: var(--green)"></i></td><td><code>--green</code></td><td>Hauptfarbe: Knöpfe, XP, erledigt, Haken</td></tr>
+      <tr><td><i class="swatch" style="background: var(--xp, var(--green))"></i></td><td><code>--xp</code></td><td>XP-Leiste, wenn ein Schema eine eigene setzt (sonst <code>--green</code>)</td></tr>
       <tr><td><i class="swatch" style="background: var(--gold)"></i></td><td><code>--gold</code></td><td>Akzent: Überschriften, Gold, Fokus-Rahmen</td></tr>
       <tr><td><i class="swatch" style="background: var(--red)"></i></td><td><code>--red</code></td><td>HP, Gefahr, überfällig</td></tr>
+      <tr><td><i class="swatch" style="background: var(--red-dark, var(--red))"></i></td><td><code>--red-dark</code></td><td>zweite Farbe der Warnstreifen auf gefährlichen Knöpfen (nur manche Schemata)</td></tr>
+      <tr><td><i class="swatch" style="background: var(--frame, var(--text))"></i></td><td><code>--frame</code></td><td>Rahmen der Dialogfenster (sonst <code>--text</code>)</td></tr>
       <tr><td><i class="swatch" style="background: var(--blue)"></i></td><td><code>--blue</code></td><td>Zusatzfarbe</td></tr>
       <tr><td><i class="swatch" style="background: var(--purple)"></i></td><td><code>--purple</code></td><td>HP-Balken des Bosses</td></tr>
       <tr><td><i class="swatch" style="background: var(--ink)"></i></td><td><code>--ink</code></td><td>Text auf hellen Knöpfen (grün, gold)</td></tr>

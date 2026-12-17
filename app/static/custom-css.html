@@ -44,8 +44,9 @@
     <ul>
       <li>Your CSS comes <b>after</b> the app's stylesheet: with the same specificity, your rule wins.</li>
       <li>All colors are <b>CSS variables</b>: named values the whole app uses. Change one, and it changes everywhere.</li>
-      <li>The color scheme (⚙ Display) sets <code>html[data-theme="…"]</code>: <code>dark</code>, <code>light</code>,
-        <code>contrast</code>, <code>forest</code>, <code>glut</code> (the default), <code>ocean</code> (“auto” becomes light or dark).
+      <li>The color scheme (⚙ Display) sets <code>html[data-theme="…"]</code>: <code>glut</code> (the default), <code>dark</code> (Night), <code>light</code>,
+        <code>contrast</code>, <code>forest</code>, <code>ocean</code>, <code>rubin</code>, <code>verlies</code>, <code>arcade</code>,
+        <code>handheld</code>, <code>siegel</code>, <code>kohle</code> (“auto” becomes light or glut).
         To change a variable in every scheme: <code>html[data-theme] { --gold: #ffd700; }</code>.
         For one scheme only: <code>html[data-theme="light"] { … }</code>.</li>
       <li>Text size: <code>html[data-font="small"]</code>, <code>"normal"</code>, <code>"large"</code>.
@@ -67,8 +68,11 @@
       <tr><td><i class="swatch" style="background: var(--text)"></i></td><td><code>--text</code></td><td>normal text</td></tr>
       <tr><td><i class="swatch" style="background: var(--muted)"></i></td><td><code>--muted</code></td><td>secondary text</td></tr>
       <tr><td><i class="swatch" style="background: var(--green)"></i></td><td><code>--green</code></td><td>main color: buttons, XP, done, check marks</td></tr>
+      <tr><td><i class="swatch" style="background: var(--xp, var(--green))"></i></td><td><code>--xp</code></td><td>XP bar, if a scheme sets its own (otherwise <code>--green</code>)</td></tr>
       <tr><td><i class="swatch" style="background: var(--gold)"></i></td><td><code>--gold</code></td><td>accent: headings, gold, focus outline</td></tr>
       <tr><td><i class="swatch" style="background: var(--red)"></i></td><td><code>--red</code></td><td>HP, danger, overdue</td></tr>
+      <tr><td><i class="swatch" style="background: var(--red-dark, var(--red))"></i></td><td><code>--red-dark</code></td><td>second color of the warning stripes on danger buttons (only some schemes set it)</td></tr>
+      <tr><td><i class="swatch" style="background: var(--frame, var(--text))"></i></td><td><code>--frame</code></td><td>frame of the dialog boxes (otherwise <code>--text</code>)</td></tr>
       <tr><td><i class="swatch" style="background: var(--blue)"></i></td><td><code>--blue</code></td><td>extra color</td></tr>
       <tr><td><i class="swatch" style="background: var(--purple)"></i></td><td><code>--purple</code></td><td>boss HP bar</td></tr>
       <tr><td><i class="swatch" style="background: var(--ink)"></i></td><td><code>--ink</code></td><td>text on bright buttons (green, gold)</td></tr>

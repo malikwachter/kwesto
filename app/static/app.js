@@ -384,7 +384,7 @@ function drawHeader() {
     <div class="avatar">${sprite("hero", 3)}</div>
     <div class="stats"><span>LV ${p.level}</span><span class="gold">🪙 ${p.gold}</span>${streakBadge(p)}${badges()}</div>
     ${bar(p.hp, p.hp_max, "hp", `HP ${p.hp}/${p.hp_max}`)}
-    ${bar(p.xp, p.xp_needed, "", `XP ${p.xp}/${p.xp_needed}`)}`;
+    ${bar(p.xp, p.xp_needed, "xp", `XP ${p.xp}/${p.xp_needed}`)}`;
 }
 
 // Small signs at the end of the stats row: ADMIN (red) and TEST (gold), side by side if both apply.
@@ -402,6 +402,13 @@ function streakBadge(p) {
   return `<span class="streak ${st.met ? "met" : ""}" title="${t("streak.hint", { needed: st.needed, percent: st.percent })}">🔥 ${p.streak}${extra ? ` <small>${extra}</small>` : ""}</span>`;
 }
 
+// A line in a dialog box (boss card, pet box): "Name: „…“". Each situation has two lines; the date picks one,
+// so it stays the same all day and changes tomorrow. Only a picture of the moment, the server decides nothing.
+function say(who, key, params = {}) {
+  const variant = Number(S.today.slice(-2)) % 2 + 1;   // day of the month: odd → _2, even → _1
+  return `<p class="say"><b>${esc(who)}:</b> ${t(`${key}_${variant}`, params)}</p>`;
+}
+
 let projectOpen = null;   // id of the project whose own view is shown instead of the quest list
 
 function drawQuests() {
@@ -414,6 +421,10 @@ function drawQuests() {
   const todos = S.quests.filter((q) => q.kind === "todo" && !q.project_id);   // a project's tasks are in its view
   const habits = S.quests.filter((q) => q.kind === "habit");
   const projects = S.quests.filter((q) => q.kind === "project");
+  // What the boss says: a battle waits / dailies still open today / all done / nothing due today
+  const openToday = dailies.filter((q) => q.due_today && !q.done).length;
+  const bossSays = S.battle_open ? "battle" : openToday === 1 ? "open_one" : openToday ? "open"
+    : dailies.some((q) => q.due_today) ? "done" : "free";
   $("#page-quests").innerHTML = `
     ${S.battle_open ? `<div class="battle-call wide"><strong>${t("quests.battle_waiting")}</strong>
         <div class="muted" style="color:inherit">${t("quests.battle_deadline", { date: fmtDate(S.battle_deadline), time: fmtTime(S.battle_deadline) })}</div>
@@ -424,6 +435,7 @@ function drawQuests() {
         <h2>${esc(t("boss." + b.key))}</h2>
         ${bar(b.hp, b.hp_max, "boss", `${b.hp}/${b.hp_max}`)}
         <span class="muted">${t("boss.flees_in", { days: daysLeft })}</span>
+        ${say(t("boss." + b.key), "boss.say_" + bossSays, { n: openToday })}
       </div>
       <div class="row quest-tools">
         <button class="btn" data-action="week">${t("week.open")}</button>
@@ -465,11 +477,8 @@ function raidBoss(p) {
   const state = hp_max && !hp ? "defeated" : hp < (raidSeen[p.id] ?? hp) ? "hit" : "";
   raidSeen[p.id] = hp;
   // A project without tasks shows a full boss: nothing is won yet
-  // Its line in a dialog box: only a picture of the mood, the server decides nothing here.
-  const mood = !hp_max ? "idle" : !hp ? "defeated" : state === "hit" ? "hit" : hp / hp_max <= 0.3 ? "low" : "idle";
   return `<div class="raid ${state}">${sprite("raid_fort", 4)}
-    ${hp_max ? bar(hp, hp_max, "raid", `HP ${hp}/${hp_max}`) : bar(1, 1, "raid")}</div>
-    <p class="say">${t("boss.say_" + mood)}</p>`;
+    ${hp_max ? bar(hp, hp_max, "raid", `HP ${hp}/${hp_max}`) : bar(1, 1, "raid")}</div>`;
 }
 
 // A project as a card with its progress. In the list a tap opens its view, in its view the edit form
@@ -897,7 +906,9 @@ function drawHero() {
           ${bar(pt.care, 100, "", t("pet.care", { care: pt.care }))}
           <span class="${pt.sad ? "sad" : "muted"}">${pt.sad ? t("pet.sad_until", { date: fmtDate(pt.sad_until) }) : t("pet.ready")}</span>
           <button class="btn small grey" data-action="pet-name">${t("pet.rename")}</button>
-          <p class="say">${t("pet.say_" + (pt.sad ? "sad" : pt.care < 40 ? "hungry" : "happy"))}</p>
+          ${say(petName(pt), "pet.say_" + (pt.sad ? "sad"
+            : pt.care < 50 ? "care"   // below 50 % care it also sees worse in battle (HINT_CARE_MIN in game.py)
+            : S.quests.some((q) => q.done) ? "good" : "start"))}
         </div>`
       : `<div class="pet">${sprite("egg", 5)}<span class="muted">${t("pet.egg_hint")}</span></div>`}
     </div>
