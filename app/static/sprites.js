@@ -143,17 +143,53 @@ const SPRITES = {
   // Same size and build: k = edge, w = shine, r = fill. app.js colors them like the scheme.
   heart: [".kk.kk.", "kwrkrrk", "krrrrrk", ".krrrk.", "..krk..", "...k..."],
   gem: ["..kkk..", ".kwrrk.", "kwrrrrk", ".krrrk.", "..krk..", "...k..."],
+  // Tab icons that are not items (the tabs use sword, helmet and potion as well)
+  scroll: [
+    ".kkkkkkkk.", "knnnnnnnnk", ".kwwwwwwk.", ".kwaaaawk.", ".kwwwwwwk.",
+    ".kwaaawwk.", ".kwwwwwwk.", ".kwaaaawk.", "knnnnnnnnk", ".kkkkkkkk.",
+  ],
+  chart: [
+    "........kkk", "........kgk", "....kkk.kgk", "....kyk.kgk", "kkk.kyk.kgk",
+    "krk.kyk.kgk", "krk.kyk.kgk", "krk.kyk.kgk", "kkkkkkkkkkk",
+  ],
+  gear: [
+    "....kkk....", ".kk.kak.kk.", ".kakaaakak.", "..kaaaaak..", "kkaakkkaakk", "kaaak.kaaak",
+    "kkaakkkaakk", "..kaaaaak..", ".kakaaakak.", ".kk.kak.kk.", "....kkk....",
+  ],
 };
 
 const _spriteCache = {};
+
+// Brightness of a color (0 = black, 1 = white), as people see it: green looks brighter than blue.
+function luminance(hex) {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
+    .map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+// A scheme can allow only four tones for all pictures (--px-tones in style.css, darkest first),
+// like the screen of an old handheld console. Every color then takes a tone by its brightness;
+// red stays the third tone, so hearts and wounds still stand out. Limits as in the Designkonzept.
+function toTones(palette, tones) {
+  const out = {};
+  for (const [char, color] of Object.entries(palette)) {
+    const L = /^#[0-9a-f]{6}$/i.test(color) ? luminance(color) : 1;
+    out[char] = tones[L < 0.03 ? 0 : L < 0.12 ? 1 : L < 0.4 ? 2 : 3];
+  }
+  out.r = tones[2];
+  return out;
+}
 
 // Returns an <img> as HTML text. size = screen pixels per grid pixel.
 // colors (optional) replaces the colors of some letters, e.g. { r: "#ff5a2e" }: the same picture
 // in the colors of the scheme. Each color mix is drawn once and then kept like the others.
 function sprite(name, size = 4, cssClass = "", colors = null) {
   const grid = SPRITES[name] || SPRITES.egg;
-  const palette = colors ? { ...COLORS, ...colors } : COLORS;
-  const cacheKey = name + "@" + size + (colors ? JSON.stringify(colors) : "");
+  const toneText = getComputedStyle(document.documentElement).getPropertyValue("--px-tones").trim();
+  const tones = toneText.split(/\s+/);
+  let palette = colors ? { ...COLORS, ...colors } : COLORS;
+  if (tones.length === 4) palette = toTones(palette, tones);
+  const cacheKey = name + "@" + size + (colors ? JSON.stringify(colors) : "") + toneText;
   if (!_spriteCache[cacheKey]) {
     const width = Math.max(...grid.map((row) => row.length));
     const c = document.createElement("canvas");

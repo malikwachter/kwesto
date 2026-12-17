@@ -188,6 +188,7 @@ html[data-theme="handheld"] {   /* handheld: four tones only, light */
   --blue: #6e1f25; --purple: #6e1f25; --ink: #f3d6c1; --light: #f3d6c1; --line: rgba(110, 31, 37, .35);
   --dots: transparent; --backdrop: rgba(42, 14, 16, .7); --rare: #c4503f; --epic: #6e1f25;
   --scene: #2a0e10; --sky: #f3d6c1; --ground: #c4503f; --zone: rgba(196, 80, 63, .6);
+  --px-tones: #2a0e10 #6e1f25 #c4503f #f3d6c1;   /* pixel pictures in these four tones too (sprites.js) */
   /* only the four tones, so the calendar shows three steps (busiest = --green) */
   --heat0: #f3d6c1; --heat1: #c4503f; --heat2: #c4503f; --heat3: #6e1f25; --scheme: light;
 }
@@ -412,6 +413,7 @@ main { padding: 1rem; padding-bottom: 6rem; max-width: 640px; margin: 0 auto; }
   display: inline-block; width: 1.5em; font-style: normal; font-size: 1.3rem; line-height: 1.2; text-align: center;
   font-family: "Noto Color Emoji", "Apple Color Emoji", "Segoe UI Emoji", sans-serif;
 }
+.tab-icon[data-sprite] { display: inline-flex; align-items: center; justify-content: center; height: 2.1rem; }
 #tabs button.active { color: var(--gold); background: var(--panel-light); }
 /* Phone: only four buttons in the bar, so they get bigger. The desktop sets its own sizes. */
 #tabs > button .tab-icon { font-size: 1.7rem; }
