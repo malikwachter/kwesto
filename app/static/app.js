@@ -1508,6 +1508,10 @@ function drawHeatmap(h) {
     <div class="heat-legend"><span>${t("stats.less")}</span>${legend}<span>${t("stats.more")}</span><i class="pause"></i><span>${t("stats.pause_day")}</span></div>`;
 }
 
+// Every color of a picture becomes black. Drawn this way (not with a CSS filter), a scheme with
+// only a few tones (--px-tones) still turns it into one of its own tones.
+const SILHOUETTE = Object.fromEntries(Object.keys(COLORS).map((char) => [char, "#000000"]));
+
 // A logbook like a collector's album: found entries in colour with the day of the first find,
 // the rest as a black silhouette with "???", so nothing is given away but the count.
 function drawLogbook(kind, entries) {
@@ -1517,7 +1521,7 @@ function drawLogbook(kind, entries) {
     ? `<div class="slot ${e.rarity || ""}" title="${esc(t("stats.found_on", { date: fmtDate(e.found) }))}">
         ${sprite(e.image, 4)}<span>${esc(name(e))}</span>
         <small class="muted">${kind === "boss" ? t("stats.defeated_n", { n: e.defeated }) : t("stats.owned_n", { n: e.owned })}</small></div>`
-    : `<div class="slot unknown">${sprite(e.image, 4, "silhouette")}<span>???</span></div>`).join("");
+    : `<div class="slot unknown">${sprite(e.image, 4, "silhouette", SILHOUETTE)}<span>???</span></div>`).join("");
   return `<div class="card wide">
       <h2>${t(kind === "boss" ? "stats.boss_log" : "stats.item_log")} <span class="muted">${found} / ${entries.length}</span></h2>
       <div class="grid">${slots}</div>
