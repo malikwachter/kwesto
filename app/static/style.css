@@ -134,6 +134,7 @@ html[data-theme="glut"] {
   --green: #3fcfae;
   --gold: #ffc53d;
   --red: #ff4130;
+  --red-dark: #a3170e;   /* second color of the warning stripes */
   --blue: #7aa7ff;
   --purple: #d9a6ff;
   --ink: #0a1f1a;
@@ -276,6 +277,8 @@ input[type="checkbox"]:disabled { cursor: default; }
 .btn.big { font-size: 1.1rem; padding: .8rem 1.2rem; }
 .btn.gold { background: var(--gold); }
 .btn.red { background: var(--red); color: var(--light); }
+/* Dangerous buttons (delete …) get warning stripes, Designkonzept: a shape, not only a color */
+.btn.red { background: repeating-linear-gradient(135deg, var(--red) 0 6px, var(--red-dark, var(--red)) 6px 12px); }
 .btn.grey { background: var(--panel-light); color: var(--text); }
 .btn.small { font-size: .75rem; padding: .3rem .5rem; box-shadow: 2px 2px 0 var(--border); }
 /* Dev mode: TEST badge in the header, rows of small tool buttons */
@@ -402,6 +405,23 @@ main { padding: 1rem; padding-bottom: 6rem; max-width: 640px; margin: 0 auto; }
 .quest.tapped .check:not(.undo) { background: var(--green); color: var(--ink); }
 .quest.slipped .check:not(.undo) { background: var(--red); color: var(--light); }
 .quest.slipped { border-color: var(--red); }
+/* Quest states by color AND shape: due today = gold bar, overdue = warning stripes, in progress = dotted blue.
+   Replaces the plain inset edges above (later rules win). */
+.quest.overdue, .quest.due-today, .quest.doing { box-shadow: none; padding-left: calc(.6rem + 6px); position: relative; }
+.quest.overdue::before, .quest.due-today::before, .quest.doing::before {
+  content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 5px; }
+.quest.due-today::before { background: var(--gold); }
+.quest.overdue::before { background: repeating-linear-gradient(180deg, var(--red) 0 5px, var(--border) 5px 10px); }
+.quest.doing { border-color: var(--blue); }
+.quest.doing::before { background: repeating-linear-gradient(180deg, var(--blue) 0 3px, transparent 3px 6px); }
+.quest .doing-since { color: var(--blue); font-weight: 700; }
+/* Dialog box (from Verlies, for every scheme): a light double frame, the blinking ▼ says "more follows".
+   Used by the boss card and the pet box (texts follow in the next step). */
+.say { grid-column: 1 / -1; position: relative; margin-top: .3rem; padding: .45rem .6rem 1rem; font-size: .8rem;
+  background: linear-gradient(var(--panel-light), var(--panel)); border: 2px solid var(--text);
+  box-shadow: 0 0 0 2px var(--border), inset 0 0 0 1px var(--border); border-radius: 4px; text-align: left; }
+.say::after { content: "▼"; position: absolute; right: .5rem; bottom: .2rem; font-size: .6rem; color: var(--gold); }
+.say b { color: var(--gold); }
 .check.undo { width: 28px; height: 28px; font-size: 1rem; color: var(--muted); margin-left: auto; }
 .quest .title { flex: 1; }
 .quest .meta { font-size: .72rem; color: var(--muted); }
