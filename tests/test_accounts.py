@@ -125,7 +125,7 @@ class TestAccounts(unittest.TestCase):
         accounts.set_prefs(self.db, uid, {"confirm_delete": False})   # a second change keeps the first
         self.assertEqual(prefs() | {"lists": None}, {"lists": None, "start": "quests", "font": "large", "calm": False, "vibrate": True, "rail": False,
                                    "done": "fold", "confirm_delete": False, "weight": 2, "milestones": 1,
-                                   "sort": "weight", "theme": "glut", "css": True, "date": "auto", "clock": "24"})
+                                   "sort": "weight", "theme": "glut", "bars": "standard", "css": True, "date": "auto", "clock": "24"})
         # glut, auto and 24 are the defaults: a color scheme nobody chose yet shows Glut (the new standard)
         accounts.set_prefs(self.db, uid, {"weight": 3, "sort": "title", "theme": "contrast"})
         self.assertEqual((prefs()["weight"], prefs()["sort"], prefs()["theme"]), (3, "title", "contrast"))
@@ -136,6 +136,9 @@ class TestAccounts(unittest.TestCase):
         for theme in ("forest", "glut", "ocean"):   # the extra schemes are accepted like the first four
             accounts.set_prefs(self.db, uid, {"theme": theme})
             self.assertEqual(prefs()["theme"], theme)
+        accounts.set_prefs(self.db, uid, {"bars": "icons"})
+        self.assertEqual(prefs()["bars"], "icons")
+        self.assertEqual(self.error(accounts.set_prefs, uid, {"bars": "dots"}), "error.invalid_input")
         # Old "lava" (from a backup or an old browser) is saved as Glut, and the default is Glut too.
         accounts.set_prefs(self.db, uid, {"theme": "lava"})
         self.assertEqual(prefs()["theme"], "glut")

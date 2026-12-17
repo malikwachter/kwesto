@@ -54,6 +54,8 @@ PREFS = {
     # color scheme; the first one is the default (Glut). Old "lava" is gone: set_prefs turns it into "glut",
     # and a saved "lava" that is still in an account reads as the default too. auto follows the device.
     "theme": ("glut", "dark", "light", "contrast", "auto", "forest", "ocean"),
+    # bar look: standard = what the color scheme says (later Rubin: symbols), bars, or symbols
+    "bars": ("standard", "bars", "icons"),
     "css": (True, False),              # the own CSS (set_custom_css) is used; off keeps the text
     "date": ("auto", "dmy", "mdy", "iso"),   # dates: like the language / 11.12. / 12/11 / 2026-12-11 (with year)
     "clock": ("24", "12"),             # times: 16:30 / 4:30 PM; first value = how it always looked
