@@ -53,7 +53,7 @@ PREFS = {
     "sort": ("weight", "created", "title"),   # old: one order for all lists; now only the start value of LISTS
     # color scheme; the first one is the default (Glut). Old "lava" is gone: set_prefs turns it into "glut",
     # and a saved "lava" that is still in an account reads as the default too. auto follows the device.
-    "theme": ("glut", "dark", "light", "contrast", "auto", "forest", "ocean"),
+    "theme": ("glut", "dark", "light", "contrast", "auto", "forest", "ocean", "rubin", "verlies", "arcade", "handheld", "siegel", "kohle"),
     # bar look: standard = what the color scheme says (later Rubin: symbols), bars, or symbols
     "bars": ("standard", "bars", "icons"),
     "css": (True, False),              # the own CSS (set_custom_css) is used; off keeps the text

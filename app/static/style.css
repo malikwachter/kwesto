@@ -152,6 +152,57 @@ html[data-theme="glut"] {
   --heat2: #2a8f78;
   --heat3: #35b197;
 }
+/* The six new schemes of the Designkonzept (Ausgabe 3). Only colors here; their shapes (Verlies menu,
+   arcade tubes, Siegel stamp, Rubin hearts) follow in their own step. Values not in the concept
+   (scene, sky, ground, heat, zone) are derived from the palette. */
+html[data-theme="rubin"] {
+  --night: #170b11; --panel: #25111c; --panel-light: #3a1a2b; --border: #07030a;
+  --text: #f8eaf0; --muted: #bf95a8; --green: #d61f5b; --gold: #ffcd3c; --red: #ff5a2e; --red-dark: #8f1d0c;
+  --blue: #b48cff; --purple: #b48cff; --ink: #ffffff; --light: #ffffff; --line: rgba(191, 149, 168, .22);
+  --dots: rgba(255, 90, 140, .05); --backdrop: rgba(23, 11, 17, .8); --rare: #3a2050; --epic: #5a1f4a;
+  --scene: #0e0609; --sky: #3a1220; --ground: #220a14; --zone: rgba(214, 31, 91, .45);
+  --heat0: #25111c; --heat1: #6b1a3a; --heat2: #a8245a; --heat3: #d61f5b;
+}
+html[data-theme="verlies"] {   /* dungeon: gold on deep red, like a role-playing menu */
+  --night: #13060a; --panel: #2c0a13; --panel-light: #5a1424; --border: #050103;
+  --text: #fff5ea; --muted: #d9aaa2; --green: #ffd34d; --gold: #ffd34d; --red: #ff5747; --red-dark: #8c2a20;
+  --blue: #b9a3ff; --purple: #b9a3ff; --ink: #13060a; --light: #ffffff; --line: rgba(217, 170, 162, .22);
+  --dots: rgba(255, 255, 255, .03); --backdrop: rgba(19, 6, 10, .8); --rare: #3a2050; --epic: #5a1f4a;
+  --scene: #0a0306; --sky: #2c0a13; --ground: #1d0710; --zone: rgba(111, 210, 255, .45);
+  --heat0: #2c0a13; --heat1: #6b1424; --heat2: #a02a3a; --heat3: #ffd34d;
+}
+html[data-theme="arcade"] {   /* arcade: neon on black */
+  --night: #050507; --panel: #0d0a10; --panel-light: #1a1220; --border: #000000;
+  --text: #fbe9ef; --muted: #9a8a96; --green: #ff2d55; --gold: #ffe600; --red: #ff3b3b; --red-dark: #a01020;
+  --blue: #b26bff; --purple: #b26bff; --ink: #050507; --light: #ffffff; --line: rgba(154, 138, 150, .22);
+  --dots: transparent; --backdrop: rgba(5, 5, 7, .85); --rare: #1a2a4a; --epic: #3a1a4a;
+  --scene: #000000; --sky: #0d0a10; --ground: #14101a; --zone: rgba(0, 229, 255, .5);
+  --heat0: #0d0a10; --heat1: #4a0f1f; --heat2: #a0183a; --heat3: #ff2d55;
+}
+html[data-theme="handheld"] {   /* handheld: four tones only, light */
+  --night: #f3d6c1; --panel: #f3d6c1; --panel-light: #c4503f; --border: #2a0e10;
+  --text: #2a0e10; --muted: #6e1f25; --green: #6e1f25; --gold: #6e1f25; --red: #c4503f; --red-dark: #6e1f25;
+  --blue: #6e1f25; --purple: #6e1f25; --ink: #f3d6c1; --light: #f3d6c1; --line: rgba(110, 31, 37, .35);
+  --dots: transparent; --backdrop: rgba(42, 14, 16, .7); --rare: #c4503f; --epic: #6e1f25;
+  --scene: #e8c5ad; --sky: #f3d6c1; --ground: #d9ad94; --zone: rgba(196, 80, 63, .6);
+  --heat0: #f3d6c1; --heat1: #c4503f; --heat2: #8e3328; --heat3: #6e1f25; --scheme: light;
+}
+html[data-theme="siegel"] {   /* seal: parchment, wax red and dark ink */
+  --night: #efe1c6; --panel: #faf1de; --panel-light: #e6d3ad; --border: #3b1e15;
+  --text: #2a1610; --muted: #7a5a44; --green: #9e1b2a; --gold: #a46b08; --red: #e0321e; --red-dark: #b3261e;
+  --blue: #2f5f9e; --purple: #2f5f9e; --ink: #ffffff; --light: #ffffff; --line: rgba(59, 30, 21, .3);
+  --dots: rgba(59, 30, 21, .06); --backdrop: rgba(59, 30, 21, .6); --rare: #c9b48a; --epic: #b89a6a;
+  --scene: #d9c49f; --sky: #efe1c6; --ground: #d2b98f; --zone: rgba(44, 110, 99, .45);
+  --heat0: #efe1c6; --heat1: #d9b98f; --heat2: #b98a5a; --heat3: #9e1b2a; --scheme: light;
+}
+html[data-theme="kohle"] {   /* charcoal: true black, thin lines instead of surfaces */
+  --night: #000000; --panel: #000000; --panel-light: #1a0b0e; --border: #000000; --line: #3a1a20;
+  --text: #e6d8d4; --muted: #9a7f7b; --green: #35c4a2; --gold: #f2b632; --red: #ff4130; --red-dark: #7a120a;
+  --blue: #6d9bff; --purple: #6d9bff; --ink: #00120d; --light: #fff4ee;
+  --dots: transparent; --backdrop: rgba(0, 0, 0, .85); --rare: #1a0b0e; --epic: #1a0b0e;
+  --scene: #000000; --sky: #000000; --ground: #0a0305; --zone: rgba(53, 196, 162, .4);
+  --heat0: #0a0305; --heat1: #14403a; --heat2: #1f7a66; --heat3: #35c4a2;
+}
 html[data-theme="ocean"] {   /* deep sea: blue water, turquoise main color */
   --night: #0f2433;
   --panel: #163447;

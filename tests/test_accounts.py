@@ -133,7 +133,7 @@ class TestAccounts(unittest.TestCase):
         self.assertEqual((prefs()["date"], prefs()["clock"]), ("iso", "12"))
         accounts.set_prefs(self.db, uid, {"vibrate": False})   # on by default, the player can switch it off
         self.assertIs(prefs()["vibrate"], False)
-        for theme in ("forest", "glut", "ocean"):   # the extra schemes are accepted like the first four
+        for theme in ("forest", "glut", "ocean", "rubin", "verlies", "arcade", "handheld", "siegel", "kohle"):   # the extra schemes are accepted like the first four
             accounts.set_prefs(self.db, uid, {"theme": theme})
             self.assertEqual(prefs()["theme"], theme)
         accounts.set_prefs(self.db, uid, {"bars": "icons"})
