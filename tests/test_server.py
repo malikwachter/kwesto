@@ -70,7 +70,8 @@ class TestServer(unittest.TestCase):
 
     def test_1_login_page_gets_only_the_version(self):
         answer = json.loads(self.request("/api/logged-in")[1])
-        self.assertEqual(answer, {"logged_in": False, "version": server.changes.CURRENT, "legal": []})
+        self.assertEqual(answer, {"logged_in": False, "version": server.changes.CURRENT, "legal": [], "signup": False,
+                                  "source": server.SOURCE_URL_DEFAULT})
 
     def test_1_only_public_routes_without_login(self):
         """Every address except the "public" ones must refuse a visitor without a cookie."""
@@ -122,6 +123,24 @@ class TestServer(unittest.TestCase):
         self.assertEqual(self.request("/api/news/seen", {})[0], 200)
         self.assertEqual(json.loads(self.request("/api/state")[1])["account"]["news"], [])
 
+    def test_2_course_becomes_a_project(self):
+        self.log_in()
+        lessons = [{"title": "Soil basics", "url": "https://learn.example.org/c/soil", "weight": 1},
+                   {"title": "Sowing seeds", "url": "javascript:alert(1)", "weight": 2}]
+        status, body, _ = self.request("/api/course/create", {"title": "Gardening", "url": "https://learn.example.org/c",
+                                                             "lessons": lessons})
+        self.assertEqual(status, 200, body)
+        pid = json.loads(body)["id"]
+        state = json.loads(self.request("/api/state")[1])
+        tasks = sorted((q for q in state["quests"] if q.get("project_id") == pid), key=lambda q: q["id"])
+        self.assertEqual([(q["title"], q["note"]) for q in tasks],
+                         [("Soil basics", "https://learn.example.org/c/soil"), ("Sowing seeds", None)])
+        # A bad lesson stops it before anything is created
+        bad = self.request("/api/course/create", {"title": "Gardening 2", "lessons": [{"title": ""}]})
+        self.assertEqual(bad[0], 400)
+        state = json.loads(self.request("/api/state")[1])
+        self.assertNotIn("Gardening 2", [q["title"] for q in state["quests"]])
+
     def test_2_edit_moves_a_todo_into_a_project(self):
         self.log_in()
         new = lambda data: json.loads(self.request("/api/quests", data)[1])["id"]
@@ -146,6 +165,11 @@ class TestServer(unittest.TestCase):
         self.assertEqual(json.loads(body)["error"], "error.title_missing")
         body = json.loads(self.request("/api/rhythm", {"expression": "* *"})[1])
         self.assertEqual((body["valid"], body["error"]), (False, "rhythm.three_fields"))
+        # GET values after "?" reach the game: a page of the archive, a wrong filter, too many values
+        status, body, _ = self.request("/api/archive?show=todo&q=%C3%84pfel")
+        self.assertEqual((status, json.loads(body)["entries"]), (200, []))
+        self.assertEqual(json.loads(self.request("/api/archive?show=nope")[1])["error"], "error.invalid_input")
+        self.assertEqual(self.request("/api/archive?" + "&".join(f"a{i}=1" for i in range(11)))[0], 400)
 
     def test_4_home_assistant(self):
         ha = {"Authorization": "Bearer haTest"}
@@ -204,7 +228,7 @@ class TestServer(unittest.TestCase):
         self.assertEqual(state["account"], {"name": "anna", "role": "user", "language": None, "test_account": False,
                                             "on_leaderboard": True, "ha_token": False, "ha_token_used": None,
                                             "day_change_hour": 4, "timezone": "", "battle_deadline_hour": 12,
-                                            "prefs": None, "custom_css": "", "clock_next": None,
+                                            "prefs": None, "custom_css": "", "clock_next": None, "totp": False, "totp_recovery_left": 0,
                                         "version": server.changes.CURRENT, "news": [], "ha_linked": False})
         self.assertIsNone(state["dev"])
         status, body, _ = self.request("/api/dev/enable", {})
@@ -293,6 +317,179 @@ class TestServer(unittest.TestCase):
         status, _, _ = self.request("/api/login", {"name": "cleo", "password": "secret123"})
         self.assertEqual(status, 401)
         type(self).cookie = admin
+
+    def test_9_open_signup(self):
+        def signup(name, password="secret123", headers=None):
+            type(self).cookie = None
+            status, body, answer_headers = self.request("/api/signup", {"name": name, "password": password}, headers)
+            return status, json.loads(body), answer_headers
+
+        server.SIGNUPS.clear()
+        # Off by default: nobody can create an account, and the login page offers none.
+        self.assertEqual(signup("newbie")[:2], (403, {"error": "error.signup_closed", "params": {}}))
+        self.assertFalse(json.loads(self.request("/api/logged-in")[1])["signup"])
+
+        # Only an admin switches it on, and only with the own password.
+        self.log_in()
+        self.assertEqual(self.request("/api/accounts/signup", {"open": True})[0], 400)   # no password
+        self.assertEqual(self.request("/api/accounts/signup", {"open": True, "admin_password": "wrong"})[0], 400)
+        self.assertEqual(self.request("/api/accounts/signup", {"open": True, **ADMIN})[0], 200)
+        self.assertTrue(json.loads(self.request("/api/accounts")[1])["signup"])
+        type(self).cookie = None
+        self.assertTrue(json.loads(self.request("/api/logged-in")[1])["signup"])
+
+        # A new account, logged in right away, with role "user" and a hero.
+        with self.assertLogs("kwesto", "INFO") as logs:
+            status, body, headers = signup("Newbie")
+        self.assertEqual((status, body), (200, {"ok": True}))
+        self.assertTrue(any("sign-up: 'Newbie'" in line for line in logs.output))
+        type(self).cookie = headers["Set-Cookie"].split(";")[0]
+        state = json.loads(self.request("/api/state")[1])
+        self.assertEqual((state["account"]["name"], state["account"]["role"]), ("Newbie", "user"))
+        self.assertEqual(state["player"]["level"], 1)
+        self.assertEqual(self.request("/api/accounts")[0], 403)   # a user, not an admin
+
+        # The same rules as for an admin's new account.
+        self.assertEqual(signup("Newbie")[1]["error"], "error.account_exists")
+        self.assertEqual(signup("two words")[1]["error"], "error.bad_account_name")
+        self.assertEqual(signup("shorty", "1234567")[1], {"error": "error.password_too_short", "params": {"min": 8}})
+        # From a foreign page: refused like every other POST.
+        self.assertEqual(signup("evil", headers={"Origin": "https://evil.example"})[1]["error"], "error.foreign_origin")
+
+        # Every try counts: SIGNUP_MAX an hour per address, then it waits.
+        for i in range(server.SIGNUP_MAX - len(server.SIGNUPS["127.0.0.1"])):
+            self.assertEqual(signup(f"bot{i}")[0], 200)
+        status, body, _ = signup("onemore")
+        self.assertEqual(status, 429)
+        self.assertEqual(body["error"], "error.too_many_signups")
+        self.assertGreaterEqual(body["params"]["minutes"], 59)
+        server.SIGNUPS.clear()
+
+        # Switched off again: closed, the accounts stay.
+        self.log_in()
+        self.assertEqual(self.request("/api/accounts/signup", {"open": False, **ADMIN})[0], 200)
+        self.assertEqual(signup("latecomer")[0], 403)
+        self.log_in()
+        names = [a["name"] for a in json.loads(self.request("/api/accounts")[1])["accounts"]]
+        self.assertIn("Newbie", names)
+        for name in ["Newbie"] + [f"bot{i}" for i in range(server.SIGNUP_MAX)]:   # leave no accounts for later tests
+            account = server.accounts.find(server.DB, name)
+            if account:
+                self.request(f"/api/accounts/{account['id']}/delete", ADMIN)
+
+    def test_9_client_group_and_signup_window(self):
+        self.assertEqual(server.client_group("203.0.113.7"), "203.0.113.7")
+        self.assertEqual(server.client_group("2001:db8:1:2:aaaa::1"), "2001:db8:1:2::/64")
+        self.assertEqual(server.client_group("2001:db8:1:2:bbbb::9"), "2001:db8:1:2::/64")   # same /64, same client
+        self.assertEqual(server.client_group("::ffff:203.0.113.7"), "203.0.113.7")
+        server.SIGNUPS.clear()
+        start = 1_000_000
+        for i in range(server.SIGNUP_MAX):
+            self.assertEqual(server.signup_wait("a", start + i), 0)
+        self.assertAlmostEqual(server.signup_wait("a", start + 60), server.SIGNUP_WINDOW_SECONDS - 60)
+        # An hour after the first try one try is free again (not only after the last one).
+        self.assertEqual(server.signup_wait("a", start + server.SIGNUP_WINDOW_SECONDS + 0.5), 0)
+        # All clients together: SIGNUP_MAX_ALL.
+        server.SIGNUPS.clear()
+        for i in range(server.SIGNUP_MAX_ALL):
+            self.assertEqual(server.signup_wait(f"client{i}", start), 0)
+        self.assertGreater(server.signup_wait("newcomer", start), 0)
+        server.SIGNUPS.clear()
+
+    def test_9_two_factor_login(self):
+        totp = server.accounts.totp
+        server.FAILED_LOGINS.clear()
+        self.log_in()
+        self.request("/api/accounts", {"name": "twofa", "password": "secret123", "role": "user", **ADMIN})
+        self.log_in("twofa", "secret123")
+        # Setup: password, then the secret (text, link, QR rows), then the first code switches it on.
+        self.assertEqual(self.request("/api/totp/setup", {"password": "wrong"})[0], 400)
+        status, body, _ = self.request("/api/totp/setup", {"password": "secret123"})
+        setup = json.loads(body)
+        self.assertEqual(status, 200)
+        self.assertTrue(setup["uri"].startswith("otpauth://totp/Kwesto%3Atwofa%40127.0.0.1?secret=" + setup["secret"]))
+        self.assertEqual(len(setup["qr"]), len(setup["qr"][0]))   # square
+        self.assertFalse(json.loads(self.request("/api/state")[1])["account"]["totp"])   # not yet on
+        self.assertEqual(json.loads(self.request("/api/totp/enable", {"code": "000000x"})[1])["error"], "error.wrong_code")
+        now = server.time.time()
+        status, body, _ = self.request("/api/totp/enable", {"code": totp.code_at(setup["secret"], int(now // 30))})
+        codes = json.loads(body)["recovery"]
+        self.assertEqual(len(codes), totp.RECOVERY_COUNT)
+        account = json.loads(self.request("/api/state")[1])["account"]
+        self.assertEqual((account["totp"], account["totp_recovery_left"]), (True, 10))
+
+        def login(**extra):
+            type(self).cookie = None
+            status, body, headers = self.request("/api/login", {"name": "twofa", "password": "secret123", **extra})
+            return status, json.loads(body), headers
+
+        # The password alone: no cookie, the page asks for the code.
+        status, body, headers = login()
+        self.assertEqual((status, body["error"]), (401, "error.code_required"))
+        self.assertIsNone(headers["Set-Cookie"])
+        self.assertEqual(login(password="wrong")[1]["error"], "error.wrong_password")   # the code doesn't help guessing
+        self.assertEqual(login(code="123")[1]["error"], "error.wrong_code")
+        # The next step's code works once; the same code a second time does not.
+        next_code = totp.code_at(setup["secret"], int(server.time.time() // 30) + 1)
+        status, body, headers = login(code=next_code[:3] + " " + next_code[3:])
+        self.assertEqual(status, 200)
+        self.assertIn("kw_session=", headers["Set-Cookie"])
+        self.assertEqual(login(code=next_code)[1]["error"], "error.wrong_code")
+        # A recovery code works once too, and says how many are left.
+        server.FAILED_LOGINS.clear()
+        status, body, _ = login(code=codes[0].upper())
+        self.assertEqual((status, body["recovery_left"]), (200, 9))
+        self.assertEqual(login(code=codes[0])[1]["error"], "error.wrong_code")
+        # Wrong codes count like wrong passwords: the name locks.
+        for _ in range(server.LOGIN_MAX_FAILS):
+            login(code="999999")
+        self.assertEqual(login(code=codes[1])[0], 429)
+        server.FAILED_LOGINS.clear()
+
+        # Per account, too: a guesser with many addresses (a new count per address) still gets only
+        # MAX_FAILS wrong codes, then even the right one waits.
+        for _ in range(server.accounts.MAX_FAILS):
+            server.FAILED_LOGINS.clear()
+            login(code="999999")
+        server.FAILED_LOGINS.clear()
+        self.assertEqual(login(code=codes[1])[0], 429)
+        server.accounts.FAILED_CODES.clear()
+
+        # Logged in: new recovery codes, a Home Assistant token, then off: each with the password AND
+        # a code (a stolen cookie plus the password must not make a lasting way in).
+        status, _, headers = login(code=codes[1])
+        type(self).cookie = headers["Set-Cookie"].split(";")[0]
+        self.assertEqual(json.loads(self.request("/api/totp/setup", {"password": "secret123"})[1])["error"],
+                         "error.totp_on_already")
+        error = lambda path, data: json.loads(self.request(path, data)[1]).get("error")
+        for path in ("/api/totp/recovery", "/api/ha-token", "/api/totp/delete"):
+            self.assertEqual(error(path, {"password": "secret123"}), "error.code_required", path)
+            self.assertEqual(error(path, {"password": "secret123", "code": "999999"}), "error.wrong_code", path)
+        server.accounts.FAILED_CODES.clear()
+        new_codes = json.loads(self.request("/api/totp/recovery", {"password": "secret123", "code": codes[2]})[1])["recovery"]
+        self.assertEqual(len(set(new_codes) & set(codes)), 0)
+        self.assertIn("token", json.loads(self.request("/api/ha-token", {"password": "secret123", "code": new_codes[0]})[1]))
+        self.assertEqual(self.request("/api/totp/delete", {"password": "wrong", "code": new_codes[1]})[0], 400)
+        self.assertEqual(self.request("/api/totp/delete", {"password": "secret123", "code": new_codes[1]})[0], 200)
+        self.assertEqual(login()[0], 200)   # the password alone again
+
+        # An admin can switch it off for someone who lost phone and codes.
+        type(self).cookie = login()[2]["Set-Cookie"].split(";")[0]
+        secret = json.loads(self.request("/api/totp/setup", {"password": "secret123"})[1])["secret"]
+        self.request("/api/totp/enable", {"code": totp.code_at(secret, int(server.time.time() // 30))})
+        self.log_in()
+        uid = server.accounts.find(server.DB, "twofa")["id"]
+        listed = {a["name"]: a for a in json.loads(self.request("/api/accounts")[1])["accounts"]}
+        self.assertEqual(listed["twofa"]["totp"], 1)
+        self.assertEqual(self.request(f"/api/accounts/{uid}/totp/delete", {})[0], 400)   # needs the admin's password
+        self.assertEqual(self.request(f"/api/accounts/{uid}/totp/delete", ADMIN)[0], 200)
+        # The player finds a note in their chronicle, naming the admin.
+        note = server.DB.execute("SELECT params FROM events WHERE user_id = ? AND key = 'event.totp_off_by_admin'",
+                                 (uid,)).fetchone()
+        self.assertEqual(json.loads(note[0]), {"admin": "admin"})
+        self.assertEqual(login()[0], 200)
+        self.log_in()
+        self.request(f"/api/accounts/{uid}/delete", ADMIN)
 
     def test_8_wrong_login_and_forged_cookie(self):
         type(self).cookie = None
@@ -385,6 +582,26 @@ class TestServer(unittest.TestCase):
                 self.assertEqual(r.status, 200)
         finally:
             slow.close()
+
+    def test_9_slow_course_page_blocks_nobody(self):
+        """The course preview fetches someone else's page, which may take seconds: never inside the
+        database lock (network faked; the fake looks whether the lock is free meanwhile)."""
+        self.log_in()
+        seen = {}
+
+        def fake_fetch(url):
+            seen["lock_free"] = server.LOCK.acquire(blocking=False)
+            if seen["lock_free"]:
+                server.LOCK.release()
+            return '<html><a href="/c/1">One</a><a href="/c/2">Two</a></html>', url
+        original = server.courses.fetch
+        server.courses.fetch = fake_fetch
+        try:
+            status, body, _ = self.request("/api/course/preview", {"url": "https://learn.example.org/c"})
+        finally:
+            server.courses.fetch = original
+        self.assertEqual((status, len(json.loads(body)["lessons"])), (200, 2))
+        self.assertTrue(seen["lock_free"])
 
     def test_9_big_import_needs_a_signed_cookie_first(self):
         """5 MB announced, nothing sent, a made-up cookie: refused at once, without waiting for the body.

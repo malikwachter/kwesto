@@ -123,7 +123,7 @@ class TestAccounts(unittest.TestCase):
         self.assertIsNone(prefs())   # never saved: the browser may hand over its old ones
         accounts.set_prefs(self.db, uid, {"font": "large", "done": "fold"})
         accounts.set_prefs(self.db, uid, {"confirm_delete": False})   # a second change keeps the first
-        self.assertEqual(prefs(), {"start": "quests", "font": "large", "calm": False, "rail": False,
+        self.assertEqual(prefs() | {"lists": None}, {"lists": None, "start": "quests", "font": "large", "calm": False, "vibrate": True, "rail": False,
                                    "done": "fold", "confirm_delete": False, "weight": 2, "milestones": 1,
                                    "sort": "weight", "theme": "dark", "css": True, "date": "auto", "clock": "24"})
         # dark, auto and 24 are the defaults: older accounts keep their look
@@ -131,15 +131,37 @@ class TestAccounts(unittest.TestCase):
         self.assertEqual((prefs()["weight"], prefs()["sort"], prefs()["theme"]), (3, "title", "contrast"))
         accounts.set_prefs(self.db, uid, {"date": "iso", "clock": "12"})
         self.assertEqual((prefs()["date"], prefs()["clock"]), ("iso", "12"))
+        accounts.set_prefs(self.db, uid, {"vibrate": False})   # on by default, the player can switch it off
+        self.assertIs(prefs()["vibrate"], False)
         for theme in ("forest", "lava", "ocean"):   # the extra schemes are accepted like the first four
             accounts.set_prefs(self.db, uid, {"theme": theme})
             self.assertEqual(prefs()["theme"], theme)
         # Unknown names, wrong values and wrong types (1 instead of true) are refused, and then nothing is saved.
         for bad in ({"colour": "red"}, {"font": "huge"}, {"calm": 1}, {"weight": 4}, {"weight": "3"}, {"weight": True},
                     {"sort": "random"}, {"theme": "pink"}, {"font": "small", "start": "x"}, ["font"],
-                    {"date": "ymd"}, {"clock": 12}, {"milestones": 13}, {"milestones": "4"}):
+                    {"date": "ymd"}, {"clock": 12}, {"vibrate": 0}, {"milestones": 13}, {"milestones": "4"}):
             self.assertEqual(self.error(accounts.set_prefs, uid, bad), "error.invalid_input")
         self.assertEqual(prefs()["font"], "large")
+
+    def test_list_views(self):
+        """⇅ and ⏷ above each quest list: saved per list, the others stay; checked like every pref."""
+        uid = accounts.create(self.db, "Anna", "secret123")
+        lists = lambda: accounts.view(accounts.get(self.db, uid))["prefs"]["lists"]
+        accounts.set_prefs(self.db, uid, {"sort": "created"})   # saved before lists existed
+        self.assertEqual(lists()["todo"], {"sort": "created", "rev": False, "stars": [1, 2, 3], "today": False, "only": []})
+        daily = {"sort": "streak", "rev": True, "stars": [3], "today": True, "only": ["checklist"]}
+        accounts.set_prefs(self.db, uid, {"lists": {"daily": daily}})
+        self.assertEqual(lists()["daily"], daily)
+        self.assertEqual(lists()["habit"]["sort"], "created")   # the others keep the old order
+        accounts.set_prefs(self.db, uid, {"sort": "title"})       # the old setting no longer moves them
+        self.assertEqual(lists()["daily"]["sort"], "streak")
+        good = {"sort": "weight", "rev": False, "stars": [1, 2, 3], "today": False, "only": []}
+        for bad in ({"moon": good}, {"daily": good | {"sort": "random"}}, {"habit": good | {"sort": "urgency"}},
+                    {"habit": good | {"only": ["checklist"]}}, {"todo": good | {"stars": [4]}},
+                    {"todo": good | {"stars": [1, 1]}}, {"todo": good | {"stars": [True]}}, {"todo": good | {"rev": 1}},
+                    {"todo": {"sort": "weight"}}, {"todo": good | {"extra": 1}}, ["daily"]):
+            self.assertEqual(self.error(accounts.set_prefs, uid, {"lists": bad}), "error.invalid_input", bad)
+        self.assertEqual(lists()["daily"], daily)
 
     def test_custom_css(self):
         uid = accounts.create(self.db, "Anna", "secret123")
@@ -196,6 +218,8 @@ class TestAccounts(unittest.TestCase):
             "Version/17.0 Mobile/15E148 Safari/604.1": "Safari · iOS",
             "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) "
             "Version/17.0 Safari/605.1.15": "Safari · macOS",
+            "Mozilla/5.0 (Linux; Android 16; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/140.0.0.0 "
+            "Mobile Safari/537.36 KwestoAndroid/0.1.0": "Kwesto App · Android",
             "curl/8.0": "", "": "", None: "",
         }
         for agent, name in agents.items():

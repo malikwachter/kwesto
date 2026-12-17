@@ -25,9 +25,10 @@ NAME_MAX = 40            # characters of an own name for a device
 PER_ACCOUNT_MAX = 30     # more logins than this: the longest unused ones end (keeps the table small)
 AGENT_READ_MAX = 500     # only this much of the browser string is looked at
 
-# What to look for in the browser string, in this order. The order matters: Edge also says
+# What to look for in the browser string, in this order. The order matters: the Android app
+# (its WebView's string plus "KwestoAndroid/<version>") also says "Chrome", Edge also says
 # "Chrome" and "Safari", Chrome also says "Safari", Android also says "Linux", an iPhone "Mac OS X".
-BROWSERS = [("Edg", "Edge"), ("OPR/", "Opera"), ("Vivaldi", "Vivaldi"), ("SamsungBrowser", "Samsung Internet"),
+BROWSERS = [("KwestoAndroid/", "Kwesto App"), ("Edg", "Edge"), ("OPR/", "Opera"), ("Vivaldi", "Vivaldi"), ("SamsungBrowser", "Samsung Internet"),
             ("FxiOS", "Firefox"), ("Firefox/", "Firefox"), ("CriOS", "Chrome"), ("Chromium/", "Chromium"),
             ("Chrome/", "Chrome"), ("Safari/", "Safari")]
 SYSTEMS = [("Android", "Android"), ("iPhone", "iOS"), ("iPad", "iPadOS"), ("Windows", "Windows"),

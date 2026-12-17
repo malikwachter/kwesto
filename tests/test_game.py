@@ -4,6 +4,7 @@ Every test gets a fresh database in memory and a fixed time.
 If you change a rule, the tests turn red afterwards if something broke.
 """
 import json
+import re
 import sys
 import unittest
 from unittest import mock
@@ -1356,9 +1357,9 @@ class TestProjects(Basics):
         self.assertEqual([(c["title"], c["factor"]) for c in crit], [("Move", 1.47)])
         self.assertGreater(crit[0]["damage"], 0)
         # The archive takes it the day after, when it left the quest list
-        self.assertEqual(game.archive(self.db, UID, self.now)["projects"], [])
+        self.assertEqual(game.archive(self.db, UID, self.now, "project")["entries"], [])
         self.later(days=1)
-        self.assertEqual(game.archive(self.db, UID, self.now)["projects"], [
+        self.assertEqual(game.archive(self.db, UID, self.now, "project")["entries"], [
             {"id": pid, "kind": "project", "title": "Move", "weight": 2, "created_day": "2026-12-07",
              "done_day": "2026-12-09", "due": None, "note": False, "xp": 30, "gold": 12,
              "crit": 1.47, "late": 0, "active_days": 3, "tasks": 3}])
@@ -1371,21 +1372,100 @@ class TestProjects(Basics):
         _, (task,) = self.project(tasks=1)
         self.check(early), self.check(thrown), self.check(task)
         game.delete_quest(self.db, UID, self.now, thrown)
-        self.assertEqual(game.archive(self.db, UID, self.now)["todos"], [])   # still in the list today
+        self.assertEqual(game.archive(self.db, UID, self.now, "todo")["entries"], [])   # still in the list today
         self.later(days=1)
         self.check(late)   # one day after its due date
         self.later(days=1)
-        todos = game.archive(self.db, UID, self.now)["todos"]
+        todos = game.archive(self.db, UID, self.now, "todo")["entries"]
         self.assertEqual([(t["title"], t["weight"], t["early"]) for t in todos], [("Call", 1, -1), ("Taxes", 3, 3)])
 
-    def test_archive_shows_only_the_newest_entries_and_keeps_the_rest_saved(self):
+    def test_archive_pages_go_on_after_a_bookmark_even_when_new_entries_arrive(self):
         with mock.patch.object(game, "ARCHIVE_SIZE", 2):
             for i in range(3):
                 self.check(game.add_quest(self.db, UID, self.now, f"Done {i}", "todo"))
             self.later(days=1)
-            todos = game.archive(self.db, UID, self.now)["todos"]
-        self.assertEqual([t["title"] for t in todos], ["Done 2", "Done 1"])   # newest first, the oldest left out
-        self.assertEqual(self.db.execute("SELECT count(*) FROM quests WHERE done_day IS NOT NULL").fetchone()[0], 3)
+            first = game.archive(self.db, UID, self.now)
+            self.assertEqual([t["title"] for t in first["entries"]], ["Done 2", "Done 1"])   # newest first
+            self.assertIsNotNone(first["next"])
+            # Meanwhile something new lands in the archive: the next page still starts after "Done 1"
+            self.check(game.add_quest(self.db, UID, self.now, "Newer", "todo"))
+            self.later(days=1)
+            second = game.archive(self.db, UID, self.now, before=first["next"])
+        self.assertEqual([t["title"] for t in second["entries"]], ["Done 0"])
+        self.assertIsNone(second["next"])   # nothing left: no "load more"
+
+    def test_archive_mixes_projects_todos_and_deleted_dailies_and_habits_newest_first(self):
+        pid, tasks = self.project(tasks=1)
+        self.check(tasks[0])
+        daily = game.add_quest(self.db, UID, self.now, "Run", "daily", 3)
+        habit = game.add_quest(self.db, UID, self.now, "Snack", "habit", 1, bad=True)
+        water = game.add_quest(self.db, UID, self.now, "Water", "habit")
+        game.add_quest(self.db, UID, self.now, "Plan", "daily", habit_id=water)   # goes along with its habit
+        self.check(daily)
+        game.tap_habit(self.db, UID, self.now, habit)
+        game.tap_habit(self.db, UID, self.now, habit)
+        self.later(days=1)
+        todo = game.add_quest(self.db, UID, self.now, "Taxes", "todo")
+        self.check(todo)
+        game.delete_quest(self.db, UID, self.now, daily)
+        game.delete_quest(self.db, UID, self.now, habit)
+        game.delete_quest(self.db, UID, self.now, water)
+        self.assertEqual([e["title"] for e in game.archive(self.db, UID, self.now)["entries"]], ["Move"])  # deleted today: still counts
+        self.later(days=1)
+        entries = game.archive(self.db, UID, self.now)["entries"]
+        # Same day: the newer quest first. The plan is not listed on its own.
+        self.assertEqual([(e["kind"], e["title"]) for e in entries],
+                         [("todo", "Taxes"), ("habit", "Water"), ("habit", "Snack"), ("daily", "Run"), ("project", "Move")])
+        snack, run = entries[2], entries[3]
+        self.assertEqual((snack["deleted_day"], snack["count"], snack["bad"], snack["rhythm_parts"]),
+                         ("2026-12-08", 2, True, None))
+        self.assertEqual((run["created_day"], run["deleted_day"], run["count"], run["weight"]), ("2026-12-07", "2026-12-08", 1, 3))
+        self.assertIsNotNone(run["rhythm_parts"])
+        # The filters show one kind each
+        self.assertEqual([e["title"] for e in game.archive(self.db, UID, self.now, "deleted")["entries"]], ["Water", "Snack", "Run"])
+        self.assertEqual([e["title"] for e in game.archive(self.db, UID, self.now, "project")["entries"]], ["Move"])
+
+    def test_archive_leaves_out_what_went_along_and_unfinished_projects(self):
+        done_pid, (task,) = self.project(tasks=1)
+        game.add_quest(self.db, UID, self.now, "Work", "daily", work_of=done_pid)
+        self.check(task)
+        open_pid, _ = self.project(tasks=1)
+        game.delete_quest(self.db, UID, self.now, open_pid)   # its tasks and daily go along, it was never finished
+        self.later(days=1)
+        game.delete_quest(self.db, UID, self.now, done_pid)
+        self.later(days=1)
+        entries = game.archive(self.db, UID, self.now)["entries"]
+        self.assertEqual([(e["kind"], e["id"]) for e in entries], [("project", done_pid)])
+
+    def test_archive_search_finds_title_or_note_in_any_case_also_beyond_the_first_page(self):
+        game.add_quest(self.db, UID, self.now, "Äpfel kaufen", "todo")
+        game.add_quest(self.db, UID, self.now, "Shop", "todo", note="Buy ÄPFEL and 50% off")
+        for quest_id in [r["id"] for r in self.db.execute("SELECT id FROM quests WHERE kind = 'todo'")]:
+            self.check(quest_id)
+        with mock.patch.object(game, "ARCHIVE_SIZE", 1):
+            for i in range(3):
+                self.check(game.add_quest(self.db, UID, self.now, f"Other {i}", "todo"))
+            self.later(days=1)
+            first = game.archive(self.db, UID, self.now, words="  äpfel ")
+            self.assertEqual([e["title"] for e in first["entries"]], ["Shop"])   # newest hit first
+            second = game.archive(self.db, UID, self.now, words="äpfel", before=first["next"])
+            self.assertEqual([e["title"] for e in second["entries"]], ["Äpfel kaufen"])
+            self.assertIsNone(second["next"])
+            # "%" and "_" are plain characters, no wildcards
+            self.assertEqual([e["title"] for e in game.archive(self.db, UID, self.now, words="50%")["entries"]], ["Shop"])
+            self.assertEqual(game.archive(self.db, UID, self.now, words="_")["entries"], [])
+            self.assertEqual(game.archive(self.db, UID, self.now, "deleted", words="äpfel")["entries"], [])
+
+    def test_archive_refuses_broken_input_and_never_shows_another_account(self):
+        self.check(game.add_quest(self.db, UID, self.now, "Mine", "todo", note="secret"))
+        self.later(days=1)
+        for show, before, words in [("nope", None, None), ("all", "x", None), ("all", "2026-12-09,abc", None),
+                                    ("all", "2026-13-01,1", None), ("all", None, "x" * 101), ("all", None, ["x"])]:
+            with self.assertRaises(game.GameError):
+                game.archive(self.db, UID, self.now, show, before, words)
+        game.settle(self.db, 2, self.now)
+        self.assertEqual(game.archive(self.db, 2, self.now)["entries"], [])
+        self.assertEqual(game.archive(self.db, 2, self.now, words="secret")["entries"], [])
 
     def test_archived_project_shows_its_note_and_tasks_and_nothing_else_is_reachable(self):
         pid, (a, b) = self.project()
@@ -1404,6 +1484,92 @@ class TestProjects(Basics):
         with self.assertRaises(game.GameError):   # someone else's archive
             game.settle(self.db, 2, self.now)
             game.archived_project(self.db, 2, self.now, pid)
+
+    def test_archived_copy_gives_the_form_values_of_todos_dailies_and_habits_but_not_projects(self):
+        todo = game.add_quest(self.db, UID, self.now, "Taxes", "todo", 3, due="2026-12-09", note="Form A",
+                              checklist=[{"text": "Receipts"}, {"text": "Sign"}])
+        game.check_item(self.db, UID, self.now, game.checklist_rows(self.db, todo)[0]["id"])
+        daily = game.add_quest(self.db, UID, self.now, "Run", "daily", rhythm_expr="every 3 2026-12-07")
+        habit = game.add_quest(self.db, UID, self.now, "Snack", "habit", 1, bad=True, week_goal=3)
+        pid, (task,) = self.project(tasks=1)
+        for quest_id in (todo, task):
+            self.check(quest_id)
+        with self.assertRaises(game.GameError):   # not in the archive yet
+            game.archived_copy(self.db, UID, self.now, todo)
+        game.delete_quest(self.db, UID, self.now, daily)
+        game.delete_quest(self.db, UID, self.now, habit)
+        self.later(days=1)
+        copy = game.archived_copy(self.db, UID, self.now, todo)
+        self.assertEqual((copy["kind"], copy["title"], copy["weight"], copy["due"], copy["note"]),
+                         ("todo", "Taxes", 3, "2026-12-09", "Form A"))
+        self.assertEqual(copy["checklist"], [{"text": "Receipts"}, {"text": "Sign"}])   # texts only, no ticks
+        self.assertEqual(game.archived_copy(self.db, UID, self.now, daily)["rhythm"], "every 3 2026-12-07")
+        snack = game.archived_copy(self.db, UID, self.now, habit)
+        self.assertEqual((snack["bad"], snack["week_goal"]), (True, None))   # the limit waits in `pending` until next week
+        for quest_id in (pid, task, 10**6):   # a project, a task (it is in its project's view), nothing
+            with self.assertRaises(game.GameError):
+                game.archived_copy(self.db, UID, self.now, quest_id)
+        game.settle(self.db, 2, self.now)
+        with self.assertRaises(game.GameError):   # someone else's archive
+            game.archived_copy(self.db, 2, self.now, todo)
+
+    def test_purge_erases_the_texts_for_good_and_changes_nothing_else(self):
+        pid, (a, b) = self.project()
+        game.edit_quest(self.db, UID, self.now, pid, "Move", 2, note="Secret plan")
+        game.set_checklist(self.db, a, [{"text": "Boxes"}])
+        game.add_quest(self.db, UID, self.now, "Work", "daily", work_of=pid)
+        self.check(a), self.check(b)
+        water = game.add_quest(self.db, UID, self.now, "Water", "habit")
+        plan = game.add_quest(self.db, UID, self.now, "Plan", "daily", habit_id=water)
+        self.check(plan)
+        todo = game.add_quest(self.db, UID, self.now, "Taxes", "todo")
+        self.check(todo)
+        with self.assertRaises(game.GameError):   # done today: it may still be taken back
+            game.purge_quest(self.db, UID, self.now, todo)
+        self.later(days=1)
+        game.delete_quest(self.db, UID, self.now, water)
+        self.later(days=1)
+
+        def counted():
+            """Everything that counts: the game's numbers, days, battles, streaks, done days.
+            Only the statistics' nemesis loses its title (it shows the quest's title of today)."""
+            stats = re.sub(r'("nemesis": \{"title": )"[^"]*"', r'\1"…"', json.dumps(game.stats(self.db, UID, self.now)))
+            return (stats, dict(game.player(self.db, UID)),
+                    [tuple(r) for r in self.db.execute("SELECT * FROM days ORDER BY day")],
+                    [tuple(r) for r in self.db.execute("SELECT * FROM battles ORDER BY day")],
+                    [tuple(r) for r in self.db.execute("SELECT * FROM completions ORDER BY quest_id, day")],
+                    [tuple(r) for r in self.db.execute(
+                        "SELECT id, kind, weight, done_day, deleted_from, streak, best_streak FROM quests ORDER BY id")])
+        before = counted()
+        events = self.db.execute("SELECT count(*) FROM events").fetchone()[0]
+        for quest_id in (pid, water, todo):
+            game.purge_quest(self.db, UID, self.now, quest_id)
+        self.assertEqual(counted(), before)
+        self.assertEqual(self.db.execute("SELECT count(*) FROM events").fetchone()[0], events)   # the chronicle stays
+        # Texts gone, also of what went along (tasks, "keep working on", the habit's plan)
+        rows = self.db.execute("SELECT title, note, purged FROM quests").fetchall()
+        self.assertEqual({(r["title"], r["note"], r["purged"]) for r in rows}, {("", None, "2026-12-09")})
+        self.assertEqual(self.db.execute("SELECT count(*) FROM checklist").fetchone()[0], 0)
+        self.assertEqual(game.archive(self.db, UID, self.now)["entries"], [])   # never in the archive again
+        for call in (game.purge_quest, game.archived_copy, game.archived_project):
+            with self.assertRaises(game.GameError):
+                call(self.db, UID, self.now, pid)
+        with self.assertRaises(game.GameError):   # not editable: that could bring a text back
+            game.edit_quest(self.db, UID, self.now, todo, "Back", 2)
+
+    def test_purge_only_reaches_this_accounts_archive(self):
+        daily = game.add_quest(self.db, UID, self.now, "Run", "daily")
+        todo = game.add_quest(self.db, UID, self.now, "Taxes", "todo")
+        self.later(days=1)
+        for quest_id in (daily, todo, 10**6, "x"):   # still in the quest list, or nothing
+            with self.assertRaises(game.GameError):
+                game.purge_quest(self.db, UID, self.now, quest_id)
+        self.check(todo)
+        self.later(days=1)
+        game.settle(self.db, 2, self.now)
+        with self.assertRaises(game.GameError):
+            game.purge_quest(self.db, 2, self.now, todo)
+        self.assertEqual(self.db.execute("SELECT title FROM quests WHERE id = ?", (todo,)).fetchone()[0], "Taxes")
 
     def test_milestones_land_in_the_chronicle(self):
         _, tasks = self.project(due="2026-12-10", tasks=4, milestones=3)   # checks Tue (1 due), Wed (2), Thu (4)
@@ -1482,6 +1648,40 @@ class TestProjects(Basics):
         self.check(tasks[0])
         self.assertEqual(self.attacks_on(pid, "2026-12-12"), 1)
         self.assertEqual(self.attacks_on(pid, "2026-12-17"), 3)   # 4 due, 1 done: at most 3
+
+    def ha_project(self):
+        projects = game.ha_status(self.db, UID, self.now)["projects"]
+        return projects[0] if projects else None
+
+    def test_home_assistant_sees_next_check_and_deadline(self):
+        pid, tasks = self.project(due="2026-12-27", tasks=8, milestones=4)
+        p = self.ha_project()
+        self.assertEqual((p["deadline"], p["deadline_days"]), ("2026-12-27", 20))
+        self.assertEqual(p["next_check"], {"day": "2026-12-12", "days_left": 5, "k": 1, "n": 4,
+                                           "missing": 2, "is_deadline": False})
+        self.check(tasks[0])
+        self.assertEqual(self.ha_project()["next_check"]["missing"], 1)
+        self.later(days=19)   # the deadline itself is the last check
+        self.assertEqual(self.ha_project()["next_check"],
+                         {"day": "2026-12-27", "days_left": 1, "k": 4, "n": 4, "missing": 7, "is_deadline": True})
+        self.later(days=2)    # past the deadline: no check any more, open tasks attack daily
+        p = self.ha_project()
+        self.assertEqual((p["next_check"], p["deadline_days"], p["overdue_tasks"]), (None, -1, 7))
+
+    def test_home_assistant_deadline_moves_past_pause_days(self):
+        self.project(due="2026-12-09")
+        game.set_pause(self.db, UID, self.now, "2026-12-09")
+        p = self.ha_project()
+        self.assertEqual((p["deadline"], p["deadline_days"], p["next_check"]["day"]), ("2026-12-10", 3, "2026-12-10"))
+
+    def test_home_assistant_never_sees_a_purged_project(self):
+        pid, tasks = self.project(due="2026-12-27", tasks=1)
+        self.check(tasks[0])   # the last task finishes the project
+        self.assertIsNone(self.ha_project()["next_check"])   # done today: still shown, nothing to check
+        self.later(days=1)
+        self.assertIsNone(self.ha_project())   # in the archive now, not in HA
+        game.purge_quest(self.db, UID, self.now, pid)
+        self.assertIsNone(self.ha_project())
 
     def test_goal_is_rounded_down(self):
         pid, _ = self.project(due="2026-12-22", tasks=5, milestones=3)   # check 1: 5 × 1/3 = 1.67 → 1
@@ -2073,7 +2273,8 @@ class TestWeekLimit(Basics):
         p = game.add_quest(self.db, UID, self.now, "Shed", "project")
         game.add_quest(self.db, UID, self.now, "Wood", "todo", 3, project_id=p)
         self.assertEqual(game.ha_status(self.db, UID, self.now)["projects"],
-                         [{"title": "Shed", "hp": 3, "hp_max": 3}])
+                         [{"id": p, "title": "Shed", "hp": 3, "hp_max": 3, "deadline": None, "deadline_days": None,
+                           "next_check": None, "overdue_tasks": 0}])   # no deadline: no checks
 
     def test_no_week_preview_and_wrong_limits(self):
         self.later(days=7)

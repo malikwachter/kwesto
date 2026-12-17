@@ -2,7 +2,7 @@
 
 Home Assistant talks to Kwesto via three addresses, with the header `Authorization: Bearer <token>`. There are two kinds of token:
 
-- **Per account (recommended):** in Kwesto under ⚙ Settings → Home Assistant → "Create token". It starts with `kw_` and is shown only once. Home Assistant then plays the game of exactly that account. A new password deletes the token, so you have to make a new one.
+- **Per account (recommended):** in Kwesto under ⚙ Settings → Home Assistant → "Create token". It needs your password (with two-factor login also a code), starts with `kw_` and is shown only once. Home Assistant then plays the game of exactly that account. A new password deletes the token, so you have to make a new one.
 - **Shared fallback:** the environment variable `KW_HA_TOKEN` on the server. Home Assistant then plays the game of the account named in `KW_HA_USER` (default `admin`). Leave it empty if you only use per-account tokens.
 
 | Address | Method | Purpose |
@@ -27,7 +27,20 @@ Values of `/api/ha/status`:
 | `boss`, `boss_hp`, `boss_hp_max` | current boss (`boss` is its key, e.g. `dust_dragon`) |
 | `pet`, `pet_sad`, `care` | pet (care in %) |
 | `limits` | bad habits with a weekly limit: `[{"title", "taps", "limit", "free_left"}]` (taps this week, free taps left) |
-| `projects` | open projects as raid bosses: `[{"title", "hp", "hp_max"}]` (stars of the open tasks / of all tasks) |
+| `projects` | open projects: `[{"id", "title", "hp", "hp_max", "deadline", "deadline_days", "next_check", "overdue_tasks"}]`, see below |
+
+Fields of a project (only ids, titles, numbers and dates, never notes):
+
+| Field | Meaning |
+|---|---|
+| `id`, `title` | the project (two projects may share a title, the id never) |
+| `hp`, `hp_max` | its raid boss: stars of the open tasks / of all tasks |
+| `deadline` | the deadline (`YYYY-MM-DD`) as the app shows it, moved past pause days; `null` without one |
+| `deadline_days` | game days until the deadline (0 = today, negative = past); `null` without one |
+| `next_check` | the next milestone, the deadline being the last one: `{"day", "days_left", "k", "n", "missing", "is_deadline"}` (check k of n, `missing` = tasks still to do for it as of today); `null` without a deadline, when finished or past the deadline |
+| `overdue_tasks` | open tasks past the deadline (each day one attack until done), otherwise 0 |
+
+The days count in game days: the day change hour and pause days are already taken into account, so Home Assistant doesn't count itself. Older Kwesto versions send only `title`, `hp` and `hp_max`: use `| default(…)` in templates, as below.
 
 Every call to `/api/ha/status` also settles past days and starts due auto battles. If HA asks every 5 minutes, the auto battle happens shortly after 12:00 even if the app is closed.
 
@@ -67,6 +80,10 @@ rest:
       - name: Kwesto care
         value_template: "{{ value_json.care }}"
         unit_of_measurement: "%"
+      - name: Kwesto projects
+        value_template: "{{ value_json.projects | count }}"
+        json_attributes:
+          - projects
     binary_sensor:
       - name: Kwesto battle open
         value_template: "{{ value_json.battle_open }}"
@@ -141,6 +158,57 @@ Checking it off (e.g. dryer started):
     id: "{{ states('input_number.kwesto_laundry_id') }}"
 ```
 
+## Projects: next milestone
+
+A template sensor with the next check of all projects (`configuration.yaml`). Its state is the days left, the attributes say which project and how many tasks are missing:
+
+```yaml
+template:
+  - sensor:
+      - name: Kwesto next milestone
+        unit_of_measurement: days
+        state: >
+          {% set checks = state_attr('sensor.kwesto_projects', 'projects') | default([], true)
+                          | selectattr('next_check', 'defined') | rejectattr('next_check', 'none')
+                          | sort(attribute='next_check.days_left') | list %}
+          {{ checks[0].next_check.days_left if checks else 'unknown' }}
+        attributes:
+          project: >
+            {% set checks = state_attr('sensor.kwesto_projects', 'projects') | default([], true)
+                            | selectattr('next_check', 'defined') | rejectattr('next_check', 'none')
+                            | sort(attribute='next_check.days_left') | list %}
+            {{ checks[0].title if checks else '' }}
+          missing: >
+            {% set checks = state_attr('sensor.kwesto_projects', 'projects') | default([], true)
+                            | selectattr('next_check', 'defined') | rejectattr('next_check', 'none')
+                            | sort(attribute='next_check.days_left') | list %}
+            {{ checks[0].next_check.missing if checks else 0 }}
+```
+
+An automation "milestone tomorrow, X still open": every evening one message per project whose check is tomorrow and still lacks tasks (`notify.mobile_app_phone` is your phone's notify action):
+
+```yaml
+automation:
+  - alias: Kwesto milestone tomorrow
+    triggers:
+      - trigger: time
+        at: "19:00:00"
+    actions:
+      - repeat:
+          for_each: >
+            {{ state_attr('sensor.kwesto_projects', 'projects') | default([], true)
+               | selectattr('next_check', 'defined') | rejectattr('next_check', 'none')
+               | selectattr('next_check.days_left', 'eq', 1)
+               | selectattr('next_check.missing', 'gt', 0) | list }}
+          sequence:
+            - action: notify.mobile_app_phone
+              data:
+                title: "Kwesto: {{ repeat.item.title }}"
+                message: >
+                  {{ 'Deadline' if repeat.item.next_check.is_deadline else 'Milestone' }} tomorrow,
+                  {{ repeat.item.next_check.missing }} task(s) still open.
+```
+
 ## Ideas for automations
 
 | Trigger | Action |
@@ -153,5 +221,6 @@ Checking it off (e.g. dryer started):
 | `battle_open` turns on, in the morning | push "Today's battle is waiting!" with a link to the app |
 | `died_today` on | a hard consequence, e.g. no streaming today |
 | Light for overdue to-dos | living room light briefly red when `overdue` > 0 |
+| Project past its deadline | a project's `overdue_tasks` > 0: daily reminder, it attacks every day |
 
 Tip: the titles must match the quest in the app exactly (upper and lower case don't matter). If two quests share a title, use the id.

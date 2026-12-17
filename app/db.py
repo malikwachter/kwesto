@@ -39,7 +39,11 @@ CREATE TABLE IF NOT EXISTS accounts (
     clock_next      TEXT,                          -- JSON {"day_change_hour": 5, "timezone": "…"} waiting for the next game day (accounts.set_clock)
     ranked_from     TEXT,                          -- game day of an import this server couldn't check: the leaderboard counts from here (NULL = all)
     ranked_level    INTEGER,                       -- the level right after that import: the leaderboard shows only what came after
-    ranked_best     INTEGER NOT NULL DEFAULT 0     -- best streak since that import
+    ranked_best     INTEGER NOT NULL DEFAULT 0,    -- best streak since that import
+    totp_secret     TEXT,                          -- two-factor login (totp.py): the shared secret, NULL = off
+    totp_pending    TEXT,                          -- a secret being set up, until its first code was right
+    totp_step       INTEGER,                       -- the last time step whose code was used (each works once)
+    totp_recovery   TEXT                           -- JSON list of the sha256 hashes of the unused recovery codes
 );
 
 -- One row per account: the hero.
@@ -83,7 +87,8 @@ CREATE TABLE IF NOT EXISTS quests (
     crit_used    INTEGER NOT NULL DEFAULT 0,         -- projects only: 1 = its critical hit was put into a battle
     milestones   INTEGER NOT NULL DEFAULT 1,         -- projects only: checks until the deadline (1 = only the deadline)
     plan_start   TEXT,                               -- projects only: day a later deadline was set (empty = created_day)
-    note         TEXT                                -- free text for the player (links, details), no effect on the game
+    note         TEXT,                               -- free text for the player (links, details), no effect on the game
+    purged       TEXT                                -- day its texts were erased for good, see game.purge_quest (title is "" then)
 );
 
 -- Checklist items of a quest (game.set_checklist). Only a help for the player: no XP of their own.
@@ -356,8 +361,19 @@ def upgrade(db):
         db.execute("ALTER TABLE accounts ADD COLUMN last_active INTEGER")
         db.execute("""UPDATE accounts SET last_active =
                       (SELECT MAX(last_seen) FROM sessions WHERE sessions.user_id = accounts.id)""")
+    # 2026-12: two-factor login. Empty (NULL) = off, which is how every account starts.
+    if "totp_secret" not in columns(db, "accounts"):
+        for column in ("totp_secret TEXT", "totp_pending TEXT", "totp_step INTEGER", "totp_recovery TEXT"):
+            db.execute(f"ALTER TABLE accounts ADD COLUMN {column}")
+    # 2026-12: erasing an archived quest for good. Empty (NULL) = never erased, so old quests need nothing.
+    if "purged" not in columns(db, "quests"):
+        db.execute("ALTER TABLE quests ADD COLUMN purged TEXT")
     if not db.execute("SELECT 1 FROM discoveries LIMIT 1").fetchone():
         backfill_discoveries(db)
+    # 2026-12: the archive goes back to the very first quest. An index lets SQLite jump to one
+    # account's quests of one kind instead of reading the whole table. Here, after any
+    # rebuild_quests() (a rebuilt table loses its indexes), so it is there after every start.
+    db.execute("CREATE INDEX IF NOT EXISTS quests_user_kind ON quests (user_id, kind)")
     db.commit()
 
 

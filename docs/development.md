@@ -35,8 +35,11 @@ The browser looks the key up in `app/static/i18n.js`, so a new item, boss or mes
 | `app/items.py` | all items, bosses, pets, drop chances | new items, bosses, values |
 | `app/game.py` | **all game rules**; tuning knobs at the top | difficulty, new mechanics |
 | `app/db.py` | database tables (SQLite), upgrades of older databases | new columns/tables |
-| `app/accounts.py` | accounts, roles, password hashes, settings | roles, account rules |
+| `app/accounts.py` | accounts, roles, password hashes, two-factor login, settings | roles, account rules |
+| `app/totp.py` | two-factor codes (TOTP, RFC 6238) and recovery codes: only the math | – |
+| `app/qr.py` | QR codes for the two-factor setup, standard library only (byte mode, level M, versions 1-20) | – |
 | `app/backup.py` | export and import of one account's game (signed file) | what a backup holds, file format |
+| `app/courses.py` | course import: fetches a course page (public addresses only) and finds its lessons: schema.org data, links one level below, or the `page-data.json` of an empty page built by JavaScript (Gatsby), grouped by module or folder | how lessons are found, limits |
 | `app/rhythm.py` | rhythm of dailies: cron-style or "every X days" from an anchor date | new kinds of rhythm |
 | `app/changes.py` | the running version and the release notes (from `app/changes.json`, made at release time), which ones a player hasn't seen | – |
 | `app/sessions.py` | logins, one per device (table `sessions`, not in any backup): cookie key as hash, rough device name, last active, logging out | how long a login lasts, how often "last active" is written |
@@ -57,12 +60,27 @@ The browser looks the key up in `app/static/i18n.js`, so a new item, boss or mes
 | `Containerfile`, `deploy/` | container image, Quadlet and compose file | deployment |
 | `.github/workflows/` | tests on every push, release on every version tag | CI and releases |
 
+## Android app
+
+The Android app shows this page in a WebView and talks to it in two ways (in a browser neither exists):
+
+- Before the page's scripts run, the app puts `globalThis.kwestoApp` into it: `{ version, news, changes, vibrate }`, each entry `{ version, text: { en, de } }`, newest first. `app.js` shows `news` in the same "New in …" popup as the server's (one popup for both) and the app's version with its history in ⚙. `vibrate: true` means the app has the permission to vibrate: only then does the page use `navigator.vibrate()` inside the app (`buzz()` in `app.js`; in a phone's browser it always may) and shows the "Vibrate" switch in ⚙.
+- The app's native login also offers a new account when `/api/logged-in` says `"signup": true` (it calls `/api/signup` like the page does), and asks for the two-factor code when `/api/login` answers `error.code_required`.
+- `KwestoApp.postMessage()` sends `app-news-seen` to the app when the popup with its news was closed, and `app-about` when "About the app" is tapped in ⚙ (the app shows its license, source code and libraries), and `keep-awake` (`on: true` when a battle opens and at every turn, `on: false` when it closes; the app keeps the screen on for a while after each). The app also listens for the page's own login, color scheme and file export.
+
+The app sends its WebView's User-Agent plus `KwestoAndroid/<version>`; `sessions.py` names such a login "Kwesto App · Android".
+
 ## Security and log
 
+- Kwesto is under the AGPL: the login page and ⚙ link to the source code (`KW_SOURCE_URL`, default this repository). Whoever runs a changed version must point it to their code.
 - Every answer carries a Content-Security-Policy (only scripts from this server, no embedding in foreign pages). Game data is sent with `Cache-Control: no-store`.
 - POST requests from a browser must come from the app itself (`Origin` = `Host`) and send exactly `Content-Type: application/json`.
+- GET requests get the values after `?` as texts in `data` (at most 10, like `/api/archive?show=todo&q=…&before=…`). Check them like any input (`clean_int`, `clean_text`).
+- What is in the archive is decided in one place, `game.archive_query` (list, copy and erase use it). An erased quest (`quests.purged` set, title `""`) is never in the archive and never editable (`own_quest`).
 - Every API address needs a login, except the few marked `"public"` in `ROUTES` (imprint and privacy notice). Those may only be GET; `server.py` refuses to start otherwise, and `test_server.py` tries every address without a login.
-- After 5 wrong passwords in a row a name is locked for 5 minutes, counted per name **and** client address (so a stranger can't lock you out). Behind a reverse proxy set `KW_TRUST_PROXY=1`, otherwise every request seems to come from the proxy. The slow password hash runs outside the database lock, so a flood of logins doesn't stall the app.
+- Open sign-up is off until an admin switches it on in ⚙ (with the admin's own password; stored in the table `site`). `POST /api/signup` then creates a "user" account with the same rules as an admin's new account and logs it in. Every try counts per client, at most 10 an hour (`SIGNUP_MAX`), and at most 50 an hour from all clients together (`SIGNUP_MAX_ALL`), so nobody fills the server with accounts or tests many names.
+- Two-factor login (optional per account, ⚙ → Account): the password and the 6-digit code go in the same `POST /api/login` (`"code"`). Right password without code: `401 error.code_required`, no cookie. A code works only once (the used time step is stored), the code before and after the current one are accepted too (a clock 30 s off). 10 recovery codes, stored as hashes, each works once. A wrong code counts like a wrong password, so guessing codes locks the name as well; on top, 5 wrong codes in a row lock the code check of that account for 5 minutes from every address (`FAILED_CODES`). An admin can switch it off for an account (lost phone), with the admin's own password.
+- After 5 wrong passwords in a row a name is locked for 5 minutes, counted per name **and** client (so a stranger can't lock you out). A client is an IPv4 address or a whole IPv6 /64 network (`client_group`): one machine has a whole /64 to pick addresses from. Behind a reverse proxy set `KW_TRUST_PROXY=1`, otherwise every request seems to come from the proxy. The slow password hash runs outside the database lock, so a flood of logins doesn't stall the app.
 - Actions that ask for the password again (import, Home Assistant token, password change, deleting, logging out other devices, and an admin's changes to accounts) lock the same way, per account.
 - Big requests (an import, up to 10 MB) are only read after the login cookie's signature fits. Every other request is at most 100 KB.
 - An imported file is checked before it touches the game: numbers within ±10⁹, whole numbers in whole-number columns, a hero and pet that a real game could have. Anything else is refused as a broken file.

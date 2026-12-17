@@ -14,7 +14,11 @@ async function api(path, data) {
   const response = await fetch(path, options);
   const json = await response.json().catch(() => ({}));
   if (response.status === 401 && !path.startsWith("/api/login")) { showLogin(); throw new Error(t("error.login_required")); }
-  if (!response.ok) throw new Error(json.error ? t(json.error, json.params) : t("error.http", { status: response.status }));
+  if (!response.ok) {
+    const error = new Error(json.error ? t(json.error, json.params) : t("error.http", { status: response.status }));
+    error.key = json.error;   // for the few places that react to one error in particular
+    throw error;
+  }
   return json;
 }
 
@@ -23,6 +27,7 @@ async function run(path, data = {}) {
   try {
     const r = await api(path, data);
     (r.messages || []).forEach((m) => toast(tm(m)));
+    if ((r.messages || []).some((m) => m.key === "msg.level_up")) buzz("level_up");
     await load();
     return r;
   } catch (e) { toast(e.message, "error"); }
@@ -40,6 +45,7 @@ async function load() {
     // Imprint and privacy only change when the admin saves them ("legal-form"): fetched once, not after every click
     const [list, legal] = await Promise.all([api("/api/accounts"), legalTexts ? null : api("/api/legal")]);
     S.accounts = list.accounts;
+    S.signup = list.signup;   // open sign-up switched on (only the admin sees it)
     if (legal) {
       legalTexts = legal.texts;
       legalShown = LEGAL_KINDS.filter((kind) => legalTexts[kind]);   // after saving, the links follow right away
@@ -271,7 +277,19 @@ function showHint(el) {
 const PREFS_STORAGE = "kw-prefs";   // key in localStorage
 const PAGES = ["quests", "hero", "shop", "chronicle", "stats", "settings"];
 const DONE_MODES = ["normal", "end", "fold"];
-const SORTS = ["weight", "created", "title"];
+// What each quest list can be ordered and filtered by (⇅ and ⏷ above it). Same as accounts.LISTS.
+const LIST_SORTS = {
+  daily: ["weight", "created", "title", "urgency", "streak", "progress"],
+  todo: ["weight", "created", "title", "urgency", "progress"],
+  habit: ["weight", "created", "title", "streak"],
+  project: ["weight", "created", "title", "urgency", "progress"],
+  task: ["weight", "created", "title", "progress"],
+};
+const LIST_ONLY = {
+  daily: ["checklist", "note"], todo: ["checklist", "note", "overdue"], habit: ["note"],
+  project: ["note", "overdue"], task: ["checklist", "note"],
+};
+const SORT_DOWN = ["weight", "streak", "progress"];   // most first; the others start with the smallest (oldest, A, soonest)
 const DATE_LOOKS = ["auto", "dmy", "mdy", "iso"];   // the same lists as accounts.PREFS "date" and "clock"
 const CLOCKS = ["24", "12"];
 // FONT_SIZES, THEMES and applyLook() come from theme.js, which runs earlier in <head>.
@@ -282,7 +300,7 @@ let doneOpen = false;         // the folded done quests stay open while you work
 function loadPrefs() {
   let saved = {};
   try { saved = JSON.parse(localStorage.getItem(PREFS_STORAGE)) || {}; } catch { /* blocked or broken: defaults */ }
-  return { start: "quests", font: "normal", calm: false, rail: false, done: "fold", confirm_delete: true, weight: 2, milestones: 1, sort: "weight", theme: "dark", css: true, date: "auto", clock: "24", ...saved };
+  return { start: "quests", font: "normal", calm: false, vibrate: true, rail: false, done: "fold", confirm_delete: true, weight: 2, milestones: 1, sort: "weight", theme: "dark", css: true, date: "auto", clock: "24", ...saved };
 }
 
 function cachePrefs() {
@@ -306,7 +324,7 @@ function savePref(key, value) {
   prefs[key] = value;
   cachePrefs();
   applyPrefs();
-  if (key === "done" || key === "sort") drawQuests();
+  if (key === "done") drawQuests();
   if (key === "date" || key === "clock") draw();   // dates and times are on every page
   api("/api/settings", { prefs: { [key]: value } }).catch((err) => toast(err.message, "error"));
 }
@@ -410,20 +428,20 @@ function drawQuests() {
       </div>
     </div>
     <div class="card">
-      <h2>${t("quests.dailies")}</h2>
-      ${questList(dailies, t("quests.no_dailies"))}
+      ${listHead("daily", t("quests.dailies"))}
+      ${questList("daily", dailies, t("quests.no_dailies"))}
     </div>
     <div class="card">
-      <h2>${t("quests.todos")}</h2>
-      ${questList(todos, t("quests.nothing_open"))}
+      ${listHead("todo", t("quests.todos"))}
+      ${questList("todo", todos, t("quests.nothing_open"))}
     </div>
     ${projects.length ? `<div class="card">
-      <h2>${t("quests.projects")}</h2>
-      ${questList(projects, "", (p) => projectCard(p, "open-project"))}
+      ${listHead("project", t("quests.projects"))}
+      ${questList("project", projects, "", (p) => projectCard(p, "open-project"))}
     </div>` : ""}
     <div class="card">
-      <h2>${t("quests.habits")}</h2>
-      ${sorted(habits).map(habitRow).join("") || `<p class="muted">${t("quests.no_habits")}</p>`}
+      ${listHead("habit", t("quests.habits"))}
+      ${habitList(habits)}
     </div>
     <div class="row wide">
       <button class="btn gold" data-action="new">${t("quests.add")}</button>
@@ -477,7 +495,8 @@ function drawProject(p) {
     <div class="row wide"><button class="btn grey" data-action="close-project">${t("project.back")}</button></div>
     <div class="card wide">${projectCard(p, "edit")}</div>
     <div class="card wide">
-      ${questList(tasks, t("project.no_tasks"))}
+      ${listHead("task", t("list.tasks"))}
+      ${questList("task", tasks, t("project.no_tasks"))}
       <div class="row">
         <button class="btn gold" data-action="new-task" ${p.done && S.closed ? "disabled" : ""}>${t("project.add_task")}</button>
         ${p.has_work || p.done ? "" : `<button class="btn" data-action="new-work">${t("work.add")}</button>`}
@@ -492,24 +511,139 @@ const questTitle = (q) => isWork(q) ? t("work.title", { title: q.title }) : q.ti
 // Done quests as chosen in ⚙: where they are ("normal"), at the end ("end") or folded behind
 // one line ("fold"). Folded, not hidden: a tick set by mistake can still be taken back.
 // `row` draws one entry: a quest row by default, the project list passes its cards.
-function questList(list, empty, row = questRow) {
-  list = sorted(list);
+function questList(name, all, empty, row = questRow) {
+  const { list, hidden } = viewList(name, all);
+  const more = hiddenLine(name, hidden);
   const open = list.filter((q) => !q.done);
   const done = list.filter((q) => q.done);
-  if (!list.length) return `<p class="muted">${empty}</p>`;
-  if (prefs.done === "normal") return list.map(row).join("");
-  if (prefs.done === "end" || !done.length) return [...open, ...done].map(row).join("");
+  if (!list.length) return hidden ? more : `<p class="muted">${empty}</p>`;
+  if (prefs.done === "normal") return list.map(row).join("") + more;
+  if (prefs.done === "end" || !done.length) return [...open, ...done].map(row).join("") + more;
   return open.map(row).join("") + `<details class="done-fold" ${doneOpen ? "open" : ""}>
-    <summary>${t("quests.done_folded", { count: done.length })}</summary>${done.map(row).join("")}</details>`;
+    <summary>${t("quests.done_folded", { count: done.length })}</summary>${done.map(row).join("")}</details>` + more;
 }
 
-// Order as chosen in ⚙. The server already sends heavy quests first, then the older ones ("weight").
-// sort() keeps equal entries in their order, so "title" falls back to that too.
-function sorted(list) {
-  if (prefs.sort === "created") return [...list].sort((a, b) => a.id - b.id);
-  if (prefs.sort === "title") return [...list].sort((a, b) => a.title.localeCompare(b.title, LANG, { sensitivity: "base" }));
-  return list;
+// Habits are tapped, never "done" for good: no folding, just order and filter.
+function habitList(all) {
+  const { list, hidden } = viewList("habit", all);
+  if (!list.length && !hidden) return `<p class="muted">${t("quests.no_habits")}</p>`;
+  return list.map(habitRow).join("") + hiddenLine("habit", hidden);
 }
+
+// ------------------------------------------------------------------ Order and filter of the lists
+// Every list (dailies, to-dos, habits, projects, a project's tasks) has its own order and filter,
+// saved in the account (prefs.lists, checked by accounts.LISTS), so phone and desktop show the same.
+// Until a list is changed it starts from the old single order setting (prefs.sort).
+let revealId = null;   // the search's target is shown even when the filter would hide it
+
+function listView(name) {
+  const old = LIST_SORTS[name].includes(prefs.sort) ? prefs.sort : "weight";
+  return prefs.lists?.[name] || { sort: old, rev: false, stars: [1, 2, 3], today: false, only: [] };
+}
+const filterChanged = (name, v) => v.stars.length < 3 || v.only.length > 0 || (name === "daily" && v.today);
+
+// The value a quest is ordered by; null = it has none (no date, no checklist) and goes last either way.
+function sortValue(name, sort, q) {
+  if (sort === "weight") return q.weight;
+  if (sort === "created") return q.id;   // ids grow with every new quest
+  if (sort === "title") return q.title;
+  if (sort === "streak") return q.streak || 0;
+  if (sort === "urgency") {
+    if (name === "daily") return q.due_today ? (q.done ? 1 : 0) : q.starts_later ? 3 : 2;   // open today first
+    if (name === "project") return q.milestone?.day || q.deadline || null;   // the next check day
+    return q.due || null;
+  }
+  if (name === "project") return q.tasks.total ? q.tasks.done / q.tasks.total : null;   // progress
+  return q.checklist.length ? q.checklist.filter((i) => i.done).length / q.checklist.length : null;
+}
+
+function keepQuest(name, v, q) {
+  if (q.id === revealId) return true;
+  if (!v.stars.includes(q.weight)) return false;
+  if (name === "daily" && !v.today && !q.due_today) return false;
+  return v.only.every((o) => o === "checklist" ? q.checklist.length > 0 : o === "note" ? !!q.note : q.overdue);
+}
+
+function viewList(name, all) {
+  const v = listView(name);
+  const list = all.filter((q) => keepQuest(name, v, q));
+  const turn = (SORT_DOWN.includes(v.sort) ? -1 : 1) * (v.rev ? -1 : 1);
+  list.sort((a, b) => {
+    const x = sortValue(name, v.sort, a), y = sortValue(name, v.sort, b);
+    if (x === null || y === null) {
+      if (x !== y) return x === null ? 1 : -1;
+    } else {
+      const c = typeof x === "string" ? x.localeCompare(y, LANG, { sensitivity: "base" }) : x - y;
+      if (c) return c * turn;
+    }
+    return b.weight - a.weight || a.id - b.id;   // equal: important first, then older first
+  });
+  return { list, hidden: all.length - list.length };
+}
+
+function listHead(name, title) {
+  const v = listView(name);
+  return `<div class="list-head"><h2>${title}</h2>
+    <span class="list-tools">
+      <button type="button" class="tool-btn" data-action="list-sort" data-list="${name}" title="${t("list.sort")}" aria-label="${t("list.sort")}">⇅</button>
+      <button type="button" class="tool-btn ${filterChanged(name, v) ? "active" : ""}" data-action="list-filter" data-list="${name}" title="${t("list.filter")}" aria-label="${t("list.filter")}">⏷</button>
+    </span></div>`;
+}
+
+const hiddenLine = (name, n) => n
+  ? `<button type="button" class="hidden-line" data-action="list-filter" data-list="${name}">${t("list.hidden", { n })}</button>` : "";
+
+// The small menu below ⇅ or ⏷. It stays open while choosing; a tap outside or Esc closes it.
+let listMenu = null;   // { name, kind: "sort" | "filter" }
+function openListMenu(button, kind) {
+  listMenu = { name: button.dataset.list, kind };
+  drawListMenu();
+  const box = $("#list-menu");
+  box.showModal();
+  const r = button.getBoundingClientRect();
+  const width = box.offsetWidth;
+  box.style.left = Math.max(8, Math.min(innerWidth - width - 8, r.right - width)) + "px";
+  box.style.top = Math.min(r.bottom + 6, innerHeight - box.offsetHeight - 8) + "px";
+}
+
+function drawListMenu() {
+  const { name, kind } = listMenu;
+  const v = listView(name);
+  const body = kind === "sort"
+    ? `<h3>${t("list.sort")}</h3>
+      ${LIST_SORTS[name].map((s) => `<button type="button" class="menu-item ${s === v.sort ? "active" : ""}" data-action="list-sort-pick" data-sort="${s}">
+        <span>${t("sort." + s)}</span>${s === v.sort ? `<small>${t(`sort.${s}_${v.rev ? 1 : 0}`)} ${v.rev ? "↑" : "↓"}</small>` : ""}</button>`).join("")}
+      <p class="muted">${t("list.sort_hint")}</p>`
+    : `<h3>${t("list.filter")}</h3>
+      <div class="choice small">${[1, 2, 3].map((w) => `<label><input type="checkbox" data-list-star="${w}" ${v.stars.includes(w) ? "checked" : ""}><span>${"★".repeat(w)}</span></label>`).join("")}</div>
+      ${name === "daily" ? `<label class="check-line"><input type="checkbox" data-list-today ${v.today ? "checked" : ""}> ${t("list.today")}</label>` : ""}
+      ${LIST_ONLY[name].map((o) => `<label class="check-line"><input type="checkbox" data-list-only="${o}" ${v.only.includes(o) ? "checked" : ""}> ${t("list.only_" + o)}</label>`).join("")}
+      <button type="button" class="btn small grey" data-action="list-reset" ${filterChanged(name, v) ? "" : "disabled"}>${t("list.reset")}</button>`;
+  $("#list-menu-body").innerHTML = body;
+}
+
+// Saves one list's view (the server keeps the others) and redraws the list and the open menu.
+function setListView(name, view) {
+  prefs.lists = { ...listViews(), [name]: view };
+  cachePrefs();
+  drawQuests();
+  if (listMenu) drawListMenu();
+  api("/api/settings", { prefs: { lists: { [name]: view } } }).catch((err) => toast(err.message, "error"));
+}
+const listViews = () => Object.fromEntries(Object.keys(LIST_SORTS).map((n) => [n, listView(n)]));
+
+$("#list-menu").addEventListener("click", (e) => { if (e.target === e.currentTarget) e.currentTarget.close(); });   // tap beside it
+$("#list-menu").addEventListener("close", () => (listMenu = null));
+$("#list-menu").addEventListener("change", (e) => {
+  const { name } = listMenu, v = listView(name), d = e.target.dataset;
+  if (d.listStar) {
+    const w = Number(d.listStar);
+    setListView(name, { ...v, stars: e.target.checked ? [...v.stars, w].sort() : v.stars.filter((x) => x !== w) });
+  } else if ("listToday" in d) setListView(name, { ...v, today: e.target.checked });
+  else if (d.listOnly) {
+    setListView(name, { ...v, only: e.target.checked ? [...v.only, d.listOnly] : v.only.filter((x) => x !== d.listOnly) });
+  }
+});
 
 function questRow(q) {
   const classes = ["quest", q.done && "done", !q.due_today && "not-today", q.overdue && "overdue", q.due_is_today && "due-today"].filter(Boolean).join(" ");
@@ -621,7 +755,7 @@ function openSearch() {
 function drawSearch() {
   const words = $("#search-input").value.trim().toLocaleLowerCase();
   if (!words) { $("#search-results").innerHTML = ""; return; }
-  const hits = sorted(S.quests.filter((q) =>
+  const hits = (S.quests.filter((q) =>
     questTitle(q).toLocaleLowerCase().includes(words) || (q.note || "").toLocaleLowerCase().includes(words)));
   $("#search-results").innerHTML = hits.map((q) => searchRow(q, words)).join("")
     || `<p class="muted">${t("search.nothing")}</p>`;
@@ -648,7 +782,9 @@ async function goToQuest(id) {
   $("#search-dialog").close();
   openTab("quests");
   projectOpen = q.kind === "project" ? q.id : q.kind === "todo" ? q.project_id : null;
+  revealId = q.id;   // found by the search: shown this once even if the list's filter hides it
   drawQuests();
+  revealId = null;
   const el = document.querySelector(`#page-quests .quest[data-id="${q.id}"]`);
   if (!el) return;
   const fold = el.closest("details");
@@ -811,52 +947,94 @@ function drawShop() {
 
 // ------------------------------------------------------------------ Chronicle and archive
 // The archive has its own address (/api/archive): it grows with every done to-do, so it is only
-// fetched while this page is open. Notes and checklists come one at a time, when an entry is tapped.
-let AR = null;   // last archive from the server: {projects, todos}
+// fetched while this page is open, one page at a time ("load more" fetches the next one).
+// One list of all kinds, newest first, with a filter and a search (both done by the server, so
+// old entries are found too). Notes and checklists come one at a time, when a project is tapped.
+const ARCHIVE_SHOWS = ["all", "project", "todo", "deleted"];
+let AR = { show: "all", words: "", entries: null, next: null };   // entries null = not loaded yet
 
-async function loadArchive() {
+// more = true: the next page is added below; otherwise the list starts again (new filter or search).
+async function loadArchive(more = false) {
+  const { show, words } = AR;
+  const query = new URLSearchParams({ show });
+  if (words) query.set("q", words);
+  if (more && AR.next) query.set("before", AR.next);
   try {
-    AR = await api("/api/archive");
+    const page = await api("/api/archive?" + query);
+    if (AR.show !== show || AR.words !== words) return;   // a newer filter or search was asked meanwhile
+    AR.entries = more ? [...AR.entries, ...page.entries] : page.entries;
+    AR.next = page.next;
     drawChronicle();
   } catch (e) { toast(e.message, "error"); }
 }
 
 function drawChronicle() {
-  // Chronicle on the left, the archive stacked on the right (on a phone: one below the other).
+  // draw() runs after every action: keep what is being typed in the search field and its focus.
+  const field = $("#archive-q");
+  const typed = field ? field.value : AR.words;
+  const focused = field && document.activeElement === field;
+  // Chronicle on the left, the archive on the right (on a phone: one below the other).
   $("#page-chronicle").innerHTML = `
     <div class="card">
       <h2>${t("chronicle.title")}</h2>
       <ul class="chronicle">${S.events.map((e) => `<li><time>${fmtDate(e.time)} ${fmtTime(e.time)}</time>${esc(tm(e))}</li>`).join("")}</ul>
     </div>
-    <div class="stack">
-      ${archiveCard("archive.projects", AR?.projects)}
-      ${archiveCard("archive.todos", AR?.todos)}
+    <div class="card">
+      <h2>${t("archive.title")}</h2>
+      <form id="archive-search" class="archive-search" role="search">
+        <input id="archive-q" name="q" type="search" maxlength="100" autocomplete="off" placeholder="${t("search.placeholder")}" aria-label="${t("archive.search")}">
+        <button type="submit" class="btn small" title="${t("archive.search")}" aria-label="${t("archive.search")}">🔍</button>
+      </form>
+      <div class="review-pick">${ARCHIVE_SHOWS.map((s) =>
+        `<button type="button" class="${s === AR.show ? "active" : ""}" data-action="archive-show" data-id="${s}">${t("archive.show_" + s)}</button>`).join("")}</div>
+      ${archiveList()}
     </div>`;
+  const input = $("#archive-q");
+  input.value = typed;   // set here, not in the HTML: then no typed text can ever become HTML
+  if (focused) input.focus();
 }
 
-// One archive list. No card while it is empty (or not loaded yet).
-function archiveCard(title, entries) {
-  if (!entries?.length) return "";
-  return `<div class="card">
-      <h2>${t(title)} <span class="muted">${entries.length}</span></h2>
-      ${entries.map(archiveRow).join("")}
-    </div>`;
+// The entries, "nothing found" or "load more" below the last one.
+function archiveList() {
+  if (!AR.entries) return "";
+  if (!AR.entries.length) return `<p class="muted">${t(AR.words ? "search.nothing" : "archive.empty")}</p>`;
+  return AR.entries.map((q) => archiveRow(q)).join("")
+    + (AR.next ? `<button type="button" class="btn small grey archive-more" data-action="archive-more">${t("archive.more")}</button>` : "");
 }
 
-// One entry: title and day, a small line below with everything worth knowing. Only a project is
-// a button (it opens its tasks); a to-do shows all it has right here.
-function archiveRow(q) {
-  const inner = `<span class="title">${q.kind === "project" ? "🏁 " : ""}${esc(q.title)}<br><small class="muted">${archiveDetails(q)}</small></span>
-      <span>${fmtDate(q.done_day)}</span>`;
-  return q.kind === "project"
+// A new filter or search: the list starts again at the newest entry.
+function archiveFilter(show, words) {
+  AR = { show, words, entries: AR.entries, next: null };
+  drawChronicle();
+  loadArchive();
+}
+
+// One entry: title and day, a small line below with everything worth knowing. A button: it opens
+// the entry's popup (note, a project's tasks, "make a copy", "erase for good").
+// label = false: a project's task in its popup, a plain row without kind (they are all to-dos).
+function archiveRow(q, label = true) {
+  const day = q.kind === "project" || q.kind === "todo" ? fmtDate(q.done_day) : "🗑 " + fmtDate(q.deleted_day);
+  const inner = `<span class="title">${q.kind === "project" ? "🏁 " : ""}${esc(q.title)}<br><small class="muted">${archiveDetails(q, true, label)}</small></span>
+      <span>${day}</span>`;
+  return label
     ? `<button type="button" class="shop-row archive-row" data-action="archive-open" data-id="${q.id}">${inner}</button>`
     : `<div class="shop-row">${inner}</div>`;
 }
 
 // The small line. A project: what finishing it brought. A to-do: weight, created, deadline and
-// how many days before (or after) it, as the server counted them.
+// how many days before (or after) it, as the server counted them. A deleted daily or habit:
+// its rhythm or good/bad, weight, created, best streak and how often it was done or tapped.
 // count = false: no "tasks: n" (in the project's popup its tasks are listed right below).
-function archiveDetails(q, count = true) {
+function archiveDetails(q, count = true, label = true) {
+  if (q.kind === "daily" || q.kind === "habit") {
+    return [
+      q.kind === "daily" ? `${t("kind.daily")}: ${rhythmText(q.rhythm_parts)}` : t(q.bad ? "archive.bad_habit" : "kind.habit"),
+      "★".repeat(q.weight),
+      t("archive.created", { date: fmtDate(q.created_day) }),
+      q.best_streak ? `🏆 ${q.best_streak}${q.weeks ? " " + t("stats.weeks_unit") : ""}` : "",
+      t(q.kind === "daily" ? "archive.done_days" : "archive.taps", { n: q.count }),
+    ].filter(Boolean).join(" · ");
+  }
   const parts = q.kind === "project" ? [
     q.xp === null ? "" : t("archive.bonus", { xp: q.xp, gold: q.gold }),   // null: no chronicle entry
     q.crit ? `💥 ×${q.crit}` : "",
@@ -864,6 +1042,7 @@ function archiveDetails(q, count = true) {
     t("archive.active_days", { n: q.active_days }),
     count ? t("archive.task_count", { n: q.tasks }) : "",
   ] : [
+    label ? t("kind.todo") : "",
     "★".repeat(q.weight),
     t("archive.created", { date: fmtDate(q.created_day) }),
     q.due ? t("archive.due", { date: fmtDate(q.due) }) : "",
@@ -873,21 +1052,45 @@ function archiveDetails(q, count = true) {
   return parts.filter(Boolean).join(" · ");
 }
 
-// A finished project, read only: what it brought, its note and its tasks as plain rows
-// (like the to-do archive, nothing to tap or tick).
-async function openArchivedProject(id) {
-  let p;
+// One archive entry in a popup, read only: its note, a finished project also its tasks as plain rows
+// (nothing to tap or tick). Below: "make a copy" (not for projects, see game.archived_copy) and
+// "erase for good". archived = the entry and, for a copy, its full values from the server.
+let archived = null;
+async function openArchived(id) {
+  const entry = AR.entries.find((q) => q.id === id);
+  if (!entry) return;
+  const project = entry.kind === "project";
+  let full;
   try {
-    p = (await api(`/api/archive/${id}`)).project;
+    full = project ? (await api(`/api/archive/${id}`)).project : (await api(`/api/archive/${id}/copy`)).quest;
   } catch (e) { toast(e.message, "error"); return; }
-  $("#archive-title").textContent = "🏁 " + p.title;
+  archived = { entry, full };
+  $("#archive-title").textContent = (project ? "🏁 " : "") + entry.title;
+  const when = project ? t("archive.done", { date: fmtDate(entry.done_day) }) + " · " : "";
   $("#archive-body").innerHTML = `
-    <p class="muted">${t("archive.done", { date: fmtDate(p.done_day) })} · ${archiveDetails(p, false)}</p>
-    ${p.note ? `<div class="note-text">${markdown(p.note)}</div>` : ""}
-    <h3>${t("archive.tasks")}</h3>
-    ${p.task_list.map(archiveRow).join("")}`;   // markdown() escapes every piece
+    <p class="muted">${when}${archiveDetails(entry, !project)}</p>
+    ${full.note ? `<div class="note-text">${markdown(full.note)}</div>` : ""}
+    ${project ? `<h3>${t("archive.tasks")}</h3>${full.task_list.map((q) => archiveRow(q, false)).join("")}` : ""}`;   // markdown() escapes every piece
+  $("#archive-copy").hidden = project;
   $("#archive-dialog").showModal();
   $("#archive-body").scrollTop = 0;
+}
+
+// A copy goes through the edit form like "duplicate" in the quest list: every rule of a new quest holds.
+function copyArchived() {
+  $("#archive-dialog").close();
+  startCopy(archived.full);
+}
+
+// Title, note and checklist are gone for good; the days it was done keep counting (game.purge_quest).
+async function purgeArchived() {
+  if (!(await ask(t("archive.purge_ask", { title: archived.entry.title }), { level: "danger" }))) return;
+  try {
+    await api(`/api/archive/${archived.entry.id}/purge`, {});
+  } catch (e) { toast(e.message, "error"); return; }
+  $("#archive-dialog").close();
+  toast(t("archive.purged"));
+  archiveFilter(AR.show, AR.words);   // the list again from the top: the entry is gone
 }
 
 // ------------------------------------------------------------------ Version and release notes
@@ -905,10 +1108,11 @@ function releaseNotes(text) {
 
 let newsOpen = false;   // the popup shows "New in …": closing it marks the news as seen
 
+// An entry with "app" is one of the Android app's versions (see "Android app" below).
 function showChanges(title, list, news = false) {
   $("#changes-title").textContent = title;
   $("#changes-body").innerHTML = list.map((e) => `
-    <h3 class="release">v${esc(e.version)} <span class="muted">${e.date ? fmtDate(e.date) : ""}</span></h3>
+    <h3 class="release">${e.app ? esc(t("version.app")) + " " : ""}v${esc(e.version)} <span class="muted">${e.date ? fmtDate(e.date) : ""}</span></h3>
     <div class="note-text">${releaseNotes(e.text)}</div>`).join("");
   newsOpen = news;
   showSheet($("#changes-dialog"));   // a long text: on a phone it gets the whole space between the bars
@@ -916,17 +1120,26 @@ function showChanges(title, list, news = false) {
 }
 
 // Once after an update: the versions this account has not seen yet (all of them, if several were skipped).
+// The Android app's news go into the same popup, below the server's: one popup, not two.
 function showNews() {
   const news = S.account.news;
-  if (!news.length || newsOpen || $("#changes-dialog").open) return;
-  showChanges(t("version.news", { version: news[0].version }), news, true);
+  if ((!news.length && !appNews.length) || newsOpen || $("#changes-dialog").open) return;
+  const title = news.length ? t("version.news", { version: news[0].version })
+    : t("version.app_news", { version: appNews[0].version });
+  showChanges(title, [...news, ...appEntries(appNews)], true);
 }
 
 $("#changes-dialog").addEventListener("close", () => {
   if (!newsOpen) return;
   newsOpen = false;
-  S.account.news = [];   // no second popup before the next load, even if the request is slow
-  api("/api/news/seen", {}).catch((e) => toast(e.message, "error"));
+  if (S.account.news.length) {
+    S.account.news = [];   // no second popup before the next load, even if the request is slow
+    api("/api/news/seen", {}).catch((e) => toast(e.message, "error"));
+  }
+  if (appNews.length) {
+    appNews = [];
+    tellApp({ type: "app-news-seen" });   // the app remembers it, not the account: it's this phone's app
+  }
 });
 
 async function openChanges() {
@@ -942,7 +1155,58 @@ function drawVersion() {
   const v = S.account.version;
   const legal = legalShown.length ? `<p class="version">${legalLinks()}</p>` : "";
   return (v === "dev" ? `<p class="muted version">${versionName(v)}</p>`
-    : `<p class="version"><button class="link" data-action="changes">${esc(versionName(v))}</button></p>`) + legal;
+    : `<p class="version"><button class="link" data-action="changes">${esc(versionName(v))}</button></p>`)
+    + drawAppVersion() + legal + `<p class="muted version">${licenseNote()}</p>`;
+}
+
+// Kwesto is under the AGPL: every user may get the source code (server: KW_SOURCE_URL).
+let sourceUrl = "";   // from /api/logged-in
+function licenseNote() {
+  const source = sourceUrl ? ` · <a href="${esc(sourceUrl)}" target="_blank" rel="noopener">${t("version.source")}</a>` : "";
+  return `${t("version.license")}${source}`;
+}
+
+// ------------------------------------------------------------------ Android app
+// Inside the Kwesto Android app, the app puts globalThis.kwestoApp into the page before this script
+// runs: { version: "0.2.0", news: [...], changes: [...] }, each entry { version, text: { en, de } },
+// newest first. "news" are the app's versions this phone hasn't seen yet. The app listens on
+// KwestoApp (only for this server's own page); in a browser both are missing and nothing happens.
+const APP = globalThis.kwestoApp && typeof globalThis.kwestoApp === "object" ? globalThis.kwestoApp : null;
+let appNews = Array.isArray(APP?.news) ? APP.news : [];
+
+function tellApp(message) {
+  try { globalThis.KwestoApp?.postMessage(JSON.stringify(message)); } catch { /* old app: nothing to tell */ }
+}
+
+// ------------------------------------------------------------------ Vibration
+// Short patterns in milliseconds: vibrate, pause, vibrate … Each one is over before the battle shows
+// its next message (650 ms), because a new pattern would cut off the running one.
+const BUZZ = {
+  boss: [120],                        // the boss hits you: one short knock
+  crit: [60, 40, 60, 40, 180],        // a finished project's critical hit: rat-a-tat, boom
+  level_up: [80, 60, 80, 60, 250],    // level-up: a little fanfare
+};
+// A phone's browser can vibrate by itself. Inside the app the WebView needs the app's permission:
+// an app that has it says so in kwestoApp (an older app, without it, doesn't, and stays silent).
+// Desktop Chromium has navigator.vibrate too but no motor, so a browser also needs a touch screen.
+const canVibrate = typeof navigator.vibrate === "function" &&
+  (APP ? APP.vibrate === true : navigator.maxTouchPoints > 0);
+
+function buzz(kind) {
+  if (canVibrate && prefs.vibrate) navigator.vibrate(BUZZ[kind]);
+}
+
+// The app's entries in the shape showChanges() wants, in the page's language (English if missing).
+const appEntries = (list) => list.map((e) => ({ version: e.version, text: e.text?.[LANG] || e.text?.en || "", app: true }));
+
+function drawAppVersion() {
+  if (!APP) return "";
+  const name = esc(`${t("version.app")} v${APP.version}`);
+  // "About the app": the app shows its license, source code and libraries itself (its own screen).
+  const about = ` · <button class="link" data-action="app-about">${t("version.app_about")}</button>`;
+  return Array.isArray(APP.changes) && APP.changes.length
+    ? `<p class="version"><button class="link" data-action="app-changes">${name}</button>${about}</p>`
+    : `<p class="muted version">${name}${about}</p>`;
 }
 
 // ------------------------------------------------------------------ Imprint and privacy notice (legal.py)
@@ -1099,7 +1363,7 @@ function drawReview(r, kpi) {
       ${n.best_day ? `<div class="shop-row"><span>${t("stats.best_day")}</span>
         <span>${fmtDate(n.best_day.day)} · ★ ${n.best_day.stars}</span></div>` : ""}
       ${n.nemesis ? `<div class="shop-row"><span>${t("stats.nemesis")}</span>
-        <span><span class="title">${esc(n.nemesis.title)}</span> · ${t("stats.attacks_n", { n: n.nemesis.attacks })}</span></div>` : ""}
+        <span><span class="title">${esc(n.nemesis.title || t("archive.erased"))}</span> · ${t("stats.attacks_n", { n: n.nemesis.attacks })}</span></div>` : ""}
     </div>`;
 }
 
@@ -1219,7 +1483,7 @@ function drawSettings() {
         <p class="muted">${t("settings.password_logout_hint")}</p>
         <button class="btn">${t("save")}</button>
       </form>
-    </div>`, drawSessions(), drawBackup())}
+    </div>`, drawTotp(), drawSessions(), drawBackup())}
     ${group("extras", drawOwnCss(), drawHaToken())}
     ${admin ? group("admin", drawDev(), S.account.role === "admin" ? drawAccounts() + drawLegal() : "") : ""}
     <div class="wide">${drawVersion()}</div>`;
@@ -1228,7 +1492,6 @@ function drawSettings() {
 // Display settings: saved in the account (see loadPrefs).
 function drawDisplay() {
   const done = DONE_MODES.map((m) => `<option value="${m}" ${m === prefs.done ? "selected" : ""}>${t("settings.done_" + m)}</option>`).join("");
-  const sorts = SORTS.map((m) => `<option value="${m}" ${m === prefs.sort ? "selected" : ""}>${t("settings.sort_" + m)}</option>`).join("");
   const weights = [1, 2, 3].map((w) =>
     `<label><input type="radio" name="pref-weight" value="${w}" data-pref="weight" ${w === prefs.weight ? "checked" : ""}><span>${t("weight." + w)}</span></label>`).join("");
   // 1 to 12 = game.PROJECT_MILESTONES_MAX, like the field in the quest form
@@ -1250,11 +1513,11 @@ function drawDisplay() {
       <h3>${t("settings.font")}</h3>
       <div class="choice">${fonts}</div>
       <label class="check-line"><input type="checkbox" data-pref="calm" ${prefs.calm ? "checked" : ""}> ${t("settings.calm")}</label>
+      ${canVibrate ? `<label class="check-line"><input type="checkbox" data-pref="vibrate" ${prefs.vibrate ? "checked" : ""}> ${t("settings.vibrate")}</label>` : ""}
       <h3>${t("settings.date_time")}</h3>
       <label class="field-line">${t("settings.date")} <select data-pref="date">${dates}</select></label>
       <label class="field-line">${t("settings.time")} <select data-pref="clock">${clocks}</select></label>
       <h3>${t("settings.lists")}</h3>
-      <label class="field-line">${t("settings.sort")} <select data-pref="sort">${sorts}</select></label>
       <label class="field-line">${t("settings.done")} <select data-pref="done">${done}</select></label>
       <label class="check-line"><input type="checkbox" data-pref="confirm_delete" ${prefs.confirm_delete ? "checked" : ""}> ${t("settings.confirm_delete")}</label>
       <h3>${t("settings.weight")}</h3>
@@ -1466,10 +1729,78 @@ function drawHaToken() {
       ${a.ha_token ? "" : `<p>${t("settings.ha_none")}</p>`}
       <form id="ha-token-form">
         <input name="password" type="password" placeholder="${t("settings.old_password")}" required maxlength="256" autocomplete="current-password">
+        ${a.totp ? codeInput() : ""}
         <p class="muted">${t(a.ha_token ? "settings.ha_renew_hint" : "settings.ha_hint")}</p>
         <button class="btn">${t(a.ha_token ? "settings.ha_renew" : "settings.ha_create")}</button>
       </form>
     </div>`;
+}
+
+// Two-factor login (server: totp.py): off → password → QR code and first code → on, with recovery
+// codes shown once. totpSetup/totpCodes live outside S, so a redraw after any click keeps them.
+let totpSetup = null;   // { secret, uri, qr } while setting up
+let totpCodes = null;   // recovery codes right after they were made
+
+// With two-factor login on, lasting changes (switch it off, new recovery codes, HA token) also need a
+// code from the app (or a recovery code), like the login. maxlength 40 = totp.CODE_MAX.
+const codeInput = () =>
+  `<input name="code" placeholder="${t("login.code")}" required maxlength="40" autocomplete="one-time-code" autocapitalize="none">`;
+
+// A QR code as SVG, from the server's rows of "1" (dark) and "0" (light), with the quiet zone around it.
+function qrSvg(rows) {
+  const size = rows.length;
+  let path = "";
+  rows.forEach((row, y) => [...row].forEach((c, x) => { if (c === "1") path += `M${x} ${y}h1v1h-1z`; }));
+  return `<svg class="qr" viewBox="-4 -4 ${size + 8} ${size + 8}" shape-rendering="crispEdges" role="img"
+      aria-label="${t("settings.totp_qr")}"><rect x="-4" y="-4" width="${size + 8}" height="${size + 8}" fill="#fff"/>
+      <path d="${path}" fill="#000"/></svg>`;
+}
+
+function drawTotp() {
+  const a = S.account;
+  let body;
+  if (totpCodes) {
+    body = `
+      <p>${t("settings.totp_codes_hint")}</p>
+      <pre class="recovery-codes">${totpCodes.map(esc).join("\n")}</pre>
+      <div class="dev-tools">
+        <button type="button" class="btn small grey" data-action="totp-copy">${t("settings.totp_copy")}</button>
+        <button type="button" class="btn small" data-action="totp-codes-done">${t("settings.totp_codes_done")}</button>
+      </div>`;
+  } else if (a.totp) {
+    body = `
+      <p>✅ ${t("settings.totp_is_on")} <span class="muted">${t("settings.totp_left", { count: a.totp_recovery_left })}</span></p>
+      <form id="totp-form">
+        <input name="password" type="password" placeholder="${t("settings.old_password")}" required maxlength="256" autocomplete="current-password">
+        ${codeInput()}
+        <div class="dev-tools">
+          <button type="button" class="btn small grey" data-action="totp-recovery">${t("settings.totp_new_codes")}</button>
+          <button type="button" class="btn small red" data-action="totp-off">${t("settings.totp_off")}</button>
+        </div>
+      </form>`;
+  } else if (totpSetup) {
+    const grouped = totpSetup.secret.match(/.{1,4}/g).join(" ");
+    body = `
+      <p>${t("settings.totp_scan")}</p>
+      ${qrSvg(totpSetup.qr)}
+      <p class="muted">${t("settings.totp_manual")}<br><code class="totp-secret">${esc(grouped)}</code></p>
+      <p><a href="${esc(totpSetup.uri)}">${t("settings.totp_open_app")}</a></p>
+      <form id="totp-enable-form">
+        <input name="code" placeholder="${t("login.code")}" required maxlength="10" inputmode="numeric" autocomplete="one-time-code">
+        <div class="dev-tools">
+          <button class="btn">${t("settings.totp_enable")}</button>
+          <button type="button" class="btn grey" data-action="totp-cancel">${t("cancel")}</button>
+        </div>
+      </form>`;
+  } else {
+    body = `
+      <p class="muted">${t("settings.totp_hint")}</p>
+      <form id="totp-setup-form">
+        <input name="password" type="password" placeholder="${t("settings.old_password")}" required maxlength="256" autocomplete="current-password">
+        <button class="btn">${t("settings.totp_setup")}</button>
+      </form>`;
+  }
+  return `<div class="card" id="totp-card"><h2>${t("settings.totp")}</h2>${body}</div>`;
 }
 
 // Only for testers and admins. Before switching on: a warning and one button.
@@ -1503,13 +1834,15 @@ function drawDev() {
 function accountRow(a) {
   const roles = ["user", "tester", "admin"].map((r) =>
     `<option value="${r}" ${r === a.role ? "selected" : ""}>${t("role." + r)}</option>`).join("");
-  const test = a.test_account ? `<span class="badge test">TEST</span>` : "";
+  const test = (a.test_account ? `<span class="badge test">TEST</span>` : "")
+    + (a.totp ? ` <span class="badge here" title="${t("settings.totp")}">2FA</span>` : "");
   const seen = a.last_active ? t("settings.account_seen", { when: `${fmtDate(a.last_active)} ${fmtTime(a.last_active)}` })
     : t("settings.account_never_seen");
   return `<div class="shop-row session">
       <span class="title">${esc(a.name)} ${test} <small class="muted">${esc(seen)}</small></span>
       <select data-role="${a.id}" aria-label="${t("settings.role")}">${roles}</select>
       <button class="btn small" data-action="account-password" data-id="${a.id}" title="${t("settings.reset_password")}">🔑</button>
+      ${a.totp ? `<button class="btn small grey" data-action="account-totp-off" data-id="${a.id}" title="${t("settings.totp_admin_off")}">🔓</button>` : ""}
       <button class="btn small red" data-action="account-delete" data-id="${a.id}" title="${t("settings.delete_account")}">🗑</button>
     </div>`;
 }
@@ -1522,6 +1855,9 @@ function drawAccounts() {
       <h2>${t("settings.accounts")}</h2>
       <p class="muted">${t("settings.admin_hint")}</p>
       ${(S.accounts || []).map(accountRow).join("")}
+      <h3>${t("settings.signup")}</h3>
+      <label class="check-line"><input type="checkbox" data-signup ${S.signup ? "checked" : ""}> ${t("settings.signup_on")}</label>
+      <p class="muted">${t("settings.signup_hint")}</p>
       <h3>${t("settings.new_account")}</h3>
       <form id="account-form">
         <input name="username" placeholder="${t("login.name")}" required maxlength="30" pattern="[A-Za-z0-9_.\\-]+" autocomplete="off">
@@ -1533,23 +1869,75 @@ function drawAccounts() {
 }
 
 // ------------------------------------------------------------------ Login
+let signupOpen = false;   // from /api/logged-in: the admin lets anybody create an account
+
 function showLogin() {
   $("#app").hidden = true;
   $("#battle").hidden = true;
   $("#login").hidden = false;
+  showSignup(false, false);
+  showCodeStep(false);
+  totpSetup = totpCodes = null;   // never shown to the next person who logs in on this browser
+  $("#login-signup").hidden = !signupOpen;
   $("#login-legal").innerHTML = legalLinks();
+  $("#signup-form .signup-legal").innerHTML = legalLinks();
   // The login page always stays usable, and the next person on this browser doesn't get your CSS.
   applyOwnCss("", false);
   try { localStorage.removeItem(CSS_STORAGE); } catch { /* blocked: nothing kept anyway */ }
 }
 
+// With two-factor login the server answers the right password with "error.code_required": then the
+// code field shows, and the next try sends name, password and code together.
 $("#login-form").addEventListener("submit", async (e) => {
   e.preventDefault();
+  const form = e.target;
+  const asking = !$("#login-code").hidden;
   try {
-    await api("/api/login", { name: e.target.username.value, password: e.target.password.value });
-    e.target.reset();
+    const r = await api("/api/login", { name: form.username.value, password: form.password.value,
+      ...(asking ? { code: form.code.value } : {}) });
+    form.reset();
+    showCodeStep(false);
+    if (r.recovery_left !== undefined) toast(t("login.recovery_used", { count: r.recovery_left }));
     await load();
-  } catch (err) { toast(err.message, "error"); }
+  } catch (err) {
+    if (err.key === "error.code_required") return showCodeStep(true);
+    toast(err.message, "error");
+    if (asking) form.code.select();
+  }
+});
+
+function showCodeStep(on, recovery = false) {
+  const form = $("#login-form");
+  $("#login-code").hidden = !on;
+  form.code.required = on;
+  form.code.inputMode = recovery ? "text" : "numeric";
+  form.code.placeholder = t(recovery ? "login.recovery_code" : "login.code");
+  form.username.readOnly = form.password.readOnly = on;   // the code belongs to this name and password
+  if (on) { form.code.value = ""; form.code.focus(); }
+}
+
+// The login card or, with open sign-up, the card for a new account in its place.
+function showSignup(on, focus = true) {
+  $("#login-form").hidden = on;
+  $("#signup-form").hidden = !on;
+  if (focus) (on ? $("#signup-form") : $("#login-form")).username.focus();
+}
+
+$("#signup-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const form = e.target;
+  if (form.password.value !== form.repeat.value) return toast(t("error.passwords_differ"), "error");
+  try {
+    await api("/api/signup", { name: form.username.value, password: form.password.value });
+    form.reset();
+    await load();
+  } catch (err) {
+    toast(err.message, "error");
+    if (err.key === "error.signup_closed") {   // switched off meanwhile: back to the login
+      signupOpen = false;
+      showLogin();
+    }
+  }
 });
 
 // ------------------------------------------------------------------ New quest
@@ -1717,6 +2105,7 @@ function openQuestForm(q, habit = null, project = null, work = null) {
   }
   formItems = q ? q.checklist.map(({ id, text }) => ({ id, text })) : [];
   $("#checklist-new").value = "";
+  clearCourse();
   drawChecklistEdit();
   updateForm();
   // The hourglass only for a project with a deadline and one in the bag; the server checks the rest.
@@ -1770,6 +2159,7 @@ function updateForm() {
   $("#due-field").hidden = daily || habit || taskMode || intoProject;
   $("#deadline-hint").hidden = !(project && editId);   // only when there is a deadline to move
   $("#milestones-field").hidden = !project;
+  $("#course-fields").hidden = !project || !!editId || copyMode;   // only a new project gets lessons
   $("#habit-fields").hidden = !habit || !!editId || copyMode;
   // Good habits have a weekly goal (days), bad ones a weekly limit (free taps): one field, two meanings
   const bad = f.bad.value === "1";
@@ -1854,6 +2244,12 @@ async function saveQuest() {
   };
   if (editId && !$("#move-field").hidden) values.project_id = Number(f.move.value) || null;
   if (editId && project && f.hourglass.checked) values.hourglass = true;
+  const lessons = !editId && project && !$("#course-fields").hidden ? chosenLessons() : [];
+  if (lessons.length) {   // a project with one task per lesson, all at once (server.api_course_create)
+    const r = await run("/api/course/create", { ...values, url: course.url, lessons });
+    if (r) { toast(t("course.created", { n: r.tasks })); dialog.close(); f.title.value = ""; f.due.value = ""; clearCourse(); }
+    return !!r;
+  }
   const r = editId
     ? await run(`/api/quests/${editId}/edit`, values)
     : await run("/api/quests", { ...values, kind: f.kind.value, start: daily ? startValue() : null,
@@ -1861,6 +2257,101 @@ async function saveQuest() {
   if (r) { dialog.close(); f.title.value = ""; f.due.value = ""; }
   return !!r;
 }
+
+// ------------------------------------------------------------------ Project from a course
+// In the form of a new project: the server fetches the course page and lists its lessons
+// (courses.py), the player picks and renames them here, and saving makes one task per lesson.
+// Stars come suggested by the lesson's length; without one the project's stars count.
+// When the page shows no lessons, a pasted list (one lesson per line) does the same.
+let course = null;   // { url, lessons: [{ title, url, minutes, weight, on }] } or null
+const chosenLessons = () => (course?.lessons || []).filter((l) => l.on)
+  .map(({ title, url, weight }) => ({ title, url, weight }));
+
+function clearCourse() {
+  course = null;
+  questForm.course_url.value = "";
+  questForm.course_text.value = "";
+  $("#course-paste").hidden = true;
+  $("#course-status").textContent = "";
+  drawCourse();
+}
+
+async function loadCourse() {
+  const field = questForm.course_url;
+  if (!field.value.trim() || !field.reportValidity()) return field.focus();
+  $("#course-status").textContent = t("course.loading");
+  try {
+    const found = await api("/api/course/preview", { url: field.value.trim() });
+    const stars = Number(questForm.weight.value);
+    course = { url: found.url, lessons: found.lessons.map((l) => ({ ...l, weight: l.weight ?? stars, on: true })) };
+    if (!questForm.title.value.trim()) questForm.title.value = found.title;
+    $("#course-paste").hidden = true;
+    drawCourse();
+  } catch (err) {   // nothing found or not reachable: offer the list to paste instead
+    course = null;
+    drawCourse();
+    $("#course-status").textContent = err.message;
+    $("#course-paste").hidden = false;
+  }
+}
+
+// One lesson per line. "1. Title", "- Title" and a link in the line are understood.
+function pasteCourse() {
+  const stars = Number(questForm.weight.value);
+  const lessons = questForm.course_text.value.split("\n").map((line) => {
+    const url = (/https?:\/\/[^\s<>"']+/.exec(line) || [null])[0];
+    const title = line.replace(url || "", "").replace(/^\s*(?:[-*•]|\d{1,3}[.):])\s*/, "").trim().slice(0, 100);
+    return { title, url, minutes: null, weight: stars, on: true };
+  }).filter((l) => l.title).slice(0, 100);   // 100 = courses.LESSONS_MAX
+  if (!lessons.length) return questForm.course_text.focus();
+  course = { url: questForm.course_url.value.trim() || null, lessons };
+  $("#course-paste").hidden = true;
+  drawCourse();
+}
+
+function courseStatus() {
+  if (course) $("#course-status").textContent = t("course.found", { chosen: chosenLessons().length, n: course.lessons.length });
+}
+
+// Inputs via value/textContent-safe esc(): lesson titles come from someone else's page.
+function drawCourse() {
+  const box = $("#course-lessons");
+  if (!course) { box.innerHTML = ""; return; }
+  const weights = (w) => [1, 2, 3].map((n) => `<option value="${n}" ${n === w ? "selected" : ""}>${"★".repeat(n)}</option>`).join("");
+  box.innerHTML = `
+    <div class="row course-tools">
+      <button type="button" class="btn small grey" data-action="course-all" data-on="1">${t("course.all")}</button>
+      <button type="button" class="btn small grey" data-action="course-all" data-on="">${t("course.none")}</button>
+      <button type="button" class="btn small grey" data-action="course-clear">${t("course.clear")}</button>
+    </div>
+    <ol class="lessons">${course.lessons.map((l, i) => `
+      <li class="lesson ${l.on ? "" : "off"}">
+        <input type="checkbox" data-lesson="${i}" data-field="on" ${l.on ? "checked" : ""} aria-label="${esc(l.title)}">
+        <input class="lesson-title" data-lesson="${i}" data-field="title" value="${esc(l.title)}" maxlength="100">
+        <span class="lesson-meta">
+          <select data-lesson="${i}" data-field="weight" aria-label="${t("course.stars")}">${weights(l.weight)}</select>
+          ${l.minutes ? `<span class="muted">${t("course.minutes", { n: l.minutes })}</span>` : ""}
+          ${l.url ? `<a href="${esc(l.url)}" target="_blank" rel="noopener noreferrer" title="${esc(l.url)}">🔗</a>` : ""}
+        </span>
+      </li>`).join("")}
+    </ol>`;
+  courseStatus();
+}
+
+// Typing a title, ticking a lesson or changing its stars: keep it in `course`, no redraw (the cursor stays).
+$("#course-lessons").addEventListener("input", (e) => {
+  const i = e.target.dataset.lesson;
+  if (i === undefined || !course) return;
+  const lesson = course.lessons[Number(i)];
+  const field = e.target.dataset.field;
+  lesson[field] = field === "on" ? e.target.checked : field === "weight" ? Number(e.target.value) : e.target.value;
+  if (field === "on") e.target.closest(".lesson").classList.toggle("off", !lesson.on);
+  courseStatus();
+});
+// Enter in the address field loads the lessons instead of creating the project
+questForm.course_url.addEventListener("keydown", (e) => {
+  if (e.key === "Enter") { e.preventDefault(); loadCourse(); }
+});
 
 // ------------------------------------------------------------------ Forms in shop and chronicle
 // The drafts' saves (see DRAFTS) return true when the server took them: "save all" goes on only then.
@@ -1894,7 +2385,16 @@ function saveLegal() {
   });
 }
 
+// The archive's search field emptied (also with its ✕): the whole archive again, without Enter.
+document.addEventListener("input", (e) => {
+  if (e.target.id === "archive-q" && !e.target.value && AR.words) archiveFilter(AR.show, "");
+});
+
 document.addEventListener("submit", async (e) => {
+  if (e.target.id === "archive-search") {   // the server searches, so only on Enter or 🔍, not per key
+    e.preventDefault();
+    archiveFilter(AR.show, e.target.q.value.trim());
+  }
   if (e.target.id === "reward-form") {
     e.preventDefault();
     await saveReward();
@@ -1911,9 +2411,26 @@ document.addEventListener("submit", async (e) => {
       toast(t("settings.account_created"));
     }
   }
+  if (e.target.id === "totp-setup-form") {
+    e.preventDefault();
+    try {
+      totpSetup = await api("/api/totp/setup", { password: e.target.password.value });
+      draw();
+    } catch (err) { toast(err.message, "error"); }
+  }
+  if (e.target.id === "totp-enable-form") {
+    e.preventDefault();
+    const r = await run("/api/totp/enable", { code: e.target.code.value });
+    if (r) {
+      totpSetup = null;
+      totpCodes = r.recovery;
+      draw();
+      toast(t("settings.totp_on_now"));
+    }
+  }
   if (e.target.id === "ha-token-form") {
     e.preventDefault();
-    const r = await run("/api/ha-token", { password: e.target.password.value });
+    const r = await run("/api/ha-token", { password: e.target.password.value, code: e.target.code?.value });
     if (r) await ask(t("settings.ha_show"), { level: "info", value: r.token, maxLength: 100 });
   }
   if (e.target.id === "import-form") {
@@ -1958,6 +2475,11 @@ document.addEventListener("change", async (e) => {
     const numbers = ["day_change", "battle_deadline", "week_start"];   // hours and weekdays go as numbers
     const value = numbers.includes(el.dataset.setting) ? Number(el.value) : el.value;
     if (!(await run("/api/settings", { [el.dataset.setting]: value }))) draw();
+    return;
+  }
+  if ("signup" in el.dataset) {   // open sign-up on/off: asks for the admin's password like account changes
+    const confirm = await adminPassword(t(el.checked ? "prompt.signup_on" : "prompt.signup_off"));
+    if (!confirm || !(await run("/api/accounts/signup", { open: el.checked, ...confirm }))) draw();
     return;
   }
   const id = el.dataset.role;
@@ -2021,13 +2543,33 @@ document.addEventListener("click", async (e) => {
     case "close-search": $("#search-dialog").close(); break;
     case "week": await openWeek(); break;
     case "close-week": $("#week-dialog").close(); break;
-    case "archive-open": await openArchivedProject(id); break;
+    case "archive-open": await openArchived(Number(id)); break;
+    case "archive-copy": copyArchived(); break;
+    case "archive-purge": await purgeArchived(); break;
+    case "archive-show": archiveFilter(id, AR.words); break;
+    case "archive-more": await loadArchive(true); break;
     case "close-archive": $("#archive-dialog").close(); break;
     case "changes": openChanges(); break;
+    case "signup-show": showSignup(true); break;
+    case "signup-back": showSignup(false); break;
+    case "app-changes": showChanges(t("version.app_title"), appEntries(APP.changes)); break;
+    case "app-about": tellApp({ type: "app-about" }); break;
     case "legal": openLegal(el.dataset.kind); break;
     case "md": mdTool(questForm.note, el.dataset.md); break;
     case "item-check": await run(`/api/checklist/${id}/check`); drawChecklist(); break;
     case "checklist-add": addFormItem(); break;
+    case "list-sort": openListMenu(el, "sort"); break;
+    case "list-filter": openListMenu(el, "filter"); break;
+    case "list-sort-pick": {   // another order, or the same one again: turned round
+      const v = listView(listMenu.name);
+      setListView(listMenu.name, { ...v, sort: el.dataset.sort, rev: el.dataset.sort === v.sort && !v.rev });
+      break;
+    }
+    case "list-reset": setListView(listMenu.name, { ...listView(listMenu.name), stars: [1, 2, 3], today: false, only: [] }); break;
+    case "course-load": await loadCourse(); break;
+    case "course-paste": pasteCourse(); break;
+    case "course-clear": clearCourse(); break;
+    case "course-all": course.lessons.forEach((l) => (l.on = !!el.dataset.on)); drawCourse(); break;
     case "checklist-remove": formItems.splice(Number(id), 1); drawChecklistEdit(); break;
     case "duplicate-quest": {   // unsaved changes ask first: save them (and copy them), or copy what is saved
       const q = byId(S.quests, editId);
@@ -2074,6 +2616,36 @@ document.addEventListener("click", async (e) => {
       if (confirm && await run(`/api/accounts/${id}/password`, { password, ...confirm })) toast(t("settings.password_changed"));
       break;
     }
+    case "account-totp-off": {
+      const confirm = await adminPassword(t("prompt.totp_admin_off", { name: byId(S.accounts, id).name }), "danger");
+      if (confirm && await run(`/api/accounts/${id}/totp/delete`, confirm)) toast(t("settings.totp_off_done"));
+      break;
+    }
+    case "totp-cancel": totpSetup = null; draw(); break;
+    case "totp-codes-done": totpCodes = null; draw(); break;
+    case "totp-copy":
+      try {
+        await navigator.clipboard.writeText(totpCodes.join("\n"));
+        toast(t("settings.totp_copied"));
+      } catch { toast(t("settings.totp_copy_failed"), "error"); }
+      break;
+    case "totp-recovery": case "totp-off": {
+      const form = $("#totp-form");
+      if (!form.reportValidity()) break;
+      const action = el.dataset.action;
+      if (action === "totp-off" && !(await ask(t("confirm.totp_off"), { level: "danger" }))) break;
+      const r = await run(action === "totp-off" ? "/api/totp/delete" : "/api/totp/recovery",
+        { password: form.password.value, code: form.code.value });
+      if (r && r.recovery) { totpCodes = r.recovery; draw(); }
+      if (r && action === "totp-off") toast(t("settings.totp_off_done"));
+      break;
+    }
+    case "login-recovery": showCodeStep(true, true); break;
+    case "login-code-back":   // another name, or a typo in the password: back to both fields
+      showCodeStep(false);
+      $("#login-form").password.value = "";
+      $("#login-form").password.focus();
+      break;
     case "account-delete": {   // one popup: the warning and the admin's password together
       const confirm = await adminPassword(t("confirm.delete_account", { name: byId(S.accounts, id).name }), "danger");
       if (confirm) await run(`/api/accounts/${id}/delete`, confirm);
@@ -2134,6 +2706,9 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden && S)
 api("/api/logged-in").then((r) => {
   $("#login-version").textContent = versionName(r.version);
   legalShown = r.legal || [];
+  signupOpen = r.signup === true;
+  sourceUrl = typeof r.source === "string" && /^https?:\/\//.test(r.source) ? r.source : "";
+  $("#login-license").innerHTML = licenseNote();
   openLegalFromLink();   // opened with /#imprint or /#privacy
   return r.logged_in ? load() : showLogin();
 }).catch(() => toast(t("error.server_unreachable"), "error"));

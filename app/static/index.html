@@ -21,9 +21,31 @@
       <p class="muted" data-i18n="app.tagline"></p>
       <input name="username" data-i18n-placeholder="login.name" autocomplete="username" autocapitalize="none" required maxlength="30">
       <input type="password" name="password" data-i18n-placeholder="login.password" autocomplete="current-password" required maxlength="256">
+      <!-- Two-factor login: shown when the server answers the right password with "error.code_required" -->
+      <div id="login-code" hidden>
+        <p class="muted" data-i18n="login.code_hint"></p>
+        <input name="code" autocomplete="one-time-code" autocapitalize="none" maxlength="40" inputmode="numeric">
+        <p class="version"><button type="button" class="link" data-action="login-recovery" data-i18n="login.use_recovery"></button>
+          · <button type="button" class="link" data-action="login-code-back" data-i18n="login.code_back"></button></p>
+      </div>
       <button class="btn big" data-i18n="login.go"></button>
+      <!-- Only if the admin switched on open sign-up (⚙ accounts): /api/logged-in says "signup" -->
+      <p id="login-signup" class="version" hidden><button type="button" class="link" data-action="signup-show" data-i18n="login.signup_link"></button></p>
       <p id="login-version" class="muted version"></p>
       <p id="login-legal" class="version"></p>   <!-- imprint/privacy links, only if the admin filled them in -->
+      <p id="login-license" class="muted version"></p>   <!-- free software, link to the source code (AGPL) -->
+    </form>
+    <form id="signup-form" class="card" hidden>
+      <h1>Kwesto</h1>
+      <h2 data-i18n="login.signup_title"></h2>
+      <input name="username" data-i18n-placeholder="login.name" autocomplete="username" autocapitalize="none" required maxlength="30" pattern="[A-Za-z0-9_.\-]+">
+      <p class="muted" data-i18n="login.signup_name_hint"></p>
+      <input type="password" name="password" data-i18n-placeholder="settings.password_hint" autocomplete="new-password" required minlength="8" maxlength="256">
+      <input type="password" name="repeat" data-i18n-placeholder="login.repeat" autocomplete="new-password" required minlength="8" maxlength="256">
+      <p class="muted" data-i18n="login.signup_info"></p>
+      <button class="btn big" data-i18n="login.signup_go"></button>
+      <p class="version"><button type="button" class="link" data-action="signup-back" data-i18n="login.signup_back"></button></p>
+      <p class="signup-legal version"></p>
     </form>
   </div>
 
@@ -99,6 +121,8 @@
       <h2 id="archive-title"></h2>
       <div id="archive-body"></div>
       <div class="row">
+        <button type="button" class="btn" id="archive-copy" data-action="archive-copy" data-i18n="archive.copy"></button>
+        <button type="button" class="btn red" data-action="archive-purge" data-i18n="archive.purge"></button>
         <button type="button" class="btn grey" data-action="close-archive" data-i18n="close"></button>
       </div>
     </form>
@@ -232,6 +256,24 @@
       <label id="due-field" hidden><span data-i18n="new.due"></span> <input type="date" name="due"></label>
       <label id="milestones-field" hidden><span data-i18n="new.milestones"></span>
         <input type="number" name="milestones" min="1" max="12" value="1"></label>
+      <!-- New projects only: one task per lesson of an online course (courses.py). The lessons are drawn by
+           app.js (drawCourse); when the page shows none, a list can be pasted instead. -->
+      <div id="course-fields" hidden>
+        <h3 data-i18n="course.title"></h3>
+        <p class="muted" data-i18n="course.hint"></p>
+        <div class="row">
+          <input name="course_url" type="url" inputmode="url" autocomplete="off" spellcheck="false"
+                 data-i18n-placeholder="course.url" style="flex:1;width:auto">
+          <button type="button" class="btn small" data-action="course-load" data-i18n="course.load"></button>
+        </div>
+        <p class="muted" id="course-status" role="status"></p>
+        <div id="course-lessons"></div>
+        <div id="course-paste" hidden>
+          <p class="muted" data-i18n="course.paste_hint"></p>
+          <textarea name="course_text" rows="5" spellcheck="false"></textarea>
+          <button type="button" class="btn small" data-action="course-paste" data-i18n="course.paste_ok"></button>
+        </div>
+      </div>
       <!-- Projects only: moving the deadline later costs (game.set_deadline), so say it before it happens. -->
       <p class="muted" id="deadline-hint" data-i18n="project.deadline_hint" hidden></p>
       <!-- Only with an hourglass in the inventory and a deadline to move (game.use_hourglass). -->
@@ -277,6 +319,10 @@
       <button type="button" class="btn red" id="quest-delete" data-action="delete-quest" data-i18n="quest.delete" hidden></button>
     </form>
   </dialog>
+
+  <!-- The small menu of ⇅ (order) and ⏷ (filter) above each quest list, drawn by app.js (drawListMenu)
+       and placed below its button. A tap beside it closes it. -->
+  <dialog id="list-menu"><div class="card" id="list-menu-body"></div></dialog>
 
   <!-- Our own popup instead of the browser's confirm()/prompt(), filled by ask() in app.js.
        The class on <dialog> (info, warn, danger) sets the color: how serious the question is. -->

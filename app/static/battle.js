@@ -20,11 +20,17 @@ const Battle = {
       $("#battle").hidden = false;
       this.draw();
       this.start();
+      this.awake();
     } catch (e) { toast(e.message, "error"); }
   },
 
+  // In the Android app the screen stays on during the battle: the app keeps it on for a while
+  // after each of these (tellApp(): app.js; in a browser nothing happens).
+  awake(on = true) { tellApp({ type: "keep-awake", on }); },
+
   close() {
     this.running = false;
+    this.awake(false);
     $("#battle").hidden = true;
     load();
   },
@@ -119,6 +125,7 @@ const Battle = {
   async turn(action, extra = {}) {
     if (this.busy) return;
     this.busy = true;
+    this.awake();   // a tap: the player is still there
     const quality = action === "attack" ? this.quality() : 0;
     try {
       const r = await api("/api/battle/turn", { action, quality, ...extra });
@@ -150,7 +157,8 @@ const Battle = {
         el.classList.add(m.who === "boss" ? "flash" : "shake");
         const exact = m.quality === 1 ? t("battle.exact") : "";
         el.insertAdjacentHTML("beforeend", `<span class="number ${m.who === "boss" ? "red" : ""}">-${m.damage}${exact}</span>`);
-        if (navigator.vibrate && m.who === "boss") navigator.vibrate(120);
+        if (m.who === "boss") buzz("boss");   // buzz(): app.js, quiet if switched off in ⚙
+        else if (m.crit) buzz("crit");
       }
       await wait(m.who === "info" ? 900 : 650);
     }

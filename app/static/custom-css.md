@@ -89,7 +89,12 @@ the sidebar appears on the left.
 | `.note-btn` | the 📝 button of a quest with a note |
 | `dialog.sheet` | popups that fill the screen between header and tab bar on a phone (below 720px): quest form, checklist, note |
 | `#note-dialog`, `#note-text` | the note popup and its formatted text (`h1`–`h3`, `ul`, `table`, `pre`, `code`, `blockquote`) |
-| `.archive-row`, `#archive-dialog`, `.note-text` | a finished project in the archive (a button), its read-only popup and the note inside it |
+| `.archive-row`, `#archive-dialog`, `.note-text` | an entry in the archive (a button), its popup (note, a project's tasks, copy and erase) and the note inside it |
+| `.archive-search`, `.archive-more` | the archive's search field and its "Load more" button |
+| `.list-head`, `.list-tools`, `.tool-btn` | a quest list's heading with its ⇅ sort and ⏷ filter buttons; `.tool-btn.active` (dot: filter changed) |
+| `#list-menu`, `.menu-item`, `.hidden-line` | the sort/filter menu, its choices (`.menu-item.active`) and the line below a list saying how many the filter hides |
+| `#course-fields`, `.lessons`, `.lesson`, `.lesson-meta`, `#course-paste` | in the new project form: the course import, its lesson list, one lesson, its length/stars/link and the field to paste lessons |
+| `.qr`, `.totp-secret`, `.recovery-codes` | two-factor setup in ⚙: the QR code, the key to type and the recovery codes |
 | `#week-dialog`, `#week-body` | the week preview popup (📅 below the boss) and its days |
 | `.version`, `#sidebar-version`, `#changes-dialog`, `.release` | the version line (bottom of ⚙, login page, desktop sidebar), the release notes popup and each version's title in it |
 | `#login-legal`, `#legal-dialog` | imprint and privacy: the links on the login page (in ⚙ they sit in a second `.version` line) and their popup |

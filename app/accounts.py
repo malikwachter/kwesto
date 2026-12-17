@@ -23,6 +23,7 @@ from db import delete_game
 import game
 from game import GameError
 import sessions
+import totp
 
 # ---------------------------------------------------------------------------
 # Tuning knobs
@@ -43,16 +44,30 @@ PREFS = {
     "start": ("quests", "hero", "shop", "chronicle", "stats", "settings"),   # page shown after opening the app
     "font": ("normal", "small", "large"),
     "calm": (False, True),             # fewer animations
+    "vibrate": (True, False),          # short vibration patterns (boss hit, critical hit, level-up), phones only
     "rail": (False, True),             # desktop sidebar folded to icons
     "done": ("fold", "normal", "end"),  # done quests: folded behind one line / where they are / at the end
     "confirm_delete": (True, False),   # ask before deleting a quest
     "weight": (2, 1, 3),               # weight a new quest starts with in the form
     "milestones": tuple(range(1, 13)),   # milestones a new project starts with (game.PROJECT_MILESTONES_MAX)
-    "sort": ("weight", "created", "title"),   # quest lists: heavy first (server order) / oldest first / A-Z
+    "sort": ("weight", "created", "title"),   # old: one order for all lists; now only the start value of LISTS
     "theme": ("dark", "light", "contrast", "auto", "forest", "lava", "ocean"),   # color scheme; auto follows the device's light/dark setting
     "css": (True, False),              # the own CSS (set_custom_css) is used; off keeps the text
     "date": ("auto", "dmy", "mdy", "iso"),   # dates: like the language / 11.12. / 12/11 / 2026-12-11 (with year)
     "clock": ("24", "12"),             # times: 16:30 / 4:30 PM; first value = how it always looked
+}
+# Order and filter of each quest list (⇅ and ⏷ above the list), saved as the pref "lists":
+#   {"daily": {"sort": "weight", "rev": false, "stars": [1, 2, 3], "today": false, "only": []}, ...}
+# sort: what a list can be ordered by (each has its natural direction, "rev" turns it round).
+# only: filters that keep just the quests with a checklist / a note / overdue ones.
+# today: dailies only, also show the ones not due today (hidden by default).
+# Must match LIST_SORTS and LIST_ONLY in static/app.js.
+LISTS = {
+    "daily": {"sorts": ("weight", "created", "title", "urgency", "streak", "progress"), "only": ("checklist", "note")},
+    "todo": {"sorts": ("weight", "created", "title", "urgency", "progress"), "only": ("checklist", "note", "overdue")},
+    "habit": {"sorts": ("weight", "created", "title", "streak"), "only": ("note",)},
+    "project": {"sorts": ("weight", "created", "title", "urgency", "progress"), "only": ("note", "overdue")},
+    "task": {"sorts": ("weight", "created", "title", "progress"), "only": ("checklist", "note")},
 }
 CUSTOM_CSS_MAX = 20_000   # characters of own CSS: room for a whole color scheme, small enough for every answer
 
@@ -114,6 +129,30 @@ def ensure_first_admin(db, password):
         return None
     # The short local test password ("test") must work too, so no length check here.
     return create(db, "admin", password, "admin", check_password=False)
+
+
+# ---------------------------------------------------------------------------
+# Open sign-up
+# ---------------------------------------------------------------------------
+# Off by default: only the admin creates accounts. Switched on in ⚙ (accounts), anybody who can
+# reach the server may create one for themselves (role "user"), in the browser or the Android app.
+# Stored in the table "site" like the imprint: it belongs to the server, no backup holds it.
+def signup_open(db):
+    return db.execute("SELECT 1 FROM site WHERE key = 'signup' AND value = '1'").fetchone() is not None
+
+
+def set_signup(db, admin_uid, admin_password, on):
+    """Switch open sign-up on or off. Asks for the admin's own password, like every other change to
+    accounts: with a stolen admin cookie alone nobody can open the door for their own accounts."""
+    require_password(db, admin_uid, admin_password)
+    if not isinstance(on, bool):
+        raise GameError("error.invalid_input")
+    if on:
+        db.execute("INSERT INTO site (key, value) VALUES ('signup', '1') "
+                   "ON CONFLICT (key) DO UPDATE SET value = excluded.value")
+    else:
+        db.execute("DELETE FROM site WHERE key = 'signup'")
+    db.commit()
 
 
 def check_new_password(password):
@@ -206,6 +245,139 @@ def require_password(db, uid, password, when=None):
     return account
 
 
+# ---------------------------------------------------------------------------
+# Two-factor login (6-digit code from an authenticator app, see totp.py)
+# ---------------------------------------------------------------------------
+# Optional for every account. Set up in ⚙: password, then scan the QR code, then type the first code
+# (only then is it switched on: a mistyped secret can't lock anybody out). An admin can switch it off
+# for an account whose phone and recovery codes are both gone.
+def totp_setup(db, uid, password, host=""):
+    """A new secret, waiting for its first code (totp_enable). Returns what the page shows."""
+    account = require_password(db, uid, password)
+    if account["totp_secret"]:
+        raise GameError("error.totp_on_already")
+    secret = totp.new_secret()
+    db.execute("UPDATE accounts SET totp_pending = ? WHERE id = ?", (secret, uid))
+    db.commit()
+    return {"secret": secret, "uri": totp.uri(secret, account["name"], host)}
+
+
+def totp_enable(db, uid, code, when=None):
+    """The first code from the app proves it has the secret: now the login asks for codes.
+    Returns the recovery codes, shown this once."""
+    account = get_or_fail(db, uid)
+    if not account["totp_pending"]:
+        raise GameError("error.totp_no_setup")
+    step = totp.matching_step(account["totp_pending"], totp.normalize(code), time.time() if when is None else when)
+    if step is None:
+        raise GameError("error.wrong_code")
+    db.execute("UPDATE accounts SET totp_secret = totp_pending, totp_pending = NULL, totp_step = ? WHERE id = ?",
+               (step, uid))
+    return new_recovery_codes(db, uid)   # commits both together
+
+
+def totp_new_recovery(db, uid, password, code=None):
+    """New recovery codes; the old ones stop working (e.g. after the paper with them got lost)."""
+    account = require_password(db, uid, password)
+    if not account["totp_secret"]:
+        raise GameError("error.totp_off")
+    require_code(db, uid, code)
+    return new_recovery_codes(db, uid)
+
+
+def new_recovery_codes(db, uid):
+    """Stores the hashes of new recovery codes (the old ones stop working) and returns the codes."""
+    codes = totp.new_recovery_codes()
+    db.execute("UPDATE accounts SET totp_recovery = ? WHERE id = ?",
+               (json.dumps([totp.recovery_hash(c) for c in codes]), uid))
+    db.commit()
+    return codes
+
+
+def totp_disable(db, uid, password=None, check=True, code=None):
+    """Switch the two-factor login off: by the player (with the password and a code) or by an admin
+    (check=False, the admin's own password was asked for before)."""
+    if check:
+        require_password(db, uid, password)
+        require_code(db, uid, code)
+    else:
+        get_or_fail(db, uid)
+    db.execute("""UPDATE accounts SET totp_secret = NULL, totp_pending = NULL, totp_step = NULL,
+                  totp_recovery = NULL WHERE id = ?""", (uid,))
+    db.commit()
+    FAILED_CODES.pop(uid, None)
+
+
+def recovery_left(account):
+    return len(json.loads(account["totp_recovery"] or "[]"))
+
+
+# account id -> (wrong codes in a row, locked until). Per account, not per address: only someone who
+# knows the password gets this far, and a guesser with many addresses must not get more tries.
+FAILED_CODES = {}
+
+
+def second_factor(db, account, code, when=None):
+    """The login's second step, after the right password. Returns
+    "ok"       no two-factor login, or the right 6-digit code
+    "recovery" a recovery code was used (it is gone now)
+    "missing"  a code is needed but none came: the page asks for it
+    "wrong"    neither a fitting code nor an unused recovery code
+    "locked"   MAX_FAILS wrong codes in a row: no code is checked for LOCK_SECONDS
+    Call it inside the server's lock: the used step is written, so the same code can't log in twice."""
+    if not account["totp_secret"]:
+        return "ok"
+    if not isinstance(code, str) or not code.strip():
+        return "missing"
+    when = time.time() if when is None else when
+    uid = account["id"]
+    fails, locked_until = FAILED_CODES.get(uid, (0, 0))
+    if locked_until > when:
+        return "locked"
+    result = check_code(db, account, totp.normalize(code), when)
+    if result == "wrong":
+        fails += 1
+        FAILED_CODES[uid] = (fails, when + LOCK_SECONDS if fails >= MAX_FAILS else 0)
+    else:
+        FAILED_CODES.pop(uid, None)
+    return result
+
+
+def require_code(db, uid, code, when=None):
+    """With two-factor login on, changes that would keep someone in for good (switching it off,
+    new recovery codes, a Home Assistant token) also need a code: a stolen cookie plus the password
+    are not enough then. A recovery code counts too (phone lost). Wrong codes count like at login.
+    Without two-factor login this does nothing. Call it after require_password()."""
+    result = second_factor(db, get_or_fail(db, uid), code, when)
+    if result == "missing":
+        raise GameError("error.code_required")
+    if result == "wrong":
+        raise GameError("error.wrong_code")
+    if result == "locked":
+        raise GameError("error.too_many_logins", minutes=LOCK_SECONDS // 60)
+
+
+def check_code(db, account, text, when):
+    """second_factor() without the counting: "ok", "recovery" or "wrong"."""
+    if not text:
+        return "wrong"
+    if totp.is_code(text):
+        step = totp.matching_step(account["totp_secret"], text, when, account["totp_step"])
+        if step is None:
+            return "wrong"
+        db.execute("UPDATE accounts SET totp_step = ? WHERE id = ?", (step, account["id"]))
+        db.commit()
+        return "ok"
+    hashes = json.loads(account["totp_recovery"] or "[]")
+    digest = totp.recovery_hash(text)
+    if digest not in hashes:
+        return "wrong"
+    hashes.remove(digest)
+    db.execute("UPDATE accounts SET totp_recovery = ? WHERE id = ?", (json.dumps(hashes), account["id"]))
+    db.commit()
+    return "recovery"
+
+
 def log_out_others(db, uid, password, this_session):
     """"Log out all other devices": with the password, so someone with a stolen cookie can't
     throw the owner out of all their devices. Returns how many were logged out."""
@@ -231,11 +403,12 @@ def ha_token_hash(token):
     return hashlib.sha256(token.encode()).hexdigest()
 
 
-def new_ha_token(db, uid, password):
+def new_ha_token(db, uid, password, code=None):
     """Creates a new token (the old one stops working) and returns it. It is shown only this once:
-    only its hash is stored. The password is asked for, so a stolen cookie can't make itself
-    a lasting way in."""
+    only its hash is stored. The password (and with two-factor login a code) is asked for, so a
+    stolen cookie can't make itself a lasting way in."""
     require_password(db, uid, password)
+    require_code(db, uid, code)
     token = HA_TOKEN_PREFIX + secrets.token_urlsafe(HA_TOKEN_BYTES)
     db.execute("UPDATE accounts SET ha_token = ?, ha_token_used = NULL WHERE id = ?", (ha_token_hash(token), uid))
     db.commit()
@@ -302,7 +475,8 @@ def all_ids(db):
 def overview(db, zone=None):
     """The list for the admin. Without password hashes, of course. "Last active" in the admin's
     time zone (`zone`): to the admin, 20:00 should mean 20:00 on their own clock."""
-    rows = db.execute("SELECT id, name, role, test_account, last_active FROM accounts ORDER BY name")
+    rows = db.execute("""SELECT id, name, role, test_account, last_active, totp_secret IS NOT NULL AS totp
+                         FROM accounts ORDER BY name""")
     return [dict(r) | {"last_active": sessions.shown(r["last_active"], zone)} for r in rows]
 
 
@@ -314,6 +488,7 @@ def view(account):
             "day_change_hour": account["day_change_hour"], "timezone": account["timezone"],
             "battle_deadline_hour": account["battle_deadline_hour"], "prefs": prefs(account),
             "custom_css": account["custom_css"] or "",
+            "totp": bool(account["totp_secret"]), "totp_recovery_left": recovery_left(account),
             "clock_next": json.loads(account["clock_next"]) if account["clock_next"] else None,
             "version": changes.CURRENT, "news": changes.unseen(account["news_seen"])}
 
@@ -346,7 +521,42 @@ def set_leaderboard(db, uid, on):
 def allowed_pref(key, value):
     """True if value is one of the choices. The type must match too: in Python 1 == True,
     but a 1 sent instead of true is a mistake we don't want to store."""
+    if key == "lists":
+        return allowed_lists(value)
     return key in PREFS and any(value == v and type(value) is type(v) for v in PREFS[key])
+
+
+def list_default(name, old_sort="weight"):
+    """A list's view before the player changed it: the order from the old single setting ("sort"),
+    all stars, and for dailies the ones not due today hidden."""
+    return {"sort": old_sort if old_sort in LISTS[name]["sorts"] else "weight", "rev": False,
+            "stars": [1, 2, 3], "today": False, "only": []}
+
+
+def allowed_view(name, view):
+    """One list's view as the browser sends it: every field present, every value known."""
+    rules = LISTS[name]
+    return (isinstance(view, dict) and set(view) == {"sort", "rev", "stars", "today", "only"}
+            and view["sort"] in rules["sorts"] and isinstance(view["rev"], bool) and isinstance(view["today"], bool)
+            and isinstance(view["stars"], list) and all(type(s) is int and s in (1, 2, 3) for s in view["stars"])
+            and len(set(view["stars"])) == len(view["stars"])
+            and isinstance(view["only"], list) and all(o in rules["only"] for o in view["only"])
+            and len(set(view["only"])) == len(view["only"]))
+
+
+def allowed_lists(value):
+    """The "lists" pref: some or all of the lists, each with a complete view."""
+    return (isinstance(value, dict) and all(name in LISTS for name in value)
+            and all(allowed_view(name, view) for name, view in value.items()))
+
+
+def lists_of(saved):
+    """Every list's view, from what was saved. A list never changed (or saved by an older version)
+    starts from the old single order setting, so nobody's lists jump around after the update."""
+    old_sort = saved.get("sort") if allowed_pref("sort", saved.get("sort")) else "weight"
+    stored = saved.get("lists") if isinstance(saved.get("lists"), dict) else {}
+    return {name: stored[name] if allowed_view(name, stored.get(name)) else list_default(name, old_sort)
+            for name in LISTS}
 
 
 def prefs(account):
@@ -355,7 +565,8 @@ def prefs(account):
     if account["prefs"] is None:
         return None
     saved = json.loads(account["prefs"])
-    return {key: saved[key] if allowed_pref(key, saved.get(key)) else choices[0] for key, choices in PREFS.items()}
+    return {key: saved[key] if allowed_pref(key, saved.get(key)) else choices[0] for key, choices in PREFS.items()} \
+        | {"lists": lists_of(saved)}
 
 
 def set_prefs(db, uid, changes):
@@ -364,6 +575,8 @@ def set_prefs(db, uid, changes):
     if not isinstance(changes, dict) or not all(allowed_pref(k, v) for k, v in changes.items()):
         raise GameError("error.invalid_input")
     saved = prefs(get(db, uid)) or {}
+    if "lists" in changes:   # one list at a time is enough: the others stay as they were
+        changes = changes | {"lists": (saved.get("lists") or lists_of(saved)) | changes["lists"]}
     db.execute("UPDATE accounts SET prefs = ? WHERE id = ?", (json.dumps(saved | changes), uid))
     db.commit()
 

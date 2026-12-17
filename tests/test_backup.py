@@ -287,6 +287,20 @@ class TestBackup(unittest.TestCase):
         text = self.db.execute("SELECT text FROM checklist WHERE quest_id = ?", (tax["id"],)).fetchone()["text"]
         self.assertEqual(text, "forms" + "z" * (game.CHECKLIST_TEXT_MAX - 5))
 
+    def test_an_erased_quest_travels_without_its_texts_and_stays_erased(self):
+        tax = self.quests(self.anna)["todo", "Tax"]
+        game.purge_quest(self.db, self.anna, self.now, tax["id"])   # done yesterday: in the archive
+        text = self.export()
+        self.assertNotIn('"Tax"', text)
+        self.assertNotIn("forms", text)   # its checklist is gone too
+        content = json.loads(text)
+        erased = next(q for q in content["tables"]["quests"] if q["purged"])
+        erased |= {"title": "Tax again", "note": "back?"}   # an edited file can't bring a text back either
+        self.import_(json.dumps(content))
+        q = self.db.execute("SELECT * FROM quests WHERE user_id = ? AND purged IS NOT NULL", (self.anna,)).fetchone()
+        self.assertEqual((q["title"], q["note"], q["kind"], q["done_day"]), ("", None, "todo", tax["done_day"]))
+        self.assertEqual(game.archive(self.db, self.anna, self.now)["entries"], [])
+
     def test_a_finish_in_the_chronicle_follows_the_project_to_its_new_id(self):
         """Otherwise taking the last task back on the same day would leave the finish in the chronicle."""
         game.settle(self.db, self.ben, self.now)
