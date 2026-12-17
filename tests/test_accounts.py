@@ -125,17 +125,21 @@ class TestAccounts(unittest.TestCase):
         accounts.set_prefs(self.db, uid, {"confirm_delete": False})   # a second change keeps the first
         self.assertEqual(prefs() | {"lists": None}, {"lists": None, "start": "quests", "font": "large", "calm": False, "vibrate": True, "rail": False,
                                    "done": "fold", "confirm_delete": False, "weight": 2, "milestones": 1,
-                                   "sort": "weight", "theme": "dark", "css": True, "date": "auto", "clock": "24"})
-        # dark, auto and 24 are the defaults: older accounts keep their look
+                                   "sort": "weight", "theme": "glut", "css": True, "date": "auto", "clock": "24"})
+        # glut, auto and 24 are the defaults: a color scheme nobody chose yet shows Glut (the new standard)
         accounts.set_prefs(self.db, uid, {"weight": 3, "sort": "title", "theme": "contrast"})
         self.assertEqual((prefs()["weight"], prefs()["sort"], prefs()["theme"]), (3, "title", "contrast"))
         accounts.set_prefs(self.db, uid, {"date": "iso", "clock": "12"})
         self.assertEqual((prefs()["date"], prefs()["clock"]), ("iso", "12"))
         accounts.set_prefs(self.db, uid, {"vibrate": False})   # on by default, the player can switch it off
         self.assertIs(prefs()["vibrate"], False)
-        for theme in ("forest", "lava", "ocean"):   # the extra schemes are accepted like the first four
+        for theme in ("forest", "glut", "ocean"):   # the extra schemes are accepted like the first four
             accounts.set_prefs(self.db, uid, {"theme": theme})
             self.assertEqual(prefs()["theme"], theme)
+        # Old "lava" (from a backup or an old browser) is saved as Glut, and the default is Glut too.
+        accounts.set_prefs(self.db, uid, {"theme": "lava"})
+        self.assertEqual(prefs()["theme"], "glut")
+        self.assertEqual(accounts.PREFS["theme"][0], "glut")
         # Unknown names, wrong values and wrong types (1 instead of true) are refused, and then nothing is saved.
         for bad in ({"colour": "red"}, {"font": "huge"}, {"calm": 1}, {"weight": 4}, {"weight": "3"}, {"weight": True},
                     {"sort": "random"}, {"theme": "pink"}, {"font": "small", "start": "x"}, ["font"],

@@ -51,7 +51,9 @@ PREFS = {
     "weight": (2, 1, 3),               # weight a new quest starts with in the form
     "milestones": tuple(range(1, 13)),   # milestones a new project starts with (game.PROJECT_MILESTONES_MAX)
     "sort": ("weight", "created", "title"),   # old: one order for all lists; now only the start value of LISTS
-    "theme": ("dark", "light", "contrast", "auto", "forest", "lava", "ocean"),   # color scheme; auto follows the device's light/dark setting
+    # color scheme; the first one is the default (Glut). Old "lava" is gone: set_prefs turns it into "glut",
+    # and a saved "lava" that is still in an account reads as the default too. auto follows the device.
+    "theme": ("glut", "dark", "light", "contrast", "auto", "forest", "ocean"),
     "css": (True, False),              # the own CSS (set_custom_css) is used; off keeps the text
     "date": ("auto", "dmy", "mdy", "iso"),   # dates: like the language / 11.12. / 12/11 / 2026-12-11 (with year)
     "clock": ("24", "12"),             # times: 16:30 / 4:30 PM; first value = how it always looked
@@ -572,6 +574,8 @@ def prefs(account):
 def set_prefs(db, uid, changes):
     """Saves some display settings, e.g. {"font": "large"}. All are checked first: one wrong value
     and nothing is saved."""
+    if isinstance(changes, dict) and changes.get("theme") == "lava":   # old backups still say lava: Glut now
+        changes = changes | {"theme": "glut"}
     if not isinstance(changes, dict) or not all(allowed_pref(k, v) for k, v in changes.items()):
         raise GameError("error.invalid_input")
     saved = prefs(get(db, uid)) or {}

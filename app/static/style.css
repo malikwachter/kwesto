@@ -122,32 +122,34 @@ html[data-theme="forest"] {   /* deep forest: moss, leaves and wood */
   --heat2: #3f8a3d;
   --heat3: #57b052;
 }
-html[data-theme="lava"] {   /* volcano cave: the main color glows orange instead of green */
-  --night: #1e1214;
-  --panel: #2e1a1c;
-  --panel-light: #3f2326;
-  --border: #0d0607;
-  --text: #f2e6df;
-  --muted: #c09a90;
-  --green: #ff8a3d;
-  --gold: #ffc93d;
-  --red: #e8344a;        /* crimson, so HP and danger still differ from the orange */
-  --blue: #5a8fd0;
-  --purple: #d0a0e0;
-  --ink: #1e0d08;
-  --line: rgba(192, 154, 144, .22);
-  --dots: rgba(255, 200, 150, .04);
-  --backdrop: rgba(20, 8, 8, .8);
-  --rare: #2a2f55;
-  --epic: #4a2650;
-  --scene: #120a0b;
-  --sky: #3a1512;
-  --ground: #2a1210;
-  --zone: rgba(255, 138, 61, .45);
-  --heat0: #2a1719;
-  --heat1: #6b2a17;
-  --heat2: #a8441c;
-  --heat3: #d9642a;
+/* Glut: the default since v0.8 (Designkonzept Ausgabe 3). Jade is the main color, so red stays free
+   for life and danger. Replaces the old "lava" scheme, which is read as Glut from now on. */
+html[data-theme="glut"] {
+  --night: #1c0a0e;
+  --panel: #2e1117;
+  --panel-light: #451a22;
+  --border: #0a0305;
+  --text: #f6e7e2;
+  --muted: #c99a98;
+  --green: #3fcfae;
+  --gold: #ffc53d;
+  --red: #ff4130;
+  --blue: #7aa7ff;
+  --purple: #d9a6ff;
+  --ink: #0a1f1a;
+  --line: rgba(201, 154, 152, .22);
+  --dots: rgba(255, 120, 110, .06);
+  --backdrop: rgba(20, 5, 8, .8);
+  --rare: #3a2050;
+  --epic: #5a1f4a;
+  --scene: #12060a;
+  --sky: #3a1218;
+  --ground: #240a0f;
+  --zone: rgba(63, 207, 174, .45);
+  --heat0: #2a1116;
+  --heat1: #1f5f52;
+  --heat2: #2a8f78;
+  --heat3: #35b197;
 }
 html[data-theme="ocean"] {   /* deep sea: blue water, turquoise main color */
   --night: #0f2433;
