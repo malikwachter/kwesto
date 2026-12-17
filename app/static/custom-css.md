@@ -41,6 +41,7 @@ Their wish is at the end of this file.
 | `--red` | HP, danger, overdue |
 | `--red-dark` | second color of the warning stripes on danger buttons (only some schemes set it) |
 | `--frame` | frame of the dialog boxes (otherwise `--text`) |
+| `--px-tones` | four colors, darkest first (e.g. `#2a0e10 #6e1f25 #c4503f #f3d6c1`): all pixel pictures use only these, by brightness (Handheld) |
 | `--blue`, `--purple` | extra colors (boss HP bar is purple) |
 | `--boss` | boss HP bar, if a scheme sets its own (otherwise `--purple`) |
 | `--ink` | text on bright buttons (green, gold) |

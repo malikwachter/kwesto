@@ -348,7 +348,8 @@ function savePref(key, value) {
   applyPrefs();
   if (key === "done") drawQuests();
   if (key === "date" || key === "clock") draw();   // dates and times are on every page
-  if (key === "theme" || key === "bars") drawHeader();   // bars or symbols, in the new scheme's colors
+  if (key === "theme") draw();   // pictures everywhere: a scheme may limit their tones (--px-tones)
+  else if (key === "bars") drawHeader();
   api("/api/settings", { prefs: { [key]: value } }).catch((err) => toast(err.message, "error"));
 }
 
@@ -358,8 +359,13 @@ function applyPrefs() {
   applyLook(prefs);
   applyOwnCss(ownCss.text, prefs.css);
 }
-// "auto" follows when the device switches (e.g. at sunset); symbol rows are redrawn in the new colors
-deviceLight.addEventListener("change", () => { applyPrefs(); if (S) drawHeader(); });
+// "auto" follows when the device switches (e.g. at sunset); pictures are redrawn in the new colors
+deviceLight.addEventListener("change", () => { applyPrefs(); if (S) draw(); });
+
+// Tab icons are pixel pictures, not emoji: emoji come in the phone's own colorful style.
+function drawTabIcons() {
+  document.querySelectorAll(".tab-icon[data-sprite]").forEach((i) => (i.innerHTML = sprite(i.dataset.sprite, 3)));
+}
 
 function openTab(page) {
   const tab = document.querySelector(`#tabs button[data-page="${PAGES.includes(page) ? page : "quests"}"]`);
@@ -381,6 +387,7 @@ function draw() {
   const kept = DRAFTS.map((d) => d.el()).map((el) => ({ el, values: isDirty(el) ? fieldValues(el) : null }));
   $("#login").hidden = true;
   $("#app").hidden = false;
+  drawTabIcons();
   drawHeader();
   drawQuests();
   drawHero();
