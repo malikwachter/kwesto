@@ -465,8 +465,11 @@ function raidBoss(p) {
   const state = hp_max && !hp ? "defeated" : hp < (raidSeen[p.id] ?? hp) ? "hit" : "";
   raidSeen[p.id] = hp;
   // A project without tasks shows a full boss: nothing is won yet
+  // Its line in a dialog box: only a picture of the mood, the server decides nothing here.
+  const mood = !hp_max ? "idle" : !hp ? "defeated" : state === "hit" ? "hit" : hp / hp_max <= 0.3 ? "low" : "idle";
   return `<div class="raid ${state}">${sprite("raid_fort", 4)}
-    ${hp_max ? bar(hp, hp_max, "raid", `HP ${hp}/${hp_max}`) : bar(1, 1, "raid")}</div>`;
+    ${hp_max ? bar(hp, hp_max, "raid", `HP ${hp}/${hp_max}`) : bar(1, 1, "raid")}</div>
+    <p class="say">${t("boss.say_" + mood)}</p>`;
 }
 
 // A project as a card with its progress. In the list a tap opens its view, in its view the edit form
@@ -894,6 +897,7 @@ function drawHero() {
           ${bar(pt.care, 100, "", t("pet.care", { care: pt.care }))}
           <span class="${pt.sad ? "sad" : "muted"}">${pt.sad ? t("pet.sad_until", { date: fmtDate(pt.sad_until) }) : t("pet.ready")}</span>
           <button class="btn small grey" data-action="pet-name">${t("pet.rename")}</button>
+          <p class="say">${t("pet.say_" + (pt.sad ? "sad" : pt.care < 40 ? "hungry" : "happy"))}</p>
         </div>`
       : `<div class="pet">${sprite("egg", 5)}<span class="muted">${t("pet.egg_hint")}</span></div>`}
     </div>
