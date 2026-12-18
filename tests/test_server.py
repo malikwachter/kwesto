@@ -194,15 +194,21 @@ class TestServer(unittest.TestCase):
         self.request("/api/quests", {"title": "Water plants", "kind": "todo", "due": "2099-01-01"})
         status, body, _ = self.request("/api/widget")
         self.assertEqual(status, 200, body)
-        for entry in json.loads(body)["reminders"]:
-            self.assertEqual(set(entry), {"kind", "day", "at", "in", "count", "titles"})
+        answer = json.loads(body)
+        self.assertLessEqual({"reminders", "last_auto_battle", "sticky"}, set(answer))
+        self.assertIsNone(answer["sticky"])   # off at first, like the morning overview and the week review
+        for entry in answer["reminders"]:
+            self.assertEqual(set(entry), {"kind", "day", "at", "in", "count", "titles", "info"})
             self.assertGreater(entry["in"], 0)
         self.assertEqual(self.request("/api/settings", {"prefs": {"remind_hour": 3}})[0], 400)   # not an evening hour
-        self.assertEqual(self.request("/api/settings", {"prefs": {"remind_battle": False, "remind_evening": False,
-                                                                  "remind_milestone": False, "remind_due": False}})[0], 200)
-        self.assertEqual(json.loads(self.request("/api/widget")[1])["reminders"], [])
-        self.request("/api/settings", {"prefs": {"remind_battle": True, "remind_evening": True,
-                                                 "remind_milestone": True, "remind_due": True}})
+        self.assertEqual(self.request("/api/settings", {"prefs": {"remind_morning_hour": 5}})[0], 400)   # too early
+        kinds = ("battle", "result", "evening", "daily", "due", "week_goal", "hp", "overdue")
+        off = {f"remind_{k}": False for k in kinds}
+        self.assertEqual(self.request("/api/settings", {"prefs": off | {"remind_sticky": True}})[0], 200)
+        answer = json.loads(self.request("/api/widget")[1])
+        self.assertEqual((answer["reminders"], answer["last_auto_battle"]), ([], None))
+        self.assertIsInstance(answer["sticky"]["count"], int)
+        self.request("/api/settings", {"prefs": {k: True for k in off} | {"remind_sticky": False}})
 
     def test_4_home_assistant(self):
         ha = {"Authorization": "Bearer haTest"}
