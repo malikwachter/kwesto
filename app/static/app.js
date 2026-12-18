@@ -322,7 +322,7 @@ let doneOpen = false;         // the folded done quests stay open while you work
 function loadPrefs() {
   let saved = {};
   try { saved = JSON.parse(localStorage.getItem(PREFS_STORAGE)) || {}; } catch { /* blocked or broken: defaults */ }
-  return { start: "quests", font: "normal", calm: false, vibrate: true, rail: false, done: "fold", confirm_delete: true, weight: 2, milestones: 1, sort: "weight", theme: "glut", bars: "standard", css: true, date: "auto", clock: "24", remind_battle: true, remind_result: true, remind_evening: true, remind_hour: 21, remind_daily: true, remind_due: true, remind_week_goal: true, remind_hp: true, remind_overdue: true, remind_morning: false, remind_morning_hour: 8, remind_review: false, remind_sticky: false, ...saved };
+  return { start: "quests", font: "normal", calm: false, vibrate: true, rail: false, done: "fold", confirm_delete: true, weight: 2, milestones: 1, sort: "weight", theme: "glut", bars: "standard", css: true, date: "auto", clock: "24", remind_battle: true, remind_result: true, remind_evening: true, remind_hour: 21, remind_daily: true, remind_due: true, remind_week_goal: true, remind_hp: true, remind_overdue: true, remind_morning: false, remind_morning_hour: 8, remind_review: false, remind_sticky: false, remind_promote: false, ...saved };
 }
 
 function cachePrefs() {
@@ -1303,7 +1303,8 @@ $("#legal-dialog").addEventListener("close", () => {
 // installed web app (manifest) and of the Android app, and the app's "share to Kwesto".
 // Behind the #, so a shared text never travels to the server or into its log.
 // "new" only fills in the quest form: the player still taps "Create" (nothing is made by itself).
-const JUMPS = ["new", "today", "battle"];
+// "close" asks "close the day?" (the app's "all done" celebration): nothing happens without a yes.
+const JUMPS = ["new", "today", "battle", "close"];
 // The Android app asks for this list: a server without it gets no shortcuts there.
 globalThis.kwestoJumps = JUMPS;
 let pendingJump = null;   // came before the login: done after the first draw()
@@ -1325,6 +1326,7 @@ async function jump(j) {
   drawQuests();
   openTab("quests");
   if (j.go === "battle") Battle.open();   // no battle waiting: it says so itself
+  if (j.go === "close" && !S.closed) await closeDay();   // closed already: the list shows it
   if (j.go === "new") {
     openQuestForm(null);
     // Cut like the server does (TITLE_MAX, NOTE_MAX in game.py). Set after openQuestForm(), so the
@@ -1334,6 +1336,14 @@ async function jump(j) {
   }
 }
 globalThis.addEventListener("hashchange", () => jump(readJump()));
+
+// The button below the quest list and the jump #go=close: ask, settle today, then the battle.
+async function closeDay() {
+  if (await ask(t("confirm.close_day"))) {
+    await run("/api/close-day");
+    Battle.open();
+  }
+}
 
 // Only for admins: both texts in Markdown, saved together.
 function drawLegal() {
@@ -1754,8 +1764,10 @@ const REMIND_GROUPS = {
   day: ["remind_evening", "remind_hour", "remind_daily", "remind_morning", "remind_morning_hour"],
   battle: ["remind_battle", "remind_result", "remind_hp"],
   deadlines: ["remind_due", "remind_overdue", "remind_week_goal"],
-  review: ["remind_review", "remind_sticky"],
+  review: ["remind_review", "remind_sticky", "remind_promote"],
 };
+// Shown only if the app says it can do it (kwestoApp.promote: Android 16's highlighted notifications).
+const REMIND_APP_ONLY = { remind_promote: "promote" };
 const REMIND_HOURS = { remind_hour: [18, 19, 20, 21, 22, 23], remind_morning_hour: [6, 7, 8, 9, 10, 11] };   // accounts.PREFS
 
 function drawReminders() {
@@ -1763,8 +1775,9 @@ function drawReminders() {
     ? `<label class="field-line">${t("settings." + key)} <select data-pref="${key}">${
       REMIND_HOURS[key].map((h) => option(h, fmtHour(h), h === prefs[key])).join("")}</select></label>`
     : `<label class="check-line"><input type="checkbox" data-pref="${key}" ${prefs[key] ? "checked" : ""}> ${t("settings." + key)}</label>`;
+  const shown = (key) => !REMIND_APP_ONLY[key] || APP?.[REMIND_APP_ONLY[key]] === true;
   const groups = Object.entries(REMIND_GROUPS).map(([name, keys]) =>
-    `<h3>${t("settings.remind_group_" + name)}</h3>${keys.map(line).join("")}`).join("");
+    `<h3>${t("settings.remind_group_" + name)}</h3>${keys.filter(shown).map(line).join("")}`).join("");
   return `
     <div class="card">
       <h2>${t("settings.reminders")}</h2>
@@ -2799,12 +2812,7 @@ document.addEventListener("click", async (e) => {
       if ((!prefs.confirm_delete || await ask(t(question))) && await run(`/api/quests/${editId}/delete`)) dialog.close();
       break;
     }
-    case "close-day":
-      if (await ask(t("confirm.close_day"))) {
-        await run("/api/close-day");
-        Battle.open();
-      }
-      break;
+    case "close-day": await closeDay(); break;
     case "battle": Battle.open(); break;
     case "select-item": selectedItem = Number(id); drawHero(); break;
     case "equip": await run(`/api/items/${id}/equip`); break;

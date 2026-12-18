@@ -74,6 +74,7 @@ PREFS = {
     "remind_morning_hour": game.REMIND_MORNING_HOURS,   # … at this hour (also HP low and overdue)
     "remind_review": (False, True),    # week review on the week's last day
     "remind_sticky": (False, True),    # quiet lasting notification with the quests open today
+    "remind_promote": (False, True),   # … highlighted in the status bar (Android 16, only if the app can)
 }
 # Settings an older version had: an old backup may still carry them, set_prefs drops them without a fuss.
 RETIRED_PREFS = {"remind_milestone"}   # milestones go with remind_due now
