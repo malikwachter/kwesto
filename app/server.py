@@ -324,7 +324,12 @@ def api_rhythm(db, uid, now, data, g):
 
 
 def api_check(db, uid, now, data, g):
-    return {"messages": game.check_quest(db, uid, now, int(g[0]))}
+    """Without data it toggles (the page). The app's notification sends {"done": true, "day": "…"}:
+    only ever checks off, and only on the notification's game day."""
+    done, day = data.get("done"), data.get("day")
+    if (done is not None and not isinstance(done, bool)) or (day is not None and not isinstance(day, str)):
+        raise game.GameError("error.invalid_input")
+    return {"messages": game.check_quest(db, uid, now, int(g[0]), done, day)}
 
 
 def api_tap(db, uid, now, data, g):

@@ -198,8 +198,14 @@ class TestServer(unittest.TestCase):
         self.assertLessEqual({"reminders", "last_auto_battle", "sticky"}, set(answer))
         self.assertIsNone(answer["sticky"])   # off at first, like the morning overview and the week review
         for entry in answer["reminders"]:
-            self.assertEqual(set(entry), {"kind", "day", "at", "in", "count", "titles", "info"})
+            self.assertEqual(set(entry), {"kind", "day", "at", "in", "until", "count", "titles", "ids", "info"})
             self.assertGreater(entry["in"], 0)
+        # The notification's "done" button: only a bool and a day string get through
+        quest = self.request("/api/quests", {"title": "Wash up", "kind": "todo"})
+        qid = json.loads(quest[1])["id"]
+        self.assertEqual(self.request(f"/api/quests/{qid}/check", {"done": "yes"})[0], 400)
+        self.assertEqual(self.request(f"/api/quests/{qid}/check", {"done": True, "day": "2000-01-01"})[0], 400)
+        self.assertEqual(self.request(f"/api/quests/{qid}/check", {"done": True})[0], 200)
         self.assertEqual(self.request("/api/settings", {"prefs": {"remind_hour": 3}})[0], 400)   # not an evening hour
         self.assertEqual(self.request("/api/settings", {"prefs": {"remind_morning_hour": 5}})[0], 400)   # too early
         kinds = ("battle", "result", "evening", "daily", "due", "week_goal", "hp", "overdue")
