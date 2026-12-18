@@ -2163,6 +2163,11 @@ let remindWish = null;
 questForm.remind_before.addEventListener("change", (e) => {
   remindWish = e.target.value === "" ? null : Number(e.target.value);
 });
+// The same for a project's number of milestones (see milestonesMax)
+let milestonesWish = 1;
+questForm.milestones.addEventListener("change", (e) => {
+  milestonesWish = Math.min(12, Math.max(1, Number(e.target.value) || 1));
+});
 const REMIND_STEP = 15;   // minutes, like game.REMIND_TIME_STEP
 const REMIND_BEFORE = [0, 1, 2, 4, 24, 48, 72, 168];   // hours, like game.REMIND_BEFORE_HOURS
 const option = (value, label, selected) => `<option value="${value}" ${selected ? "selected" : ""}>${esc(label)}</option>`;
@@ -2189,21 +2194,25 @@ function remindBeforeOptions(selected, max = 168) {
   return option("", t("remind.off"), chosen == null) + allowed.map((h) => option(h, label(h), h === chosen)).join("");
 }
 
-// A project's milestones must not overlap: its reminder comes less than its shortest section before
-// each check. Same reckoning as game.remind_before_max, only for the form (without pause days, which
-// move a check; the server shortens it there itself). A changed deadline counts from today.
+// The form mirrors two limits of the server, so it only offers what fits (the server checks again):
+// - at most one milestone a day (game.milestones_max)
+// - a project's reminder comes less than its shortest section before each check, so they never
+//   overlap (game.remind_before_max; without pause days, which move a check: the server shortens it there).
+// The days count from the plan's start; a project that gets its first deadline starts today.
+const planStartOf = (q) => q && q.due ? q.plan_start || q.created_day : S.today;
+const milestonesMax = (q, due) => due ? Math.min(12, Math.max(1, daysBetween(planStartOf(q), due))) : 12;
+
 function remindBeforeMax(q, due, n) {
   if (!due) return 168;
-  const start = q && q.due === due ? q.plan_start || q.created_day : S.today;
-  const total = Math.max(0, daysBetween(start, due));
+  const total = Math.max(0, daysBetween(planStartOf(q), due));
   const days = [0];
   for (let k = 1; k <= n; k++) {
     const day = Math.floor(total * k / n);
     if ((day > 0 || k === n) && day !== days.at(-1)) days.push(day);   // checks on one day merge
   }
   const gaps = days.slice(1).map((d, i) => d - days[i]);
-  const shortest = gaps.length ? Math.min(...gaps) : 0;
-  return shortest < 1 ? 168 : Math.max(...REMIND_BEFORE.filter((h) => h < shortest * 24));
+  const shortest = Math.max(1, gaps.length ? Math.min(...gaps) : 1);   // a deadline today: one day
+  return Math.max(...REMIND_BEFORE.filter((h) => h < shortest * 24));
 }
 
 function openQuestForm(q, habit = null, project = null, work = null) {
@@ -2288,6 +2297,7 @@ function openQuestForm(q, habit = null, project = null, work = null) {
   f.remind_on.checked = !!own?.remind_on;
   f.remind_time.innerHTML = remindTimeOptions(own?.remind_time);
   remindWish = own?.remind_before ?? null;   // filled into its list by updateForm, which knows the limit
+  milestonesWish = Number(f.milestones.value) || 1;
   formItems = q ? q.checklist.map(({ id, text }) => ({ id, text })) : [];
   $("#checklist-new").value = "";
   clearCourse();
@@ -2315,6 +2325,7 @@ function startCopy(q, values = null) {
     setFields(f, values.fields);
     formItems = values.items;
     remindWish = f.remind_before.value === "" ? null : Number(f.remind_before.value);
+    milestonesWish = Number(f.milestones.value) || 1;
   }
   const moving = !$("#move-field").hidden;   // read before hiding it: the project chosen in the form
   taskOf = q.kind === "todo" ? (moving ? Number(f.move.value) || null : q.project_id) : null;
@@ -2346,7 +2357,12 @@ function updateForm() {
   // How early to remind: only with a date to count from, for a project shorter than its sections.
   // A daily notifies only with a time of its own.
   $("#remind-before-field").hidden = $("#due-field").hidden || !f.due.value;
-  const max = project ? remindBeforeMax(S.quests.find((q) => q.id === editId), f.due.value, Number(f.milestones.value) || 1) : 168;
+  const edited = S.quests.find((q) => q.id === editId);
+  if (project) {   // fewer milestones while the deadline is close, the wished number again when it moves away
+    f.milestones.max = milestonesMax(edited, f.due.value);
+    f.milestones.value = String(Math.min(milestonesWish, Number(f.milestones.max)));
+  }
+  const max = project ? remindBeforeMax(edited, f.due.value, Number(f.milestones.value)) : 168;
   f.remind_before.innerHTML = remindBeforeOptions(remindWish, max);
   f.remind_on.disabled = !f.remind_time.value;
   $("#deadline-hint").hidden = !(project && editId);   // only when there is a deadline to move

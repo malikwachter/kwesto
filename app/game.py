@@ -631,7 +631,7 @@ def add_quest(db, uid, now, title, kind, weight=2, rhythm_expr="* * *", due=None
         " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         (uid, title, kind, weight, rhythm_expr, start, due or None, today, source, int(bad), habit_id, pending,
          project["id"] if project else work_id, (due or None) if kind == "project" else None,
-         clean_milestones(milestones) if kind == "project" else 1, note,
+         min(clean_milestones(milestones), milestones_max(today, due)) if kind == "project" else 1, note,
          remind["remind_time"], remind["remind_on"], remind["remind_before"]))
     set_checklist(db, cur.lastrowid, checklist)
     db.commit()
@@ -651,6 +651,20 @@ def clean_week_goal(goal, bad=False):
 def clean_milestones(n):
     """A project's number of checks until the deadline: 1 (only the deadline) to PROJECT_MILESTONES_MAX."""
     return 1 if n in (None, "") else clean_int(n, 1, PROJECT_MILESTONES_MAX, "error.bad_milestones")
+
+
+def milestones_max(start, due):
+    """At most one check a day: more milestones than days from the plan's start to the deadline
+    would put two checks on one day (and its reminders hours apart). Without a deadline: the plain limit."""
+    if not due:
+        return PROJECT_MILESTONES_MAX
+    return max(1, min(PROJECT_MILESTONES_MAX, days_until(start, due)))
+
+
+def milestones_of(p):
+    """The milestones a project really has: what was chosen, but never more than fit (milestones_max).
+    Older projects may hold more, they count with this too (until 2026-12 checks on one day merged)."""
+    return min(p["milestones"], milestones_max(plan_start(p), p["due"]))
 
 
 def plan_parent(db, uid, today, habit_id):
@@ -1142,11 +1156,12 @@ def plan_start(p):
 def check_days(db, p):
     """The project's checks as (first day of the section, check day, k, N): the time from plan_start to
     the deadline in N equal parts, at part k k/N of the tasks must be done. The last check is the
-    deadline itself. A check on a pause day moves to the next game day; checks on the same day
-    (short deadline, many milestones) merge, the higher share counts."""
+    deadline itself. N is never more than the days (milestones_of), so each check has a day of its own;
+    only a check on a pause day, moved to the next game day, may meet the next one: they merge, the
+    higher share counts."""
     if not p["due"]:
         return []
-    start, n = plan_start(p), p["milestones"]
+    start, n = plan_start(p), milestones_of(p)
     total = max(0, days_until(start, p["due"]))
     checks = {}
     for k in range(1, n + 1):
@@ -1164,11 +1179,12 @@ def remind_before_max(db, p):
     """The longest REMIND_BEFORE_HOURS a project may remind before each check: shorter than the shortest
     section, so a milestone's reminder never comes before the check before it (they would overlap).
     Counted from the plan's start, a week at most. Worked out each time, so fewer days or more milestones
-    later simply shorten it; a to-do has no sections and keeps the whole list."""
-    days = [plan_start(p)] + [day for _, day, _, _ in check_days(db, p)]
-    shortest = min((days_until(a, b) for a, b in zip(days, days[1:])), default=0)
-    if p["kind"] != "project" or shortest < 1:
+    later simply shorten it; a to-do has no sections and keeps the whole list. A deadline on the plan's
+    first day counts as one day: earlier than its morning there is nothing to remind of."""
+    if p["kind"] != "project" or not p["due"]:
         return REMIND_BEFORE_HOURS[-1]
+    days = [plan_start(p)] + [day for _, day, _, _ in check_days(db, p)]
+    shortest = max(1, min((days_until(a, b) for a, b in zip(days, days[1:])), default=1))
     return max(h for h in REMIND_BEFORE_HOURS if h < shortest * 24)
 
 
@@ -1270,7 +1286,7 @@ def use_hourglass(db, uid, now, p, due, milestones, today):
     HOURGLASS_DAYS: not with fewer milestones or without a deadline (that would be a cheaper way to
     extend), not on a check day (it would make tonight's attacks vanish) and not after the
     deadline (it would stop the daily attacks)."""
-    if not (p["due"] and due and due > p["due"] and milestones >= p["milestones"]):
+    if not (p["due"] and due and due > p["due"] and milestones >= milestones_of(p)):
         raise GameError("error.hourglass_later")
     if days_until(p["due"], due) > HOURGLASS_DAYS:
         raise GameError("error.hourglass_too_far", days=HOURGLASS_DAYS)
@@ -1289,11 +1305,16 @@ def set_deadline(db, uid, now, p, due, milestones=None, hourglass=False):
     Later, none or fewer milestones costs a delay penalty, the more the closer the next check was
     (a milestone or the deadline: pushing the deadline far away moves the milestones too);
     in its last days also one attack tonight (otherwise extending would be free once the bonus is gone).
-    With an hourglass a short move later is free (see use_hourglass)."""
-    milestones = p["milestones"] if milestones is None else clean_milestones(milestones)
-    if due == p["due"] and milestones == p["milestones"]:
-        return
+    With an hourglass a short move later is free (see use_hourglass).
+    More milestones than days don't fit (milestones_max): they are lowered without a fuss. Lowered because
+    the deadline came closer is free, it is no choice; only choosing fewer than would fit costs."""
     today = today_of(db, uid, now).isoformat()
+    old = milestones_of(p)
+    wanted = old if milestones is None else clean_milestones(milestones)
+    fit = milestones_max(today if due and not p["due"] else plan_start(p), due)
+    milestones = min(wanted, fit)
+    if due == p["due"] and milestones == old:
+        return
     if p["done_day"]:
         raise GameError("error.project_done")
     if due:
@@ -1303,7 +1324,7 @@ def set_deadline(db, uid, now, p, due, milestones=None, hourglass=False):
     late, extended, first, start = p["late"], p["extended_day"], p["first_due"], p["plan_start"]
     if hourglass:
         use_hourglass(db, uid, now, p, due, milestones, today)
-    elif p["due"] and (not due or due > p["due"] or milestones < p["milestones"]):
+    elif p["due"] and (not due or due > p["due"] or milestones < min(old, fit)):
         check = next_check(db, p, today)
         left = days_until(today, check[1] if check else p["due"])
         late = min(100, late + extension_penalty(left))
@@ -2177,6 +2198,7 @@ def visible_quests(db, uid, today):
             d["raid"] = raid_hp(tasks)
             d["has_work"] = any(is_work(r) for r in rows if r["project_id"] == q["id"])
             d["deadline"] = deadline_day(db, uid, q["due"]) if q["due"] else None   # moved past pause days
+            d["milestones"] = milestones_of(q)   # an older project may hold more than fit
             d["factor"] = round(deadline_factor(q, today), 2)   # early boost and delay penalty, as of today
             d["crit"] = crit_factor(db, q) if q["done_day"] else None
             check = next_check(db, q, today) if not q["done_day"] else None
