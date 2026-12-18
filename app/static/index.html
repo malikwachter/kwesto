@@ -240,10 +240,10 @@
           <p class="muted" data-i18n-html="new.cron_help"></p>
         </div>
         <p class="muted" id="rhythm-preview"></p>
-        <!-- The Android app's reminder at a time of day (game.clean_reminder). The times are filled in by app.js,
-             from the day change on: a time before it belongs to the night of the same game day. -->
-        <label class="field-line" id="remind-time-field"><span><input type="checkbox" name="remind_on">
-          <span data-i18n="new.remind_on"></span></span> <select name="remind_time"></select></label>
+        <!-- A daily's own time of day, and on top of it a notification from the Android app (game.clean_reminder).
+             The times are filled in by app.js, from the day change on: a time before it is the same game day's night. -->
+        <label class="field-line"><span data-i18n="new.remind_time"></span> <select name="remind_time"></select></label>
+        <label class="check-line"><input type="checkbox" name="remind_on"> <span data-i18n="new.remind_on"></span></label>
         <div id="start-fields">
         <h3 data-i18n="new.starts"></h3>
         <div class="choice" id="start-choice">

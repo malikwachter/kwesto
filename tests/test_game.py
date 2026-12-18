@@ -2509,6 +2509,21 @@ class TestReminders(Basics):
                          [("2026-12-09", "2026-12-08T21:00:00", 1, ["Move"])])
         self.assertEqual(self.found("milestone", remind_due=False), [])
 
+    def test_project_reminds_less_early_than_its_shortest_section(self):
+        def limit(milestones, due="2026-12-13"):   # from Monday the 7th: 6 days
+            pid = game.add_quest(self.db, UID, self.now, "P", "project", 2, due=due, milestones=milestones)
+            return game.remind_before_max(self.db, self.db.execute("SELECT * FROM quests WHERE id = ?", (pid,)).fetchone())
+        # one section of 6 days: 3 days at most; three of 2 days: 1 day; six of 1 day: 4 hours
+        self.assertEqual([limit(1), limit(3), limit(6)], [72, 24, 4])
+        self.assertEqual(limit(1, due="2026-12-21"), 168)   # two weeks: a week at most
+        # A week was picked, but the sections are 2 days: it reminds 1 day early, never before the check before
+        pid = game.add_quest(self.db, UID, self.now, "Move", "project", 2, due="2026-12-13", milestones=3,
+                             reminder={"remind_before": 168})
+        for i in range(3):   # a third of them is due Wednesday
+            game.add_quest(self.db, UID, self.now, f"Task {i}", "todo", 2, project_id=pid)
+        self.later(days=1)
+        self.assertEqual([(e["day"], e["at"]) for e in self.found("milestone")], [("2026-12-09", "2026-12-08T21:00:00")])
+
     def test_overdue_project_after_quiet_days(self):
         pid = game.add_quest(self.db, UID, self.now, "Move", "project", 2, due=TOMORROW)
         for i in range(2):
