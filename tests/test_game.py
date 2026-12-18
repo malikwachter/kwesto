@@ -2623,3 +2623,79 @@ class TestReminders(Basics):
         self.assertIn(last["result"], ("victory", "death", "normal"))
         self.assertIsNone(self.answer(remind_result=False, remind_sticky=False)["last_auto_battle"])
         self.assertIsNone(self.answer(remind_sticky=False)["sticky"])
+
+    def sticky_rows(self):
+        return [(e["title"], e["group"]) for e in self.answer()["sticky"]["items"]]
+
+    def test_right_now_groups(self):
+        """Monday 8:00: one group each, in the order of rank. The time counts without "notify" too."""
+        pills = game.add_quest(self.db, UID, self.now, "Pills", "daily", 2, reminder={"remind_time": "07:00"})
+        game.add_quest(self.db, UID, self.now, "Walk", "daily", 2, reminder={"remind_time": "09:30", "remind_on": True})
+        late = game.add_quest(self.db, UID, self.now, "Late", "daily", 2, reminder={"remind_time": "21:15"})
+        game.add_quest(self.db, UID, self.now, "Stretch", "daily", 1)
+        game.add_quest(self.db, UID, self.now, "Water", "daily", 3)
+        game.add_quest(self.db, UID, self.now, "Tax", "todo", 2, due="2026-12-07")
+        game.add_quest(self.db, UID, self.now, "Someday", "todo", 2)   # no deadline: never pressing
+        game.add_quest(self.db, UID, self.now, "Read", "habit", 2)      # never due
+        sticky = self.answer()["sticky"]
+        self.assertEqual(self.sticky_rows(), [("Pills", "overdue"), ("Walk", "time"), ("Tax", "due"),
+                                              ("Water", "anytime"), ("Stretch", "anytime")])   # free places: both
+        first = sticky["items"][0]
+        self.assertEqual((first["in"], first["check"], first["reason"]), (-3600, pills, "time"))   # "since 7:00"
+        self.assertEqual((sticky["count"], sticky["more"]), (6, 1))   # Late comes later: only counted …
+        self.assertEqual((sticky["next"]["id"], sticky["next"]["in"]), (late, 13 * 3600 + 15 * 60))   # … and named
+        self.assertIsNone(sticky["done"])
+
+    def test_right_now_common_pot(self):
+        """Places a group leaves free go to the others by rank: never more than STICKY_MAX."""
+        for i in range(12):
+            game.add_quest(self.db, UID, self.now, f"Daily {i}", "daily", 2)
+        for i in range(3):
+            game.add_quest(self.db, UID, self.now, f"Todo {i}", "todo", 2, due="2026-12-07")
+        sticky = self.answer()["sticky"]
+        groups = [g for _, g in self.sticky_rows()]
+        self.assertEqual((groups.count("due"), groups.count("anytime")), (3, 6))   # 2 + 1, then the pot: 1 + 5
+        self.assertEqual((len(groups), sticky["more"]), (game.STICKY_MAX, 15 - game.STICKY_MAX))
+
+    def test_right_now_overdue_and_milestone(self):
+        old = game.add_quest(self.db, UID, self.now, "Old", "todo", 2, due="2026-12-07")
+        game.add_quest(self.db, UID, self.now, "Pills", "daily", 2, reminder={"remind_time": "07:00"})
+        pid = game.add_quest(self.db, UID, self.now, "Move", "project", 2, due="2026-12-13", milestones=3)
+        for i in range(3):   # a third of the tasks is due Wednesday: the project presses then
+            game.add_quest(self.db, UID, self.now, f"Task {i}", "todo", 2, project_id=pid)
+        self.later(days=2)   # Wednesday 8:00
+        items = self.answer()["sticky"]["items"]
+        self.assertEqual([(e["title"], e["group"], e["days"]) for e in items],
+                         [("Pills", "overdue", None), ("Old", "overdue", 2), ("Move", "due", None)])
+        self.assertEqual([(e["id"], e["reason"], e["check"]) for e in items[1:]],
+                         [(old, "deadline", old), (pid, "milestone", None)])   # a project is done by its tasks
+        self.assertEqual(self.answer()["sticky"]["count"], 3)   # the project's tasks are not listed of their own
+
+    def test_right_now_all_done(self):
+        sports = game.add_quest(self.db, UID, self.now, "Sports", "daily", 2)
+        note = game.add_quest(self.db, UID, self.now, "Note", "todo", 2)
+        read = game.add_quest(self.db, UID, self.now, "Read", "habit", 1)
+        for q in (sports, note):
+            game.check_quest(self.db, UID, self.now, q)
+        for _ in range(2):
+            game.tap_habit(self.db, UID, self.now, read)
+        two, one = game.pay(self.db, UID, "2026-12-07", 2), game.pay(self.db, UID, "2026-12-07", 1)
+        sticky = self.answer()["sticky"]
+        self.assertEqual((sticky["count"], sticky["items"], sticky["battle"]), (0, [], None))
+        self.assertEqual(sticky["done"], {"quests": 2, "of": 2, "xp": 2 * two[0] + 2 * one[0],
+                                          "gold": 2 * two[1] + 2 * one[1], "taps": 2, "streak": 1,
+                                          "perfect": True, "boss": None, "closed": False})
+        game.close_day(self.db, UID, self.now)   # now the battle waits until Tuesday 12:00
+        sticky = self.answer()["sticky"]
+        self.assertEqual((sticky["done"]["closed"], sticky["done"]["streak"]), (True, 1))
+        self.assertEqual(sticky["battle"], {"day": "2026-12-07", "until": 28 * 3600})
+
+    def test_right_now_closed_with_quests_left_and_pause(self):
+        game.add_quest(self.db, UID, self.now, "Sports", "daily", 2)
+        game.close_day(self.db, UID, self.now)
+        done = self.answer()["sticky"]["done"]
+        self.assertEqual((done["quests"], done["of"], done["perfect"], done["closed"]), (0, 1, False, True))
+        game.set_pause(self.db, UID, self.now, TOMORROW)
+        self.later(days=1)   # a pause day: nothing to do, nothing to celebrate
+        sticky = self.answer()["sticky"]
+        self.assertEqual((sticky["items"], sticky["done"]), ([], None))
