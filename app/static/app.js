@@ -513,7 +513,7 @@ function raidBoss(p) {
   const state = hp_max && !hp ? "defeated" : hp < (raidSeen[p.id] ?? hp) ? "hit" : "";
   raidSeen[p.id] = hp;
   // A project without tasks shows a full boss: nothing is won yet
-  return `<div class="raid ${state}">${sprite("raid_fort", 4)}
+  return `<div class="raid ${state}">${sprite("raid_fort", 4, state === "defeated" ? "dim" : "")}
     ${hp_max ? bar(hp, hp_max, "raid", `HP ${hp}/${hp_max}`) : bar(1, 1, "raid")}</div>`;
 }
 
@@ -961,7 +961,7 @@ function drawHero() {
 function itemSlot(i) {
   const broken = i.info.type === "armor" && i.durability === 0;
   return `<div class="slot ${i.info.rarity} ${i.equipped ? "equipped" : ""} ${broken ? "broken" : ""}" data-action="select-item" data-id="${i.id}">
-    ${sprite(i.info.image, 4)}<span>${esc(itemName(i.item))}</span>
+    ${sprite(i.info.image, 4, broken ? "dim" : "")}<span>${esc(itemName(i.item))}</span>
     ${i.info.type === "armor" ? `<div class="durability ${i.durability < 30 ? "low" : ""}"><i style="width:${i.durability}%"></i></div>` : ""}
   </div>`;
 }
