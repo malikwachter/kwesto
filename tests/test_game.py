@@ -2470,9 +2470,11 @@ class TestReminders(Basics):
         game.close_day(self.db, UID, self.now)   # fought early: the open battle keeps its deadline, no twin
         self.assertEqual(self.times("battle"), [("battle", "2026-12-08T10:00:00", 1)])
 
-    def test_only_future_times(self):
+    def test_future_times_and_the_last_minutes(self):
         game.add_quest(self.db, UID, self.now, "Sports", "daily", 2)
-        self.later(hours=14)   # 22:00: the evening is over
+        self.later(hours=13, minutes=10)   # 21:10: still there, so the app's late alarm can check it
+        self.assertEqual([(e["kind"], e["in"]) for e in self.found("evening")], [("evening", -600)])
+        self.later(minutes=game.REMIND_LATE_MINUTES - 10)   # 21:15: too long ago
         self.assertEqual(self.times("evening"), [])
 
     def test_pause_day_has_no_evening_and_no_battle(self):
@@ -2569,9 +2571,10 @@ class TestReminders(Basics):
         game.add_quest(self.db, UID, self.now, "Tax", "todo", 2, due=TOMORROW)
         self.assertEqual(self.found("hp"), [])
         game.set_player(self.db, UID, hp=20)
+        self.later(minutes=game.REMIND_LATE_MINUTES + 1)   # today's 8:00 is over: only tomorrow's
         self.assertEqual([(e["at"], e["info"]) for e in self.found("hp")],
                          [("2026-12-08T08:00:00", {"hp": 20, "hp_max": game.HP_MAX})])
-        morning = self.found("morning")   # today's 8:00 is now: only tomorrow's
+        morning = self.found("morning")
         self.assertEqual([(e["at"], e["count"], e["info"]) for e in morning],
                          [("2026-12-08T08:00:00", 2, {"deadlines": 1, "battle": True})])
         self.assertEqual(self.times("morning", remind_morning_hour=10)[0][1], "2026-12-07T10:00:00")
