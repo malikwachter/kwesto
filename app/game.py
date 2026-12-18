@@ -78,6 +78,9 @@ REMIND_BATTLE_BEFORE = 2        # "battle waiting": 2 hours before its deadline 
 REMIND_DAY_HOUR = 9             # milestone tomorrow and deadline soon: at 9:00, so there is still a whole day to act
 REMIND_DUE_DAYS = 3             # a to-do's or project's deadline: 3 days before it
 REMIND_EVENING_HOURS = (21, 18, 19, 20, 22, 23)   # "close the day?": the account picks the hour, the first is the default
+REMIND_TIME_STEP = 15           # a daily's reminder time: in steps of 15 minutes (the phone is a few minutes off anyway)
+REMIND_BEFORE_HOURS = (0, 1, 2, 4, 24, 48, 72, 168)   # a to-do's or project's reminder: hours before the evening hour
+#                                 of its due day (0 = at that hour, 24 = the evening before, 168 = a week before)
 LEADERBOARD_RATE_DAYS = 30      # leaderboard: completion rate over the last 30 days
 REVIEW_PERIODS = {"week": 7, "month": 30, "half_year": 182, "year": 365}   # statistics: look-backs in days
 STATS_WEEKS = 52                # statistics: one bar per week for the last 52 weeks
@@ -525,15 +528,53 @@ def clean_rhythm(rhythm_expr, first):
     return rhythm_expr
 
 
+def clean_remind_time(value):
+    """A daily's reminder time, "HH:MM" on the account's clock in steps of REMIND_TIME_STEP. Empty = None."""
+    if value in (None, ""):
+        return None
+    if not isinstance(value, str) or len(value) != 5 or value[2] != ":" or not (value[:2] + value[3:]).isdigit():
+        raise GameError("error.bad_remind_time")
+    hour, minute = int(value[:2]), int(value[3:])
+    if hour > 23 or minute > 59 or minute % REMIND_TIME_STEP:
+        raise GameError("error.bad_remind_time")
+    return value
+
+
+def clean_remind_before(value):
+    """How many hours before the evening hour of its due day a to-do or project reminds: one of
+    REMIND_BEFORE_HOURS. Empty = None (no reminder). One number in hours: a day is simply 24."""
+    if value in (None, ""):
+        return None
+    if isinstance(value, bool) or value not in REMIND_BEFORE_HOURS:
+        raise GameError("error.bad_remind_before")
+    return value
+
+
+REMIND_COLUMNS = ("remind_time", "remind_on", "remind_before")   # a quest's own reminder settings (see clean_reminder)
+
+
+def clean_reminder(kind, project_id, wanted):
+    """The reminder columns a quest of this kind may have, from `wanted` (keys remind_time, remind_on,
+    remind_before; a missing key is off). Reminders change nothing in the game, so they need no waiting
+    like the weight: only the Android app reads them. A daily rings at a time (remind_on is the switch,
+    the time stays when it is off), a to-do or project before its due day. A project's task has no due
+    day of its own (the project reminds for its milestones), a habit is tapped whenever: neither has one."""
+    at = clean_remind_time(wanted.get("remind_time")) if kind == "daily" else None
+    before = clean_remind_before(wanted.get("remind_before")) if kind in ("todo", "project") and not project_id else None
+    return {"remind_time": at, "remind_on": int(bool(wanted.get("remind_on")) and at is not None),
+            "remind_before": before}
+
+
 def add_quest(db, uid, now, title, kind, weight=2, rhythm_expr="* * *", due=None, source="app", start=None,
               checklist=None, bad=False, habit_id=None, week_goal=None, project_id=None, milestones=None,
-              work_of=None, note=None):
+              work_of=None, note=None, reminder=None):
     """Creates a quest. Every quest can carry a `note` (see clean_note), even a habit's plan. Dailies get a rhythm (see rhythm.py) and a date from which
     they count and cause damage when missed. Habits are good or bad (`bad`) and are tapped, not checked.
     With `habit_id` the daily becomes the firm plan of that habit (see plan_parent).
     With `work_of` it becomes the "keep working on" daily of that project (see work_parent).
     A good habit can get a `week_goal`; it starts with the next week (see clean_week_goal).
-    A project holds to-dos (`project_id` on the to-do) and has an optional deadline (`due`)."""
+    A project holds to-dos (`project_id` on the to-do) and has an optional deadline (`due`).
+    `reminder` is a dict with the reminder columns (see clean_reminder), None = no reminder."""
     today = today_of(db, uid, now).isoformat()
     work_id = None
     if habit_id is not None:
@@ -578,12 +619,15 @@ def add_quest(db, uid, now, title, kind, weight=2, rhythm_expr="* * *", due=None
     # The goal waits in `pending` like an edit: a week that has already begun never gets a goal.
     # A bad habit's limit too: free taps for a week that has already begun would be a way out of attacks.
     pending = json.dumps({"week_goal": goal, "week_from": next_week_start(db, uid, today)}) if goal else None
+    remind = clean_reminder(kind, project_id, reminder or {})
     cur = db.execute(
         "INSERT INTO quests (user_id, title, kind, weight, rhythm, start_day, due, created_day, source, bad, habit_id,"
-        " pending, project_id, first_due, milestones, note) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        " pending, project_id, first_due, milestones, note, remind_time, remind_on, remind_before)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         (uid, title, kind, weight, rhythm_expr, start, due or None, today, source, int(bad), habit_id, pending,
          project["id"] if project else work_id, (due or None) if kind == "project" else None,
-         clean_milestones(milestones) if kind == "project" else 1, note))
+         clean_milestones(milestones) if kind == "project" else 1, note,
+         remind["remind_time"], remind["remind_on"], remind["remind_before"]))
     set_checklist(db, cur.lastrowid, checklist)
     db.commit()
     return cur.lastrowid
@@ -877,7 +921,7 @@ def delete_quest(db, uid, now, quest_id):
 
 
 def edit_quest(db, uid, now, quest_id, title, weight, rhythm_expr=None, due=None, checklist=None, week_goal=None,
-               milestones=None, note=None, hourglass=False):
+               milestones=None, note=None, hourglass=False, reminder=None):
     """Changes a quest. The title changes right away (harmless: tonight's battle reads it anyway),
     and so does the note (it does nothing in the game). note=None keeps it, "" removes it.
     Weight, rhythm and due date only count from tomorrow on. The battle is set up from the
@@ -886,7 +930,9 @@ def edit_quest(db, uid, now, quest_id, title, weight, rhythm_expr=None, due=None
     They wait in `pending` until settle() reaches tomorrow. The kind (daily/to-do) stays,
     and so does a daily's streak. A habit's weekly goal (or a bad habit's limit) waits even longer, until
     the next week starts: lowering a goal or raising a limit on Saturday would take the sting out of the running week.
-    week_goal=None keeps the goal, 0 removes it from the next week on."""
+    week_goal=None keeps the goal, 0 removes it from the next week on.
+    Reminders change right away (they do nothing in the game): `reminder` holds only the keys to change,
+    a key left out keeps its value (an older app that knows nothing of them changes nothing)."""
     q = own_quest(db, uid, quest_id)
     if q["habit_id"] or is_work(q):   # title and weight come from the habit or project, only the rhythm is its own
         title, weight, checklist = q["title"], q["weight"], None
@@ -910,8 +956,11 @@ def edit_quest(db, uid, now, quest_id, title, weight, rhythm_expr=None, due=None
     if q["kind"] == "habit" and goal != q["week_goal"]:   # a goal (good) or a limit (bad), both from next week on
         changes |= {"week_goal": goal, "week_from": next_week_start(db, uid, today_of(db, uid, now).isoformat())}
     note = q["note"] if note is None else clean_note(note)
-    db.execute("UPDATE quests SET title = ?, pending = ?, note = ? WHERE id = ?",
-               (clean_title(title), json.dumps(changes) if changes else None, note, q["id"]))
+    remind = clean_reminder(q["kind"], q["project_id"] if q["kind"] == "todo" else None,
+                            {k: q[k] for k in REMIND_COLUMNS} | (reminder or {}))
+    db.execute("UPDATE quests SET title = ?, pending = ?, note = ?, remind_time = ?, remind_on = ?, remind_before = ?"
+               " WHERE id = ?", (clean_title(title), json.dumps(changes) if changes else None, note,
+                                 remind["remind_time"], remind["remind_on"], remind["remind_before"], q["id"]))
     if q["kind"] == "project":
         set_deadline(db, uid, now, q, due or None, milestones, hourglass)
     else:   # The checklist changes right away: it is only a help, the battle only looks at the quest itself.

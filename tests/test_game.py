@@ -870,6 +870,35 @@ class TestEditQuest(Basics):
             with self.assertRaises(game.GameError):
                 game.edit_quest(self.db, UID, self.now, q, "Taxes", 2, note=bad)
 
+    def test_reminder_settings_change_right_away_and_only_where_they_fit(self):
+        """A daily rings at a time (in 15 minute steps, the switch keeps the time), a to-do or project
+        some hours before its due day's evening. A task, a habit and an unknown value get none."""
+        d = game.add_quest(self.db, UID, self.now, "Pills", "daily", reminder={"remind_time": "08:15", "remind_on": True})
+        self.assertEqual((self.quest(d)["remind_time"], self.quest(d)["remind_on"]), ("08:15", 1))
+        game.edit_quest(self.db, UID, self.now, d, "Pills", 2, "* * *", reminder={"remind_on": False})
+        self.assertEqual((self.quest(d)["remind_time"], self.quest(d)["remind_on"]), ("08:15", 0))   # time kept
+        game.edit_quest(self.db, UID, self.now, d, "Pills", 2, "* * *")   # an older app: nothing changes
+        self.assertEqual(self.quest(d)["remind_time"], "08:15")
+        self.assertIsNone(self.quest(d)["pending"])   # no waiting for tomorrow: reminders do nothing in the game
+        game.edit_quest(self.db, UID, self.now, d, "Pills", 2, "* * *", reminder={"remind_on": True, "remind_time": ""})
+        self.assertEqual((self.quest(d)["remind_time"], self.quest(d)["remind_on"]), (None, 0))   # on without a time is off
+        t = game.add_quest(self.db, UID, self.now, "Taxes", "todo", due="2026-12-31", reminder={"remind_before": 24})
+        self.assertEqual(self.quest(t)["remind_before"], 24)
+        game.edit_quest(self.db, UID, self.now, t, "Taxes", 2, due="2026-12-31", reminder={"remind_before": None})
+        self.assertIsNone(self.quest(t)["remind_before"])
+        p = game.add_quest(self.db, UID, self.now, "Move", "project", reminder={"remind_before": 0, "remind_time": "09:00"})
+        task = game.add_quest(self.db, UID, self.now, "Boxes", "todo", project_id=p, reminder={"remind_before": 4})
+        habit = game.add_quest(self.db, UID, self.now, "Water", "habit", reminder={"remind_time": "09:00", "remind_on": 1})
+        self.assertEqual((self.quest(p)["remind_before"], self.quest(p)["remind_time"]), (0, None))
+        self.assertEqual([self.quest(q)["remind_before"] for q in (task, habit)], [None, None])
+        self.assertEqual(self.quest(habit)["remind_on"], 0)
+        for bad in [{"remind_time": "8:15"}, {"remind_time": "08:10"}, {"remind_time": "24:00"}, {"remind_time": 815}]:
+            with self.assertRaises(game.GameError):
+                game.edit_quest(self.db, UID, self.now, d, "Pills", 2, "* * *", reminder=bad)
+        for bad in [{"remind_before": 3}, {"remind_before": "24"}, {"remind_before": True}, {"remind_before": -1}]:
+            with self.assertRaises(game.GameError):
+                game.edit_quest(self.db, UID, self.now, t, "Taxes", 2, reminder=bad)
+
     def test_note_of_a_project_task_and_a_plan_is_its_own(self):
         p = game.add_quest(self.db, UID, self.now, "Move", "project", note="flat")
         t = game.add_quest(self.db, UID, self.now, "Boxes", "todo", project_id=p, note="ask Bea")

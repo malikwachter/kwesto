@@ -321,6 +321,7 @@ def write_tables(db, uid, tables):
                 check_levels(table, values)
             old_id = values.pop("id", None) if table in NEW_IDS else None
             if table == "quests":
+                check_reminders(values)
                 values["habit_id"] = values["project_id"] = None   # set below, when all quests have their new ids
                 check_rhythms(values)
             if table in QUEST_TABLES:
@@ -393,6 +394,25 @@ def check_rhythms(quest):
     pending = json.loads(quest.get("pending") or "{}")
     if isinstance(pending, dict) and "rhythm" in pending:
         rhythm.check(pending["rhythm"])
+
+
+def check_reminders(quest):
+    """A quest's reminder settings, cleaned like the app cleans them (game.clean_reminder). A value this
+    version does not offer (another step, another choice) turns that reminder off instead of refusing the
+    file: a reminder does nothing in the game. Files from before reminders have none of the keys: the
+    columns' defaults (off) count then."""
+    if not set(game.REMIND_COLUMNS) & quest.keys():
+        return
+    try:
+        quest.update(game.clean_reminder(quest.get("kind"), quest.get("project_id"), quest))
+    except game.GameError:   # one bad value: only that one goes, the other settings stay
+        wanted = {k: quest.get(k) for k in game.REMIND_COLUMNS}
+        for column, clean in (("remind_time", game.clean_remind_time), ("remind_before", game.clean_remind_before)):
+            try:
+                clean(wanted[column])
+            except game.GameError:
+                wanted[column] = None
+        quest.update(game.clean_reminder(quest.get("kind"), quest.get("project_id"), wanted))
 
 
 def fit(value, table, column):

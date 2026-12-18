@@ -302,8 +302,14 @@ def api_quest_new(db, uid, now, data, g, source="app"):
                             data.get("rhythm") or "* * *", data.get("due"), source, data.get("start"),
                             data.get("checklist"), bool(data.get("bad")), data.get("habit_id"),
                             data.get("week_goal"), data.get("project_id"), data.get("milestones"), data.get("work_of"),
-                            data.get("note"))
+                            data.get("note"), reminder_of(data))
     return {"id": new_id}
+
+
+def reminder_of(data):
+    """The reminder settings the request sends (remind_time, remind_on, remind_before). Only the keys
+    it really has: on an edit, a key left out keeps its value (see game.edit_quest)."""
+    return {k: data[k] for k in game.REMIND_COLUMNS if k in data}
 
 
 def api_rhythm(db, uid, now, data, g):
@@ -331,7 +337,7 @@ def api_edit(db, uid, now, data, g):
         game.check_move(db, uid, now, int(g[0]), data["project_id"])
     game.edit_quest(db, uid, now, int(g[0]), data.get("title"), data.get("weight", 2),
                     data.get("rhythm"), data.get("due"), data.get("checklist"), data.get("week_goal"),
-                    data.get("milestones"), data.get("note"), data.get("hourglass") is True)
+                    data.get("milestones"), data.get("note"), data.get("hourglass") is True, reminder_of(data))
     if "project_id" in data:   # only to-dos and tasks send it: moving into, between or out of projects
         new_id, messages = game.move_quest(db, uid, now, int(g[0]), data["project_id"])
         return {"id": new_id, "messages": messages}
