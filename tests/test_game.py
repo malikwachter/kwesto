@@ -2508,12 +2508,20 @@ class TestReminders(Basics):
         walk = game.add_quest(self.db, UID, self.now, "Walk", "daily", 2,
                               reminder={"remind_time": "21:15", "remind_on": True})
         daily = self.found("daily")[0]
-        self.assertEqual(daily["ids"], [walk])
+        self.assertEqual((daily["ids"], daily["check"]), ([walk], walk))
         self.assertEqual(daily["until"], 20 * 3600)   # until the day change, Tuesday 4:00
         self.assertEqual(self.found("evening")[0]["ids"], [])   # about many quests: no id
         battle, result = self.found("battle")[0], self.found("result")[0]
         self.assertEqual(battle["until"], 28 * 3600)   # the deadline, Tuesday 12:00
         self.assertEqual(result["until"], 44 * 3600)   # the day after the battle's day, until Wednesday 4:00
+
+    def test_only_one_quest_that_can_be_checked_gets_a_check(self):
+        tax = game.add_quest(self.db, UID, self.now, "Tax", "todo", 2, due=TOMORROW, reminder={"remind_before": 4})
+        game.add_quest(self.db, UID, self.now, "Move", "project", 2, due=TOMORROW, reminder={"remind_before": 2})
+        self.assertEqual({e["at"]: e["check"] for e in self.found("due")},
+                         {"2026-12-08T17:00:00": tax, "2026-12-08T19:00:00": None})   # a project: done by its tasks
+        game.add_quest(self.db, UID, self.now, "Letter", "todo", 2, due=TOMORROW, reminder={"remind_before": 4})
+        self.assertEqual([e["check"] for e in self.found("due") if e["count"] == 2], [None])   # two at once: open the app
 
     def test_notification_checks_off_only_on_its_day(self):
         walk = game.add_quest(self.db, UID, self.now, "Walk", "daily", 2)
