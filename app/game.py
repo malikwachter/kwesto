@@ -2818,9 +2818,11 @@ class Reminders:
         self.change = day_change_hour(db, uid)
         self.found = {}   # (kind, time) -> entry
 
-    def add(self, kind, day, at, count=1, quest=None, until=None, **info):
+    def add(self, kind, day, at, count=1, quest=None, until=None, checkable=False, **info):
         """One notification. The same kind at the same time adds up: five to-dos due together are one.
-        quest = the quest row it is about: its title and id go along, so the app can check it off.
+        quest = the quest row it is about: its title and id go along ("ids").
+        checkable = that quest can be checked off as it is (a daily, a to-do): then "check" is its id,
+        for the app's "done" button. Only for a notification about this one quest, else null.
         until = when it stops making sense (default: the end of game day `day`); the app offers
         "later" only before it. Both "in" and "until" are seconds from now."""
         if not self.settings.get(REMIND_SWITCH.get(kind, "remind_" + kind)):
@@ -2828,9 +2830,11 @@ class Reminders:
         if not self.now - timedelta(minutes=REMIND_LATE_MINUTES) < at <= self.now + timedelta(hours=REMIND_AHEAD_HOURS):
             return
         until = until or self.on(day_plus(day, 1), self.change)
+        first = (kind, at) not in self.found
         entry = self.found.setdefault((kind, at), {"kind": kind, "day": day, "at": at.isoformat(), "count": 0,
                                                    "in": self.seconds(at), "until": self.seconds(until),
-                                                   "titles": [], "ids": [], "info": {}})
+                                                   "titles": [], "ids": [], "check": None, "info": {}})
+        entry["check"] = quest["id"] if first and checkable and quest and count == 1 else None
         entry["count"] += count
         entry["until"] = max(entry["until"], self.seconds(until))
         entry["info"].update(info)
@@ -2888,7 +2892,7 @@ class Reminders:
                 if not scheduled_on(p, day) or (is_work(q) and work_ended(self.db, q, day)) \
                         or (day == self.today and q["done"]):
                     continue
-                self.add("daily", day, self.clock(day, q["remind_time"]), 1, q)
+                self.add("daily", day, self.clock(day, q["remind_time"]), 1, q, checkable=True)
 
     def deadlines(self):
         """A to-do's or project's own reminder, remind_before hours before the evening hour of its
@@ -2900,7 +2904,8 @@ class Reminders:
             if q["due"]:
                 due = deadline_day(self.db, self.uid, q["due"])   # no battle on a pause day: it moves on
                 if due > self.today or due in self.running:
-                    self.add("due", due, self.on(due, self.evening) - before, 1, q)
+                    # a project is done by its tasks, only a to-do can be checked off right here
+                    self.add("due", due, self.on(due, self.evening) - before, 1, q, checkable=q["kind"] == "todo")
             if q["kind"] != "project":
                 continue
             for since, day, k, n in check_days(self.db, q):

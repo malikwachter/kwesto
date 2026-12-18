@@ -198,7 +198,7 @@ class TestServer(unittest.TestCase):
         self.assertLessEqual({"reminders", "last_auto_battle", "sticky"}, set(answer))
         self.assertIsNone(answer["sticky"])   # off at first, like the morning overview and the week review
         for entry in answer["reminders"]:
-            self.assertEqual(set(entry), {"kind", "day", "at", "in", "until", "count", "titles", "ids", "info"})
+            self.assertEqual(set(entry), {"kind", "day", "at", "in", "until", "count", "titles", "ids", "check", "info"})
             self.assertGreater(entry["in"], 0)
         # The notification's "done" button: only a bool and a day string get through
         quest = self.request("/api/quests", {"title": "Wash up", "kind": "todo"})
