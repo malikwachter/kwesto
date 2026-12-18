@@ -2597,6 +2597,8 @@ class TestReminders(Basics):
         self.assertEqual(self.found("review", remind_review=False), [])
 
     def test_hp_low_and_morning_overview(self):
+        # Nothing waits today (no quest, no battle open): no overview. Tomorrow's battle of today does.
+        self.assertEqual([e["at"] for e in self.found("morning")], ["2026-12-08T08:00:00"])
         game.add_quest(self.db, UID, self.now, "Sports", "daily", 2)
         game.add_quest(self.db, UID, self.now, "Tax", "todo", 2, due=TOMORROW)
         self.assertEqual(self.found("hp"), [])
@@ -2611,7 +2613,9 @@ class TestReminders(Basics):
 
     def test_auto_battle_result_and_lasting_count(self):
         game.add_quest(self.db, UID, self.now, "Sports", "daily", 2)
-        self.assertEqual(self.answer()["sticky"], {"count": 1})
+        sticky = self.answer()["sticky"]
+        self.assertEqual(sticky["count"], 1)
+        self.assertEqual(sticky["until"], 20 * 3600)   # Monday 8:00 until the day change Tuesday 4:00
         self.assertIsNone(self.answer()["last_auto_battle"])
         self.later(days=1, hours=5)   # Tuesday 13:00: Monday's battle ran on its own
         last = self.answer()["last_auto_battle"]

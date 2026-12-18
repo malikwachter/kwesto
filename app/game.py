@@ -2971,6 +2971,8 @@ class Reminders:
             dailies = [q for q in self.quests if q["kind"] == "daily" and scheduled_on(q, day)
                        and not (day == self.today and q["done"])]
             battle = bool(b and b["deadline"] > at.isoformat()) or (day == self.tomorrow and self.today in self.running)
+            if not (due or dailies or battle):
+                continue   # nothing waits today: an empty overview would only be noise
             self.add("morning", day, at, len(due) + len(dailies),
                      deadlines=sum(1 for q in due if due_of(q) == day), battle=battle)
 
@@ -3002,9 +3004,11 @@ def reminders(db, uid, now, settings):
     r.week()
     r.morning_kinds()
     sticky = len(open_today(r.quests, r.today)) if r.today in r.running else 0
+    # "until" = seconds to the day change: the count is a new day's then, so the app asks again.
+    until = r.seconds(r.on(day_plus(r.today, 1), r.change))
     return {"reminders": sorted(r.found.values(), key=lambda e: (e["in"], e["kind"])),
             "last_auto_battle": r.last_auto_battle() if settings.get("remind_result") else None,
-            "sticky": {"count": sticky} if settings.get("remind_sticky") else None}
+            "sticky": {"count": sticky, "until": until} if settings.get("remind_sticky") else None}
 
 
 def ha_status(db, uid, now):
