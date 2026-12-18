@@ -16,6 +16,8 @@ function applyLook(p) {
   let theme = THEMES.includes(p.theme) ? p.theme : "glut";
   if (theme === "auto") theme = deviceLight.matches ? "light" : "glut";   // dark side: the default, Glut
   root.dataset.theme = theme;
+  // The Handheld housing is for the desktop page only: inside the Android app the screen is all there is.
+  root.classList.toggle("in-app", !!globalThis.kwestoApp);
   // The phone's status bar takes the page's background color.
   document.querySelector('meta[name="theme-color"]').content = getComputedStyle(root).getPropertyValue("--night").trim();
 }
