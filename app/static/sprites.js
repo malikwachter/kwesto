@@ -170,7 +170,8 @@ function luminance(hex) {
 // A scheme can allow only four tones for all pictures (--px-tones in style.css, darkest first),
 // like the screen of an old handheld console. Every color then takes a tone by its brightness;
 // red stays the third tone, so hearts and wounds still stand out. Limits as in the Designkonzept.
-// darker: every tone one step darker (a sad pet). A grey filter would leave the four tones.
+// darker: every tone one step darker (class "dim": a sad pet, a defeated raid boss, broken armor).
+// Elsewhere CSS greys those out with a filter, which would leave the four tones.
 function toTones(palette, tones, darker = false) {
   const step = darker ? 1 : 0;
   const out = {};
@@ -190,10 +191,10 @@ function sprite(name, size = 4, cssClass = "", colors = null) {
   const toneText = getComputedStyle(document.documentElement).getPropertyValue("--px-tones").trim();
   const tones = toneText.split(/\s+/);
   let palette = colors ? { ...COLORS, ...colors } : COLORS;
-  // In four tones a sad pet is drawn darker instead of grey (.sad-image has no filter there)
-  const darker = tones.length === 4 && cssClass.split(" ").includes("sad-image");
+  // In four tones a "dim" picture is drawn darker instead of grey (style.css drops the filter there)
+  const darker = tones.length === 4 && cssClass.split(" ").includes("dim");
   if (tones.length === 4) palette = toTones(palette, tones, darker);
-  const cacheKey = name + "@" + size + (colors ? JSON.stringify(colors) : "") + toneText + (darker ? "-sad" : "");
+  const cacheKey = name + "@" + size + (colors ? JSON.stringify(colors) : "") + toneText + (darker ? "-dim" : "");
   if (!_spriteCache[cacheKey]) {
     const width = Math.max(...grid.map((row) => row.length));
     const c = document.createElement("canvas");

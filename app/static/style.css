@@ -1079,7 +1079,9 @@ html[data-theme="handheld"] .slot.unknown .px.silhouette { opacity: 1; }
 html[data-theme="handheld"] .btn { box-shadow: 2px 2px 0 var(--border); }
 html[data-theme="handheld"] .btn.red { background: var(--border); color: var(--night); }
 html[data-theme="handheld"] .bar.hp > i { background: repeating-linear-gradient(45deg, var(--red) 0 2px, var(--border) 2px 4px); }
-html[data-theme="handheld"] .sad-image { filter: none; }   /* sprites.js draws a sad pet one tone darker instead */
+/* Sad pet, defeated raid boss, broken armor: sprites.js draws them one tone darker instead of grey and see-through.
+   The raid boss still tips over, so it reads as defeated by its shape too. */
+html[data-theme="handheld"] .px.dim { filter: none; opacity: 1; }
 /* Handheld case on the desktop, as in the design concept (chapter 9): the page sits in a grey pocket
    console with a label. The case is a frame fixed to the window, so it stays whole while the page
    scrolls underneath like on a real screen (the window still scrolls, nothing in app.js changes).
