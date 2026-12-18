@@ -2503,6 +2503,28 @@ class TestReminders(Basics):
         self.assertEqual([e["titles"] for e in self.found("daily")], [["Walk"]])
         self.assertEqual(self.found("daily", remind_daily=False), [])
 
+    def test_ids_and_until_for_the_buttons(self):
+        """The app's buttons: "done" needs the quest id, "later" only until the reminder makes sense."""
+        walk = game.add_quest(self.db, UID, self.now, "Walk", "daily", 2,
+                              reminder={"remind_time": "21:15", "remind_on": True})
+        daily = self.found("daily")[0]
+        self.assertEqual(daily["ids"], [walk])
+        self.assertEqual(daily["until"], 20 * 3600)   # until the day change, Tuesday 4:00
+        self.assertEqual(self.found("evening")[0]["ids"], [])   # about many quests: no id
+        battle, result = self.found("battle")[0], self.found("result")[0]
+        self.assertEqual(battle["until"], 28 * 3600)   # the deadline, Tuesday 12:00
+        self.assertEqual(result["until"], 44 * 3600)   # the day after the battle's day, until Wednesday 4:00
+
+    def test_notification_checks_off_only_on_its_day(self):
+        walk = game.add_quest(self.db, UID, self.now, "Walk", "daily", 2)
+        game.check_quest(self.db, UID, self.now, walk, True, "2026-12-07")
+        game.check_quest(self.db, UID, self.now, walk, True, "2026-12-07")   # twice: still done, no toggle
+        self.assertTrue(game.is_done(self.db, game.own_quest(self.db, UID, walk), "2026-12-07"))
+        self.later(days=1)   # Tuesday: yesterday's notification may not check off today's daily
+        with self.assertRaises(game.GameError) as e:
+            game.check_quest(self.db, UID, self.now, walk, True, "2026-12-07")
+        self.assertEqual(e.exception.key, "error.day_over")
+
     def test_deadline_hours_before_the_evening_hour(self):
         for title in ("Tax", "Letter"):
             game.add_quest(self.db, UID, self.now, title, "todo", 2, due=TOMORROW, reminder={"remind_before": 4})
