@@ -73,6 +73,11 @@ STATS_TOP_STREAKS = 5           # statistics: the quests with the longest streak
 ARCHIVE_SIZE = 15               # chronicle: archive entries per page ("load more" fetches the next ones)
 ARCHIVE_SEARCH_MAX = 100        # longest search text for the archive (like the 🔍 search field)
 PREVIEW_DAYS = 7                # week preview: the next 7 days from tomorrow on (today is in the quest list already)
+REMIND_AHEAD_HOURS = 36         # reminders (Android app): the times of the next 36 hours; the app asks again every few hours
+REMIND_BATTLE_BEFORE = 2        # "battle waiting": 2 hours before its deadline (earliest 6:00, the deadline is 8:00 at the earliest)
+REMIND_DAY_HOUR = 9             # milestone tomorrow and deadline soon: at 9:00, so there is still a whole day to act
+REMIND_DUE_DAYS = 3             # a to-do's or project's deadline: 3 days before it
+REMIND_EVENING_HOURS = (21, 18, 19, 20, 22, 23)   # "close the day?": the account picks the hour, the first is the default
 LEADERBOARD_RATE_DAYS = 30      # leaderboard: completion rate over the last 30 days
 REVIEW_PERIODS = {"week": 7, "month": 30, "half_year": 182, "year": 365}   # statistics: look-backs in days
 STATS_WEEKS = 52                # statistics: one bar per week for the last 52 weeks
@@ -148,6 +153,12 @@ def day_change_hour(db, uid):
 def today_of(db, uid, now):
     """Today's game day for this account. Every rule asks this instead of game_day(now)."""
     return game_day(now, day_change_hour(db, uid))
+
+
+def battle_deadline_hour(db, uid):
+    """Until which hour of the next day this account fights itself (its own setting)."""
+    row = db.execute("SELECT battle_deadline_hour FROM accounts WHERE id = ?", (uid,)).fetchone()
+    return row["battle_deadline_hour"] if row else BATTLE_DEADLINE_HOUR
 
 
 def set_battle_deadline(db, uid, hour):
@@ -1594,9 +1605,7 @@ def prepare_day(db, uid, day, now):
     }
     state = {"attack_i": 0, "turn_i": 0, "shield": None, "blocked": 0,
              "was_hit": False, "log": [], "result": None}
-    hour = db.execute("SELECT battle_deadline_hour FROM accounts WHERE id = ?", (uid,)).fetchone()
-    hour = hour["battle_deadline_hour"] if hour else BATTLE_DEADLINE_HOUR
-    deadline = datetime.combine(date.fromisoformat(day) + timedelta(days=1), time(hour))
+    deadline = datetime.combine(date.fromisoformat(day) + timedelta(days=1), time(battle_deadline_hour(db, uid)))
     db.execute("INSERT OR REPLACE INTO battles (user_id, day, status, deadline, plan, state) VALUES (?, ?, 'open', ?, ?, ?)",
                (uid, day, deadline.isoformat(), json.dumps(plan), json.dumps(state)))
 
@@ -2678,15 +2687,75 @@ def ha_project(db, q, today):
     }
 
 
+def due_of(q):
+    """A quest's deadline as the app shows it: for a project moved past pause days ("deadline", not "due")."""
+    return q.get("deadline") or q["due"]
+
+
+def open_today(quests, today):
+    """The quests from visible_quests that still need doing today: dailies due today, and to-dos and
+    projects whose deadline is today or already past. Open to-dos without a deadline don't press."""
+    return [q for q in quests if q["due_today"] and not q["done"]
+            and (q["kind"] == "daily" or (due_of(q) and due_of(q) <= today))]
+
+
+def reminders(db, uid, now, settings):
+    """The reminders of the next REMIND_AHEAD_HOURS for the Android app, which plans them on the phone.
+    The server works out every time (day change, battle deadline and pause days per account), so the app
+    knows no game rule. settings = the account's prefs: which kinds are on, and the evening hour.
+    One entry per kind and time, with a count and titles: five to-dos due the same day make one
+    notification. "in" = seconds from now: the phone may be in another time zone than the account,
+    and dev mode's time travel moves `now`, so a plain clock time would be wrong there."""
+    today = today_of(db, uid, now).isoformat()
+    tomorrow = day_plus(today, 1)
+    paused = db.execute("SELECT 1 FROM pauses WHERE user_id = ? AND day = ?", (uid, today)).fetchone() is not None
+    closed = player(db, uid)["settled_until"] >= today
+    quests = visible_quests(db, uid, today)
+    found = {}   # (kind, time) -> entry
+
+    def add(kind, day, at, count=1, title=None):
+        if not settings.get("remind_" + kind) or not now < at <= now + timedelta(hours=REMIND_AHEAD_HOURS):
+            return
+        entry = found.setdefault((kind, at), {"kind": kind, "day": day, "at": at.isoformat(),
+                                              "in": int((at - now).total_seconds()), "count": 0, "titles": []})
+        entry["count"] += count
+        if title:
+            entry["titles"].append(title)
+
+    def on(day, hour):
+        return datetime.combine(date.fromisoformat(day), time(hour))
+
+    # Battle: an open one has its deadline stored. Today's battle doesn't exist before the day is closed,
+    # but its deadline is clear already: tomorrow at the account's hour (no battle on a pause day).
+    b = open_battle(db, uid)
+    if b:
+        add("battle", b["day"], datetime.fromisoformat(b["deadline"]) - timedelta(hours=REMIND_BATTLE_BEFORE))
+    if not closed and not paused:
+        add("battle", today, on(tomorrow, battle_deadline_hour(db, uid)) - timedelta(hours=REMIND_BATTLE_BEFORE))
+        # Evening: quests still open today. A count, so the lock screen needs no titles.
+        open_quests = open_today(quests, today)
+        if open_quests:
+            add("evening", today, on(today, settings.get("remind_hour", REMIND_EVENING_HOURS[0])),
+                len(open_quests), None)
+    for q in quests:
+        if q["kind"] not in ("todo", "project") or q["done"]:
+            continue
+        # Milestone tomorrow (the deadline itself is the due reminder below): on the day before, the tasks missing.
+        m = q.get("milestone")
+        if m and m["missing"]:
+            add("milestone", m["day"], on(day_plus(m["day"], -1), REMIND_DAY_HOUR), m["missing"], q["title"])
+        # Deadline soon: today's and tomorrow's reminder may lie within the window.
+        if due_of(q):
+            add("due", due_of(q), on(day_plus(due_of(q), -REMIND_DUE_DAYS), REMIND_DAY_HOUR), 1, q["title"])
+    return {"reminders": sorted(found.values(), key=lambda e: (e["in"], e["kind"]))}
+
+
 def ha_status(db, uid, now):
     """Compact values for Home Assistant sensors."""
     today = today_of(db, uid, now).isoformat()
     p = player(db, uid)
     quests = visible_quests(db, uid, today)
-    def due(q):   # a project's deadline as the app shows it: moved past pause days ("deadline", not "due")
-        return q.get("deadline") or q["due"]
-    open_quests = [q for q in quests if q["due_today"] and not q["done"]
-                   and (q["kind"] == "daily" or (due(q) and due(q) <= today))]
+    open_quests = open_today(quests, today)
     pt = pet(db, uid)
     boss = active_boss(db, uid, today, now)
     db.commit()
