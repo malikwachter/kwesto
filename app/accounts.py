@@ -59,6 +59,13 @@ PREFS = {
     "css": (True, False),              # the own CSS (set_custom_css) is used; off keeps the text
     "date": ("auto", "dmy", "mdy", "iso"),   # dates: like the language / 11.12. / 12/11 / 2026-12-11 (with year)
     "clock": ("24", "12"),             # times: 16:30 / 4:30 PM; first value = how it always looked
+    # Reminders of the Android app (game.reminders): each kind on or off, all on at first. Quiet hours are
+    # Android's own "do not disturb", so they are not here.
+    "remind_battle": (True, False),    # battle waiting, before its deadline
+    "remind_evening": (True, False),   # quests still open in the evening
+    "remind_hour": game.REMIND_EVENING_HOURS,   # … at this hour
+    "remind_milestone": (True, False),   # a project's milestone tomorrow with tasks missing
+    "remind_due": (True, False),       # a to-do's or project's deadline in a few days
 }
 # Order and filter of each quest list (⇅ and ⏷ above the list), saved as the pref "lists":
 #   {"daily": {"sort": "weight", "rev": false, "stars": [1, 2, 3], "today": false, "only": []}, ...}
@@ -571,6 +578,11 @@ def prefs(account):
     saved = json.loads(account["prefs"])
     return {key: saved[key] if allowed_pref(key, saved.get(key)) else choices[0] for key, choices in PREFS.items()} \
         | {"lists": lists_of(saved)}
+
+
+def prefs_or_default(account):
+    """Like prefs(), but an account that never saved any gets the defaults (for the server's own use)."""
+    return prefs(account) or {key: choices[0] for key, choices in PREFS.items()}
 
 
 def set_prefs(db, uid, changes):

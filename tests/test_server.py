@@ -171,6 +171,22 @@ class TestServer(unittest.TestCase):
         self.assertEqual(json.loads(self.request("/api/archive?show=nope")[1])["error"], "error.invalid_input")
         self.assertEqual(self.request("/api/archive?" + "&".join(f"a{i}=1" for i in range(11)))[0], 400)
 
+    def test_4_widget_reminders(self):
+        """The Android app's reminders: switched on and off at the account, like every display setting."""
+        self.log_in()
+        self.request("/api/quests", {"title": "Water plants", "kind": "todo", "due": "2099-01-01"})
+        status, body, _ = self.request("/api/widget")
+        self.assertEqual(status, 200, body)
+        for entry in json.loads(body)["reminders"]:
+            self.assertEqual(set(entry), {"kind", "day", "at", "in", "count", "titles"})
+            self.assertGreater(entry["in"], 0)
+        self.assertEqual(self.request("/api/settings", {"prefs": {"remind_hour": 3}})[0], 400)   # not an evening hour
+        self.assertEqual(self.request("/api/settings", {"prefs": {"remind_battle": False, "remind_evening": False,
+                                                                  "remind_milestone": False, "remind_due": False}})[0], 200)
+        self.assertEqual(json.loads(self.request("/api/widget")[1])["reminders"], [])
+        self.request("/api/settings", {"prefs": {"remind_battle": True, "remind_evening": True,
+                                                 "remind_milestone": True, "remind_due": True}})
+
     def test_4_home_assistant(self):
         ha = {"Authorization": "Bearer haTest"}
         self.assertEqual(self.request("/api/ha/status", headers={"Authorization": "Bearer wrong"})[0], 401)

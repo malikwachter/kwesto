@@ -602,6 +602,11 @@ def api_course_create(db, uid, now, data, g):
     return {"id": project_id, "tasks": len(tasks)}
 
 
+def api_widget(db, uid, now, data, g):
+    """For the Android app: its reminders (and later the home screen widget)."""
+    return game.reminders(db, uid, now, accounts.prefs_or_default(accounts.get(db, uid)))
+
+
 def api_ha_status(db, uid, now, data, g):
     return game.ha_status(db, uid, now)
 
@@ -660,6 +665,7 @@ ROUTES = [
     ("GET", r"/api/archive/(\d{1,18})/copy", api_archive_copy, "app"),
     ("POST", r"/api/archive/(\d{1,18})/purge", api_archive_purge, "app"),
     ("GET", r"/api/week", api_week, "app"),
+    ("GET", r"/api/widget", api_widget, "app"),
     ("GET", r"/api/changes", api_changes, "app"),
     ("POST", r"/api/news/seen", api_news_seen, "app"),
     ("GET", r"/api/battle", api_battle, "app"),
