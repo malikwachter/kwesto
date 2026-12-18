@@ -240,6 +240,10 @@
           <p class="muted" data-i18n-html="new.cron_help"></p>
         </div>
         <p class="muted" id="rhythm-preview"></p>
+        <!-- The Android app's reminder at a time of day (game.clean_reminder). The times are filled in by app.js,
+             from the day change on: a time before it belongs to the night of the same game day. -->
+        <label class="field-line" id="remind-time-field"><span><input type="checkbox" name="remind_on">
+          <span data-i18n="new.remind_on"></span></span> <select name="remind_time"></select></label>
         <div id="start-fields">
         <h3 data-i18n="new.starts"></h3>
         <div class="choice" id="start-choice">
@@ -254,6 +258,9 @@
       <!-- Editing an open to-do or task: move it into a project, to another one or out (game.move_quest). -->
       <label id="move-field" hidden><span data-i18n="new.project"></span> <select name="move"></select></label>
       <label id="due-field" hidden><span data-i18n="new.due"></span> <input type="date" name="due"></label>
+      <!-- To-dos and projects with a date: how long before the evening hour of that day the Android app reminds. -->
+      <label class="field-line" id="remind-before-field" hidden><span data-i18n="new.remind_before"></span>
+        <select name="remind_before"></select></label>
       <label id="milestones-field" hidden><span data-i18n="new.milestones"></span>
         <input type="number" name="milestones" min="1" max="12" value="1"></label>
       <!-- New projects only: one task per lesson of an online course (courses.py). The lessons are drawn by
