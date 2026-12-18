@@ -76,6 +76,8 @@ PREVIEW_DAYS = 7                # week preview: the next 7 days from tomorrow on
 REMIND_AHEAD_HOURS = 36         # reminders (Android app): the times of the next 36 hours; the app asks again every few hours
 REMIND_BATTLE_BEFORE = 2        # "battle waiting": 2 hours before its deadline (earliest 6:00, the deadline is 8:00 at the earliest)
 REMIND_RESULT_AFTER = 5         # "battle result": the app looks 5 minutes after the deadline (its request runs the auto battle)
+REMIND_LATE_MINUTES = 15        # times up to 15 minutes ago stay in the answer: the app asks again when its alarm
+                                # goes off (often a few minutes late) and shows a reminder only if it is still there
 REMIND_EVENING_HOURS = (21, 18, 19, 20, 22, 23)   # "close the day?": the account picks the hour, the first is the default
 REMIND_MORNING_HOURS = (8, 6, 7, 9, 10, 11)       # morning overview, HP low, project overdue: after every day change (6:00 at most)
 REMIND_WEEK_GOAL_HOUR = 16      # "weekly goal tight": at 16:00 …
@@ -2815,7 +2817,7 @@ class Reminders:
         """One notification. The same kind at the same time adds up: five to-dos due together are one."""
         if not self.settings.get(REMIND_SWITCH.get(kind, "remind_" + kind)):
             return
-        if not self.now < at <= self.now + timedelta(hours=REMIND_AHEAD_HOURS):
+        if not self.now - timedelta(minutes=REMIND_LATE_MINUTES) < at <= self.now + timedelta(hours=REMIND_AHEAD_HOURS):
             return
         entry = self.found.setdefault((kind, at), {"kind": kind, "day": day, "at": at.isoformat(), "count": 0,
                                                    "in": int((at - self.now).total_seconds()), "titles": [], "info": {}})
