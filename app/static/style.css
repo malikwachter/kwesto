@@ -1086,7 +1086,8 @@ html[data-theme="siegel"] .quest:is(.overdue, .slipped, .due-today) { border-col
 html[data-theme="siegel"] .quest:is(.overdue, .slipped) { outline-color: var(--red); }
 html[data-theme="siegel"] .quest.due-today { outline-color: var(--gold); }
 html[data-theme="siegel"] #tabs { box-shadow: 0 -3px 0 var(--panel), 0 -4px 0 var(--border); }
-html[data-theme="siegel"] .quest { position: relative; }
+/* The outer line reaches 5px past the card (offset 2 + 3): more room between rows, so two never touch */
+html[data-theme="siegel"] .quest { position: relative; margin-bottom: calc(.5rem + 8px); }
 html[data-theme="siegel"] .quest.done { padding-right: 6.5rem; }   /* room for the stamp, so it never covers the title */
 html[data-theme="siegel"] .quest.done .title { text-decoration: none; }
 html[data-theme="siegel"] .stamp { display: block; position: absolute; right: .6rem; top: 50%; transform: translateY(-50%) rotate(-9deg);
