@@ -358,8 +358,6 @@ function applyPrefs() {
   TIME_LOOK.clock = prefs.clock;
   applyLook(prefs);
   applyOwnCss(ownCss.text, prefs.css);
-  // The Android app colors its own screens in the same scheme (the app ignores what it doesn't know).
-  tellApp({ type: "scheme", scheme: document.documentElement.dataset.theme });
 }
 // "auto" follows when the device switches (e.g. at sunset); pictures are redrawn in the new colors
 deviceLight.addEventListener("change", () => { applyPrefs(); if (S) draw(); });

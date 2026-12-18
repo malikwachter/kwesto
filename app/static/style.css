@@ -1077,10 +1077,39 @@ html[data-theme="handheld"] .slot.unknown .px.silhouette { opacity: 1; }
 html[data-theme="handheld"] .btn { box-shadow: 2px 2px 0 var(--border); }
 html[data-theme="handheld"] .btn.red { background: var(--border); color: var(--night); }
 html[data-theme="handheld"] .bar.hp > i { background: repeating-linear-gradient(45deg, var(--red) 0 2px, var(--border) 2px 4px); }
-/* Handheld housing (desktop, option A "Konsole"): a dark case around the screen. Not in the Android app. */
+/* Handheld case on the desktop, as in the design concept (chapter 9): the page sits in a grey pocket
+   console with a label. The case is a frame fixed to the window, so it stays whole while the page
+   scrolls underneath like on a real screen (the window still scrolls, nothing in app.js changes).
+   Its two greys belong to the device, not to the scheme: the screen keeps its four tones.
+   Not in the Android app (html.in-app, set in theme.js). */
 @media (min-width: 1000px) {
-  html[data-theme="handheld"]:not(.in-app) body { background: var(--border); padding: 24px 24px 48px; min-height: 100vh; box-sizing: border-box; }
-  html[data-theme="handheld"]:not(.in-app) #app { max-width: 1100px; margin: 0 auto; border: 14px solid var(--border); border-radius: 18px 18px 60px 18px; background: var(--night); box-shadow: inset 0 0 0 3px var(--muted); overflow: hidden; }
+  html[data-theme="handheld"]:not(.in-app) {
+    --case-side: 18px; --case-top: 30px; --case-bottom: 26px; --case-trim: 3px;
+    --case-inner: calc(100dvh - var(--case-top) - var(--case-bottom) - 2 * var(--case-trim));   /* the screen's height */
+  }
+  html[data-theme="handheld"]:not(.in-app) body {
+    padding: calc(var(--case-top) + var(--case-trim)) calc(var(--case-side) + var(--case-trim)) calc(var(--case-bottom) + var(--case-trim));
+  }
+  /* The dark trim around the screen. Its wide shadow paints the grey case all around, into the round corners too. */
+  html[data-theme="handheld"]:not(.in-app) body::before {
+    content: ""; position: fixed; z-index: 30; pointer-events: none;
+    inset: var(--case-top) var(--case-side) var(--case-bottom);
+    border: var(--case-trim) solid #3c3a40; border-radius: 10px 10px 34px 10px;
+    box-shadow: 0 0 0 100vmax #8d8a8f;
+  }
+  html[data-theme="handheld"]:not(.in-app) body::after {   /* the label printed on the case */
+    content: "KWESTO · POCKET"; position: fixed; z-index: 31; pointer-events: none;
+    top: 11px; left: calc(var(--case-side) + 8px);
+    font: 700 10px/1 var(--font); letter-spacing: 2px; color: #3c3a40;
+  }
+  /* Sticky and full-height parts fit inside the screen instead of the window */
+  html[data-theme="handheld"]:not(.in-app) :is(#header, #sidebar) { top: calc(var(--case-top) + var(--case-trim)); }
+  html[data-theme="handheld"]:not(.in-app) #sidebar { height: var(--case-inner); }
+  html[data-theme="handheld"]:not(.in-app) :is(#app, .center) { min-height: var(--case-inner); }
+  html[data-theme="handheld"]:not(.in-app) #battle {
+    inset: calc(var(--case-top) + var(--case-trim)) calc(var(--case-side) + var(--case-trim)) calc(var(--case-bottom) + var(--case-trim));
+  }
+  html[data-theme="handheld"]:not(.in-app) #toasts { top: calc(var(--case-top) + 1rem); }
 }
 
 /* Siegel: parchment, ink and wax seal. Double lines instead of shadows, a stamp instead of crossing out */
