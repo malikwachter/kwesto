@@ -1762,10 +1762,24 @@ class TestProjects(Basics):
         self.assertEqual(self.row(pid)["plan_start"], "2026-12-17")
         self.assertEqual(game.check_days(self.db, self.row(pid))[0][1], "2026-12-22")
 
-    def test_milestones_on_the_same_day_merge(self):
+    def test_never_more_milestones_than_days(self):
+        # 12 wanted, but only 2 days until the deadline: one check a day, shares 1/2 and 2/2
         pid, _ = self.project(due="2026-12-09", milestones=12)
+        self.assertEqual(self.row(pid)["milestones"], 2)
         self.assertEqual([c[1:] for c in game.check_days(self.db, self.row(pid))],
-                         [("2026-12-08", 11, 12), ("2026-12-09", 12, 12)])
+                         [("2026-12-08", 1, 2), ("2026-12-09", 2, 2)])
+        # An older project that still holds 12 counts the same (it used to ask 11/12 on the first day)
+        self.db.execute("UPDATE quests SET milestones = 12 WHERE id = ?", (pid,))
+        self.assertEqual([c[1:] for c in game.check_days(self.db, self.row(pid))],
+                         [("2026-12-08", 1, 2), ("2026-12-09", 2, 2)])
+
+    def test_closer_deadline_lowers_milestones_for_free(self):
+        pid, _ = self.project(due="2026-12-17", milestones=10)
+        game.edit_quest(self.db, UID, self.now, pid, "Project", 2, due="2026-12-10", milestones=10)
+        self.assertEqual((self.row(pid)["milestones"], self.row(pid)["late"]), (3, 0))
+        # Choosing fewer than fit still costs
+        game.edit_quest(self.db, UID, self.now, pid, "Project", 2, due="2026-12-10", milestones=2)
+        self.assertGreater(self.row(pid)["late"], 0)
 
     def test_tasks_have_no_due_date_of_their_own(self):
         pid, (a, _) = self.project()
@@ -2516,6 +2530,8 @@ class TestReminders(Basics):
         # one section of 6 days: 3 days at most; three of 2 days: 1 day; six of 1 day: 4 hours
         self.assertEqual([limit(1), limit(3), limit(6)], [72, 24, 4])
         self.assertEqual(limit(1, due="2026-12-21"), 168)   # two weeks: a week at most
+        self.assertEqual(limit(1, due="2026-12-07"), 4)     # due today: like one day
+        self.assertEqual(limit(12, due="2026-12-09"), 4)    # 12 wanted, 2 fit: a day each
         # A week was picked, but the sections are 2 days: it reminds 1 day early, never before the check before
         pid = game.add_quest(self.db, UID, self.now, "Move", "project", 2, due="2026-12-13", milestones=3,
                              reminder={"remind_before": 168})
