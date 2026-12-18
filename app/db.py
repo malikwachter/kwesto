@@ -88,7 +88,10 @@ CREATE TABLE IF NOT EXISTS quests (
     milestones   INTEGER NOT NULL DEFAULT 1,         -- projects only: checks until the deadline (1 = only the deadline)
     plan_start   TEXT,                               -- projects only: day a later deadline was set (empty = created_day)
     note         TEXT,                               -- free text for the player (links, details), no effect on the game
-    purged       TEXT                                -- day its texts were erased for good, see game.purge_quest (title is "" then)
+    purged       TEXT,                               -- day its texts were erased for good, see game.purge_quest (title is "" then)
+    remind_time  TEXT,                               -- dailies only: reminder time "HH:MM" on the account's clock (empty = none)
+    remind_on    INTEGER NOT NULL DEFAULT 0,         -- dailies only: 1 = the Android app reminds at remind_time
+    remind_before INTEGER                            -- to-dos and projects only: reminder hours before the evening hour of the due day (empty = none)
 );
 
 -- Checklist items of a quest (game.set_checklist). Only a help for the player: no XP of their own.
@@ -368,6 +371,11 @@ def upgrade(db):
     # 2026-12: erasing an archived quest for good. Empty (NULL) = never erased, so old quests need nothing.
     if "purged" not in columns(db, "quests"):
         db.execute("ALTER TABLE quests ADD COLUMN purged TEXT")
+    # 2026-12: reminders per quest (Android app). Empty (NULL) and 0 = off, so old quests stay silent.
+    if "remind_time" not in columns(db, "quests"):
+        db.execute("ALTER TABLE quests ADD COLUMN remind_time TEXT")
+        db.execute("ALTER TABLE quests ADD COLUMN remind_on INTEGER NOT NULL DEFAULT 0")
+        db.execute("ALTER TABLE quests ADD COLUMN remind_before INTEGER")
     if not db.execute("SELECT 1 FROM discoveries LIMIT 1").fetchone():
         backfill_discoveries(db)
     # 2026-12: the archive goes back to the very first quest. An index lets SQLite jump to one

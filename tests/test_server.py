@@ -158,6 +158,23 @@ class TestServer(unittest.TestCase):
         quests = {q["id"]: q for q in json.loads(self.request("/api/state")[1])["quests"]}
         self.assertEqual(quests[moved]["title"], "Buy seeds")
 
+    def test_2_reminders_of_a_quest(self):
+        """Reminder settings go in with a new quest, change with an edit (left out = kept) and come back
+        in the state, where the app's form reads them."""
+        self.log_in()
+        status, body, _ = self.request("/api/quests", {"title": "Pills", "kind": "daily",
+                                                       "remind_time": "08:15", "remind_on": True})
+        self.assertEqual(status, 200, body)
+        qid = json.loads(body)["id"]
+        self.request(f"/api/quests/{qid}/edit", {"title": "Pills", "weight": 2, "rhythm": "* * *"})
+        quest = next(q for q in json.loads(self.request("/api/state")[1])["quests"] if q["id"] == qid)
+        self.assertEqual((quest["remind_time"], quest["remind_on"], quest["remind_before"]), ("08:15", 1, None))
+        status, body, _ = self.request(f"/api/quests/{qid}/edit", {"title": "Pills", "weight": 2, "rhythm": "* * *",
+                                                                   "remind_time": "08:20"})
+        self.assertEqual((status, json.loads(body)["error"]), (400, "error.bad_remind_time"))
+        status, body, _ = self.request("/api/quests", {"title": "Taxes", "kind": "todo", "remind_before": 5})
+        self.assertEqual((status, json.loads(body)["error"]), (400, "error.bad_remind_before"))
+
     def test_3_errors_are_keys(self):
         self.log_in()
         status, body, _ = self.request("/api/quests", {"title": "", "kind": "todo"})
