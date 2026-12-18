@@ -170,13 +170,15 @@ function luminance(hex) {
 // A scheme can allow only four tones for all pictures (--px-tones in style.css, darkest first),
 // like the screen of an old handheld console. Every color then takes a tone by its brightness;
 // red stays the third tone, so hearts and wounds still stand out. Limits as in the Designkonzept.
-function toTones(palette, tones) {
+// darker: every tone one step darker (a sad pet). A grey filter would leave the four tones.
+function toTones(palette, tones, darker = false) {
+  const step = darker ? 1 : 0;
   const out = {};
   for (const [char, color] of Object.entries(palette)) {
     const L = /^#[0-9a-f]{6}$/i.test(color) ? luminance(color) : 1;
-    out[char] = tones[L < 0.03 ? 0 : L < 0.12 ? 1 : L < 0.4 ? 2 : 3];
+    out[char] = tones[Math.max(0, (L < 0.03 ? 0 : L < 0.12 ? 1 : L < 0.4 ? 2 : 3) - step)];
   }
-  out.r = tones[2];
+  out.r = tones[2 - step];
   return out;
 }
 
@@ -188,8 +190,10 @@ function sprite(name, size = 4, cssClass = "", colors = null) {
   const toneText = getComputedStyle(document.documentElement).getPropertyValue("--px-tones").trim();
   const tones = toneText.split(/\s+/);
   let palette = colors ? { ...COLORS, ...colors } : COLORS;
-  if (tones.length === 4) palette = toTones(palette, tones);
-  const cacheKey = name + "@" + size + (colors ? JSON.stringify(colors) : "") + toneText;
+  // In four tones a sad pet is drawn darker instead of grey (.sad-image has no filter there)
+  const darker = tones.length === 4 && cssClass.split(" ").includes("sad-image");
+  if (tones.length === 4) palette = toTones(palette, tones, darker);
+  const cacheKey = name + "@" + size + (colors ? JSON.stringify(colors) : "") + toneText + (darker ? "-sad" : "");
   if (!_spriteCache[cacheKey]) {
     const width = Math.max(...grid.map((row) => row.length));
     const c = document.createElement("canvas");
