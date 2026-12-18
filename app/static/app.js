@@ -706,7 +706,7 @@ function questRow(q) {
   if (q.kind === "daily") {
     if (q.starts_later) parts.push(t("quest.from", { date: fmtDate(q.start_day) }));
     parts.push(rhythmText(q.rhythm_parts));
-    if (q.remind_on) parts.push(t("quest.remind_at", { time: fmtHour(Number(q.remind_time.slice(0, 2)), q.remind_time.slice(3)) }));
+    if (q.remind_time) parts.push(t("quest.remind_at", { time: fmtHour(Number(q.remind_time.slice(0, 2)), q.remind_time.slice(3)) }));
   } else if (!q.project_id) {   // a project's task has no date of its own, the project's deadline counts
     parts.push(q.due ? dueText(q, q.due) : t("quest.no_date"));
   }
@@ -2157,27 +2157,53 @@ function setKey(el, key) {
 // With `habit` it makes a new plan for that habit: a daily that shows and counts as the habit.
 // With `work` the "keep working on" daily of that project: like a plan, title and weight are the project's.
 // A quest's own reminder (only the Android app sends it; game.clean_reminder checks it).
+// remindWish = the "how early" the player picked: shortened while a project has short sections,
+// back again when they grow (more days, fewer milestones) while the form is open.
+let remindWish = null;
+questForm.remind_before.addEventListener("change", (e) => {
+  remindWish = e.target.value === "" ? null : Number(e.target.value);
+});
 const REMIND_STEP = 15;   // minutes, like game.REMIND_TIME_STEP
 const REMIND_BEFORE = [0, 1, 2, 4, 24, 48, 72, 168];   // hours, like game.REMIND_BEFORE_HOURS
 const option = (value, label, selected) => `<option value="${value}" ${selected ? "selected" : ""}>${esc(label)}</option>`;
 
-// Every 15 minutes of one game day, starting at the day change: a time before it is the night of
-// the same day, so the list runs in the order the day really goes (04:00 … 03:45).
-function remindTimeOptions(selected = "08:00") {
+// "No time", then every 15 minutes of one game day, starting at the day change: a time before it is the
+// night of the same day, so the list runs in the order the day really goes (04:00 … 03:45).
+function remindTimeOptions(selected) {
   const pad = (n) => String(n).padStart(2, "0");
-  return Array.from({ length: 24 * 60 / REMIND_STEP }, (_, i) => {
+  return option("", t("remind.no_time"), !selected) + Array.from({ length: 24 * 60 / REMIND_STEP }, (_, i) => {
     const minutes = (S.day_change_hour * 60 + i * REMIND_STEP) % (24 * 60);
     const h = Math.floor(minutes / 60), m = pad(minutes % 60);
     return option(`${pad(h)}:${m}`, fmtHour(h, m), `${pad(h)}:${m}` === selected);
   }).join("");
 }
 
-// "Off", then how early: 0 = at the evening hour of that day, hours, days, a week.
-function remindBeforeOptions(selected) {
+// "Off", then how early: 0 = at the evening hour of that day, hours, days, a week; only up to `max`.
+// A choice above it shows as the longest one left.
+function remindBeforeOptions(selected, max = 168) {
   const label = (h) => h === 0 ? t("remind.at_evening", { hour: prefs.remind_hour })
     : h === 1 ? t("remind.hour") : h < 24 ? t("remind.hours", { n: h })
     : h === 24 ? t("remind.day") : h === 168 ? t("remind.week") : t("remind.days", { n: h / 24 });
-  return option("", t("remind.off"), selected == null) + REMIND_BEFORE.map((h) => option(h, label(h), h === selected)).join("");
+  const allowed = REMIND_BEFORE.filter((h) => h <= max);
+  const chosen = selected == null ? null : Math.min(selected, max);
+  return option("", t("remind.off"), chosen == null) + allowed.map((h) => option(h, label(h), h === chosen)).join("");
+}
+
+// A project's milestones must not overlap: its reminder comes less than its shortest section before
+// each check. Same reckoning as game.remind_before_max, only for the form (without pause days, which
+// move a check; the server shortens it there itself). A changed deadline counts from today.
+function remindBeforeMax(q, due, n) {
+  if (!due) return 168;
+  const start = q && q.due === due ? q.plan_start || q.created_day : S.today;
+  const total = Math.max(0, daysBetween(start, due));
+  const days = [0];
+  for (let k = 1; k <= n; k++) {
+    const day = Math.floor(total * k / n);
+    if ((day > 0 || k === n) && day !== days.at(-1)) days.push(day);   // checks on one day merge
+  }
+  const gaps = days.slice(1).map((d, i) => d - days[i]);
+  const shortest = gaps.length ? Math.min(...gaps) : 0;
+  return shortest < 1 ? 168 : Math.max(...REMIND_BEFORE.filter((h) => h < shortest * 24));
 }
 
 function openQuestForm(q, habit = null, project = null, work = null) {
@@ -2260,8 +2286,8 @@ function openQuestForm(q, habit = null, project = null, work = null) {
   // Reminders change right away like the note, so the saved values (not pending ones) go in.
   const own = q && !habit && !work ? q : null;
   f.remind_on.checked = !!own?.remind_on;
-  f.remind_time.innerHTML = remindTimeOptions(own?.remind_time || undefined);
-  f.remind_before.innerHTML = remindBeforeOptions(own?.remind_before ?? null);
+  f.remind_time.innerHTML = remindTimeOptions(own?.remind_time);
+  remindWish = own?.remind_before ?? null;   // filled into its list by updateForm, which knows the limit
   formItems = q ? q.checklist.map(({ id, text }) => ({ id, text })) : [];
   $("#checklist-new").value = "";
   clearCourse();
@@ -2288,6 +2314,7 @@ function startCopy(q, values = null) {
   if (values) {
     setFields(f, values.fields);
     formItems = values.items;
+    remindWish = f.remind_before.value === "" ? null : Number(f.remind_before.value);
   }
   const moving = !$("#move-field").hidden;   // read before hiding it: the project chosen in the form
   taskOf = q.kind === "todo" ? (moving ? Number(f.move.value) || null : q.project_id) : null;
@@ -2316,9 +2343,12 @@ function updateForm() {
   $("#daily-fields").hidden = !daily;
   const intoProject = !$("#move-field").hidden && !!f.move.value;   // a task has no date of its own
   $("#due-field").hidden = daily || habit || taskMode || intoProject;
-  // How early to remind: only with a date to count from. Its time only with the switch on.
+  // How early to remind: only with a date to count from, for a project shorter than its sections.
+  // A daily notifies only with a time of its own.
   $("#remind-before-field").hidden = $("#due-field").hidden || !f.due.value;
-  f.remind_time.disabled = !f.remind_on.checked;
+  const max = project ? remindBeforeMax(S.quests.find((q) => q.id === editId), f.due.value, Number(f.milestones.value) || 1) : 168;
+  f.remind_before.innerHTML = remindBeforeOptions(remindWish, max);
+  f.remind_on.disabled = !f.remind_time.value;
   $("#deadline-hint").hidden = !(project && editId);   // only when there is a deadline to move
   $("#milestones-field").hidden = !project;
   $("#course-fields").hidden = !project || !!editId || copyMode;   // only a new project gets lessons
@@ -2403,9 +2433,9 @@ async function saveQuest() {
     week_goal: f.kind.value === "habit" ? Number(f.week_goal.value) : null,
     milestones: project ? Number(f.milestones.value) : null,
     note: f.note.value,   // "" removes the note
-    // Switched off: no time either, so the quest card shows none
-    remind_on: daily && f.remind_on.checked,
-    remind_time: daily && f.remind_on.checked ? f.remind_time.value : null,
+    // The time stands on its own (shown on the card); the notification needs one
+    remind_time: daily ? f.remind_time.value || null : null,
+    remind_on: daily && !!f.remind_time.value && f.remind_on.checked,
     remind_before: dated && !$("#remind-before-field").hidden && f.remind_before.value !== "" ? Number(f.remind_before.value) : null,
   };
   if (editId && !$("#move-field").hidden) values.project_id = Number(f.move.value) || null;

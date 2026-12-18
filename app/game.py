@@ -1160,6 +1160,18 @@ def check_days(db, p):
     return result
 
 
+def remind_before_max(db, p):
+    """The longest REMIND_BEFORE_HOURS a project may remind before each check: shorter than the shortest
+    section, so a milestone's reminder never comes before the check before it (they would overlap).
+    Counted from the plan's start, a week at most. Worked out each time, so fewer days or more milestones
+    later simply shorten it; a to-do has no sections and keeps the whole list."""
+    days = [plan_start(p)] + [day for _, day, _, _ in check_days(db, p)]
+    shortest = min((days_until(a, b) for a, b in zip(days, days[1:])), default=0)
+    if p["kind"] != "project" or shortest < 1:
+        return REMIND_BEFORE_HOURS[-1]
+    return max(h for h in REMIND_BEFORE_HOURS if h < shortest * 24)
+
+
 def milestone_goal(db, p, since, day, part, whole):
     """(goal, done) on `day` for the share part/whole of the project: goal = tasks that must be done
     (rounded down), done = tasks done by then. The goal counts every task the section had: deleting one
@@ -2843,7 +2855,7 @@ class Reminders:
         for q in self.quests:
             if q["kind"] not in ("todo", "project") or q["done"] or q["remind_before"] is None:
                 continue
-            before = timedelta(hours=q["remind_before"])
+            before = timedelta(hours=min(q["remind_before"], remind_before_max(self.db, q)))
             if q["due"]:
                 due = deadline_day(self.db, self.uid, q["due"])   # no battle on a pause day: it moves on
                 if due > self.today or due in self.running:
