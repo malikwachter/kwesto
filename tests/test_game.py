@@ -2420,60 +2420,138 @@ class TestWeekPreview(Basics):
 
 
 class TestReminders(Basics):
-    """Reminders for the Android app. Monday 2026-12-07 8:00, day change 4:00, battle deadline 12:00."""
+    """Reminders for the Android app. Monday 2026-12-07 8:00, day change 4:00, battle deadline 12:00,
+    evening 21:00, morning 8:00. The window reaches 36 hours ahead: until Tuesday 20:00."""
 
-    def found(self, **settings):
-        all_on = {"remind_battle": True, "remind_evening": True, "remind_hour": 21,
-                  "remind_milestone": True, "remind_due": True}
-        return game.reminders(self.db, UID, self.now, all_on | settings)["reminders"]
+    ALL_ON = {key: True for key in ("remind_battle", "remind_result", "remind_evening", "remind_daily", "remind_due",
+                                    "remind_week_goal", "remind_hp", "remind_overdue", "remind_morning",
+                                    "remind_review", "remind_sticky")} | {"remind_hour": 21, "remind_morning_hour": 8}
 
-    def times(self, **settings):
-        return [(e["kind"], e["at"], e["count"]) for e in self.found(**settings)]
+    def answer(self, **settings):
+        return game.reminders(self.db, UID, self.now, self.ALL_ON | settings)
+
+    def found(self, *kinds, **settings):
+        return [e for e in self.answer(**settings)["reminders"] if not kinds or e["kind"] in kinds]
+
+    def times(self, *kinds, **settings):
+        return [(e["kind"], e["at"], e["count"]) for e in self.found(*kinds, **settings)]
 
     def test_open_daily_reminds_in_the_evening_and_before_the_battle(self):
         game.add_quest(self.db, UID, self.now, "Sports", "daily", 2)
-        self.assertEqual(self.times(), [("evening", "2026-12-07T21:00:00", 1),
-                                        ("battle", "2026-12-08T10:00:00", 1)])   # today's battle: deadline Tue 12:00
-        self.assertEqual(self.found()[1]["in"], 26 * 3600)   # seconds from now: the phone's clock may differ
+        self.assertEqual(self.times("evening", "battle", "result"),
+                         [("evening", "2026-12-07T21:00:00", 1),
+                          ("battle", "2026-12-08T10:00:00", 1),    # today's battle: deadline Tue 12:00
+                          ("result", "2026-12-08T12:05:00", 1)])   # then the app's request runs the auto battle
+        self.assertEqual(self.found("battle")[0]["in"], 26 * 3600)   # seconds from now: the phone's clock may differ
 
     def test_evening_hour_and_switches(self):
         game.add_quest(self.db, UID, self.now, "Sports", "daily", 2)
-        self.assertEqual(self.times(remind_hour=19)[0], ("evening", "2026-12-07T19:00:00", 1))
-        self.assertEqual(self.times(remind_battle=False, remind_evening=False), [])
+        self.assertEqual(self.times("evening", remind_hour=19), [("evening", "2026-12-07T19:00:00", 1)])
+        self.assertEqual(self.times(**{key: False for key, on in self.ALL_ON.items() if on is True}), [])
 
     def test_nothing_open_or_day_closed_means_no_evening(self):
         q = game.add_quest(self.db, UID, self.now, "Sports", "daily", 2)
         game.check_quest(self.db, UID, self.now, q)
-        self.assertEqual([k for k, _, _ in self.times()], ["battle"])
+        self.assertEqual(self.times("evening"), [])
         game.close_day(self.db, UID, self.now)   # fought early: the open battle keeps its deadline, no twin
-        self.assertEqual(self.times(), [("battle", "2026-12-08T10:00:00", 1)])
+        self.assertEqual(self.times("battle"), [("battle", "2026-12-08T10:00:00", 1)])
 
     def test_only_future_times(self):
         game.add_quest(self.db, UID, self.now, "Sports", "daily", 2)
         self.later(hours=14)   # 22:00: the evening is over
-        self.assertEqual([k for k, _, _ in self.times()], ["battle"])
+        self.assertEqual(self.times("evening"), [])
 
     def test_pause_day_has_no_evening_and_no_battle(self):
         game.add_quest(self.db, UID, self.now, "Sports", "daily", 2)
         game.set_pause(self.db, UID, self.now, TOMORROW)
         self.later(days=1)   # Tuesday 8:00, paused: only Monday's battle is left
-        self.assertEqual(self.times(), [("battle", "2026-12-08T10:00:00", 1)])
+        self.assertEqual(self.times("battle", "evening", "morning"), [("battle", "2026-12-08T10:00:00", 1),
+                                                                      ("morning", "2026-12-09T08:00:00", 1)])   # Wednesday
 
-    def test_deadlines_soon_come_as_one(self):
+    def test_streak_at_risk_comes_with_the_evening(self):
+        for title in ("Sports", "Read"):
+            game.add_quest(self.db, UID, self.now, title, "daily", 2)
+        self.assertEqual(self.found("evening")[0]["info"], {})   # no streak yet: nothing to lose
+        game.set_player(self.db, UID, streak=3)
+        self.assertEqual(self.found("evening")[0]["info"], {"streak": 3, "done": 0, "needed": 1})
+
+    def test_daily_at_its_own_time_and_at_night(self):
+        pills = game.add_quest(self.db, UID, self.now, "Pills", "daily", 2,
+                               reminder={"remind_time": "02:00", "remind_on": True})   # before the day change: night
+        game.add_quest(self.db, UID, self.now, "Walk", "daily", 2, reminder={"remind_time": "21:15", "remind_on": True})
+        game.add_quest(self.db, UID, self.now, "Quiet", "daily", 2, reminder={"remind_time": "09:00"})   # switch off
+        self.assertEqual([(e["day"], e["at"], e["titles"]) for e in self.found("daily")],
+                         [("2026-12-07", "2026-12-07T21:15:00", ["Walk"]),
+                          ("2026-12-07", "2026-12-08T02:00:00", ["Pills"])])   # still Monday's game day
+        game.check_quest(self.db, UID, self.now, pills)   # done: no reminder
+        self.assertEqual([e["titles"] for e in self.found("daily")], [["Walk"]])
+        self.assertEqual(self.found("daily", remind_daily=False), [])
+
+    def test_deadline_hours_before_the_evening_hour(self):
         for title in ("Tax", "Letter"):
-            game.add_quest(self.db, UID, self.now, title, "todo", 2, due="2026-12-10")   # in 3 days: today 9:00
-        game.add_quest(self.db, UID, self.now, "Later", "todo", 2, due="2026-12-20")    # too far ahead
-        due = [e for e in self.found() if e["kind"] == "due"]
-        self.assertEqual(len(due), 1)
-        self.assertEqual((due[0]["at"], due[0]["count"], sorted(due[0]["titles"])),
-                         ("2026-12-07T09:00:00", 2, ["Letter", "Tax"]))
-        self.assertFalse(any(e["kind"] == "due" for e in self.found(remind_due=False)))
+            game.add_quest(self.db, UID, self.now, title, "todo", 2, due=TOMORROW, reminder={"remind_before": 4})
+        game.add_quest(self.db, UID, self.now, "Bill", "todo", 2, due=TOMORROW, reminder={"remind_before": 24})
+        game.add_quest(self.db, UID, self.now, "Silent", "todo", 2, due=TOMORROW)   # no reminder chosen
+        self.assertEqual([(e["at"], e["count"], sorted(e["titles"])) for e in self.found("due")],
+                         [("2026-12-07T21:00:00", 1, ["Bill"]),             # a day before: Monday 21:00
+                          ("2026-12-08T17:00:00", 2, ["Letter", "Tax"])])   # 4 hours before Tuesday 21:00
+        self.assertEqual(self.found("due", remind_due=False), [])
 
-    def test_milestone_tomorrow_with_tasks_missing(self):
-        pid = game.add_quest(self.db, UID, self.now, "Move", "project", 2, due="2026-12-13", milestones=3)
+    def test_milestone_with_tasks_missing(self):
+        pid = game.add_quest(self.db, UID, self.now, "Move", "project", 2, due="2026-12-13", milestones=3,
+                             reminder={"remind_before": 24})
+        quiet = game.add_quest(self.db, UID, self.now, "Garden", "project", 2, due="2026-12-13", milestones=3)
         for i in range(3):   # checks Wed (1 of 3), Fri (2), Sun (3)
             game.add_quest(self.db, UID, self.now, f"Task {i}", "todo", 2, project_id=pid)
-        self.later(days=1)   # Tuesday: the check is tomorrow
-        m = [e for e in self.found() if e["kind"] == "milestone"]
-        self.assertEqual([(e["day"], e["at"], e["count"], e["titles"]) for e in m],
-                         [("2026-12-09", "2026-12-08T09:00:00", 1, ["Move"])])
+            game.add_quest(self.db, UID, self.now, f"Bed {i}", "todo", 2, project_id=quiet)
+        self.later(days=1)   # Tuesday: Wednesday's check is a day away
+        self.assertEqual([(e["day"], e["at"], e["count"], e["titles"]) for e in self.found("milestone")],
+                         [("2026-12-09", "2026-12-08T21:00:00", 1, ["Move"])])
+        self.assertEqual(self.found("milestone", remind_due=False), [])
+
+    def test_overdue_project_after_quiet_days(self):
+        pid = game.add_quest(self.db, UID, self.now, "Move", "project", 2, due=TOMORROW)
+        for i in range(2):
+            game.add_quest(self.db, UID, self.now, f"Task {i}", "todo", 2, project_id=pid)
+        self.later(days=3, hours=1)   # Thursday 9:00: 3 quiet days after the deadline are Friday
+        self.assertEqual(self.times("overdue"), [("overdue", "2026-12-11T08:00:00", 1)])
+        task = self.db.execute("SELECT id FROM quests WHERE project_id = ?", (pid,)).fetchone()["id"]
+        game.check_quest(self.db, UID, self.now, task)   # worked on today: quiet again from Thursday
+        self.assertEqual(self.times("overdue"), [])
+
+    def test_week_goal_only_when_every_day_left_is_needed(self):
+        h = game.add_quest(self.db, UID, self.now, "Read", "habit", 2, week_goal=3)   # counts from 2026-12-14
+        self.later(days=10, hours=1)   # Thursday 2026-12-17 9:00: Friday is 2 days before Sunday
+        self.assertEqual(self.times("week_goal"), [("week_goal", "2026-12-18T16:00:00", 1)])   # 3 missing, 3 left
+        game.tap_habit(self.db, UID, self.now, h)
+        self.assertEqual(self.times("week_goal"), [])   # 2 missing, 3 days left: no hurry yet
+
+    def test_week_review_on_the_last_day(self):
+        self.later(days=6, hours=1)   # Sunday 2026-12-13 9:00
+        review = self.found("review")
+        self.assertEqual(review[0]["at"], "2026-12-13T18:00:00")
+        self.assertEqual(set(review[0]["info"]), {"rate", "streak", "boss"})
+        self.assertEqual(self.found("review", remind_review=False), [])
+
+    def test_hp_low_and_morning_overview(self):
+        game.add_quest(self.db, UID, self.now, "Sports", "daily", 2)
+        game.add_quest(self.db, UID, self.now, "Tax", "todo", 2, due=TOMORROW)
+        self.assertEqual(self.found("hp"), [])
+        game.set_player(self.db, UID, hp=20)
+        self.assertEqual([(e["at"], e["info"]) for e in self.found("hp")],
+                         [("2026-12-08T08:00:00", {"hp": 20, "hp_max": game.HP_MAX})])
+        morning = self.found("morning")   # today's 8:00 is now: only tomorrow's
+        self.assertEqual([(e["at"], e["count"], e["info"]) for e in morning],
+                         [("2026-12-08T08:00:00", 2, {"deadlines": 1, "battle": True})])
+        self.assertEqual(self.times("morning", remind_morning_hour=10)[0][1], "2026-12-07T10:00:00")
+
+    def test_auto_battle_result_and_lasting_count(self):
+        game.add_quest(self.db, UID, self.now, "Sports", "daily", 2)
+        self.assertEqual(self.answer()["sticky"], {"count": 1})
+        self.assertIsNone(self.answer()["last_auto_battle"])
+        self.later(days=1, hours=5)   # Tuesday 13:00: Monday's battle ran on its own
+        last = self.answer()["last_auto_battle"]
+        self.assertEqual((last["day"], last["hp_max"]), ("2026-12-07", game.HP_MAX))
+        self.assertIn(last["result"], ("victory", "death", "normal"))
+        self.assertIsNone(self.answer(remind_result=False, remind_sticky=False)["last_auto_battle"])
+        self.assertIsNone(self.answer(remind_sticky=False)["sticky"])

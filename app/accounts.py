@@ -59,14 +59,24 @@ PREFS = {
     "css": (True, False),              # the own CSS (set_custom_css) is used; off keeps the text
     "date": ("auto", "dmy", "mdy", "iso"),   # dates: like the language / 11.12. / 12/11 / 2026-12-11 (with year)
     "clock": ("24", "12"),             # times: 16:30 / 4:30 PM; first value = how it always looked
-    # Reminders of the Android app (game.reminders): each kind on or off, all on at first. Quiet hours are
-    # Android's own "do not disturb", so they are not here.
+    # Reminders of the Android app (game.reminders): each kind on or off. Quiet hours are Android's own
+    # "do not disturb", so they are not here.
     "remind_battle": (True, False),    # battle waiting, before its deadline
-    "remind_evening": (True, False),   # quests still open in the evening
-    "remind_hour": game.REMIND_EVENING_HOURS,   # … at this hour
-    "remind_milestone": (True, False),   # a project's milestone tomorrow with tasks missing
-    "remind_due": (True, False),       # a to-do's or project's deadline in a few days
+    "remind_result": (True, False),    # result of an auto battle
+    "remind_evening": (True, False),   # quests still open in the evening (with the streak if it is at risk)
+    "remind_hour": game.REMIND_EVENING_HOURS,   # … at this hour; deadlines count from it too
+    "remind_daily": (True, False),     # a daily's own time (each daily has its own switch, off at first)
+    "remind_due": (True, False),       # a to-do's or project's deadline and milestones (each quest picks how early)
+    "remind_week_goal": (True, False),   # a habit's weekly goal needs every day left
+    "remind_hp": (True, False),        # HP low, in the morning
+    "remind_overdue": (True, False),   # a project overdue and quiet for days
+    "remind_morning": (False, True),   # overview of the day, in the morning
+    "remind_morning_hour": game.REMIND_MORNING_HOURS,   # … at this hour (also HP low and overdue)
+    "remind_review": (False, True),    # week review on the week's last day
+    "remind_sticky": (False, True),    # quiet lasting notification with the quests open today
 }
+# Settings an older version had: an old backup may still carry them, set_prefs drops them without a fuss.
+RETIRED_PREFS = {"remind_milestone"}   # milestones go with remind_due now
 # Order and filter of each quest list (⇅ and ⏷ above the list), saved as the pref "lists":
 #   {"daily": {"sort": "weight", "rev": false, "stars": [1, 2, 3], "today": false, "only": []}, ...}
 # sort: what a list can be ordered by (each has its natural direction, "rev" turns it round).
@@ -590,6 +600,8 @@ def set_prefs(db, uid, changes):
     and nothing is saved."""
     if isinstance(changes, dict) and changes.get("theme") == "lava":   # old backups still say lava: Glut now
         changes = changes | {"theme": "glut"}
+    if isinstance(changes, dict):   # without this one old key would refuse all display settings of a backup
+        changes = {k: v for k, v in changes.items() if k not in RETIRED_PREFS}
     if not isinstance(changes, dict) or not all(allowed_pref(k, v) for k, v in changes.items()):
         raise GameError("error.invalid_input")
     saved = prefs(get(db, uid)) or {}

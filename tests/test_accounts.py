@@ -126,8 +126,12 @@ class TestAccounts(unittest.TestCase):
         self.assertEqual(prefs() | {"lists": None}, {"lists": None, "start": "quests", "font": "large", "calm": False, "vibrate": True, "rail": False,
                                    "done": "fold", "confirm_delete": False, "weight": 2, "milestones": 1,
                                    "sort": "weight", "theme": "glut", "bars": "standard", "css": True, "date": "auto", "clock": "24",
-                               "remind_battle": True, "remind_evening": True, "remind_hour": 21,
-                               "remind_milestone": True, "remind_due": True})
+                               "remind_battle": True, "remind_result": True, "remind_evening": True, "remind_hour": 21,
+                               "remind_daily": True, "remind_due": True, "remind_week_goal": True, "remind_hp": True,
+                               "remind_overdue": True, "remind_morning": False, "remind_morning_hour": 8,
+                               "remind_review": False, "remind_sticky": False})
+        accounts.set_prefs(self.db, uid, {"remind_milestone": False, "remind_due": True})   # an old key from a backup: dropped
+        self.assertNotIn("remind_milestone", prefs())
         # glut, auto and 24 are the defaults: a color scheme nobody chose yet shows Glut (the new standard)
         accounts.set_prefs(self.db, uid, {"weight": 3, "sort": "title", "theme": "contrast"})
         self.assertEqual((prefs()["weight"], prefs()["sort"], prefs()["theme"]), (3, "title", "contrast"))
