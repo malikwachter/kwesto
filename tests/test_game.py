@@ -2616,6 +2616,7 @@ class TestReminders(Basics):
         sticky = self.answer()["sticky"]
         self.assertEqual(sticky["count"], 1)
         self.assertEqual(sticky["until"], 20 * 3600)   # Monday 8:00 until the day change Tuesday 4:00
+        self.assertEqual(sticky["day"], "2026-12-07")   # the window checks off on this day only
         self.assertFalse(sticky["promote"])   # the app learns the account's switch here, also in the background
         self.assertTrue(self.answer(remind_promote=True)["sticky"]["promote"])
         self.assertIsNone(self.answer()["last_auto_battle"])
