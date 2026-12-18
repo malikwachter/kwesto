@@ -1081,9 +1081,10 @@ html[data-theme="handheld"] .bar.hp > i { background: repeating-linear-gradient(
 /* Siegel: parchment, ink and wax seal. Double lines instead of shadows, a stamp instead of crossing out */
 html[data-theme="siegel"] :is(.card, .quest), html[data-theme="siegel"] #more-menu { box-shadow: none; border: 2px solid var(--border);
   outline: 1px solid var(--border); outline-offset: 2px; }
-/* State colors on both lines (the rule above sets the border back to ink, so name it again here) */
-html[data-theme="siegel"] .quest:is(.overdue, .slipped) { border-color: var(--red); outline-color: var(--red); }
-html[data-theme="siegel"] .quest.due-today { border-color: var(--gold); outline-color: var(--gold); }
+/* States as in the Designkonzept: the inner line stays ink, the outer one takes the color, a bit thicker so it shows */
+html[data-theme="siegel"] .quest:is(.overdue, .slipped, .due-today) { border-color: var(--border); outline-width: 3px; }
+html[data-theme="siegel"] .quest:is(.overdue, .slipped) { outline-color: var(--red); }
+html[data-theme="siegel"] .quest.due-today { outline-color: var(--gold); }
 html[data-theme="siegel"] #tabs { box-shadow: 0 -3px 0 var(--panel), 0 -4px 0 var(--border); }
 html[data-theme="siegel"] .quest { position: relative; }
 html[data-theme="siegel"] .quest.done { padding-right: 6.5rem; }   /* room for the stamp, so it never covers the title */
