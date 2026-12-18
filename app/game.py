@@ -2999,7 +2999,9 @@ class Reminders:
             if b and b["deadline"] > self.now.isoformat() else None
         # "until" = seconds to the day change: then it is a new day's list, so the app asks again.
         result = {"count": 0, "until": self.seconds(self.on(self.tomorrow, self.change)), "items": [],
-                  "more": 0, "next": None, "battle": battle, "done": None}
+                  "more": 0, "next": None, "battle": battle, "done": None,
+                  # Android 16's "live update" (status bar chip): the app can't read the account's prefs itself.
+                  "promote": bool(self.settings.get("remind_promote"))}
         if self.today not in self.days:
             return result   # a pause day: nothing is due, nothing to celebrate
         if self.today in self.running:
