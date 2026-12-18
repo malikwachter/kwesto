@@ -187,7 +187,9 @@ html[data-theme="handheld"] {   /* handheld: four tones only, light */
   --text: #2a0e10; --muted: #6e1f25; --green: #6e1f25; --gold: #6e1f25; --red: #c4503f;
   --blue: #6e1f25; --purple: #6e1f25; --ink: #f3d6c1; --light: #f3d6c1; --line: rgba(110, 31, 37, .35);
   --dots: transparent; --backdrop: rgba(42, 14, 16, .7); --rare: #c4503f; --epic: #6e1f25;
-  --scene: #2a0e10; --sky: #f3d6c1; --ground: #c4503f; --zone: rgba(196, 80, 63, .6);
+  /* the battle is light like the rest of the screen (dark red text on the darkest tone was unreadable);
+     the slider's zone is solid, a see-through one would mix a fifth tone */
+  --scene: #f3d6c1; --sky: #f3d6c1; --ground: #c4503f; --zone: #c4503f;
   --px-tones: #2a0e10 #6e1f25 #c4503f #f3d6c1;   /* pixel pictures in these four tones too (sprites.js) */
   /* only the four tones, so the calendar shows three steps (busiest = --green) */
   --heat0: #f3d6c1; --heat1: #c4503f; --heat2: #c4503f; --heat3: #6e1f25; --scheme: light;
@@ -1077,6 +1079,7 @@ html[data-theme="handheld"] .slot.unknown .px.silhouette { opacity: 1; }
 html[data-theme="handheld"] .btn { box-shadow: 2px 2px 0 var(--border); }
 html[data-theme="handheld"] .btn.red { background: var(--border); color: var(--night); }
 html[data-theme="handheld"] .bar.hp > i { background: repeating-linear-gradient(45deg, var(--red) 0 2px, var(--border) 2px 4px); }
+html[data-theme="handheld"] .sad-image { filter: none; }   /* sprites.js draws a sad pet one tone darker instead */
 /* Handheld case on the desktop, as in the design concept (chapter 9): the page sits in a grey pocket
    console with a label. The case is a frame fixed to the window, so it stays whole while the page
    scrolls underneath like on a real screen (the window still scrolls, nothing in app.js changes).
