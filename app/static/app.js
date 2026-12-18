@@ -706,6 +706,7 @@ function questRow(q) {
   if (q.kind === "daily") {
     if (q.starts_later) parts.push(t("quest.from", { date: fmtDate(q.start_day) }));
     parts.push(rhythmText(q.rhythm_parts));
+    if (q.remind_on) parts.push(t("quest.remind_at", { time: fmtHour(Number(q.remind_time.slice(0, 2)), q.remind_time.slice(3)) }));
   } else if (!q.project_id) {   // a project's task has no date of its own, the project's deadline counts
     parts.push(q.due ? dueText(q, q.due) : t("quest.no_date"));
   }
@@ -1226,7 +1227,8 @@ function licenseNote() {
 // ------------------------------------------------------------------ Android app
 // Inside the Kwesto Android app, the app puts globalThis.kwestoApp into the page before this script
 // runs: { version: "0.2.0", news: [...], changes: [...] }, each entry { version, text: { en, de } },
-// newest first. "news" are the app's versions this phone hasn't seen yet. The app listens on
+// newest first. "news" are the app's versions this phone hasn't seen yet. An app that sends the
+// notifications adds reminders: true (then ⚙ shows "Advanced", see drawReminders). The app listens on
 // KwestoApp (only for this server's own page); in a browser both are missing and nothing happens.
 const APP = globalThis.kwestoApp && typeof globalThis.kwestoApp === "object" ? globalThis.kwestoApp : null;
 let appNews = Array.isArray(APP?.news) ? APP.news : [];
@@ -1566,6 +1568,7 @@ function drawSettings() {
       <div class="choice">${langButtons}</div>
     </div>`)}
     ${group("game", drawGameSettings(), drawPause(), drawClock())}
+    ${group("notifications", drawReminders())}
     ${group("account", `<div class="card">
       <h2>${t("settings.account")}</h2>
       <p>${esc(t("settings.logged_in_as", { name: S.account.name, role: t("role." + S.account.role) }))}</p>
@@ -1744,6 +1747,33 @@ async function importFile(form) {
 
 // Difficulty and battle deadline live in the account too. A new difficulty only counts from
 // tomorrow (the server decides), so the card shows what is planned next to today's level.
+// The Android app's notifications: one switch per kind (accounts.PREFS remind_*), in the same groups as
+// the app's notification channels. They live in the account, so a browser shows them too, but only the
+// app sends. "Advanced" (sound, importance …) is Android's own channel screen: only an app that can open it.
+const REMIND_GROUPS = {
+  day: ["remind_evening", "remind_hour", "remind_daily", "remind_morning", "remind_morning_hour"],
+  battle: ["remind_battle", "remind_result", "remind_hp"],
+  deadlines: ["remind_due", "remind_overdue", "remind_week_goal"],
+  review: ["remind_review", "remind_sticky"],
+};
+const REMIND_HOURS = { remind_hour: [18, 19, 20, 21, 22, 23], remind_morning_hour: [6, 7, 8, 9, 10, 11] };   // accounts.PREFS
+
+function drawReminders() {
+  const line = (key) => REMIND_HOURS[key]
+    ? `<label class="field-line">${t("settings." + key)} <select data-pref="${key}">${
+      REMIND_HOURS[key].map((h) => option(h, fmtHour(h), h === prefs[key])).join("")}</select></label>`
+    : `<label class="check-line"><input type="checkbox" data-pref="${key}" ${prefs[key] ? "checked" : ""}> ${t("settings." + key)}</label>`;
+  const groups = Object.entries(REMIND_GROUPS).map(([name, keys]) =>
+    `<h3>${t("settings.remind_group_" + name)}</h3>${keys.map(line).join("")}`).join("");
+  return `
+    <div class="card">
+      <h2>${t("settings.reminders")}</h2>
+      ${APP?.reminders ? "" : `<p class="muted">${t("settings.reminders_app_only")}</p>`}
+      ${groups}
+      ${APP?.reminders ? `<button class="btn grey" data-action="app-notifications">${t("settings.remind_advanced")}</button>` : ""}
+    </div>`;
+}
+
 function drawGameSettings() {
   const levels = ["easy", "normal", "hard", "hardcore"].map((d) =>
     `<option value="${d}" ${d === S.difficulty_tomorrow ? "selected" : ""}>${t("difficulty." + d)}</option>`).join("");
@@ -2126,6 +2156,30 @@ function setKey(el, key) {
 // the start date, and fills in the planned values if there are any (they win tomorrow).
 // With `habit` it makes a new plan for that habit: a daily that shows and counts as the habit.
 // With `work` the "keep working on" daily of that project: like a plan, title and weight are the project's.
+// A quest's own reminder (only the Android app sends it; game.clean_reminder checks it).
+const REMIND_STEP = 15;   // minutes, like game.REMIND_TIME_STEP
+const REMIND_BEFORE = [0, 1, 2, 4, 24, 48, 72, 168];   // hours, like game.REMIND_BEFORE_HOURS
+const option = (value, label, selected) => `<option value="${value}" ${selected ? "selected" : ""}>${esc(label)}</option>`;
+
+// Every 15 minutes of one game day, starting at the day change: a time before it is the night of
+// the same day, so the list runs in the order the day really goes (04:00 … 03:45).
+function remindTimeOptions(selected = "08:00") {
+  const pad = (n) => String(n).padStart(2, "0");
+  return Array.from({ length: 24 * 60 / REMIND_STEP }, (_, i) => {
+    const minutes = (S.day_change_hour * 60 + i * REMIND_STEP) % (24 * 60);
+    const h = Math.floor(minutes / 60), m = pad(minutes % 60);
+    return option(`${pad(h)}:${m}`, fmtHour(h, m), `${pad(h)}:${m}` === selected);
+  }).join("");
+}
+
+// "Off", then how early: 0 = at the evening hour of that day, hours, days, a week.
+function remindBeforeOptions(selected) {
+  const label = (h) => h === 0 ? t("remind.at_evening", { hour: prefs.remind_hour })
+    : h === 1 ? t("remind.hour") : h < 24 ? t("remind.hours", { n: h })
+    : h === 24 ? t("remind.day") : h === 168 ? t("remind.week") : t("remind.days", { n: h / 24 });
+  return option("", t("remind.off"), selected == null) + REMIND_BEFORE.map((h) => option(h, label(h), h === selected)).join("");
+}
+
 function openQuestForm(q, habit = null, project = null, work = null) {
   const f = questForm;
   editId = q ? q.id : null;
@@ -2203,6 +2257,11 @@ function openQuestForm(q, habit = null, project = null, work = null) {
     f.milestones.value = String(prefs.milestones);   // like the weight: the number chosen in ⚙
     f.note.value = "";
   }
+  // Reminders change right away like the note, so the saved values (not pending ones) go in.
+  const own = q && !habit && !work ? q : null;
+  f.remind_on.checked = !!own?.remind_on;
+  f.remind_time.innerHTML = remindTimeOptions(own?.remind_time || undefined);
+  f.remind_before.innerHTML = remindBeforeOptions(own?.remind_before ?? null);
   formItems = q ? q.checklist.map(({ id, text }) => ({ id, text })) : [];
   $("#checklist-new").value = "";
   clearCourse();
@@ -2257,6 +2316,9 @@ function updateForm() {
   $("#daily-fields").hidden = !daily;
   const intoProject = !$("#move-field").hidden && !!f.move.value;   // a task has no date of its own
   $("#due-field").hidden = daily || habit || taskMode || intoProject;
+  // How early to remind: only with a date to count from. Its time only with the switch on.
+  $("#remind-before-field").hidden = $("#due-field").hidden || !f.due.value;
+  f.remind_time.disabled = !f.remind_on.checked;
   $("#deadline-hint").hidden = !(project && editId);   // only when there is a deadline to move
   $("#milestones-field").hidden = !project;
   $("#course-fields").hidden = !project || !!editId || copyMode;   // only a new project gets lessons
@@ -2341,6 +2403,10 @@ async function saveQuest() {
     week_goal: f.kind.value === "habit" ? Number(f.week_goal.value) : null,
     milestones: project ? Number(f.milestones.value) : null,
     note: f.note.value,   // "" removes the note
+    // Switched off: no time either, so the quest card shows none
+    remind_on: daily && f.remind_on.checked,
+    remind_time: daily && f.remind_on.checked ? f.remind_time.value : null,
+    remind_before: dated && !$("#remind-before-field").hidden && f.remind_before.value !== "" ? Number(f.remind_before.value) : null,
   };
   if (editId && !$("#move-field").hidden) values.project_id = Number(f.move.value) || null;
   if (editId && project && f.hourglass.checked) values.hourglass = true;
@@ -2654,6 +2720,7 @@ document.addEventListener("click", async (e) => {
     case "signup-back": showSignup(false); break;
     case "app-changes": showChanges(t("version.app_title"), appEntries(APP.changes)); break;
     case "app-about": tellApp({ type: "app-about" }); break;
+    case "app-notifications": tellApp({ type: "app-notifications" }); break;   // the app opens Android's channel screen
     case "legal": openLegal(el.dataset.kind); break;
     case "md": mdTool(questForm.note, el.dataset.md); break;
     case "item-check": await run(`/api/checklist/${id}/check`); drawChecklist(); break;
