@@ -17,7 +17,7 @@ Values of `/api/ha/status`:
 
 | Field | Meaning |
 |---|---|
-| `level`, `xp`, `xp_needed`, `gold`, `hp`, `hp_max` | hero values |
+| `level`, `xp`, `xp_needed`, `gold`, `hp`, `hp_max` | hero values (`gold` is below 0 while in debt: a check taken back after the gold was spent) |
 | `streak`, `best_streak` | days in a row without a hit |
 | `open_today`, `open_titles` | dailies and due to-dos still open today (count, list) |
 | `overdue` | number of overdue to-dos |
@@ -28,6 +28,7 @@ Values of `/api/ha/status`:
 | `pet`, `pet_sad`, `care` | pet (care in %) |
 | `limits` | bad habits with a weekly limit: `[{"title", "taps", "limit", "free_left"}]` (taps this week, free taps left) |
 | `projects` | open projects: `[{"id", "title", "hp", "hp_max", "deadline", "deadline_days", "next_check", "overdue_tasks"}]`, see below |
+| `badges` | earned badges only, like the hero page: `{"found", "total", "steps", "last"}`. `found`/`total` = "12/35", `steps` counts every seal (each new badge or step adds 1), `last` = `{"key", "step", "day"}` of the newest or `null`. Not there on servers before v0.8 |
 
 Fields of a project (only ids, titles, numbers and dates, never notes):
 
@@ -222,5 +223,8 @@ automation:
 | `died_today` on | a hard consequence, e.g. no streaming today |
 | Light for overdue to-dos | living room light briefly red when `overdue` > 0 |
 | Project past its deadline | a project's `overdue_tasks` > 0: daily reminder, it attacks every day |
+| New badge | `badges.steps` goes up (template sensor): light glows gold for a moment |
+
+Without Home Assistant, the Kwesto Android app can send reminders itself (switches under ⚙ Notifications).
 
 Tip: the titles must match the quest in the app exactly (upper and lower case don't matter). If two quests share a title, use the id.

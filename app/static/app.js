@@ -5,6 +5,7 @@
 const $ = (sel) => document.querySelector(sel);
 let S = null;          // last state from the server
 let selectedItem = null;
+let selectedBadge = null;   // key of the seal tapped on the hero page
 
 // ------------------------------------------------------------------ Server
 async function api(path, data) {
@@ -72,6 +73,28 @@ function toast(text, kind = "") {
 function bar(value, max, kind = "", text = "") {
   const p = Math.max(0, Math.min(100, (value / max) * 100));
   return `<div class="bar ${kind}"><i style="width:${p}%"></i><b>${esc(text)}</b></div>`;
+}
+
+// Life and XP: a bar, or a row of ten symbols (⚙ Display → Bars). "standard" follows the color
+// scheme: Rubin starts with symbols, because its main color is red like life (Designkonzept).
+const BARS = ["standard", "bars", "icons"];
+const ICON_SCHEMES = ["rubin"];
+function useIcons() {
+  return prefs.bars === "icons" || (prefs.bars !== "bars" && ICON_SCHEMES.includes(document.documentElement.dataset.theme));
+}
+function meter(value, max, kind, text) {
+  if (!useIcons()) return bar(value, max, kind, text);
+  const css = getComputedStyle(document.documentElement);   // the scheme's colors, so the pixels match it
+  const color = (name) => css.getPropertyValue(name).trim();
+  const share = Math.max(0, Math.min(1, value / max));
+  // Life rounds up: a hero with 1 HP still has a heart. XP rounds down: a gem is only full when earned.
+  const full = kind === "hp" ? Math.ceil(share * 10) : Math.floor(share * 10);
+  const fill = kind === "hp" ? color("--red") : color("--xp") || color("--green");
+  const on = { k: color("--border"), r: fill, w: "#ffffff" };
+  const off = { k: color("--border"), r: color("--panel-light"), w: color("--panel-light") };
+  const shape = kind === "hp" ? "heart" : "gem";
+  const row = Array.from({ length: 10 }, (_, i) => sprite(shape, 2, "", i < full ? on : off)).join("");
+  return `<div class="icons ${kind}" role="img" aria-label="${esc(text)}" title="${esc(text)}">${row}</div>`;
 }
 const stars = (w) => `<span class="stars">${"★".repeat(w)}</span>`;
 const petName = (p) => p.name || t("pet." + p.species);
@@ -300,7 +323,7 @@ let doneOpen = false;         // the folded done quests stay open while you work
 function loadPrefs() {
   let saved = {};
   try { saved = JSON.parse(localStorage.getItem(PREFS_STORAGE)) || {}; } catch { /* blocked or broken: defaults */ }
-  return { start: "quests", font: "normal", calm: false, vibrate: true, rail: false, done: "fold", confirm_delete: true, weight: 2, milestones: 1, sort: "weight", theme: "dark", css: true, date: "auto", clock: "24", ...saved };
+  return { start: "quests", font: "normal", calm: false, vibrate: true, rail: false, done: "fold", confirm_delete: true, weight: 2, milestones: 1, sort: "weight", theme: "glut", bars: "standard", css: true, date: "auto", clock: "24", remind_battle: true, remind_result: true, remind_evening: true, remind_hour: 21, remind_daily: true, remind_due: true, remind_week_goal: true, remind_hp: true, remind_overdue: true, remind_morning: false, remind_morning_hour: 8, remind_review: false, remind_sticky: false, remind_promote: false, ...saved };
 }
 
 function cachePrefs() {
@@ -326,6 +349,8 @@ function savePref(key, value) {
   applyPrefs();
   if (key === "done") drawQuests();
   if (key === "date" || key === "clock") draw();   // dates and times are on every page
+  if (key === "theme") draw();   // pictures everywhere: a scheme may limit their tones (--px-tones)
+  else if (key === "bars") drawHeader();
   api("/api/settings", { prefs: { [key]: value } }).catch((err) => toast(err.message, "error"));
 }
 
@@ -335,7 +360,13 @@ function applyPrefs() {
   applyLook(prefs);
   applyOwnCss(ownCss.text, prefs.css);
 }
-deviceLight.addEventListener("change", applyPrefs);   // "auto" follows when the device switches (e.g. at sunset)
+// "auto" follows when the device switches (e.g. at sunset); pictures are redrawn in the new colors
+deviceLight.addEventListener("change", () => { applyPrefs(); if (S) draw(); });
+
+// Tab icons are pixel pictures, not emoji: emoji come in the phone's own colorful style.
+function drawTabIcons() {
+  document.querySelectorAll(".tab-icon[data-sprite]").forEach((i) => (i.innerHTML = sprite(i.dataset.sprite, 3)));
+}
 
 function openTab(page) {
   const tab = document.querySelector(`#tabs button[data-page="${PAGES.includes(page) ? page : "quests"}"]`);
@@ -357,6 +388,7 @@ function draw() {
   const kept = DRAFTS.map((d) => d.el()).map((el) => ({ el, values: isDirty(el) ? fieldValues(el) : null }));
   $("#login").hidden = true;
   $("#app").hidden = false;
+  drawTabIcons();
   drawHeader();
   drawQuests();
   drawHero();
@@ -372,16 +404,24 @@ function draw() {
   if (!startPageShown) {
     startPageShown = true;
     openTab(prefs.start);
+    const first = pendingJump;   // opened with /#go=… (see JUMPS)
+    pendingJump = null;
+    jump(first);
   } else if (!$("#page-stats").hidden) loadStats();   // after an action the open statistics page follows
 }
 
 function drawHeader() {
   const p = S.player;
+  // Arcade shows a score line at the top instead of the stats (LV, SCORE = gold, STREAK); the CSS
+  // hides it in the other schemes and hides the normal stats in Arcade.
+  const hud = `<div class="hud"><div><small>LV</small>${p.level}</div>
+    <div><small>${t("hud.score")}</small>${p.gold < 0 ? "-" + String(-p.gold).padStart(5, "0") : String(p.gold).padStart(6, "0")}</div>
+    <div><small>${t("hud.streak")}</small>x${p.streak}</div></div>`;
   $("#header").innerHTML = `
     <div class="avatar">${sprite("hero", 3)}</div>
-    <div class="stats"><span>LV ${p.level}</span><span class="gold">🪙 ${p.gold}</span>${streakBadge(p)}${badges()}</div>
-    ${bar(p.hp, p.hp_max, "hp", `HP ${p.hp}/${p.hp_max}`)}
-    ${bar(p.xp, p.xp_needed, "", `XP ${p.xp}/${p.xp_needed}`)}`;
+    <div class="stats">${hud}<span>LV ${p.level}</span><span class="gold">🪙 ${p.gold}</span>${streakBadge(p)}${badges()}</div>
+    ${meter(p.hp, p.hp_max, "hp", `HP ${p.hp}/${p.hp_max}`)}
+    ${meter(p.xp, p.xp_needed, "xp", `XP ${p.xp}/${p.xp_needed}`)}`;
 }
 
 // Small signs at the end of the stats row: ADMIN (red) and TEST (gold), side by side if both apply.
@@ -399,6 +439,13 @@ function streakBadge(p) {
   return `<span class="streak ${st.met ? "met" : ""}" title="${t("streak.hint", { needed: st.needed, percent: st.percent })}">🔥 ${p.streak}${extra ? ` <small>${extra}</small>` : ""}</span>`;
 }
 
+// A line in a dialog box (boss card, pet box): "Name: „…“". Each situation has two lines; the date picks one,
+// so it stays the same all day and changes tomorrow. Only a picture of the moment, the server decides nothing.
+function say(who, key, params = {}) {
+  const variant = Number(S.today.slice(-2)) % 2 + 1;   // day of the month: odd → _2, even → _1
+  return `<p class="say"><b>${esc(who)}:</b> ${t(`${key}_${variant}`, params)}</p>`;
+}
+
 let projectOpen = null;   // id of the project whose own view is shown instead of the quest list
 
 function drawQuests() {
@@ -411,6 +458,10 @@ function drawQuests() {
   const todos = S.quests.filter((q) => q.kind === "todo" && !q.project_id);   // a project's tasks are in its view
   const habits = S.quests.filter((q) => q.kind === "habit");
   const projects = S.quests.filter((q) => q.kind === "project");
+  // What the boss says: a battle waits / dailies still open today / all done / nothing due today
+  const openToday = dailies.filter((q) => q.due_today && !q.done).length;
+  const bossSays = S.battle_open ? "battle" : openToday === 1 ? "open_one" : openToday ? "open"
+    : dailies.some((q) => q.due_today) ? "done" : "free";
   $("#page-quests").innerHTML = `
     ${S.battle_open ? `<div class="battle-call wide"><strong>${t("quests.battle_waiting")}</strong>
         <div class="muted" style="color:inherit">${t("quests.battle_deadline", { date: fmtDate(S.battle_deadline), time: fmtTime(S.battle_deadline) })}</div>
@@ -421,6 +472,7 @@ function drawQuests() {
         <h2>${esc(t("boss." + b.key))}</h2>
         ${bar(b.hp, b.hp_max, "boss", `${b.hp}/${b.hp_max}`)}
         <span class="muted">${t("boss.flees_in", { days: daysLeft })}</span>
+        ${say(t("boss." + b.key), "boss.say_" + bossSays, { n: openToday })}
       </div>
       <div class="row quest-tools">
         <button class="btn" data-action="week">${t("week.open")}</button>
@@ -462,7 +514,7 @@ function raidBoss(p) {
   const state = hp_max && !hp ? "defeated" : hp < (raidSeen[p.id] ?? hp) ? "hit" : "";
   raidSeen[p.id] = hp;
   // A project without tasks shows a full boss: nothing is won yet
-  return `<div class="raid ${state}">${sprite("raid_fort", 4)}
+  return `<div class="raid ${state}">${sprite("raid_fort", 4, state === "defeated" ? "dim" : "")}
     ${hp_max ? bar(hp, hp_max, "raid", `HP ${hp}/${hp_max}`) : bar(1, 1, "raid")}</div>`;
 }
 
@@ -478,7 +530,7 @@ function projectCard(p, action) {
   if (p.pending) parts.push(t("quest.pending", { changes: pendingText(p.pending) }));
   const classes = ["quest", "project", "stacked", p.done && "done", p.overdue && "overdue", p.due_is_today && "due-today"].filter(Boolean).join(" ");
   return `<div class="${classes}" data-action="${action}" data-id="${p.id}">
-    <div class="title">${esc(p.title)}</div>
+    <div class="title">${esc(p.title)}</div>${stamp(p)}
     ${action === "edit" && p.raid ? raidBoss(p) : bar(p.tasks.done, p.tasks.total || 1, "", `${p.tasks.done}/${p.tasks.total}`)}
     <div class="note-line">
       <div class="meta">${stars(p.weight)} ${parts.map((x) => `<span>${esc(x)}</span>`).join(" · ")}</div>
@@ -645,6 +697,9 @@ $("#list-menu").addEventListener("change", (e) => {
   }
 });
 
+// The tilted "DONE" stamp of the Siegel scheme. Always in the page, the CSS shows it only there.
+const stamp = (q) => q.done ? `<span class="stamp">${t("quest.stamp")}</span>` : "";
+
 function questRow(q) {
   const classes = ["quest", q.done && "done", !q.due_today && "not-today", q.overdue && "overdue", q.due_is_today && "due-today"].filter(Boolean).join(" ");
   // The info as separate pieces: each one stays together, a line only breaks between them (CSS .meta > span).
@@ -652,6 +707,7 @@ function questRow(q) {
   if (q.kind === "daily") {
     if (q.starts_later) parts.push(t("quest.from", { date: fmtDate(q.start_day) }));
     parts.push(rhythmText(q.rhythm_parts));
+    if (q.remind_time) parts.push(t("quest.remind_at", { time: fmtHour(Number(q.remind_time.slice(0, 2)), q.remind_time.slice(3)) }));
   } else if (!q.project_id) {   // a project's task has no date of its own, the project's deadline counts
     parts.push(q.due ? dueText(q, q.due) : t("quest.no_date"));
   }
@@ -670,7 +726,7 @@ function questRow(q) {
   // A click anywhere on the card opens the edit form; check box and clipboard have their own
   // data-action and win, because the click handler looks for the closest one (see below).
   return `<div class="${classes} stacked" data-action="edit" data-id="${q.id}" title="${t("quest.edit")}">
-    <div class="title">${esc(questTitle(q))}</div>
+    <div class="title">${esc(questTitle(q))}</div>${stamp(q)}
     <div class="quest-line">
       ${box}
       <div class="meta">${meta}</div>
@@ -891,9 +947,13 @@ function drawHero() {
           ${bar(pt.care, 100, "", t("pet.care", { care: pt.care }))}
           <span class="${pt.sad ? "sad" : "muted"}">${pt.sad ? t("pet.sad_until", { date: fmtDate(pt.sad_until) }) : t("pet.ready")}</span>
           <button class="btn small grey" data-action="pet-name">${t("pet.rename")}</button>
+          ${say(petName(pt), "pet.say_" + (pt.sad ? "sad"
+            : pt.care < 50 ? "care"   // below 50 % care it also sees worse in battle (HINT_CARE_MIN in game.py)
+            : S.quests.some((q) => q.done) ? "good" : "start"))}
         </div>`
       : `<div class="pet">${sprite("egg", 5)}<span class="muted">${t("pet.egg_hint")}</span></div>`}
     </div>
+    ${badgeCard(S.achievements)}
     <div class="card wide">
       <h2>${t("inventory.title")}</h2>
       <div class="grid">${S.inventory.map(itemSlot).join("")}</div>
@@ -901,10 +961,29 @@ function drawHero() {
     </div>`;
 }
 
+// Badges: only the earned ones, each in the color of its highest step. What is still missing stays
+// hidden; the server only says how many there are, so the bar shows "12/35".
+function badgeCard(list) {
+  if (!list) return "";   // a state from before badges (the page may be newer than the server for a moment)
+  const chosen = list.earned.find((b) => b.key === selectedBadge);
+  return `<div class="card wide">
+      <h2>${t("badges.title")}</h2>
+      ${bar(list.earned.length, list.total, "", t("badges.progress", { n: list.earned.length, total: list.total }))}
+      ${list.earned.length ? `<div class="seals">${list.earned.map((b) => `
+        <div class="slot ${b.key === selectedBadge ? "chosen" : ""}" data-action="select-badge" data-id="${b.key}">
+          ${seal(b.key, b.tier, 4, "", true)}<span>${esc(t("badge." + b.key, { step: b.step }))}</span>
+        </div>`).join("")}</div>` : ""}
+      ${chosen ? `<div class="item-info"><strong>${esc(t("badge." + chosen.key, { step: chosen.step }))}</strong>
+          <p>${t("badges.earned_on", { date: fmtDate(chosen.day) })}${chosen.next === null ? ""
+            : "<br>" + esc(t("badges.next", { badge: chosen.key, step: chosen.next }))}</p></div>`
+        : list.earned.length ? `<p class="muted">${t("badges.tap")}</p>` : ""}
+    </div>`;
+}
+
 function itemSlot(i) {
   const broken = i.info.type === "armor" && i.durability === 0;
   return `<div class="slot ${i.info.rarity} ${i.equipped ? "equipped" : ""} ${broken ? "broken" : ""}" data-action="select-item" data-id="${i.id}">
-    ${sprite(i.info.image, 4)}<span>${esc(itemName(i.item))}</span>
+    ${sprite(i.info.image, 4, broken ? "dim" : "")}<span>${esc(itemName(i.item))}</span>
     ${i.info.type === "armor" ? `<div class="durability ${i.durability < 30 ? "low" : ""}"><i style="width:${i.durability}%"></i></div>` : ""}
   </div>`;
 }
@@ -977,7 +1056,8 @@ function drawChronicle() {
   $("#page-chronicle").innerHTML = `
     <div class="card">
       <h2>${t("chronicle.title")}</h2>
-      <ul class="chronicle">${S.events.map((e) => `<li><time>${fmtDate(e.time)} ${fmtTime(e.time)}</time>${esc(tm(e))}</li>`).join("")}</ul>
+      <ul class="chronicle">${S.events.map((e) => `<li><time>${fmtDate(e.time)} ${fmtTime(e.time)}</time>${
+        e.params.tier === undefined ? "" : seal(e.params.badge, e.params.tier, 2, "seal-mini")}${esc(tm(e))}</li>`).join("")}</ul>
     </div>
     <div class="card">
       <h2>${t("archive.title")}</h2>
@@ -1169,7 +1249,8 @@ function licenseNote() {
 // ------------------------------------------------------------------ Android app
 // Inside the Kwesto Android app, the app puts globalThis.kwestoApp into the page before this script
 // runs: { version: "0.2.0", news: [...], changes: [...] }, each entry { version, text: { en, de } },
-// newest first. "news" are the app's versions this phone hasn't seen yet. The app listens on
+// newest first. "news" are the app's versions this phone hasn't seen yet. An app that sends the
+// notifications adds reminders: true (then ⚙ shows "Advanced", see drawReminders). The app listens on
 // KwestoApp (only for this server's own page); in a browser both are missing and nothing happens.
 const APP = globalThis.kwestoApp && typeof globalThis.kwestoApp === "object" ? globalThis.kwestoApp : null;
 let appNews = Array.isArray(APP?.news) ? APP.news : [];
@@ -1238,6 +1319,53 @@ globalThis.addEventListener("hashchange", openLegalFromLink);
 $("#legal-dialog").addEventListener("close", () => {
   if (location.hash) history.replaceState(null, "", location.pathname + location.search);
 });
+
+// ------------------------------------------------------------------ Jumps (/#go=…)
+// A link like /#go=new&title=…&note=… opens one part of the page right away: the shortcuts of the
+// installed web app (manifest) and of the Android app, and the app's "share to Kwesto".
+// Behind the #, so a shared text never travels to the server or into its log.
+// "new" only fills in the quest form: the player still taps "Create" (nothing is made by itself).
+// "close" asks "close the day?" (the app's "all done" celebration): nothing happens without a yes.
+const JUMPS = ["new", "today", "battle", "close"];
+// The Android app asks for this list: a server without it gets no shortcuts there.
+globalThis.kwestoJumps = JUMPS;
+let pendingJump = null;   // came before the login: done after the first draw()
+
+function readJump() {
+  if (!location.hash.startsWith("#go=")) return null;
+  const p = new URLSearchParams(location.hash.slice(1));
+  // Away with it: the same jump again (a second share) must count as a change of the address.
+  history.replaceState(null, "", location.pathname + location.search);
+  if (!JUMPS.includes(p.get("go"))) return null;
+  return { go: p.get("go"), title: p.get("title") || "", note: p.get("note") || "" };
+}
+
+async function jump(j) {
+  if (!j) return;
+  if (!S) { pendingJump = j; return; }   // still on the login page
+  if (!(await leaveDrafts("quests"))) return;   // typed text elsewhere: ask first, like a tab tap
+  projectOpen = null;   // "today" means the quest list, not a project's own view
+  drawQuests();
+  openTab("quests");
+  if (j.go === "battle") Battle.open();   // no battle waiting: it says so itself
+  if (j.go === "close" && !S.closed) await closeDay();   // closed already: the list shows it
+  if (j.go === "new") {
+    openQuestForm(null);
+    // Cut like the server does (TITLE_MAX, NOTE_MAX in game.py). Set after openQuestForm(), so the
+    // shared text counts as unsaved: closing the form asks before it is lost.
+    questForm.title.value = j.title.replace(/\s+/g, " ").trim().slice(0, 100);
+    questForm.note.value = j.note.trim().slice(0, 2000);
+  }
+}
+globalThis.addEventListener("hashchange", () => jump(readJump()));
+
+// The button below the quest list and the jump #go=close: ask, settle today, then the battle.
+async function closeDay() {
+  if (await ask(t("confirm.close_day"))) {
+    await run("/api/close-day");
+    Battle.open();
+  }
+}
 
 // Only for admins: both texts in Markdown, saved together.
 function drawLegal() {
@@ -1414,6 +1542,10 @@ function drawHeatmap(h) {
     <div class="heat-legend"><span>${t("stats.less")}</span>${legend}<span>${t("stats.more")}</span><i class="pause"></i><span>${t("stats.pause_day")}</span></div>`;
 }
 
+// Every color of a picture becomes black. Drawn this way (not with a CSS filter), a scheme with
+// only a few tones (--px-tones) still turns it into one of its own tones.
+const SILHOUETTE = Object.fromEntries(Object.keys(COLORS).map((char) => [char, "#000000"]));
+
 // A logbook like a collector's album: found entries in colour with the day of the first find,
 // the rest as a black silhouette with "???", so nothing is given away but the count.
 function drawLogbook(kind, entries) {
@@ -1423,7 +1555,7 @@ function drawLogbook(kind, entries) {
     ? `<div class="slot ${e.rarity || ""}" title="${esc(t("stats.found_on", { date: fmtDate(e.found) }))}">
         ${sprite(e.image, 4)}<span>${esc(name(e))}</span>
         <small class="muted">${kind === "boss" ? t("stats.defeated_n", { n: e.defeated }) : t("stats.owned_n", { n: e.owned })}</small></div>`
-    : `<div class="slot unknown">${sprite(e.image, 4, "silhouette")}<span>???</span></div>`).join("");
+    : `<div class="slot unknown">${sprite(e.image, 4, "silhouette", SILHOUETTE)}<span>???</span></div>`).join("");
   return `<div class="card wide">
       <h2>${t(kind === "boss" ? "stats.boss_log" : "stats.item_log")} <span class="muted">${found} / ${entries.length}</span></h2>
       <div class="grid">${slots}</div>
@@ -1468,6 +1600,7 @@ function drawSettings() {
       <div class="choice">${langButtons}</div>
     </div>`)}
     ${group("game", drawGameSettings(), drawPause(), drawClock())}
+    ${group("notifications", drawReminders())}
     ${group("account", `<div class="card">
       <h2>${t("settings.account")}</h2>
       <p>${esc(t("settings.logged_in_as", { name: S.account.name, role: t("role." + S.account.role) }))}</p>
@@ -1501,6 +1634,7 @@ function drawDisplay() {
   const fonts = FONT_SIZES.map((f) =>
     `<label><input type="radio" name="font" value="${f}" data-pref="font" ${f === prefs.font ? "checked" : ""}><span>${t("settings.font_" + f)}</span></label>`).join("");
   const themes = THEMES.map((m) => `<option value="${m}" ${m === prefs.theme ? "selected" : ""}>${t("settings.theme_" + m)}</option>`).join("");
+  const barLooks = BARS.map((m) => `<option value="${m}" ${m === prefs.bars ? "selected" : ""}>${t("settings.bars_" + m)}</option>`).join("");
   // Each choice shows itself with today's date / 16:30, so no extra explanation is needed.
   const dates = DATE_LOOKS.map((m) => `<option value="${m}" ${m === prefs.date ? "selected" : ""}>${
     m === "auto" ? `${t("settings.date_auto")} (${fmtDate(S.today, m)})` : fmtDate(S.today, m)}</option>`).join("");
@@ -1510,6 +1644,7 @@ function drawDisplay() {
       <h2>${t("settings.display")}</h2>
       <label class="field-line">${t("settings.start_page")} <select data-pref="start">${pages}</select></label>
       <label class="field-line">${t("settings.theme")} <select data-pref="theme">${themes}</select></label>
+      <label class="field-line">${t("settings.bars")} <select data-pref="bars">${barLooks}</select></label>
       <h3>${t("settings.font")}</h3>
       <div class="choice">${fonts}</div>
       <label class="check-line"><input type="checkbox" data-pref="calm" ${prefs.calm ? "checked" : ""}> ${t("settings.calm")}</label>
@@ -1644,6 +1779,36 @@ async function importFile(form) {
 
 // Difficulty and battle deadline live in the account too. A new difficulty only counts from
 // tomorrow (the server decides), so the card shows what is planned next to today's level.
+// The Android app's notifications: one switch per kind (accounts.PREFS remind_*), in the same groups as
+// the app's notification channels. They live in the account, so a browser shows them too, but only the
+// app sends. "Advanced" (sound, importance …) is Android's own channel screen: only an app that can open it.
+const REMIND_GROUPS = {
+  day: ["remind_evening", "remind_hour", "remind_daily", "remind_morning", "remind_morning_hour"],
+  battle: ["remind_battle", "remind_result", "remind_hp"],
+  deadlines: ["remind_due", "remind_overdue", "remind_week_goal"],
+  review: ["remind_review", "remind_sticky", "remind_promote"],
+};
+// Shown only if the app says it can do it (kwestoApp.promote: Android 16's highlighted notifications).
+const REMIND_APP_ONLY = { remind_promote: "promote" };
+const REMIND_HOURS = { remind_hour: [18, 19, 20, 21, 22, 23], remind_morning_hour: [6, 7, 8, 9, 10, 11] };   // accounts.PREFS
+
+function drawReminders() {
+  const line = (key) => REMIND_HOURS[key]
+    ? `<label class="field-line">${t("settings." + key)} <select data-pref="${key}">${
+      REMIND_HOURS[key].map((h) => option(h, fmtHour(h), h === prefs[key])).join("")}</select></label>`
+    : `<label class="check-line"><input type="checkbox" data-pref="${key}" ${prefs[key] ? "checked" : ""}> ${t("settings." + key)}</label>`;
+  const shown = (key) => !REMIND_APP_ONLY[key] || APP?.[REMIND_APP_ONLY[key]] === true;
+  const groups = Object.entries(REMIND_GROUPS).map(([name, keys]) =>
+    `<h3>${t("settings.remind_group_" + name)}</h3>${keys.filter(shown).map(line).join("")}`).join("");
+  return `
+    <div class="card">
+      <h2>${t("settings.reminders")}</h2>
+      ${APP?.reminders ? "" : `<p class="muted">${t("settings.reminders_app_only")}</p>`}
+      ${groups}
+      ${APP?.reminders ? `<button class="btn grey" data-action="app-notifications">${t("settings.remind_advanced")}</button>` : ""}
+    </div>`;
+}
+
 function drawGameSettings() {
   const levels = ["easy", "normal", "hard", "hardcore"].map((d) =>
     `<option value="${d}" ${d === S.difficulty_tomorrow ? "selected" : ""}>${t("difficulty." + d)}</option>`).join("");
@@ -2026,6 +2191,65 @@ function setKey(el, key) {
 // the start date, and fills in the planned values if there are any (they win tomorrow).
 // With `habit` it makes a new plan for that habit: a daily that shows and counts as the habit.
 // With `work` the "keep working on" daily of that project: like a plan, title and weight are the project's.
+// A quest's own reminder (only the Android app sends it; game.clean_reminder checks it).
+// remindWish = the "how early" the player picked: shortened while a project has short sections,
+// back again when they grow (more days, fewer milestones) while the form is open.
+let remindWish = null;
+questForm.remind_before.addEventListener("change", (e) => {
+  remindWish = e.target.value === "" ? null : Number(e.target.value);
+});
+// The same for a project's number of milestones (see milestonesMax)
+let milestonesWish = 1;
+questForm.milestones.addEventListener("change", (e) => {
+  milestonesWish = Math.min(12, Math.max(1, Number(e.target.value) || 1));
+});
+const REMIND_STEP = 15;   // minutes, like game.REMIND_TIME_STEP
+const REMIND_BEFORE = [0, 1, 2, 4, 24, 48, 72, 168];   // hours, like game.REMIND_BEFORE_HOURS
+const option = (value, label, selected) => `<option value="${value}" ${selected ? "selected" : ""}>${esc(label)}</option>`;
+
+// "No time", then every 15 minutes of one game day, starting at the day change: a time before it is the
+// night of the same day, so the list runs in the order the day really goes (04:00 … 03:45).
+function remindTimeOptions(selected) {
+  const pad = (n) => String(n).padStart(2, "0");
+  return option("", t("remind.no_time"), !selected) + Array.from({ length: 24 * 60 / REMIND_STEP }, (_, i) => {
+    const minutes = (S.day_change_hour * 60 + i * REMIND_STEP) % (24 * 60);
+    const h = Math.floor(minutes / 60), m = pad(minutes % 60);
+    return option(`${pad(h)}:${m}`, fmtHour(h, m), `${pad(h)}:${m}` === selected);
+  }).join("");
+}
+
+// "Off", then how early: 0 = at the evening hour of that day, hours, days, a week; only up to `max`.
+// A choice above it shows as the longest one left.
+function remindBeforeOptions(selected, max = 168) {
+  const label = (h) => h === 0 ? t("remind.at_evening", { hour: prefs.remind_hour })
+    : h === 1 ? t("remind.hour") : h < 24 ? t("remind.hours", { n: h })
+    : h === 24 ? t("remind.day") : h === 168 ? t("remind.week") : t("remind.days", { n: h / 24 });
+  const allowed = REMIND_BEFORE.filter((h) => h <= max);
+  const chosen = selected == null ? null : Math.min(selected, max);
+  return option("", t("remind.off"), chosen == null) + allowed.map((h) => option(h, label(h), h === chosen)).join("");
+}
+
+// The form mirrors two limits of the server, so it only offers what fits (the server checks again):
+// - at most one milestone a day (game.milestones_max)
+// - a project's reminder comes less than its shortest section before each check, so they never
+//   overlap (game.remind_before_max; without pause days, which move a check: the server shortens it there).
+// The days count from the plan's start; a project that gets its first deadline starts today.
+const planStartOf = (q) => q && q.due ? q.plan_start || q.created_day : S.today;
+const milestonesMax = (q, due) => due ? Math.min(12, Math.max(1, daysBetween(planStartOf(q), due))) : 12;
+
+function remindBeforeMax(q, due, n) {
+  if (!due) return 168;
+  const total = Math.max(0, daysBetween(planStartOf(q), due));
+  const days = [0];
+  for (let k = 1; k <= n; k++) {
+    const day = Math.floor(total * k / n);
+    if ((day > 0 || k === n) && day !== days.at(-1)) days.push(day);   // checks on one day merge
+  }
+  const gaps = days.slice(1).map((d, i) => d - days[i]);
+  const shortest = Math.max(1, gaps.length ? Math.min(...gaps) : 1);   // a deadline today: one day
+  return Math.max(...REMIND_BEFORE.filter((h) => h < shortest * 24));
+}
+
 function openQuestForm(q, habit = null, project = null, work = null) {
   const f = questForm;
   editId = q ? q.id : null;
@@ -2103,6 +2327,12 @@ function openQuestForm(q, habit = null, project = null, work = null) {
     f.milestones.value = String(prefs.milestones);   // like the weight: the number chosen in ⚙
     f.note.value = "";
   }
+  // Reminders change right away like the note, so the saved values (not pending ones) go in.
+  const own = q && !habit && !work ? q : null;
+  f.remind_on.checked = !!own?.remind_on;
+  f.remind_time.innerHTML = remindTimeOptions(own?.remind_time);
+  remindWish = own?.remind_before ?? null;   // filled into its list by updateForm, which knows the limit
+  milestonesWish = Number(f.milestones.value) || 1;
   formItems = q ? q.checklist.map(({ id, text }) => ({ id, text })) : [];
   $("#checklist-new").value = "";
   clearCourse();
@@ -2129,6 +2359,8 @@ function startCopy(q, values = null) {
   if (values) {
     setFields(f, values.fields);
     formItems = values.items;
+    remindWish = f.remind_before.value === "" ? null : Number(f.remind_before.value);
+    milestonesWish = Number(f.milestones.value) || 1;
   }
   const moving = !$("#move-field").hidden;   // read before hiding it: the project chosen in the form
   taskOf = q.kind === "todo" ? (moving ? Number(f.move.value) || null : q.project_id) : null;
@@ -2157,6 +2389,17 @@ function updateForm() {
   $("#daily-fields").hidden = !daily;
   const intoProject = !$("#move-field").hidden && !!f.move.value;   // a task has no date of its own
   $("#due-field").hidden = daily || habit || taskMode || intoProject;
+  // How early to remind: only with a date to count from, for a project shorter than its sections.
+  // A daily notifies only with a time of its own.
+  $("#remind-before-field").hidden = $("#due-field").hidden || !f.due.value;
+  const edited = S.quests.find((q) => q.id === editId);
+  if (project) {   // fewer milestones while the deadline is close, the wished number again when it moves away
+    f.milestones.max = milestonesMax(edited, f.due.value);
+    f.milestones.value = String(Math.min(milestonesWish, Number(f.milestones.max)));
+  }
+  const max = project ? remindBeforeMax(edited, f.due.value, Number(f.milestones.value)) : 168;
+  f.remind_before.innerHTML = remindBeforeOptions(remindWish, max);
+  f.remind_on.disabled = !f.remind_time.value;
   $("#deadline-hint").hidden = !(project && editId);   // only when there is a deadline to move
   $("#milestones-field").hidden = !project;
   $("#course-fields").hidden = !project || !!editId || copyMode;   // only a new project gets lessons
@@ -2241,6 +2484,10 @@ async function saveQuest() {
     week_goal: f.kind.value === "habit" ? Number(f.week_goal.value) : null,
     milestones: project ? Number(f.milestones.value) : null,
     note: f.note.value,   // "" removes the note
+    // The time stands on its own (shown on the card); the notification needs one
+    remind_time: daily ? f.remind_time.value || null : null,
+    remind_on: daily && !!f.remind_time.value && f.remind_on.checked,
+    remind_before: dated && !$("#remind-before-field").hidden && f.remind_before.value !== "" ? Number(f.remind_before.value) : null,
   };
   if (editId && !$("#move-field").hidden) values.project_id = Number(f.move.value) || null;
   if (editId && project && f.hourglass.checked) values.hourglass = true;
@@ -2554,6 +2801,7 @@ document.addEventListener("click", async (e) => {
     case "signup-back": showSignup(false); break;
     case "app-changes": showChanges(t("version.app_title"), appEntries(APP.changes)); break;
     case "app-about": tellApp({ type: "app-about" }); break;
+    case "app-notifications": tellApp({ type: "app-notifications" }); break;   // the app opens Android's channel screen
     case "legal": openLegal(el.dataset.kind); break;
     case "md": mdTool(questForm.note, el.dataset.md); break;
     case "item-check": await run(`/api/checklist/${id}/check`); drawChecklist(); break;
@@ -2586,14 +2834,10 @@ document.addEventListener("click", async (e) => {
       if ((!prefs.confirm_delete || await ask(t(question))) && await run(`/api/quests/${editId}/delete`)) dialog.close();
       break;
     }
-    case "close-day":
-      if (await ask(t("confirm.close_day"))) {
-        await run("/api/close-day");
-        Battle.open();
-      }
-      break;
+    case "close-day": await closeDay(); break;
     case "battle": Battle.open(); break;
     case "select-item": selectedItem = Number(id); drawHero(); break;
+    case "select-badge": selectedBadge = id; drawHero(); break;
     case "equip": await run(`/api/items/${id}/equip`); break;
     case "use": selectedItem = null; await run(`/api/items/${id}/use`); break;
     case "shop-buy": if (await run(`/api/shop/${id}/buy`)) toast(t("shop.bought")); break;
@@ -2710,5 +2954,6 @@ api("/api/logged-in").then((r) => {
   sourceUrl = typeof r.source === "string" && /^https?:\/\//.test(r.source) ? r.source : "";
   $("#login-license").innerHTML = licenseNote();
   openLegalFromLink();   // opened with /#imprint or /#privacy
+  pendingJump = readJump();   // opened with /#go=…: after the login (or right after load())
   return r.logged_in ? load() : showLogin();
 }).catch(() => toast(t("error.server_unreachable"), "error"));

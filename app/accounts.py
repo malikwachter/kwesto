@@ -51,10 +51,30 @@ PREFS = {
     "weight": (2, 1, 3),               # weight a new quest starts with in the form
     "milestones": tuple(range(1, 13)),   # milestones a new project starts with (game.PROJECT_MILESTONES_MAX)
     "sort": ("weight", "created", "title"),   # old: one order for all lists; now only the start value of LISTS
-    "theme": ("dark", "light", "contrast", "auto", "forest", "lava", "ocean"),   # color scheme; auto follows the device's light/dark setting
+    # color scheme; the first one is the default (Glut). Old "lava" is gone: set_prefs turns it into "glut",
+    # and a saved "lava" that is still in an account reads as the default too. auto follows the device.
+    "theme": ("glut", "dark", "light", "contrast", "auto", "forest", "ocean", "rubin", "verlies", "arcade", "handheld", "siegel", "kohle"),
+    # bar look: standard = what the color scheme says (later Rubin: symbols), bars, or symbols
+    "bars": ("standard", "bars", "icons"),
     "css": (True, False),              # the own CSS (set_custom_css) is used; off keeps the text
     "date": ("auto", "dmy", "mdy", "iso"),   # dates: like the language / 11.12. / 12/11 / 2026-12-11 (with year)
     "clock": ("24", "12"),             # times: 16:30 / 4:30 PM; first value = how it always looked
+    # Reminders of the Android app (game.reminders): each kind on or off. Quiet hours are Android's own
+    # "do not disturb", so they are not here.
+    "remind_battle": (True, False),    # battle waiting, before its deadline
+    "remind_result": (True, False),    # result of an auto battle
+    "remind_evening": (True, False),   # quests still open in the evening (with the streak if it is at risk)
+    "remind_hour": game.REMIND_EVENING_HOURS,   # … at this hour; deadlines count from it too
+    "remind_daily": (True, False),     # a daily's own time (each daily has its own switch, off at first)
+    "remind_due": (True, False),       # a to-do's or project's deadline and milestones (each quest picks how early)
+    "remind_week_goal": (True, False),   # a habit's weekly goal needs every day left
+    "remind_hp": (True, False),        # HP low, in the morning
+    "remind_overdue": (True, False),   # a project overdue and quiet for days
+    "remind_morning": (False, True),   # overview of the day, in the morning
+    "remind_morning_hour": game.REMIND_MORNING_HOURS,   # … at this hour (also HP low and overdue)
+    "remind_review": (False, True),    # week review on the week's last day
+    "remind_sticky": (False, True),    # quiet lasting notification with the quests open today
+    "remind_promote": (False, True),   # … highlighted in the status bar (Android 16, only if the app can)
 }
 # Order and filter of each quest list (⇅ and ⏷ above the list), saved as the pref "lists":
 #   {"daily": {"sort": "weight", "rev": false, "stars": [1, 2, 3], "today": false, "only": []}, ...}
@@ -569,9 +589,16 @@ def prefs(account):
         | {"lists": lists_of(saved)}
 
 
+def prefs_or_default(account):
+    """Like prefs(), but an account that never saved any gets the defaults (for the server's own use)."""
+    return prefs(account) or {key: choices[0] for key, choices in PREFS.items()}
+
+
 def set_prefs(db, uid, changes):
     """Saves some display settings, e.g. {"font": "large"}. All are checked first: one wrong value
     and nothing is saved."""
+    if isinstance(changes, dict) and changes.get("theme") == "lava":   # old backups still say lava: Glut now
+        changes = changes | {"theme": "glut"}
     if not isinstance(changes, dict) or not all(allowed_pref(k, v) for k, v in changes.items()):
         raise GameError("error.invalid_input")
     saved = prefs(get(db, uid)) or {}
