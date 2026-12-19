@@ -3,7 +3,7 @@
 // # headings (1–3), **bold**, *italic*, ~~struck~~, `code`, ``` code blocks, [links](https://…),
 // bare https:// links, - lists, 1. lists, - [ ] tasks, > quotes, | tables | and --- lines.
 //
-// Safety: every piece of the note goes through esc() (app.js) before a tag is put around it,
+// Safety: every piece of the note goes through esc() (core.js) before a tag is put around it,
 // so a note can never bring its own HTML. Links only open http(s) addresses: a "javascript:"
 // link would run code when clicked.
 

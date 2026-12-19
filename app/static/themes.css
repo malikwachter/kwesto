@@ -294,7 +294,7 @@ html[data-theme="handheld"] .px.dim { filter: none; opacity: 1; }
 html[data-theme="handheld"] #battle { --fx-hit: #f3d6c1; --fx-strong: #f3d6c1; --fx-boss: #f3d6c1; --fx-heal: #f3d6c1; --fx-ray: #f3d6c1; }
 /* Handheld case on the desktop, as in the design concept (chapter 9): the page sits in a grey pocket
    console with a label. The case is a frame fixed to the window, so it stays whole while the page
-   scrolls underneath like on a real screen (the window still scrolls, nothing in app.js changes).
+   scrolls underneath like on a real screen (the window still scrolls, nothing in the scripts changes).
    Its two greys belong to the device, not to the scheme: the screen keeps its four tones.
    Not in the Android app (html.in-app, set in theme.js). */
 @media (min-width: 1000px) {

@@ -140,7 +140,7 @@ const SPRITES = {
     ".kNNnnnnnnnnNNk.", "kkNNNNNNNNNNNNkk", "kkkkkkkkkkkkkkkk",
   ],
   // Symbol rows instead of bars (⚙ Display → Bars): a heart per 10 % life, a gem per 10 % XP.
-  // Same size and build: k = edge, w = shine, r = fill. app.js colors them like the scheme.
+  // Same size and build: k = edge, w = shine, r = fill. core.js colors them like the scheme.
   heart: [".kk.kk.", "kwrkrrk", "krrrrrk", ".krrrk.", "..krk..", "...k..."],
   gem: ["..kkk..", ".kwrrk.", "kwrrrrk", ".krrrk.", "..krk..", "...k..."],
   // Tab icons that are not items (the tabs use sword, helmet and potion as well)
