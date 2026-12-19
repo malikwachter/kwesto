@@ -88,11 +88,11 @@ const Battle = {
       : h && b.pet ? `<div class="pet-hint">
         <span>${esc(t(h.candidates.length === 1 ? "battle.hint_one" : "battle.hint_many", { pet: petName(b.pet) }))}</span>
         <div>${h.candidates.map((c) => `<span class="candidate">${esc(c)}</span>`).join(" ")}</div>
-        ${h.cards.map((c) => `<small>${t("battle.hint_" + c.kind, { stars: "★".repeat(c.value), value: c.value })}</small>`).join("")}
+        ${h.cards.map((c) => `<small>${esc(t("battle.hint_" + c.kind, { stars: mark("star").repeat(c.value), value: c.value }))}</small>`).join("")}
       </div>` : "";
     $("#battle").innerHTML = `
       <div>
-        <h2>${t("battle.title", { date: fmtDate(b.day) })}</h2>
+        <h2>${esc(t("battle.title", { date: fmtDate(b.day) }))}</h2>
         <div class="arena">
           <div class="fighter" id="f-hero">
             ${hint}
@@ -110,7 +110,7 @@ const Battle = {
       <div class="battle-log" id="b-log">${b.log.slice(-4).map((m) => `<p>${esc(tm(m))}</p>`).join("")
         || `<p>${t(b.perfect ? "battle.perfect" : "battle.intro", { turns: b.turns })}${b.budget ? "" : t("battle.no_budget")}</p>`}</div>
       <div class="battle-buttons">
-        ${shieldItem ? `<p class="muted">${t("battle.shield", { item: shieldItem })}</p>` : ""}
+        ${shieldItem ? `<p class="muted">${esc(t("battle.shield", { item: shieldItem }))}</p>` : ""}
         ${hasTurns ? `
           <div class="slider" data-battle="strike">
             <div class="zone" style="left:${(z.middle - z.width / 2) * 100}%;width:${z.width * 100}%"></div>

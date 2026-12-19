@@ -6,7 +6,7 @@ let formItems = [];
 function drawChecklistEdit() {
   $("#checklist-edit").innerHTML = formItems.map((i, n) => `<div class="row checklist-edit-row">
     <input data-item="${n}" value="${esc(i.text)}" maxlength="80">
-    <button type="button" class="x" data-action="checklist-remove" data-id="${n}" title="${t("quest.delete")}">✕</button>
+    <button type="button" class="x" data-action="checklist-remove" data-id="${n}" title="${t("quest.delete")}">${icon("cross")}</button>
   </div>`).join("");
 }
 function addFormItem() {
@@ -495,7 +495,7 @@ function drawCourse() {
         <span class="lesson-meta">
           <select data-lesson="${i}" data-field="weight" aria-label="${t("course.stars")}">${weights(l.weight)}</select>
           ${l.minutes ? `<span class="muted">${t("course.minutes", { n: l.minutes })}</span>` : ""}
-          ${l.url ? `<a href="${esc(l.url)}" target="_blank" rel="noopener noreferrer" title="${esc(l.url)}">🔗</a>` : ""}
+          ${l.url ? `<a href="${esc(l.url)}" target="_blank" rel="noopener noreferrer" title="${esc(l.url)}">${icon("link")}</a>` : ""}
         </span>
       </li>`).join("")}
     </ol>`;

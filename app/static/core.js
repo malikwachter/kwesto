@@ -82,14 +82,16 @@ function showBadgeNews() {
 }
 
 // ------------------------------------------------------------------ Helpers
+// Text → safe HTML. Icon markers from t() become pictures (see ICON_MARK in i18n.js).
 function esc(text) {
-  return String(text ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  return String(text ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]))
+    .replace(ICON_MARK, (all, name) => icon(name));
 }
 // picture: an <img> from sprites.js (never text from outside: it goes in as HTML), e.g. a badge's seal.
 function toast(text, kind = "", picture = "") {
   const el = document.createElement("div");
   el.className = "toast " + kind + (picture ? " with-picture" : "");
-  el.textContent = text;
+  el.innerHTML = esc(text);   // escaped like everywhere: only the icons become pictures
   if (picture) el.insertAdjacentHTML("afterbegin", picture);
   $("#toasts").append(el);
   setTimeout(() => el.remove(), 3500);
@@ -120,7 +122,7 @@ function meter(value, max, kind, text) {
   const row = Array.from({ length: 10 }, (_, i) => sprite(shape, 2, "", i < full ? on : off)).join("");
   return `<div class="icons ${kind}" role="img" aria-label="${esc(text)}" title="${esc(text)}">${row}</div>`;
 }
-const stars = (w) => `<span class="stars">${"★".repeat(w)}</span>`;
+const stars = (w) => `<span class="stars">${icon("star").repeat(w)}</span>`;
 const petName = (p) => p.name || t("pet." + p.species);
 // Finds a quest, item or account by its id. Number() because ids from data-id arrive as text.
 const byId = (list, id) => list.find((x) => x.id === Number(id));
@@ -141,8 +143,8 @@ function ask(text, { level = "warn", value = null, maxLength = 30, extra = null,
   more.textContent = extra?.label ?? "";
   more.onclick = extra?.onClick ?? null;
   box.className = level;
-  $("#ask-title").textContent = t("ask." + level);
-  $("#ask-text").textContent = text;
+  $("#ask-title").innerHTML = esc(t("ask." + level));
+  $("#ask-text").innerHTML = esc(text);
   $("#ask-ok").textContent = t(level === "danger" ? "ask.ok_danger" : "ok");
   $("#ask-ok").className = "btn" + (level === "danger" ? " red" : "");
   input.hidden = value === null;
@@ -392,6 +394,7 @@ deviceLight.addEventListener("change", () => { applyPrefs(); if (S) draw(); });
 // Tab icons are pixel pictures, not emoji: emoji come in the phone's own colorful style.
 function drawTabIcons() {
   document.querySelectorAll(".tab-icon[data-sprite]").forEach((i) => (i.innerHTML = sprite(i.dataset.sprite, 3)));
+  document.querySelectorAll("[data-icon]").forEach((i) => (i.innerHTML = icon(i.dataset.icon, Number(i.dataset.size) || 2)));   // fixed small icons in index.html
 }
 
 function openTab(page) {
@@ -445,7 +448,7 @@ function drawHeader() {
     <div><small>${t("hud.streak")}</small>x${p.streak}</div></div>`;
   $("#header").innerHTML = `
     <div class="avatar">${sprite("hero", 3)}</div>
-    <div class="stats">${hud}<span>LV ${p.level}</span><span class="gold">🪙 ${p.gold}</span>${streakBadge(p)}${badges()}</div>
+    <div class="stats">${hud}<span>LV ${p.level}</span><span class="gold">${icon("coin")} ${p.gold}</span>${streakBadge(p)}${badges()}</div>
     ${meter(p.hp, p.hp_max, "hp", `HP ${p.hp}/${p.hp_max}`)}
     ${meter(p.xp, p.xp_needed, "xp", `XP ${p.xp}/${p.xp_needed}`)}`;
 }
@@ -457,12 +460,12 @@ function badges() {
   return `<div class="badges">${list.map((b) => `<span class="badge ${b}">${t("badge." + b)}</span>`).join("")}</div>`;
 }
 
-// The flame: the streak, plus how far today is (done/needed), ✓ once it counts, 🃏 if a joker is ready.
+// The flame: the streak, plus how far today is (done/needed), a tick once it counts, a card if a joker is ready.
 function streakBadge(p) {
   const st = S.streak_today;
-  const today = st.needed ? (st.met ? "✓" : `${st.done}/${st.needed}`) : "";
-  const extra = [today, st.joker ? "🃏" : ""].filter(Boolean).join(" ");
-  return `<span class="streak ${st.met ? "met" : ""}" title="${t("streak.hint", { needed: st.needed, percent: st.percent })}">🔥 ${p.streak}${extra ? ` <small>${extra}</small>` : ""}</span>`;
+  const today = st.needed ? (st.met ? icon("tick") : `${st.done}/${st.needed}`) : "";
+  const extra = [today, st.joker ? icon("joker") : ""].filter(Boolean).join(" ");
+  return `<span class="streak ${st.met ? "met" : ""}" title="${t("streak.hint", { needed: st.needed, percent: st.percent })}">${icon("fire")} ${p.streak}${extra ? ` <small>${extra}</small>` : ""}</span>`;
 }
 
 // A line in a dialog box (boss card, pet box): "Name: „…“". Each situation has two lines; the date picks one,

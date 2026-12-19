@@ -62,6 +62,11 @@ button.link:hover { color: var(--gold); }
 #changes-body .release { color: var(--gold); margin: 1rem 0 .4rem; }
 #changes-body .release:first-child { margin-top: 0; }
 img.px { image-rendering: pixelated; display: block; }
+/* Small icons inside text (icon() in sprites.js): in the line like a letter. Plain signs (glyph) are a mask
+   filled with the text color, so a tick in a red button is as red as the button's text. */
+.px.icon { display: inline-block; vertical-align: -.1em; }
+.px.glyph { background: currentColor; image-rendering: pixelated;
+  -webkit-mask: var(--glyph) center / 100% 100% no-repeat; mask: var(--glyph) center / 100% 100% no-repeat; }
 
 .card {
   background: var(--panel); border: var(--pixel) solid var(--border); box-shadow: var(--shadow);
@@ -207,12 +212,11 @@ main { padding: 1rem; padding-bottom: 6rem; max-width: 640px; margin: 0 auto; }
   padding: .5rem 0 .4rem; display: grid; justify-items: center; cursor: pointer;
 }
 #tabs button span { font-size: .65rem; text-transform: uppercase; letter-spacing: .06em; }
-/* Tab icons: always the colored emoji font and a fixed box, so ⚙ is as big as 📊 */
+/* Tab icons: pixel pictures in a fixed box, so all tabs line up */
 .tab-icon {
   display: inline-block; width: 1.5em; font-style: normal; font-size: 1.3rem; line-height: 1.2; text-align: center;
-  font-family: "Noto Color Emoji", "Apple Color Emoji", "Segoe UI Emoji", sans-serif;
 }
-.tab-icon[data-sprite] { display: inline-flex; align-items: center; justify-content: center; height: 2.1rem; }
+.tab-icon:is([data-sprite], [data-icon]) { display: inline-flex; align-items: center; justify-content: center; height: 2.1rem; }
 #tabs button.active { color: var(--gold); background: var(--panel-light); }
 /* Phone: only four buttons in the bar, so they get bigger. The desktop sets its own sizes. */
 #tabs > button .tab-icon { font-size: 1.7rem; }

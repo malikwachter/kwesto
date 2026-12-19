@@ -23,7 +23,7 @@ function drawStats() {
     <div class="card wide">
       <h2>${t("stats.activity")}</h2>
       ${drawHeatmap(ST.heatmap)}
-      <p class="muted">${t("stats.activity_hint", { days: ST.heatmap.active_days, stars: ST.heatmap.stars })}</p>
+      <p class="muted">${esc(t("stats.activity_hint", { days: ST.heatmap.active_days, stars: ST.heatmap.stars }))}</p>
     </div>
     <div class="card">
       <h2>${t("stats.numbers")}</h2>
@@ -40,16 +40,16 @@ function drawStats() {
     <div class="card">
       <h2>${t("stats.life")}</h2>
       <div class="kpis">
-        ${kpi("🔥 " + st.now, t("stats.streak_now"))}
-        ${kpi("🏆 " + st.best, t("stats.streak_best"))}
+        ${kpi(icon("fire") + " " + st.now, t("stats.streak_now"))}
+        ${kpi(icon("trophy") + " " + st.best, t("stats.streak_best"))}
         ${kpi(t("stats.days", { n: l.alive_days }), t("stats.alive_since", { date: fmtDate(l.alive_since) }))}
         ${kpi(t("stats.days", { n: l.longest_alive_days }), t("stats.longest_life"))}
-        ${kpi("💀 " + l.deaths, t("stats.deaths"))}
+        ${kpi(icon("skull") + " " + l.deaths, t("stats.deaths"))}
         ${kpi(ST.bosses.fled, t("stats.bosses_fled"))}
       </div>
-      ${streakList("stats.streaks_dailies", st.dailies, "🔥")}
-      ${streakList("stats.streaks_good", st.good_habits, "🔥")}
-      ${streakList("stats.streaks_bad", st.bad_habits, "✨")}
+      ${streakList("stats.streaks_dailies", st.dailies, icon("fire"))}
+      ${streakList("stats.streaks_good", st.good_habits, icon("fire"))}
+      ${streakList("stats.streaks_bad", st.bad_habits, icon("sparkle"))}
     </div>
     ${drawReview(ST.reviews[reviewPeriod], kpi)}
     ${drawRhythm(ST.weeks, ST.weekdays)}
@@ -91,14 +91,14 @@ function drawReview(r, kpi) {
         ${r.before ? t("stats.review_compare") : t("stats.review_no_compare")}</p>
       <div class="kpis">
         ${kpi(rate + delta("rate", 1, " %"), t("stats.rate"))}
-        ${kpi("★ " + n.stars + delta("stars"), t("stats.stars_total"))}
+        ${kpi(icon("star") + " " + n.stars + delta("stars"), t("stats.stars_total"))}
         ${kpi(n.active_days + delta("active_days"), t("stats.active_days"))}
-        ${kpi("👑 " + n.bosses + delta("bosses"), t("stats.bosses_defeated"))}
-        ${kpi("💀 " + n.deaths + delta("deaths", -1), t("stats.deaths"))}
-        ${kpi("🎁 " + n.items + delta("items"), t("stats.items_found"))}
+        ${kpi(icon("crown_s") + " " + n.bosses + delta("bosses"), t("stats.bosses_defeated"))}
+        ${kpi(icon("skull") + " " + n.deaths + delta("deaths", -1), t("stats.deaths"))}
+        ${kpi(icon("gift") + " " + n.items + delta("items"), t("stats.items_found"))}
       </div>
       ${n.best_day ? `<div class="shop-row"><span>${t("stats.best_day")}</span>
-        <span>${fmtDate(n.best_day.day)} · ★ ${n.best_day.stars}</span></div>` : ""}
+        <span>${fmtDate(n.best_day.day)} · ${icon("star")} ${n.best_day.stars}</span></div>` : ""}
       ${n.nemesis ? `<div class="shop-row"><span>${t("stats.nemesis")}</span>
         <span><span class="title">${esc(n.nemesis.title || t("archive.erased"))}</span> · ${t("stats.attacks_n", { n: n.nemesis.attacks })}</span></div>` : ""}
     </div>`;
@@ -142,7 +142,7 @@ function drawHeatmap(h) {
   }).join("");
   const today = h.days[h.days.length - 1].day;
   const cells = h.days.map((d) => {
-    const tip = `${fmtDate(d.day)}: ${d.pause ? t("stats.pause_day") : t("stats.stars", { n: d.stars })}`;
+    const tip = `${fmtDate(d.day)}: ${d.pause ? t("stats.pause_day") : tPlain("stats.stars", { n: d.stars })}`;
     return `<i class="l${d.level}${d.pause ? " pause" : ""}${d.day === today ? " today" : ""}" title="${esc(tip)}"></i>`;
   }).join("");
   const legend = [0, 1, 2, 3, 4].map((n) => `<i class="l${n}"></i>`).join("");
@@ -173,13 +173,13 @@ function drawLogbook(kind, entries) {
 
 // Only names and numbers of the others. Tap a column title to sort by it.
 function drawBoard(rows) {
-  const cols = [["level", "Lv"], ["streak", "🔥"], ["best_streak", "🏆"], ["bosses", "👹"], ["projects", "🏁"], ["rate", "%"]];
+  const cols = [["level", "Lv"], ["streak", icon("fire")], ["best_streak", icon("trophy")], ["bosses", icon("monster")], ["projects", icon("finish")], ["rate", "%"]];
   const sorted = [...rows].sort((a, b) => (b[boardSort] ?? -1) - (a[boardSort] ?? -1) || a.name.localeCompare(b.name));
   const others = rows.filter((r) => !r.me).length;
   const head = cols.map(([key, label]) =>
     `<th><button class="sort ${key === boardSort ? "active" : ""}" data-action="board-sort" data-id="${key}" title="${t("stats.col_" + key)}">${label}</button></th>`).join("");
   // Moved from another server (r.since): the server counts only from that day; level = levels gained since.
-  const moved = (r) => r.since ? ` <span title="${esc(t("stats.moved", { date: fmtDate(r.since) }))}">✈</span>` : "";
+  const moved = (r) => r.since ? ` <span title="${esc(t("stats.moved", { date: fmtDate(r.since) }))}">${icon("moved")}</span>` : "";
   const cell = (r, key) => key === "level" && r.since ? `+${r.level}` : r[key] ?? "–";
   const body = sorted.map((r, i) => `<tr class="${r.me ? "me" : ""}"><td>${i + 1}</td><td class="name">${esc(r.name)}${moved(r)}</td>
       ${cols.map(([key]) => `<td>${cell(r, key)}</td>`).join("")}</tr>`).join("");

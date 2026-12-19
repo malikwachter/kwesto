@@ -52,9 +52,22 @@ function t(key, params = {}) {
   if (p.day) p.day = fmtDate(p.day);
   if (typeof p.hour === "number") p.hour = fmtHour(p.hour);   // 4 → "4:00" or "4:00 AM"
   if (typeof p.factor === "number") p.factor = p.factor.toLocaleString(LANG);   // 1.2 → "1,2" in German
-  const text = STRINGS[LANG]?.[key] ?? STRINGS.en[key] ?? key;
+  const text = (STRINGS[LANG]?.[key] ?? STRINGS.en[key] ?? key).replace(ICON_TAG, (all, name) => mark(name));
   return text.replace(/\{(\w+)\}/g, (all, name) => (p[name] ?? all));
 }
+
+// Icons in texts: {i:fire} in a language file becomes the pixel symbol "fire" from sprites.js.
+// t() still returns plain text: it puts a marker there (two private-use characters around the name).
+// Only the template's own {i:…} count, so a quest title like "{i:fire}" stays text.
+// esc() (core.js) turns markers into pictures after escaping, so every esc(t(…)) shows them;
+// plain() drops them where no picture fits (tooltip, placeholder, <option>).
+const ICON_TAG = /\{i:([a-z_]+)\}/g;
+const ICON_MARK = /\uE000([a-z_]+)\uE001/g;
+const mark = (name) => "\uE000" + name + "\uE001";
+// A star is part of the meaning ("12 ★" in a tooltip), so it stays as a character.
+const plain = (text) => String(text).replace(ICON_MARK, (all, name) => (name === "star" ? "★" : ""))
+  .replace(/ {2,}/g, " ").trim();
+const tPlain = (key, params) => plain(t(key, params));
 
 // A message from the server ({key, params}) as text.
 const tm = (m) => t(m.key, m.params);
@@ -113,11 +126,11 @@ function rhythmText(parts) {
 }
 
 // Fills the fixed texts in index.html: data-i18n="key" sets the text,
-// data-i18n-html the HTML, data-i18n-placeholder the placeholder, data-i18n-title the tooltip.
+// data-i18n-html the HTML (no icons there), data-i18n-placeholder the placeholder, data-i18n-title the tooltip.
 function translatePage() {
   document.documentElement.lang = LANG;
-  document.querySelectorAll("[data-i18n]").forEach((el) => (el.textContent = t(el.dataset.i18n)));
+  document.querySelectorAll("[data-i18n]").forEach((el) => (el.innerHTML = esc(t(el.dataset.i18n))));   // esc: icons
   document.querySelectorAll("[data-i18n-html]").forEach((el) => (el.innerHTML = t(el.dataset.i18nHtml)));
-  document.querySelectorAll("[data-i18n-placeholder]").forEach((el) => (el.placeholder = t(el.dataset.i18nPlaceholder)));
-  document.querySelectorAll("[data-i18n-title]").forEach((el) => (el.title = t(el.dataset.i18nTitle)));
+  document.querySelectorAll("[data-i18n-placeholder]").forEach((el) => (el.placeholder = tPlain(el.dataset.i18nPlaceholder)));
+  document.querySelectorAll("[data-i18n-title]").forEach((el) => (el.title = tPlain(el.dataset.i18nTitle)));
 }

@@ -18,7 +18,7 @@ function drawQuests() {
   const bossSays = S.battle_open ? "battle" : openToday === 1 ? "open_one" : openToday ? "open"
     : dailies.some((q) => q.due_today) ? "done" : "free";
   $("#page-quests").innerHTML = `
-    ${S.battle_open ? `<div class="battle-call wide"><strong>${t("quests.battle_waiting")}</strong>
+    ${S.battle_open ? `<div class="battle-call wide"><strong>${esc(t("quests.battle_waiting"))}</strong>
         <div class="muted" style="color:inherit">${t("quests.battle_deadline", { date: fmtDate(S.battle_deadline), time: fmtTime(S.battle_deadline) })}</div>
         <button class="btn" data-action="battle">${t("quests.to_battle")}</button></div>` : ""}
     <div class="boss-side wide">
@@ -30,8 +30,8 @@ function drawQuests() {
         ${say(t("boss." + b.key), "boss.say_" + bossSays, { n: openToday })}
       </div>
       <div class="row quest-tools">
-        <button class="btn" data-action="week">${t("week.open")}</button>
-        <button class="btn" data-action="search">${t("search.open")}</button>
+        <button class="btn" data-action="week">${esc(t("week.open"))}</button>
+        <button class="btn" data-action="search">${esc(t("search.open"))}</button>
       </div>
     </div>
     <div class="card">
@@ -99,14 +99,14 @@ function projectCard(p, action) {
 function drawProject(p) {
   const tasks = S.quests.filter((q) => q.project_id === p.id && q.kind === "todo");
   $("#page-quests").innerHTML = `
-    <div class="row wide"><button class="btn grey" data-action="close-project">${t("project.back")}</button></div>
+    <div class="row wide"><button class="btn grey" data-action="close-project">${esc(t("project.back"))}</button></div>
     <div class="card wide">${projectCard(p, "edit")}</div>
     <div class="card wide">
       ${listHead("task", t("list.tasks"))}
       ${questList("task", tasks, t("project.no_tasks"))}
       <div class="row">
         <button class="btn gold" data-action="new-task" ${p.done && S.closed ? "disabled" : ""}>${t("project.add_task")}</button>
-        ${p.has_work || p.done ? "" : `<button class="btn" data-action="new-work">${t("work.add")}</button>`}
+        ${p.has_work || p.done ? "" : `<button class="btn" data-action="new-work">${esc(t("work.add"))}</button>`}
       </div>
     </div>`;
 }
@@ -127,7 +127,7 @@ function questList(name, all, empty, row = questRow) {
   if (prefs.done === "normal") return list.map(row).join("") + more;
   if (prefs.done === "end" || !done.length) return [...open, ...done].map(row).join("") + more;
   return open.map(row).join("") + `<details class="done-fold" ${doneOpen ? "open" : ""}>
-    <summary>${t("quests.done_folded", { count: done.length })}</summary>${done.map(row).join("")}</details>` + more;
+    <summary>${esc(t("quests.done_folded", { count: done.length }))}</summary>${done.map(row).join("")}</details>` + more;
 }
 
 // Habits are tapped, never "done" for good: no folding, just order and filter.
@@ -192,8 +192,8 @@ function listHead(name, title) {
   const v = listView(name);
   return `<div class="list-head"><h2>${title}</h2>
     <span class="list-tools">
-      <button type="button" class="tool-btn" data-action="list-sort" data-list="${name}" title="${t("list.sort")}" aria-label="${t("list.sort")}">⇅</button>
-      <button type="button" class="tool-btn ${filterChanged(name, v) ? "active" : ""}" data-action="list-filter" data-list="${name}" title="${t("list.filter")}" aria-label="${t("list.filter")}">⏷</button>
+      <button type="button" class="tool-btn" data-action="list-sort" data-list="${name}" title="${t("list.sort")}" aria-label="${t("list.sort")}">${icon("sort")}</button>
+      <button type="button" class="tool-btn ${filterChanged(name, v) ? "active" : ""}" data-action="list-filter" data-list="${name}" title="${t("list.filter")}" aria-label="${t("list.filter")}">${icon("filter")}</button>
     </span></div>`;
 }
 
@@ -219,10 +219,10 @@ function drawListMenu() {
   const body = kind === "sort"
     ? `<h3>${t("list.sort")}</h3>
       ${LIST_SORTS[name].map((s) => `<button type="button" class="menu-item ${s === v.sort ? "active" : ""}" data-action="list-sort-pick" data-sort="${s}">
-        <span>${t("sort." + s)}</span>${s === v.sort ? `<small>${t(`sort.${s}_${v.rev ? 1 : 0}`)} ${v.rev ? "↑" : "↓"}</small>` : ""}</button>`).join("")}
+        <span>${t("sort." + s)}</span>${s === v.sort ? `<small>${t(`sort.${s}_${v.rev ? 1 : 0}`)} ${icon(v.rev ? "up" : "down")}</small>` : ""}</button>`).join("")}
       <p class="muted">${t("list.sort_hint")}</p>`
     : `<h3>${t("list.filter")}</h3>
-      <div class="choice small">${[1, 2, 3].map((w) => `<label><input type="checkbox" data-list-star="${w}" ${v.stars.includes(w) ? "checked" : ""}><span>${"★".repeat(w)}</span></label>`).join("")}</div>
+      <div class="choice small">${[1, 2, 3].map((w) => `<label><input type="checkbox" data-list-star="${w}" ${v.stars.includes(w) ? "checked" : ""}><span>${icon("star").repeat(w)}</span></label>`).join("")}</div>
       ${name === "daily" ? `<label class="check-line"><input type="checkbox" data-list-today ${v.today ? "checked" : ""}> ${t("list.today")}</label>` : ""}
       ${LIST_ONLY[name].map((o) => `<label class="check-line"><input type="checkbox" data-list-only="${o}" ${v.only.includes(o) ? "checked" : ""}> ${t("list.only_" + o)}</label>`).join("")}
       <button type="button" class="btn small grey" data-action="list-reset" ${filterChanged(name, v) ? "" : "disabled"}>${t("list.reset")}</button>`;
@@ -275,8 +275,8 @@ function questRow(q) {
   const locked = !q.due_today || (q.kind === "daily" && S.closed);
   // A "keep working on" daily ticks itself with the project's tasks: its box leads to the project instead.
   const box = isWork(q)
-    ? `<button class="check linked" data-action="open-project" data-id="${q.project_id}" title="${t("work.open")}">${q.done ? "✓" : ""}</button>`
-    : `<button class="check" data-action="check" data-id="${q.id}" ${locked ? "disabled" : ""}>${q.done ? "✓" : ""}</button>`;
+    ? `<button class="check linked" data-action="open-project" data-id="${q.project_id}" title="${t("work.open")}">${q.done ? icon("tick") : ""}</button>`
+    : `<button class="check" data-action="check" data-id="${q.id}" ${locked ? "disabled" : ""}>${q.done ? icon("tick") : ""}</button>`;
   // Title on its own line across the full width, so long titles don't get squeezed by the buttons.
   // A click anywhere on the card opens the edit form; check box and clipboard have their own
   // data-action and win, because the click handler looks for the closest one (see below).
@@ -318,7 +318,7 @@ function habitRow(q) {
     <div class="quest-line">
       <button class="check" data-action="tap" data-id="${q.id}" title="${t("quest.tap")}" ${locked}>${q.bad ? "−" : "+"}</button>
       <div class="meta">${meta}</div>
-      ${q.taps ? `<button class="check undo" data-action="untap" data-id="${q.id}" title="${t("quest.untap")}" ${locked}>↶</button>` : ""}
+      ${q.taps ? `<button class="check undo" data-action="untap" data-id="${q.id}" title="${t("quest.untap")}" ${locked}>${icon("undo")}</button>` : ""}
       ${noteButton(q)}
     </div>
   </div>`;
@@ -342,7 +342,7 @@ function noteButton(q) {
   if (!q.note) return "";
   const used = Math.min(1, q.note.length / questForm.note.maxLength);
   return `<button class="list-btn note-btn" data-action="note" data-id="${q.id}" title="${t("quest.note")}">
-    <span class="note-icon">📝</span><small>${q.note.length}</small>
+    <span class="note-icon">${icon("note")}</span><small>${q.note.length}</small>
     <span class="mini-bar"><i style="width:${used * 100}%"></i></span></button>`;
 }
 
@@ -376,12 +376,12 @@ function drawSearch() {
 function searchRow(q, words) {
   const where = [t("kind." + q.kind)];
   const project = q.project_id && byId(S.quests, q.project_id);
-  if (project && !isWork(q)) where.push("🏁 " + project.title);   // a "keep working on" daily names it already
-  if (q.done) where.push("✓");
+  if (project && !isWork(q)) where.push(mark("finish") + " " + project.title);   // a "keep working on" daily names it already
+  if (q.done) where.push(mark("tick"));
   const at = (q.note || "").toLocaleLowerCase().indexOf(words);
   const bit = at < 0 ? "" : (at > 20 ? "…" : "") + q.note.slice(Math.max(0, at - 20), at + words.length + 30) + "…";
   return `<button type="button" class="shop-row archive-row" data-action="search-go" data-id="${q.id}">
-      <span class="title">${esc(questTitle(q))}<br><small class="muted">${esc(where.join(" · "))}${bit ? `<br>📝 ${esc(bit)}` : ""}</small></span>
+      <span class="title">${esc(questTitle(q))}<br><small class="muted">${esc(where.join(" · "))}${bit ? `<br>${icon("note")} ${esc(bit)}` : ""}</small></span>
     </button>`;
 }
 
@@ -420,13 +420,13 @@ async function openWeek() {
 function weekDay(d) {
   const title = (id) => { const q = byId(S.quests, id); return q ? esc(questTitle(q)) : "?"; };
   const lines = [
-    ...d.checks.map((c) => `🏁 ${title(c.id)} · ${t(c.k === c.n ? "week.deadline" : "week.milestone", c)}`),
-    ...d.todos.map((id) => `📅 ${title(id)} · ${t("week.todo")}`),
-    ...d.week_goals.map((g) => `🎯 ${title(g.id)} · ${t("week.goal", g)}`),
+    ...d.checks.map((c) => `${icon("finish")} ${title(c.id)} · ${t(c.k === c.n ? "week.deadline" : "week.milestone", c)}`),
+    ...d.todos.map((id) => `${icon("calendar")} ${title(id)} · ${t("week.todo")}`),
+    ...d.week_goals.map((g) => `${icon("target")} ${title(g.id)} · ${t("week.goal", g)}`),
   ];
   const dailies = d.dailies.length ? `<details><summary>${t("week.dailies", { n: d.dailies.length })}</summary>
       <ul>${d.dailies.map((id) => `<li>${title(id)}</li>`).join("")}</ul></details>` : "";
-  const empty = !lines.length && !dailies ? `<p class="muted">${t(d.pause ? "week.pause" : "week.nothing")}</p>` : "";
+  const empty = !lines.length && !dailies ? `<p class="muted">${esc(t(d.pause ? "week.pause" : "week.nothing"))}</p>` : "";
   const weekday = weekdayName(new Date(d.day + "T12:00:00").getDay() || 7);
   return `<section class="week-day"><h3>${weekday} ${fmtDate(d.day)}</h3>
       ${lines.map((l) => `<p>${l}</p>`).join("")}${dailies}${empty}</section>`;
@@ -445,7 +445,7 @@ function drawChecklist() {
   $("#checklist-title").textContent = q.title;
   $("#checklist-progress").innerHTML = bar(done, total, "", `${done}/${total}`);
   $("#checklist-items").innerHTML = q.checklist.map((i) => `<div class="quest ${i.done ? "done" : ""}">
-    <button type="button" class="check" data-action="item-check" data-id="${i.id}" ${locked ? "disabled" : ""}>${i.done ? "✓" : ""}</button>
+    <button type="button" class="check" data-action="item-check" data-id="${i.id}" ${locked ? "disabled" : ""}>${i.done ? icon("tick") : ""}</button>
     <div class="title">${esc(i.text)}</div></div>`).join("");
 }
 
@@ -453,7 +453,7 @@ function drawChecklist() {
 // What changes tomorrow (see edit_quest in game/quests.py), e.g. "★★★ · Mon–Fri".
 function pendingText(p) {
   const parts = [];
-  if ("weight" in p) parts.push("★".repeat(p.weight));   // plain text: the result gets escaped with esc()
+  if ("weight" in p) parts.push(mark("star").repeat(p.weight));   // a marker in text: esc() makes it a picture
   if ("rhythm" in p) {
     // A moved interval reads like the old one ("every 3 days"): its first date tells them apart
     const every = p.rhythm_parts?.every;
