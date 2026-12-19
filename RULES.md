@@ -229,16 +229,26 @@ With the **x-ray glasses** on your pet, it predicts before **every** boss attack
 
 Badges mark progress. They give **no gold, XP or items**, only a chronicle entry, so they never pay off to play differently.
 
+Most badges have **6 steps**: bronze, silver, gold, ruby, sapphire, amethyst. The gaps grow, so the last steps take years.
+
 | Badge | Steps | Counts |
 |---|---|---|
-| Bosses defeated | 10 / 50 / 100 | bosses beaten (fled ones don't count) |
-| Streak | 30 / 100 / 365 | your best profile streak |
-| Level | 10 / 25 / 50 | your highest level |
-| Bullseye | 1 / 5 / 10 | projects finished on time (see below) |
+| Bosses defeated | 10 / 25 / 50 / 100 / 250 / 500 | bosses beaten (fled ones don't count) |
+| Streak | 30 / 75 / 150 / 365 / 730 / 1461 | your best profile streak |
+| Level | 10 / 20 / 35 / 50 / 75 / 100 | your highest level |
+| Bullseye | 1 / 3 / 10 / 25 / 50 / 100 | projects finished on time (see below) |
+| On time in a row | 3 / 5 / 10 / 15 / 25 / 40 | bullseye projects in a row |
+| Keeping at it | 30 / 60 / 100 / 200 / 365 / 730 | a project's "keep working on" daily held for so many days in a row |
+| Week goal hero | 4 / 12 / 26 / 52 / 104 / 208 | weeks in a row a good habit reached its weekly goal; only goals of **3 days or more** (bad habits never count) |
+| Unbreakable | 30 / 100 / 200 / 365 / 730 / 1461 | game days since your last death (or since the start); **pause days don't count**, but don't reset it either |
+| Loyal companion | 5 / 10 / 20 / 30 / 45 / 60 | your pet's level |
+| Collector | 10 / 15 / 20 / all | different items **found as loot**; the start kit, the shop and dev mode don't count |
+| Monster expert | 1 / 5 / 10 / 25 / 50 / 100 | **every** kind of boss beaten at least so often (a new kind of boss is needed for the next step) |
+| Big project | 20 / 40 / 75 / 125 / 200 / 300 | done tasks of one finished project; it needs **5 different days** of work, and at most **5 tasks a day** count |
+| Perfect week | 1 / 4 / 12 / 26 / 52 / 104 | game weeks (your own week start) in which every day with something due was fully done; pause days and days with nothing due are neutral, but at least **5 days** must have had something due |
+| Anniversary | 1, 2, 3 … no end | one badge for every full year since your first game day |
 | First pet | once | an egg hatched |
 | First project | once | a project finished |
-| On time in a row | 3 | three bullseye projects in a row |
-| Keeping at it | 30 | a project's "keep working on" daily held for 30 days |
 
 - **When:** at the day change and at the end of a battle, so only settled days count: a tick taken back can't earn one.
 - **Never taken back:** not by dying, not by a lower level later.
