@@ -99,7 +99,7 @@ ACHIEVEMENTS = {
     "saver": [1000],                                  # gold saved up at a day change
     "stylish": [1],                                   # own CSS saved and switched on (when saving the settings)
     "comeback": [7],                                  # a streak this long after a death
-    # Secret badges (SECRET_ACHIEVEMENTS): shown only once earned.
+    # Secret badges: for fun, nothing hints at what earns them (the profile hides every badge not earned yet).
     "bullseye": [5],                                  # gold middle hits in a row, across battles
     "undecided": [5],                                 # one quest unchecked and checked again so often on one day
     "identity_crisis": [5],                           # the pet renamed so often (its first name doesn't count)
@@ -111,12 +111,6 @@ ACHIEVEMENTS = {
     "pet_birthday": [1],                              # the pet turned one year old
     "archivist": [100],                               # to-dos and projects done
 }
-
-# Secret badges: until earned the server sends only how many there are, not which or how (the fun
-# is finding them). Only a mark: they are given exactly like the others.
-SECRET_ACHIEVEMENTS = {"bullseye", "undecided", "identity_crisis", "regular", "back_from_holiday",
-                       "final_whistle", "got_up", "weekend_warrior", "pet_birthday", "archivist"}
-
 
 def achievement_step_ok(key, step):
     """Is (key, step) a badge this version can give? For restoring a backup. Two keys are open:

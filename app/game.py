@@ -26,7 +26,7 @@ from datetime import date, datetime, time, timedelta
 
 import rhythm
 from db import delete_game
-from items import (ACHIEVEMENTS, BOSSES, DROP_TABLES, ITEMS, PETS, SECRET_ACHIEVEMENTS, START_ITEMS,
+from items import (ACHIEVEMENTS, BOSSES, DROP_TABLES, ITEMS, PETS, START_ITEMS,
                    STREAK_MILESTONES, achievement_step_ok)
 
 # ---------------------------------------------------------------------------
@@ -2333,15 +2333,34 @@ def give_badge(db, uid, now, key, messages=None):
         grant(db, uid, now, key, step, today_of(db, uid, now).isoformat(), messages)
 
 
+def achievement_tier(key, step):
+    """The seal color of a badge: 0-5 = bronze, silver, gold, ruby, sapphire, amethyst, 6 = emerald
+    (a single badge). Counted, not looked up: an older "all items" step from a backup is not in the
+    list any more, but still lies above the steps before it."""
+    steps = ACHIEVEMENTS[key]
+    if steps is None:
+        return min(step, 6) - 1   # anniversary: year n has color n, from year 6 on amethyst
+    if len(steps) == 1:
+        return 6
+    return max(0, sum(s <= step for s in steps) - 1)
+
+
 def achievement_list(db, uid):
-    """The player's badges for the profile: what is earned, and how many secret ones are still hidden.
-    A secret badge not earned yet is only counted: its key would give away what earns it."""
-    earned = [dict(r) for r in db.execute("SELECT key, step, day FROM achievements WHERE user_id = ? ORDER BY day, key, step",
-                                          (uid,)) if achievement_step_ok(r["key"], r["step"])]
-    found = {e["key"] for e in earned}
-    return {"earned": earned,
-            "open": [k for k in ACHIEVEMENTS if k not in SECRET_ACHIEVEMENTS],
-            "secret_hidden": len(SECRET_ACHIEVEMENTS - found)}
+    """The player's badges for the profile: one entry per badge with its highest step, and how many
+    badges there are in all. Nothing about badges not earned yet, not even their names: finding
+    them is the fun, so the profile only shows "12/35"."""
+    best = {}
+    for r in db.execute("SELECT key, step, day FROM achievements WHERE user_id = ? ORDER BY step", (uid,)):
+        if achievement_step_ok(r["key"], r["step"]):
+            best[r["key"]] = r   # ordered by step: the highest comes last
+    earned = []
+    for key, steps in ACHIEVEMENTS.items():   # always in the same order, like a collection book
+        if key in best:
+            step = best[key]["step"]
+            following = [s for s in steps if s > step] if steps else [step + 1]
+            earned.append({"key": key, "step": step, "day": best[key]["day"],
+                           "tier": achievement_tier(key, step), "next": following[0] if following else None})
+    return {"earned": earned, "total": len(ACHIEVEMENTS)}
 
 
 def check_style(db, uid, now, own_css_on):
@@ -3026,6 +3045,15 @@ def leaderboard(db, uid, today):
     return board
 
 
+def event_view(e):
+    """A chronicle entry for the app. A badge also gets its seal color: only for showing it, so it is
+    worked out here and not stored (older entries get it too)."""
+    params = json.loads(e["params"])
+    if e["key"] == "event.achievement" and achievement_step_ok(params.get("badge"), params.get("step")):
+        params["tier"] = achievement_tier(params["badge"], params["step"])
+    return {"time": e["time"], "key": e["key"], "params": params}
+
+
 def state(db, uid, now):
     """Everything the app needs for its screens."""
     today = today_of(db, uid, now).isoformat()
@@ -3058,8 +3086,8 @@ def state(db, uid, now):
         "rewards": [dict(r) for r in db.execute("SELECT * FROM rewards WHERE user_id = ? ORDER BY price", (uid,))],
         "pauses": [r["day"] for r in db.execute("SELECT day FROM pauses WHERE user_id = ? AND day > ? ORDER BY day",
                                                  (uid, today))],
-        "events": [{"time": e["time"], "key": e["key"], "params": json.loads(e["params"])}
-                   for e in db.execute("SELECT * FROM events WHERE user_id = ? ORDER BY id DESC LIMIT 30", (uid,))],
+        "events": [event_view(e) for e in db.execute("SELECT * FROM events WHERE user_id = ? ORDER BY id DESC LIMIT 30", (uid,))],
+        "achievements": achievement_list(db, uid),
         "dev": dev_view(db, uid, now),
     }
 

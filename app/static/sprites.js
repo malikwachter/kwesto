@@ -158,6 +158,82 @@ const SPRITES = {
   ],
 };
 
+// ------------------------------------------------------------------ Badges (wax seals)
+// A seal is put together from a frame and a 5×5 symbol pressed into its middle (x = 4, y = 4).
+// "1" = the wax, "2" = its dark tone: shade, ribbons and the symbol. Both colors come from the
+// tier, so one frame serves all seven colors.
+const SEAL = [
+  "...k.kkk.k...", "..k1k111k1k..", ".k111111111k.", "k11111111112k", ".k111111112k.", "k11111111112k",
+  ".k111111112k.", "k11111111112k", ".k111111112k.", "k11111111112k", ".k2k22222k2k.", "..k.kkkkk.k..",
+];
+const SEAL_CROWN = ["....k.k.k....", "...kykykyk...", "...kyyyyyk..."];   // amethyst, the last step
+const SEAL_RIBBONS = ["...k2k.k2k...", "..k22k.k22k..", "..k2k...k2k..", "..kk.....kk.."];   // ruby and up
+// Wax and dark tone per tier (game.achievement_tier): bronze, silver, gold, ruby, sapphire,
+// amethyst, emerald (single badges). Bronze and emerald get a darker shade than their usual
+// letters (n, G): in four tones (handheld) both would fall on the same tone and the symbol vanish.
+const BADGE_TIERS = [
+  ["#f08a3c", "#5a3a24"], ["#e8e8f0", "#9aa3b5"], ["#f5c542", "#b8892a"], ["#e2492f", "#9c2a1a"],
+  ["#4a7fb5", "#2c4f7c"], ["#b9a3e3", "#7a5fb0"], ["#2fbf71", "#12623a"],
+];
+// One symbol per badge (keys as in ACHIEVEMENTS in app/items.py), "x" = pressed in.
+const BADGE_SYMBOLS = {
+  bosses: [".xxx.", "xxxxx", "x.x.x", "xxxxx", ".x.x."],          // skull
+  streak: ["..x..", ".xx.x", ".xxxx", "xx.xx", ".xxx."],          // flame
+  level: ["..x..", "xxxxx", ".xxx.", ".x.x.", "x...x"],           // star
+  on_time: [".xxx.", "x...x", "x.x.x", "x...x", ".xxx."],         // target
+  on_time_row: [".xxx.", "x.x.x", "x.xxx", "x...x", ".xxx."],     // clock
+  keep_going: ["x.x..", ".x.x.", "..x.x", ".x.x.", "x.x.."],      // double arrow
+  week_goals: [".x.x.", "xxxxx", "x...x", "x.x.x", "xxxxx"],      // calendar
+  unbreakable: ["xx.xx", "xxxxx", "xxxxx", ".xxx.", "..x.."],     // heart
+  companion: [".x.x.", "x...x", ".xxx.", "xxxxx", ".xxx."],       // paw
+  collector: [".xxx.", "x...x", "xx.xx", "x...x", "xxxxx"],       // chest
+  monsters: [".....", ".xxx.", "xx.xx", ".xxx.", "....."],        // eye
+  big_project: ["..x..", ".x.x.", ".xxx.", "xxxxx", "xxxxx"],     // mountain
+  perfect_week: ["....x", "...xx", "x.xx.", "xxx..", ".x..."],    // tick
+  anniversary: ["..x..", ".....", ".xxx.", ".xxx.", "xxxxx"],     // candle
+  first_pet: ["..x..", ".xxx.", "xx.xx", "xxxxx", ".xxx."],       // egg
+  first_project: ["xxxxx", "xxxx.", "x....", "x....", "x...."],   // flag
+  first_win: ["....x", "...x.", "x.x..", ".x...", "x.x.."],       // sword
+  rewarded: [".x.x.", "xxxxx", "xx.xx", "xx.xx", "xxxxx"],        // present
+  namer: ["....x", "...xx", "..xx.", ".x...", "x...."],           // quill
+  fully_equipped: ["xxxxx", "xx.xx", "x...x", ".x.x.", "..x.."],  // shield
+  xray: [".....", "xx.xx", "xxxxx", "xx.xx", "....."],            // glasses
+  close_call: ["xx.xx", "x.xxx", "xx.xx", ".x.x.", "..x.."],      // cracked heart
+  saver: [".xxx.", "xx.xx", "xx.xx", "xx.xx", ".xxx."],           // coin
+  stylish: ["...xx", "..xxx", ".xx..", "xx...", "x...."],         // brush
+  comeback: ["..x..", ".xxx.", "x.x.x", "..x..", "..x.."],        // arrow up
+  bullseye: ["xxxxx", "x...x", "x.x.x", "x...x", "xxxxx"],        // square target
+  undecided: [".xxx.", "x...x", "..xx.", ".....", "..x.."],       // question mark
+  identity_crisis: ["xxxxx", "x.x.x", "xxxxx", "xx.xx", ".xxx."], // mask
+  regular: [".x.x.", "xxxxx", "x.x.x", "x.x.x", ".xxx."],         // basket
+  back_from_holiday: ["x.x.x", ".xxx.", "xxxxx", ".xxx.", "x.x.x"],   // sun
+  final_whistle: ["xxxxx", ".x.x.", "..x..", ".xxx.", "xxxxx"],   // hourglass
+  got_up: ["..x..", ".xxx.", "..x..", ".x.x.", "x...x"],          // standing figure
+  weekend_warrior: ["x...x", ".x.x.", "..x..", ".x.x.", "x...x"], // crossed blades
+  pet_birthday: ["..x..", "..x..", "xxxxx", "x...x", "xxxxx"],    // cake
+  archivist: ["xx.xx", "x.x.x", "x.x.x", "xxxxx", "....."],       // book
+};
+
+// A badge as an <img>. tier: 0–6 as above. even = true: always the room for crown and ribbons,
+// so seals side by side line up (the profile); without it the picture is only as big as needed.
+function seal(key, tier, size = 3, cssClass = "", even = false) {
+  const name = `seal:${key}:${tier}:${even ? 1 : 0}`;
+  if (!SPRITES[name]) {   // put together once, then it is a sprite like the others
+    const grid = SEAL.map((row) => [...row]);
+    (BADGE_SYMBOLS[key] || []).forEach((row, y) => {
+      [...row].forEach((char, x) => { if (char === "x") grid[4 + y][4 + x] = "2"; });
+    });
+    const fancy = tier >= 3 && tier <= 5;   // ruby and up: ribbons and a white shine, to be told apart in four tones too
+    if (fancy) grid[2][3] = grid[3][2] = "w";
+    const blank = ".".repeat(SEAL[0].length);
+    const top = tier === 5 ? SEAL_CROWN : even ? [blank, blank, blank] : [];
+    const bottom = fancy ? SEAL_RIBBONS : even ? [blank, blank, blank, blank] : [];
+    SPRITES[name] = [...top, ...grid.map((row) => row.join("")), ...bottom];
+  }
+  const [wax, shade] = BADGE_TIERS[tier] || BADGE_TIERS[0];
+  return sprite(name, size, cssClass, { 1: wax, 2: shade });
+}
+
 const _spriteCache = {};
 
 // Brightness of a color (0 = black, 1 = white), as people see it: green looks brighter than blue.
