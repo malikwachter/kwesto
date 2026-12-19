@@ -430,6 +430,7 @@ STRINGS.de = {
   "quests.no_habits": "Noch keine Gewohnheiten. Gute bringen Lohn beim Antippen, schlechte greifen im Kampf an.",
   "quests.add": "+ Quest",
   "quests.day_closed": "Zu bis {hour}",
+  "quests.paused": "Heute Pause · ohne Lohn",
   "quests.close_day": "Tag abschließen",
   "boss.flees_in": "flieht in {days} Tag(en)",
   "quest.from": "ab {date}",

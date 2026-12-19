@@ -432,6 +432,7 @@ STRINGS.en = {
   "quests.no_habits": "No habits yet. Good ones pay when tapped, bad ones attack in the battle.",
   "quests.add": "+ Quest",
   "quests.day_closed": "Closed until {hour}",
+  "quests.paused": "Paused today · no pay",
   "quests.close_day": "Close day",
   "boss.flees_in": "flees in {days} day(s)",
   "quest.from": "from {date}",

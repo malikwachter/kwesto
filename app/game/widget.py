@@ -226,10 +226,11 @@ class Reminders:
         # "day" = the game day of this list: the app's window sends it when checking off, so a window
         # left open over the day change can't check off the new day's daily (the server refuses it).
         result = {"count": 0, "day": self.today, "until": self.seconds(self.on(self.tomorrow, self.change)), "items": [],
-                  "more": 0, "next": None, "battle": battle, "done": None,
+                  "more": 0, "next": None, "battle": battle, "done": None, "pause": False,
                   # Android 16's "live update" (status bar chip): the app can't read the account's prefs itself.
                   "promote": bool(self.settings.get("remind_promote"))}
         if self.today not in self.days:
+            result["pause"] = True   # the app says "paused today" instead of "nothing open" (older apps ignore it)
             return result   # a pause day: nothing is due, nothing to celebrate
         if self.today in self.running:
             groups, later, count = self.sticky_groups()
