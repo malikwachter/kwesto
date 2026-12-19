@@ -205,7 +205,7 @@ def settle_habit_streaks(db, uid, day):
 
 def prepare_day(db, uid, day, now):
     """Looks at what was done and missed on `day` and sets up the battle from it."""
-    if db.execute("SELECT 1 FROM pauses WHERE user_id = ? AND day = ?", (uid, day)).fetchone():
+    if is_pause(db, uid, day):
         db.execute("INSERT OR REPLACE INTO days (user_id, day, planned, done, pause) VALUES (?, ?, 0, 0, 1)", (uid, day))
         return
 
@@ -259,7 +259,7 @@ def prepare_day(db, uid, day, now):
 # nothing, a pause for today (sick in the morning) uses a small quota and is refused on check days.
 # Pause days are stored one row per day, so a range is simply several rows.
 def set_pause(db, uid, now, day, on=True):
-    """One day. Kept for callers that send a single day."""
+    """One day: a shorthand for set_pauses, used by the tests."""
     set_pauses(db, uid, now, day, day, on)
 
 
