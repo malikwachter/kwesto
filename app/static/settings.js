@@ -268,8 +268,8 @@ function drawSessions() {
       <span class="title">${esc(s.name || s.device || t("settings.session_unknown"))}
         ${s.current ? `<span class="badge here">${t("settings.session_this")}</span>` : ""}
         <small class="muted">${esc(t("settings.session_seen", { when: when(s.last_seen) }))}</small></span>
-      <button class="btn small" data-action="session-rename" data-id="${s.id}" title="${t("settings.session_rename")}">✏️</button>
-      ${s.current ? "" : `<button class="btn small red" data-action="session-end" data-id="${s.id}" title="${t("settings.session_end")}">🚪</button>`}
+      <button class="btn small" data-action="session-rename" data-id="${s.id}" title="${t("settings.session_rename")}">${icon("pencil")}</button>
+      ${s.current ? "" : `<button class="btn small red" data-action="session-end" data-id="${s.id}" title="${t("settings.session_end")}">${icon("door")}</button>`}
     </div>`).join("") + drawHaDevice(when);
   const others = (devices ?? []).some((s) => !s.current);
   return `
@@ -292,8 +292,8 @@ function drawHaDevice(when) {
   const used = a.ha_token_used ? t("settings.ha_used", { when: when(a.ha_token_used.replace(" ", "T")) })
     : t("settings.ha_never_used");
   return `<div class="shop-row session">
-      <span class="title">🏠 ${t("settings.ha")} <small class="muted">${esc(used)}</small></span>
-      <button class="btn small red" data-action="ha-token-delete" title="${t("settings.ha_delete")}">🗑</button>
+      <span class="title">${icon("home")} ${t("settings.ha")} <small class="muted">${esc(used)}</small></span>
+      <button class="btn small red" data-action="ha-token-delete" title="${t("settings.ha_delete")}">${icon("trash")}</button>
     </div>`;
 }
 
@@ -350,7 +350,7 @@ function drawTotp() {
       </div>`;
   } else if (a.totp) {
     body = `
-      <p>✅ ${t("settings.totp_is_on")} <span class="muted">${t("settings.totp_left", { count: a.totp_recovery_left })}</span></p>
+      <p>${icon("ok")} ${t("settings.totp_is_on")} <span class="muted">${t("settings.totp_left", { count: a.totp_recovery_left })}</span></p>
       <form id="totp-form">
         <input name="password" type="password" placeholder="${t("settings.old_password")}" required maxlength="256" autocomplete="current-password">
         ${codeInput()}
@@ -390,7 +390,7 @@ function drawDev() {
   if (!S.dev) {
     return `
     <div class="card">
-      <h2>${t("settings.dev")}</h2>
+      <h2>${esc(t("settings.dev"))}</h2>
       <p class="muted">${t("settings.dev_hint")}</p>
       <button class="btn grey" data-action="dev-enable">${t("settings.dev_enable")}</button>
     </div>`;
@@ -400,7 +400,7 @@ function drawDev() {
   const items = S.dev.items.map((k) => `<option value="${k}">${esc(itemName(k))}</option>`).join("");
   return `
     <div class="card">
-      <h2>${t("settings.dev")}</h2>
+      <h2>${esc(t("settings.dev"))}</h2>
       <p>${t("settings.dev_time", { date: fmtDate(S.dev.now), time: fmtTime(S.dev.now) })}</p>
       <div class="dev-tools">${tool("level", "dev.level")}${tool("gold", "dev.gold")}${tool("heal", "dev.heal")}</div>
       <div class="dev-tools"><select id="dev-item">${items}</select>${tool("item", "dev.item")}</div>
@@ -422,9 +422,9 @@ function accountRow(a) {
   return `<div class="shop-row session">
       <span class="title">${esc(a.name)} ${test} <small class="muted">${esc(seen)}</small></span>
       <select data-role="${a.id}" aria-label="${t("settings.role")}">${roles}</select>
-      <button class="btn small" data-action="account-password" data-id="${a.id}" title="${t("settings.reset_password")}">🔑</button>
-      ${a.totp ? `<button class="btn small grey" data-action="account-totp-off" data-id="${a.id}" title="${t("settings.totp_admin_off")}">🔓</button>` : ""}
-      <button class="btn small red" data-action="account-delete" data-id="${a.id}" title="${t("settings.delete_account")}">🗑</button>
+      <button class="btn small" data-action="account-password" data-id="${a.id}" title="${t("settings.reset_password")}">${icon("key")}</button>
+      ${a.totp ? `<button class="btn small grey" data-action="account-totp-off" data-id="${a.id}" title="${t("settings.totp_admin_off")}">${icon("unlock")}</button>` : ""}
+      <button class="btn small red" data-action="account-delete" data-id="${a.id}" title="${t("settings.delete_account")}">${icon("trash")}</button>
     </div>`;
 }
 
@@ -438,7 +438,7 @@ function drawAccounts() {
       ${(S.accounts || []).map(accountRow).join("")}
       <h3>${t("settings.signup")}</h3>
       <label class="check-line"><input type="checkbox" data-signup ${S.signup ? "checked" : ""}> ${t("settings.signup_on")}</label>
-      <p class="muted">${t("settings.signup_hint")}</p>
+      <p class="muted">${esc(t("settings.signup_hint"))}</p>
       <h3>${t("settings.new_account")}</h3>
       <form id="account-form">
         <input name="username" placeholder="${t("login.name")}" required maxlength="30" pattern="[A-Za-z0-9_.\\-]+" autocomplete="off">
@@ -483,7 +483,7 @@ function drawPause() {
         <input type="date" name="from" required min="${tomorrow}" value="${tomorrow}" aria-label="${t("pause.from")}" style="flex:2">
         <input type="date" name="to" min="${tomorrow}" aria-label="${t("pause.to")}" style="flex:2">
         <button class="btn small">${t("pause.add")}</button></form>
-      ${pauseRanges(S.pauses).map(([a, b]) => `<div class="shop-row"><span class="title">${a === b ? fmtDate(a) : `${fmtDate(a)} – ${fmtDate(b)}`}</span><button class="x" data-action="pause-remove" data-id="${a}/${b}">✕</button></div>`).join("")}
+      ${pauseRanges(S.pauses).map(([a, b]) => `<div class="shop-row"><span class="title">${a === b ? fmtDate(a) : `${fmtDate(a)} – ${fmtDate(b)}`}</span><button class="x" data-action="pause-remove" data-id="${a}/${b}">${icon("cross")}</button></div>`).join("")}
     </div>`;
 }
 

@@ -9,7 +9,7 @@ function drawHero() {
       <div class="hero-stage">${sprite("hero", 8)}</div>
       <div>
         <h2>${t("hero.title", { level: p.level })}</h2>
-        <p>${t("hero.stats", { attack: p.attack, protection: p.protection, best: p.best_streak })}</p>
+        <p>${esc(t("hero.stats", { attack: p.attack, protection: p.protection, best: p.best_streak }))}</p>
       </div>
     </div>
     <div class="card">
@@ -18,7 +18,7 @@ function drawHero() {
           ${sprite(pt.species, 5)}
           <strong>${esc(petName(pt))} <span class="muted">${t("pet.info", { species: pt.species, level: pt.level })}</span></strong>
           ${bar(pt.care, 100, "", t("pet.care", { care: pt.care }))}
-          <span class="${pt.sad ? "sad" : "muted"}">${pt.sad ? t("pet.sad_until", { date: fmtDate(pt.sad_until) }) : t("pet.ready")}</span>
+          <span class="${pt.sad ? "sad" : "muted"}">${esc(pt.sad ? t("pet.sad_until", { date: fmtDate(pt.sad_until) }) : t("pet.ready"))}</span>
           <button class="btn small grey" data-action="pet-name">${t("pet.rename")}</button>
           ${say(petName(pt), "pet.say_" + (pt.sad ? "sad"
             : pt.care < 50 ? "care"   // below 50 % care it also sees worse in battle (HINT_CARE_MIN in game/knobs.py)
@@ -81,8 +81,8 @@ function drawShop() {
     <div class="card">
       <h2>${t("shop.rewards")}</h2>
       ${S.rewards.map((r) => `<div class="shop-row"><span class="title">${esc(r.title)}</span>
-          <button class="btn small gold" data-action="reward-buy" data-id="${r.id}" ${S.player.gold < r.price ? "disabled" : ""}>🪙 ${r.price}</button>
-          <button class="x" data-action="reward-delete" data-id="${r.id}">✕</button></div>`).join("")
+          <button class="btn small gold" data-action="reward-buy" data-id="${r.id}" ${S.player.gold < r.price ? "disabled" : ""}>${icon("coin")} ${r.price}</button>
+          <button class="x" data-action="reward-delete" data-id="${r.id}">${icon("cross")}</button></div>`).join("")
         || `<p class="muted">${t("shop.rewards_empty")}</p>`}
       <form id="reward-form" class="row" style="margin-top:.8rem">
         <input name="title" placeholder="${t("shop.reward_placeholder")}" required maxlength="60" style="flex:2">
@@ -93,7 +93,7 @@ function drawShop() {
     <div class="card">
       <h2>${t("shop.merchant")}</h2>
       ${S.shop.map((w) => `<div class="shop-row">${sprite(w.image, 3)}<span class="title">${esc(itemName(w.key))}<br><span class="muted">${esc(itemText(w.key, w))}</span></span>
-          <button class="btn small gold" data-action="shop-buy" data-id="${w.key}" ${S.player.gold < w.price ? "disabled" : ""}>🪙 ${w.price}</button></div>`).join("")}
+          <button class="btn small gold" data-action="shop-buy" data-id="${w.key}" ${S.player.gold < w.price ? "disabled" : ""}>${icon("coin")} ${w.price}</button></div>`).join("")}
       <p class="muted">${t("shop.not_for_sale")}</p>
     </div>`;
 }
@@ -137,7 +137,7 @@ function drawChronicle() {
       <h2>${t("archive.title")}</h2>
       <form id="archive-search" class="archive-search" role="search">
         <input id="archive-q" name="q" type="search" maxlength="100" autocomplete="off" placeholder="${t("search.placeholder")}" aria-label="${t("archive.search")}">
-        <button type="submit" class="btn small" title="${t("archive.search")}" aria-label="${t("archive.search")}">🔍</button>
+        <button type="submit" class="btn small" title="${t("archive.search")}" aria-label="${t("archive.search")}">${icon("search")}</button>
       </form>
       <div class="review-pick">${ARCHIVE_SHOWS.map((s) =>
         `<button type="button" class="${s === AR.show ? "active" : ""}" data-action="archive-show" data-id="${s}">${t("archive.show_" + s)}</button>`).join("")}</div>
@@ -167,8 +167,8 @@ function archiveFilter(show, words) {
 // the entry's popup (note, a project's tasks, "make a copy", "erase for good").
 // label = false: a project's task in its popup, a plain row without kind (they are all to-dos).
 function archiveRow(q, label = true) {
-  const day = q.kind === "project" || q.kind === "todo" ? fmtDate(q.done_day) : "🗑 " + fmtDate(q.deleted_day);
-  const inner = `<span class="title">${q.kind === "project" ? "🏁 " : ""}${esc(q.title)}<br><small class="muted">${archiveDetails(q, true, label)}</small></span>
+  const day = q.kind === "project" || q.kind === "todo" ? fmtDate(q.done_day) : icon("trash") + " " + fmtDate(q.deleted_day);
+  const inner = `<span class="title">${q.kind === "project" ? icon("finish") + " " : ""}${esc(q.title)}<br><small class="muted">${archiveDetails(q, true, label)}</small></span>
       <span>${day}</span>`;
   return label
     ? `<button type="button" class="shop-row archive-row" data-action="archive-open" data-id="${q.id}">${inner}</button>`
@@ -183,21 +183,21 @@ function archiveDetails(q, count = true, label = true) {
   if (q.kind === "daily" || q.kind === "habit") {
     return [
       q.kind === "daily" ? `${t("kind.daily")}: ${rhythmText(q.rhythm_parts)}` : t(q.bad ? "archive.bad_habit" : "kind.habit"),
-      "★".repeat(q.weight),
+      icon("star").repeat(q.weight),
       t("archive.created", { date: fmtDate(q.created_day) }),
-      q.best_streak ? `🏆 ${q.best_streak}${q.weeks ? " " + t("stats.weeks_unit") : ""}` : "",
+      q.best_streak ? `${icon("trophy")} ${q.best_streak}${q.weeks ? " " + t("stats.weeks_unit") : ""}` : "",
       t(q.kind === "daily" ? "archive.done_days" : "archive.taps", { n: q.count }),
     ].filter(Boolean).join(" · ");
   }
   const parts = q.kind === "project" ? [
     q.xp === null ? "" : t("archive.bonus", { xp: q.xp, gold: q.gold }),   // null: no chronicle entry
-    q.crit ? `💥 ×${q.crit}` : "",
+    q.crit ? `${icon("crit")} ×${q.crit}` : "",
     q.late ? t("archive.late", { percent: q.late }) : "",
     t("archive.active_days", { n: q.active_days }),
     count ? t("archive.task_count", { n: q.tasks }) : "",
   ] : [
     label ? t("kind.todo") : "",
-    "★".repeat(q.weight),
+    icon("star").repeat(q.weight),
     t("archive.created", { date: fmtDate(q.created_day) }),
     q.due ? t("archive.due", { date: fmtDate(q.due) }) : "",
     q.early === null ? "" : q.early > 0 ? t("archive.early", { n: q.early })
@@ -219,7 +219,7 @@ async function openArchived(id) {
     full = project ? (await api(`/api/archive/${id}`)).project : (await api(`/api/archive/${id}/copy`)).quest;
   } catch (e) { toast(e.message, "error"); return; }
   archived = { entry, full };
-  $("#archive-title").textContent = (project ? "🏁 " : "") + entry.title;
+  $("#archive-title").innerHTML = esc((project ? mark("finish") + " " : "") + entry.title);
   const when = project ? t("archive.done", { date: fmtDate(entry.done_day) }) + " · " : "";
   $("#archive-body").innerHTML = `
     <p class="muted">${when}${archiveDetails(entry, !project)}</p>

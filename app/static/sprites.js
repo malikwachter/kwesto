@@ -263,6 +263,12 @@ function toTones(palette, tones, darker = false) {
 // colors (optional) replaces the colors of some letters, e.g. { r: "#ff5a2e" }: the same picture
 // in the colors of the scheme. Each color mix is drawn once and then kept like the others.
 function sprite(name, size = 4, cssClass = "", colors = null) {
+  const s = drawSprite(name, size, cssClass, colors);
+  return `<img class="px ${cssClass}" src="${s.src}" width="${s.w}" height="${s.h}" alt="">`;
+}
+
+// Draws a picture once per color mix and keeps it: { src (a data: URL), w, h } in screen pixels.
+function drawSprite(name, size, cssClass, colors) {
   const grid = SPRITES[name] || SPRITES.egg;
   const toneText = getComputedStyle(document.documentElement).getPropertyValue("--px-tones").trim();
   const tones = toneText.split(/\s+/);
@@ -287,6 +293,87 @@ function sprite(name, size = 4, cssClass = "", colors = null) {
     });
     _spriteCache[cacheKey] = { src: c.toDataURL(), w: c.width, h: c.height };
   }
-  const s = _spriteCache[cacheKey];
-  return `<img class="px ${cssClass}" src="${s.src}" width="${s.w}" height="${s.h}" alt="">`;
+  return _spriteCache[cacheKey];
+}
+
+// Small symbols inside texts and buttons, instead of emoji (at most 7×7, drawn 2 screen pixels per pixel).
+// In the language files they are written {i:name}, see t() in i18n.js; in code: icon("fire").
+// No black outline: on dark schemes it would vanish and change the shape. Each shape is edged
+// in a darker shade of its own color instead (gold → Y, red → R, white → a, …).
+const ICONS = {
+  fire: ["...r...", "..rr...", "..ror.r", ".rooorr", "roooyor", "royyyor", ".rrrrr."],
+  coin: ["..YYY..", ".YwyyY.", "YwyYyyY", "YyyYyyY", "YyyYyyY", ".YyyyY.", "..YYY.."],
+  joker: ["aaaaa", "arrra", "awwra", "awwra", "arwra", "awrwa", "aaaaa"],
+  trophy: ["YYYYYYY", "YywyyyY", ".YyyyY.", "..YyY..", "...Y...", "..YyY..", ".YYYYY."],
+  skull: [".aaaaa.", "awwwwwa", "aAAwAAa", "awwAwwa", ".awwwa.", ".wawaw."],
+  crown_s: ["Y..Y..Y", "YY.Y.YY", "YyYyYyY", "YyyryyY", "YyyyyyY", "YYYYYYY"],
+  monster: ["a.....a", "aa...aa", ".rrrrr.", "rryryrr", "rrrrrrr", "rRwRwRr", ".RRRRR."],
+  gift: [".rr.rr.", "..rrr..", "BBBrBBB", "BbbrbbB", "BbbrbbB", "BbbrbbB", "BBBrBBB"],
+  sparkle: ["...Y...", "...y...", "..YyY..", "YyywyyY", "..YyY..", "...y...", "...Y..."],
+  level_up: ["...G...", "..GgG..", ".GgggG.", "GggwggG", "GGgggGG", "..GgG..", "..GGG.."],
+  target: [".RRRRR.", "RrrrrrR", "RrwwwrR", "RrwrwrR", "RrwwwrR", "RrrrrrR", ".RRRRR."],
+  limit: [".rrrrr.", "rr...rr", "r.r...r", "r..r..r", "r...r.r", "rr...rr", ".rrrrr."],
+  finish: ["nwAwAwA", "nAwAwAw", "nwAwAwA", "nAwAwAw", "n......", "n......", "n......"],
+  milestone: ["nrrr...", "nrrrrrr", "nrrrrrR", "nRR.RRR", "n......", "n......", "n......"],
+  crit: ["r..r..r", ".roror.", ".oyyyo.", "roywyor", ".oyyyo.", ".roror.", "r..r..r"],
+  hourglass: ["nnnnnnn", ".a...a.", "..aya..", "...y...", "..aya..", ".ayyya.", "nnnnnnn"],
+  repeat: ["..ggg..", ".g...g.", "g...ggg", ".G...g.", "GGG...G", ".G...G.", "..GGG.."],
+  link: ["aaaa...", "a..aaaa", "a..a..a", "aaaa..a", "...aaaa"],
+  calendar: [".A...A.", "rrrrrrr", "rrrrrrr", "awwwwwa", "awAwAwa", "awwwwwa", "aaaaaaa"],
+  note: ["YYYYYY", "YyyyyY", "YYYYyY", "YyyyyY", "YYYyyY", "YyyyY.", "YYYY.."],
+  pause: ["BBBBBBB", "BbbbbbB", "BbwbwbB", "BbwbwbB", "BbwbwbB", "BbbbbbB", "BBBBBBB"],
+  swords: ["...w...", "..awa..", "..awa..", "..awa..", ".YYYYY.", "...n...", "...Y..."],
+  shield: ["BBBBBBB", "BbbybbB", "BbbybbB", "ByyyyyB", "BbbybbB", ".BbybB.", "..BBB.."],
+  sad: ["..aa...", ".awwaa.", "awwwwwa", "aaaaaaa", ".b.b.b.", "b.b.b.."],
+  jester: ["Y..Y..Y", "P..R..G", "PP.R.GG", "PpPRGgG", ".pprgg.", "YYYYYYY"],
+  paw: ["....o.o", "....ooo", ".....o.", ".......", "o.o....", "ooo....", ".o....."],
+  egg: ["..aa..", ".awwa.", "awwAwa", "awwwwa", "aAwwwa", "awwwwa", ".aaaa."],
+  heart_broken: [".rr.rr.", "rwr.rrr", "rr.rrrr", ".rr.rr.", "..r.r.."],
+  party: ["r...b..", "..y...g", "b...r..", "...g..y", ".y...b.", "g..r...", "...b..r"],
+  search: [".aaa...", "awbba..", "abbba..", "abbba..", ".aaan..", "....nn.", ".....nn"],
+  flask: ["..aaa..", "..awa..", "..awa..", ".awwwa.", "aggggga", "agwggga", ".aaaaa."],
+  trash: ["..aaa..", "aaaaaaa", ".aAaAa.", ".aAaAa.", ".aAaAa.", ".aaaaa."],
+  warning: ["...Y...", "..YyY..", "..YNY..", ".YyNyY.", ".YyyyY.", "YyyNyyY", "YYYYYYY"],
+  robot: ["...r...", "...a...", "aaaaaaa", "awbwbwa", "awwwwwa", "awAAAwa", "aaaaaaa"],
+  book: [".RRRRRR", "RrrrrrR", "RrYYYrR", "RrrrrrR", "RrrrrrR", "Rwwwwbw", ".RRRRbR"],
+  ok: ["GGGGGGG", "GggggwG", "GgggwgG", "GwgwggG", "GgwgggG", "GgggggG", "GGGGGGG"],
+  home: ["...R...", "..RrR..", ".RrrrR.", "RrrrrrR", ".awwwa.", ".awnwa.", ".aanaa."],
+  globe: [".BBBBB.", "BbbggbB", "BggbggB", "BbgbbbB", "BbbbggB", "BbbbgbB", ".BBBBB."],
+  question: [".rrrr..", "rr..rr.", "....rr.", "...rr..", "..rr...", ".......", "..rr..."],
+  box: ["NNNNNNN", "NnnYnnN", "NNNYNNN", "NnnnnnN", "NnnnwwN", "NnnnnnN", "NNNNNNN"],
+  people: [".aa....", ".aa.bb.", "aaa.bb.", "aaabbbb", "aaabbbb"],
+  pencil: [".sYYYar", "NsyyyaR", ".sYYYar"],
+  door: ["NNNNN", "NnnnN", "NnnnN", "NnnyN", "NnnnN", "NnnnN", "NNNNN"],
+  key: [".YY....", "Y..YYYY", ".YY.Y.Y"],
+  unlock: [".aaa.", "a...a", "a....", "YYYYY", "YyyyY", "YyNyY", "YYYYY"],
+  moved: ["...a...", "..aaa..", "aaaaaaa", "..aaa..", "...a...", "..aaa.."],
+  gear: ["a.aaa.a", ".aaaaa.", "aaAAAaa", "aaA.Aaa", "aaAAAaa", ".aaaaa.", "a.aaa.a"],
+  star: ["...Y...", "..YyY..", "YYYyYYY", "YyywyyY", ".YyyyY.", "YyYYYyY", "YY...YY"],
+  // Plain signs: "x" is not a color. They are drawn as a mask and take the color of the text
+  // around them (CSS currentColor), like the characters they replace.
+  tick: ["......x", ".....xx", "x...xx.", "xx.xx..", ".xxx...", "..x...."],
+  cross: ["xx...xx", ".xx.xx.", "..xxx..", ".xx.xx.", "xx...xx"],
+  right: ["....x..", "....xx.", "xxxxxxx", "....xx.", "....x.."],
+  left: ["..x....", ".xx....", "xxxxxxx", ".xx....", "..x...."],
+  up: ["...x...", "..xxx..", ".xxxxx.", "...x...", "...x...", "...x..."],
+  down: ["...x...", "...x...", "...x...", ".xxxxx.", "..xxx..", "...x..."],
+  sort: [".x.....", "xxx..x.", ".x...x.", ".x...x.", ".x..xxx", ".....x."],
+  filter: ["xxxxxxx", ".xxxxx.", "..xxx..", "...x...", "...x..."],
+  menu: ["xxxxxxx", ".......", "xxxxxxx", ".......", "xxxxxxx"],
+  checkbox: ["xxxxxxx", "x.....x", "x.....x", "x.....x", "x.....x", "xxxxxxx"],
+  checkbox_done: ["xxxxxxx", "x....xx", "x...x.x", "xx.x..x", "x.x...x", "xxxxxxx"],
+  undo: [".x.....", "xxxxxx.", ".x....x", "......x", ".xxxxx."],
+  edit: [".....x.", "....xxx", "...xxx.", "..xxx..", ".xxx...", "xx.....", "x.xxxxx"],
+  quote: ["xx.xx", "xx.xx", ".x..x", "x..x."],
+  collapse: ["...x", "..xx", ".xxx", "xxxx", ".xxx", "..xx", "...x"],
+};
+for (const [name, grid] of Object.entries(ICONS)) SPRITES["i:" + name] = grid;
+
+// An icon as HTML ("" for an unknown name). Decoration only: the text next to it says the same.
+function icon(name, size = 2) {
+  const grid = ICONS[name];
+  if (!grid) return "";
+  if (!grid.join("").includes("x")) return sprite("i:" + name, size, "icon");
+  const s = drawSprite("i:" + name, size, "", { x: "#ffffff" });   // only the shape counts, CSS paints it
+  return `<i class="px icon glyph" style="width:${s.w}px;height:${s.h}px;--glyph:url(${s.src})" aria-hidden="true"></i>`;
 }

@@ -26,7 +26,7 @@ Home Assistant ──token──► /api/ha/… ─┘
 ```
 
 The server never sends finished sentences, only keys plus values (e.g. `msg.level_up` with `{"level": 3}`).
-The browser looks the key up in `app/static/i18n-<language>.js`, so a new item, boss or message needs an entry there too (in every language).
+The browser looks the key up in `app/static/i18n-<language>.js`, so a new item, boss or message needs an entry there too (in every language). Texts use no emoji: `{i:fire}` in a text becomes the pixel icon `fire` from `ICONS` in `sprites.js` (`esc(t(…))` shows it, `tPlain()` drops it for tooltips and placeholders); in code it is `icon("fire")`.
 
 ## Files
 
@@ -71,7 +71,7 @@ from files above it. Lint checks each file alone, so a `let` that another file c
 | `app/static/markdown.js` | small Markdown reader for quest notes (escapes first, only http(s) links) and the toolbar above the note field | new Markdown features, toolbar buttons |
 | `app/static/battle.js` | battle screen and slider | battle feel |
 | `app/static/battle-fx.js` | battle animations (hits by tier, boss attacks, shields, items, pet bite, x-ray ray) | how a moment of the battle looks |
-| `app/static/sprites.js` | pixel images as text; badge seals (frame + 5×5 symbol per badge, `seal()`) | draw your own monsters; a new badge needs a symbol in `BADGE_SYMBOLS` |
+| `app/static/sprites.js` | pixel images as text; badge seals (frame + 5×5 symbol per badge, `seal()`); small icons for texts and buttons (`ICONS`, `icon()`) | draw your own monsters; a new badge needs a symbol in `BADGE_SYMBOLS`; a new icon goes in `ICONS` |
 | `app/static/style.css` | layout and the default colors (at the top in `:root`) | look |
 | `app/static/themes.css` | the other color schemes: one block of colors each (top), then the shapes that belong to one scheme only. Loaded after `style.css`, so a scheme wins over the defaults | new color schemes |
 | `app/static/theme.js` | puts on colors, text size and the own CSS before the page is drawn (no flash) | – |
