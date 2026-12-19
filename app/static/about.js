@@ -96,6 +96,7 @@ const BUZZ = {
   boss: [120],                        // the boss hits you: one short knock
   crit: [60, 40, 60, 40, 180],        // a finished project's critical hit: rat-a-tat, boom
   level_up: [80, 60, 80, 60, 250],    // level-up: a little fanfare
+  badge: [250, 80, 40, 40, 40],       // a new badge: the seal is pressed (long), then a short ring
 };
 // A phone's browser can vibrate by itself. Inside the app the WebView needs the app's permission:
 // an app that has it says so in kwestoApp (an older app, without it, doesn't, and stays silent).

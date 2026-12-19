@@ -156,7 +156,11 @@ const Battle = {
     for (const m of messages) {
       const log = document.querySelector("#b-log");
       if (log) log.insertAdjacentHTML("beforeend", `<p>${esc(tm(m))}</p>`);
-      if (m.who === "info") { await wait(900); continue; }
+      if (m.who === "info") {
+        if (m.key === "battle.achievement") buzz("badge");   // 450 ms, over before the 900 ms wait ends
+        await wait(900);
+        continue;
+      }
       if (m.who === "boss" && m.damage > 0) buzz("boss");   // buzz(): about.js, quiet if switched off in ⚙
       else if (m.crit) buzz("crit");
       await wait(BattleFx.show(m));
