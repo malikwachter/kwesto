@@ -158,6 +158,23 @@ class TestServer(unittest.TestCase):
         quests = {q["id"]: q for q in json.loads(self.request("/api/state")[1])["quests"]}
         self.assertEqual(quests[moved]["title"], "Buy seeds")
 
+    def test_2_reminders_of_a_quest(self):
+        """Reminder settings go in with a new quest, change with an edit (left out = kept) and come back
+        in the state, where the app's form reads them."""
+        self.log_in()
+        status, body, _ = self.request("/api/quests", {"title": "Pills", "kind": "daily",
+                                                       "remind_time": "08:15", "remind_on": True})
+        self.assertEqual(status, 200, body)
+        qid = json.loads(body)["id"]
+        self.request(f"/api/quests/{qid}/edit", {"title": "Pills", "weight": 2, "rhythm": "* * *"})
+        quest = next(q for q in json.loads(self.request("/api/state")[1])["quests"] if q["id"] == qid)
+        self.assertEqual((quest["remind_time"], quest["remind_on"], quest["remind_before"]), ("08:15", 1, None))
+        status, body, _ = self.request(f"/api/quests/{qid}/edit", {"title": "Pills", "weight": 2, "rhythm": "* * *",
+                                                                   "remind_time": "08:20"})
+        self.assertEqual((status, json.loads(body)["error"]), (400, "error.bad_remind_time"))
+        status, body, _ = self.request("/api/quests", {"title": "Taxes", "kind": "todo", "remind_before": 5})
+        self.assertEqual((status, json.loads(body)["error"]), (400, "error.bad_remind_before"))
+
     def test_3_errors_are_keys(self):
         self.log_in()
         status, body, _ = self.request("/api/quests", {"title": "", "kind": "todo"})
@@ -170,6 +187,34 @@ class TestServer(unittest.TestCase):
         self.assertEqual((status, json.loads(body)["entries"]), (200, []))
         self.assertEqual(json.loads(self.request("/api/archive?show=nope")[1])["error"], "error.invalid_input")
         self.assertEqual(self.request("/api/archive?" + "&".join(f"a{i}=1" for i in range(11)))[0], 400)
+
+    def test_4_widget_reminders(self):
+        """The Android app's reminders: switched on and off at the account, like every display setting."""
+        self.log_in()
+        self.request("/api/quests", {"title": "Water plants", "kind": "todo", "due": "2099-01-01"})
+        status, body, _ = self.request("/api/widget")
+        self.assertEqual(status, 200, body)
+        answer = json.loads(body)
+        self.assertLessEqual({"reminders", "last_auto_battle", "sticky"}, set(answer))
+        self.assertIsNone(answer["sticky"])   # off at first, like the morning overview and the week review
+        for entry in answer["reminders"]:
+            self.assertEqual(set(entry), {"kind", "day", "at", "in", "until", "count", "titles", "ids", "check", "info"})
+            self.assertGreater(entry["in"], 0)
+        # The notification's "done" button: only a bool and a day string get through
+        quest = self.request("/api/quests", {"title": "Wash up", "kind": "todo"})
+        qid = json.loads(quest[1])["id"]
+        self.assertEqual(self.request(f"/api/quests/{qid}/check", {"done": "yes"})[0], 400)
+        self.assertEqual(self.request(f"/api/quests/{qid}/check", {"done": True, "day": "2000-01-01"})[0], 400)
+        self.assertEqual(self.request(f"/api/quests/{qid}/check", {"done": True})[0], 200)
+        self.assertEqual(self.request("/api/settings", {"prefs": {"remind_hour": 3}})[0], 400)   # not an evening hour
+        self.assertEqual(self.request("/api/settings", {"prefs": {"remind_morning_hour": 5}})[0], 400)   # too early
+        kinds = ("battle", "result", "evening", "daily", "due", "week_goal", "hp", "overdue")
+        off = {f"remind_{k}": False for k in kinds}
+        self.assertEqual(self.request("/api/settings", {"prefs": off | {"remind_sticky": True}})[0], 200)
+        answer = json.loads(self.request("/api/widget")[1])
+        self.assertEqual((answer["reminders"], answer["last_auto_battle"]), ([], None))
+        self.assertIsInstance(answer["sticky"]["count"], int)
+        self.request("/api/settings", {"prefs": {k: True for k in off} | {"remind_sticky": False}})
 
     def test_4_home_assistant(self):
         ha = {"Authorization": "Bearer haTest"}
@@ -239,6 +284,7 @@ class TestServer(unittest.TestCase):
 
         self.assertEqual(self.request("/api/settings", {"language": "de"})[0], 200)
         self.assertEqual(json.loads(self.request("/api/state")[1])["account"]["language"], "de")
+        self.assertEqual(self.request("/api/settings", {"custom_css": "body { margin: 0; }"})[0], 200)   # + "stylish" badge
 
     def test_9_dev_mode(self):
         self.log_in()

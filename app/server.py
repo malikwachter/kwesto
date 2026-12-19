@@ -302,8 +302,14 @@ def api_quest_new(db, uid, now, data, g, source="app"):
                             data.get("rhythm") or "* * *", data.get("due"), source, data.get("start"),
                             data.get("checklist"), bool(data.get("bad")), data.get("habit_id"),
                             data.get("week_goal"), data.get("project_id"), data.get("milestones"), data.get("work_of"),
-                            data.get("note"))
+                            data.get("note"), reminder_of(data))
     return {"id": new_id}
+
+
+def reminder_of(data):
+    """The reminder settings the request sends (remind_time, remind_on, remind_before). Only the keys
+    it really has: on an edit, a key left out keeps its value (see game.edit_quest)."""
+    return {k: data[k] for k in game.REMIND_COLUMNS if k in data}
 
 
 def api_rhythm(db, uid, now, data, g):
@@ -318,7 +324,12 @@ def api_rhythm(db, uid, now, data, g):
 
 
 def api_check(db, uid, now, data, g):
-    return {"messages": game.check_quest(db, uid, now, int(g[0]))}
+    """Without data it toggles (the page). The app's notification sends {"done": true, "day": "…"}:
+    only ever checks off, and only on the notification's game day."""
+    done, day = data.get("done"), data.get("day")
+    if (done is not None and not isinstance(done, bool)) or (day is not None and not isinstance(day, str)):
+        raise game.GameError("error.invalid_input")
+    return {"messages": game.check_quest(db, uid, now, int(g[0]), done, day)}
 
 
 def api_tap(db, uid, now, data, g):
@@ -331,7 +342,7 @@ def api_edit(db, uid, now, data, g):
         game.check_move(db, uid, now, int(g[0]), data["project_id"])
     game.edit_quest(db, uid, now, int(g[0]), data.get("title"), data.get("weight", 2),
                     data.get("rhythm"), data.get("due"), data.get("checklist"), data.get("week_goal"),
-                    data.get("milestones"), data.get("note"), data.get("hourglass") is True)
+                    data.get("milestones"), data.get("note"), data.get("hourglass") is True, reminder_of(data))
     if "project_id" in data:   # only to-dos and tasks send it: moving into, between or out of projects
         new_id, messages = game.move_quest(db, uid, now, int(g[0]), data["project_id"])
         return {"id": new_id, "messages": messages}
@@ -378,7 +389,7 @@ def api_pause(db, uid, now, data, g):
 
 
 def api_pet_name(db, uid, now, data, g):
-    game.rename_pet(db, uid, data.get("name"))
+    game.rename_pet(db, uid, data.get("name"), now)
 
 
 def api_settings(db, uid, now, data, g):
@@ -388,6 +399,9 @@ def api_settings(db, uid, now, data, g):
         accounts.set_prefs(db, uid, data["prefs"])
     if "custom_css" in data:
         accounts.set_custom_css(db, uid, data["custom_css"])
+    if "custom_css" in data or "prefs" in data:   # the "stylish" badge: right away, a setting has no game day
+        acc = accounts.get(db, uid)
+        game.check_style(db, uid, now, bool(acc["custom_css"]) and accounts.prefs_or_default(acc)["css"])
     if "leaderboard" in data:
         accounts.set_leaderboard(db, uid, data["leaderboard"])
     if "battle_deadline" in data:
@@ -602,6 +616,11 @@ def api_course_create(db, uid, now, data, g):
     return {"id": project_id, "tasks": len(tasks)}
 
 
+def api_widget(db, uid, now, data, g):
+    """For the Android app: its reminders (and later the home screen widget)."""
+    return game.reminders(db, uid, now, accounts.prefs_or_default(accounts.get(db, uid)))
+
+
 def api_ha_status(db, uid, now, data, g):
     return game.ha_status(db, uid, now)
 
@@ -660,6 +679,7 @@ ROUTES = [
     ("GET", r"/api/archive/(\d{1,18})/copy", api_archive_copy, "app"),
     ("POST", r"/api/archive/(\d{1,18})/purge", api_archive_purge, "app"),
     ("GET", r"/api/week", api_week, "app"),
+    ("GET", r"/api/widget", api_widget, "app"),
     ("GET", r"/api/changes", api_changes, "app"),
     ("POST", r"/api/news/seen", api_news_seen, "app"),
     ("GET", r"/api/battle", api_battle, "app"),

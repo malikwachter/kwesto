@@ -44,12 +44,13 @@
     <ul>
       <li>Dein CSS kommt <b>nach</b> dem Stylesheet der App: Bei gleicher Spezifität gewinnt deine Regel.</li>
       <li>Alle Farben sind <b>CSS-Variablen</b>: benannte Werte, die die ganze App benutzt. Änderst du eine, ändert sie sich überall.</li>
-      <li>Das Farbschema (⚙ Anzeige → Farben) setzt <code>html[data-theme="…"]</code>: <code>dark</code>, <code>light</code>,
-        <code>contrast</code>, <code>forest</code>, <code>lava</code>, <code>ocean</code> („Auto“ wird zu hell oder dunkel).
+      <li>Das Farbschema (⚙ Anzeige → Farben) setzt <code>html[data-theme="…"]</code>: <code>glut</code> (Standard), <code>dark</code> (Nacht), <code>light</code>,
+        <code>contrast</code>, <code>forest</code>, <code>ocean</code>, <code>rubin</code>, <code>verlies</code>, <code>arcade</code>,
+        <code>handheld</code>, <code>siegel</code>, <code>kohle</code> („Auto“ wird zu hell oder Glut).
         Eine Variable in allen Schemata ändern: <code>html[data-theme] { --gold: #ffd700; }</code>.
         Nur in einem Schema: <code>html[data-theme="light"] { … }</code>.</li>
       <li>Schriftgröße: <code>html[data-font="small"]</code>, <code>"normal"</code>, <code>"large"</code>.
-        Animationen reduzieren: <code>html.calm</code>.</li>
+        Animationen reduzieren: <code>html.calm</code>. In der Android-App: <code>html.in-app</code>.</li>
       <li>Der Look: dicke Ränder, harte Schatten ohne Unschärfe, eckige Ecken, eine Monospace-Schrift, Pixelbilder.</li>
     </ul>
   </section>
@@ -67,10 +68,15 @@
       <tr><td><i class="swatch" style="background: var(--text)"></i></td><td><code>--text</code></td><td>normaler Text</td></tr>
       <tr><td><i class="swatch" style="background: var(--muted)"></i></td><td><code>--muted</code></td><td>Nebentext</td></tr>
       <tr><td><i class="swatch" style="background: var(--green)"></i></td><td><code>--green</code></td><td>Hauptfarbe: Knöpfe, XP, erledigt, Haken</td></tr>
+      <tr><td><i class="swatch" style="background: var(--xp, var(--green))"></i></td><td><code>--xp</code></td><td>XP-Leiste, wenn ein Schema eine eigene setzt (sonst <code>--green</code>)</td></tr>
       <tr><td><i class="swatch" style="background: var(--gold)"></i></td><td><code>--gold</code></td><td>Akzent: Überschriften, Gold, Fokus-Rahmen</td></tr>
       <tr><td><i class="swatch" style="background: var(--red)"></i></td><td><code>--red</code></td><td>HP, Gefahr, überfällig</td></tr>
+      <tr><td><i class="swatch" style="background: var(--red-dark, var(--red))"></i></td><td><code>--red-dark</code></td><td>zweite Farbe der Warnstreifen auf gefährlichen Knöpfen (nur manche Schemata)</td></tr>
+      <tr><td><i class="swatch" style="background: var(--frame, var(--text))"></i></td><td><code>--frame</code></td><td>Rahmen der Dialogfenster (sonst <code>--text</code>)</td></tr>
+      <tr><td></td><td><code>--px-tones</code></td><td>vier Farben, dunkelste zuerst (z. B. <code>#2a0e10 #6e1f25 #c4503f #f3d6c1</code>): alle Pixelbilder nur in diesen, nach Helligkeit (Handheld)</td></tr>
       <tr><td><i class="swatch" style="background: var(--blue)"></i></td><td><code>--blue</code></td><td>Zusatzfarbe</td></tr>
       <tr><td><i class="swatch" style="background: var(--purple)"></i></td><td><code>--purple</code></td><td>HP-Balken des Bosses</td></tr>
+      <tr><td><i class="swatch" style="background: var(--boss, var(--purple))"></i></td><td><code>--boss</code></td><td>HP-Balken des Bosses, wenn ein Schema eine eigene Farbe setzt (sonst <code>--purple</code>)</td></tr>
       <tr><td><i class="swatch" style="background: var(--ink)"></i></td><td><code>--ink</code></td><td>Text auf hellen Knöpfen (grün, gold)</td></tr>
       <tr><td><i class="swatch" style="background: var(--light)"></i></td><td><code>--light</code></td><td>Text auf roten Knöpfen und auf Balken</td></tr>
       <tr><td><i class="swatch" style="background: var(--line)"></i></td><td><code>--line</code></td><td>dünne Trennlinien</td></tr>
@@ -143,6 +149,14 @@
       <tr><td><code>.bar</code></td><td>Fortschrittsbalken; <code>.bar.hp</code> <code>.bar.boss</code>, die Füllung ist <code>.bar &gt; i</code></td></tr>
       <tr><td><code>.boss-card</code></td><td>der Boss auf der Quest-Seite</td></tr>
       <tr><td><code>.raid</code> <code>.bar.raid</code></td><td>der Raid-Boss eines Projekts in seiner Ansicht (Bild und goldener HP-Balken); <code>.raid.hit</code> zuckt einmal, wenn die HP sinken, <code>.raid.defeated</code>, wenn alle Aufgaben erledigt sind</td></tr>
+      <tr><td><code>.fx</code> <code>.arena.crit</code> <code>.number</code></td><td>Kampfanimationen: <code>.fx</code>-Teile liegen kurz über der Arena (Farben <code>--fx-hit</code>, <code>--fx-strong</code>, <code>--fx-boss</code>, <code>--fx-heal</code>, <code>--fx-ray</code>, Rand <code>--fx-edge</code>, gesetzt an <code>#battle</code>); <code>.arena.crit</code> blinkt beim kritischen Treffer; <code>.number.small</code> / <code>.number.big</code> zeigen, wie stark ein Treffer war</td></tr>
+      <tr><td><code>.say</code></td><td>der Spruch des Bosses in seiner Karte und der des Haustiers, als Dialogfenster mit ▼</td></tr>
+      <tr><td><code>.bar &gt; i</code> <code>.icons.hp</code> <code>.icons.xp</code></td><td>Balken sind durch ein Hintergrundmuster in Segmente geteilt; mit der Leisten-Einstellung „Symbole“ (Rubin startet damit) sind Leben und XP stattdessen Reihen aus Herzen und Edelsteinen (<code>.icons</code>, je ein <code>img</code>)</td></tr>
+      <tr><td><code>.hud</code></td><td>die Arcade-Punktezeile (LV, SCORE, SERIE), in den anderen Schemata versteckt</td></tr>
+      <tr><td><code>.stamp</code></td><td>der Stempel „Erledigt“ auf Quests im Schema Siegel, in den anderen versteckt</td></tr>
+      <tr><td><code>.seals</code> <code>.slot.chosen</code> <code>.seal-mini</code></td><td>Abzeichen: die Wachssiegel auf der Heldenseite (das angetippte ist <code>.chosen</code>) und das kleine Siegel in der Chronik</td></tr>
+      <tr><td><code>.tab-icon</code></td><td>die Pixelbilder der Reiter und der Seitenleiste</td></tr>
+      <tr><td><code>.px.dim</code></td><td>ein abgedunkeltes Bild (besiegter Raid-Boss, kaputte Rüstung)</td></tr>
       <tr><td><code>.hero-stage</code></td><td>das große Heldenbild</td></tr>
       <tr><td><code>.px</code></td><td>Pixelbilder (<code>image-rendering: pixelated</code> behalten)</td></tr>
       <tr><td><code>.muted</code></td><td>Nebentext</td></tr>

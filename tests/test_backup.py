@@ -78,6 +78,17 @@ class TestBackup(unittest.TestCase):
         last = self.db.execute("SELECT key FROM events WHERE user_id = ? ORDER BY id DESC", (self.anna,)).fetchone()
         self.assertEqual(last["key"], "event.imported")
 
+    def test_badges_travel_and_made_up_ones_are_skipped(self):
+        self.db.execute("INSERT INTO achievements (user_id, key, step, day) VALUES (?, 'level', 10, '2026-12-07')",
+                        (self.anna,))
+        content = json.loads(self.export(key=b"other server"))   # unsigned: may be changed by hand
+        content["tables"]["achievements"] += [{"key": "level", "step": 11, "day": "2026-12-07"},
+                                              {"key": "laser", "step": 1, "day": "2026-12-07"}]
+        content["tables"].pop("discoveries")   # like an older file without a table: still fine
+        self.import_(json.dumps(content))
+        rows = self.db.execute("SELECT key, step FROM achievements WHERE user_id = ?", (self.anna,)).fetchall()
+        self.assertEqual([tuple(r) for r in rows], [("level", 10)])
+
     def test_another_account_gets_new_ids_and_a_fresh_leaderboard(self):
         """Anna's file in Ben's account: the quest ids are Anna's, so Ben's copies get new ones,
         and the battle's attacks point at Ben's quests. The signature is Anna's: Ben's leaderboard
@@ -251,10 +262,14 @@ class TestBackup(unittest.TestCase):
         """xp = 1e300 once made give_xp loop forever (1e300 - 100 == 1e300) and stopped the server for
         everyone. Numbers are capped, INTEGER columns take whole numbers only, the hero must be possible."""
         for change in ({"xp": 1e300}, {"xp": 10**10}, {"xp": 2.5}, {"xp": 100}, {"xp": -1},
-                       {"level": 0}, {"gold": -5}, {"level": None}):
+                       {"level": 0}, {"level": None}):
             content = json.loads(self.export())
             content["tables"]["player"][0].update(change)
             self.refused(content)
+        content = json.loads(self.export())
+        content["tables"]["player"][0]["gold"] = -5   # a debt (FORMAT 4, game.add_gold): a real game can have one
+        self.import_(json.dumps(content))
+        self.assertEqual(game.player(self.db, self.anna)["gold"], -5)
         content = json.loads(self.export())
         content["tables"]["pet"] = [{"species": "fox", "name": None, "level": 0, "xp": 0}]   # level 0: endless loop
         self.refused(content)
@@ -273,6 +288,31 @@ class TestBackup(unittest.TestCase):
         project = self.quests(self.anna)["project", "Move"]
         self.assertEqual(project["milestones"], game.PROJECT_MILESTONES_MAX)
         self.assertIn(1.5, [r["done"] for r in self.db.execute("SELECT done FROM days WHERE user_id = ?", (self.anna,))])
+
+    def test_reminders_come_along_and_old_or_odd_ones_are_off(self):
+        """Reminders travel with the backup. A file from before them has none: all off. A value this
+        version does not offer turns only that reminder off, the file is still read."""
+        walk = self.quests(self.anna)["daily", "Walk"]["id"]
+        game.edit_quest(self.db, self.anna, self.now, walk, "Walk", 2, "* * *",
+                        reminder={"remind_time": "07:15", "remind_on": True})
+        content = json.loads(self.export())
+        self.import_(json.dumps(content))
+        mine = self.quests(self.anna)
+        self.assertEqual((mine["daily", "Walk"]["remind_time"], mine["daily", "Walk"]["remind_on"]), ("07:15", 1))
+        for q in content["tables"]["quests"]:   # a file from before reminders
+            for column in game.REMIND_COLUMNS:
+                q.pop(column, None)
+        self.import_(json.dumps(content))
+        self.assertEqual({(q["remind_time"], q["remind_on"], q["remind_before"]) for q in self.quests(self.anna).values()},
+                         {(None, 0, None)})
+        rows = content["tables"]["quests"]
+        next(q for q in rows if q["title"] == "Walk").update(remind_time="07:10", remind_on=1)   # not a 15 minute step
+        next(q for q in rows if q["title"] == "Move").update(remind_before=5)                  # not on the list
+        next(q for q in rows if q["title"] == "Boxes").update(remind_before=24)                # a task has no due day
+        next(q for q in rows if q["title"] == "Read" and q["kind"] == "habit").update(remind_time="08:00", remind_on=1)
+        self.import_(json.dumps(content))
+        self.assertEqual({(q["remind_time"], q["remind_on"], q["remind_before"]) for q in self.quests(self.anna).values()},
+                         {(None, 0, None)})
 
     def test_texts_are_cleaned_and_cut_like_in_the_app(self):
         content = json.loads(self.export())

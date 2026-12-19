@@ -44,12 +44,13 @@
     <ul>
       <li>Your CSS comes <b>after</b> the app's stylesheet: with the same specificity, your rule wins.</li>
       <li>All colors are <b>CSS variables</b>: named values the whole app uses. Change one, and it changes everywhere.</li>
-      <li>The color scheme (⚙ Display) sets <code>html[data-theme="…"]</code>: <code>dark</code>, <code>light</code>,
-        <code>contrast</code>, <code>forest</code>, <code>lava</code>, <code>ocean</code> (“auto” becomes light or dark).
+      <li>The color scheme (⚙ Display) sets <code>html[data-theme="…"]</code>: <code>glut</code> (the default), <code>dark</code> (Night), <code>light</code>,
+        <code>contrast</code>, <code>forest</code>, <code>ocean</code>, <code>rubin</code>, <code>verlies</code>, <code>arcade</code>,
+        <code>handheld</code>, <code>siegel</code>, <code>kohle</code> (“auto” becomes light or glut).
         To change a variable in every scheme: <code>html[data-theme] { --gold: #ffd700; }</code>.
         For one scheme only: <code>html[data-theme="light"] { … }</code>.</li>
       <li>Text size: <code>html[data-font="small"]</code>, <code>"normal"</code>, <code>"large"</code>.
-        Fewer animations: <code>html.calm</code>.</li>
+        Fewer animations: <code>html.calm</code>. Inside the Android app: <code>html.in-app</code>.</li>
       <li>The look: thick borders, hard shadows without blur, square corners, a monospace font, pixel images.</li>
     </ul>
   </section>
@@ -67,10 +68,15 @@
       <tr><td><i class="swatch" style="background: var(--text)"></i></td><td><code>--text</code></td><td>normal text</td></tr>
       <tr><td><i class="swatch" style="background: var(--muted)"></i></td><td><code>--muted</code></td><td>secondary text</td></tr>
       <tr><td><i class="swatch" style="background: var(--green)"></i></td><td><code>--green</code></td><td>main color: buttons, XP, done, check marks</td></tr>
+      <tr><td><i class="swatch" style="background: var(--xp, var(--green))"></i></td><td><code>--xp</code></td><td>XP bar, if a scheme sets its own (otherwise <code>--green</code>)</td></tr>
       <tr><td><i class="swatch" style="background: var(--gold)"></i></td><td><code>--gold</code></td><td>accent: headings, gold, focus outline</td></tr>
       <tr><td><i class="swatch" style="background: var(--red)"></i></td><td><code>--red</code></td><td>HP, danger, overdue</td></tr>
+      <tr><td><i class="swatch" style="background: var(--red-dark, var(--red))"></i></td><td><code>--red-dark</code></td><td>second color of the warning stripes on danger buttons (only some schemes set it)</td></tr>
+      <tr><td><i class="swatch" style="background: var(--frame, var(--text))"></i></td><td><code>--frame</code></td><td>frame of the dialog boxes (otherwise <code>--text</code>)</td></tr>
+      <tr><td></td><td><code>--px-tones</code></td><td>four colors, darkest first (e.g. <code>#2a0e10 #6e1f25 #c4503f #f3d6c1</code>): all pixel pictures use only these, by brightness (Handheld)</td></tr>
       <tr><td><i class="swatch" style="background: var(--blue)"></i></td><td><code>--blue</code></td><td>extra color</td></tr>
       <tr><td><i class="swatch" style="background: var(--purple)"></i></td><td><code>--purple</code></td><td>boss HP bar</td></tr>
+      <tr><td><i class="swatch" style="background: var(--boss, var(--purple))"></i></td><td><code>--boss</code></td><td>boss HP bar, if a scheme sets its own (otherwise <code>--purple</code>)</td></tr>
       <tr><td><i class="swatch" style="background: var(--ink)"></i></td><td><code>--ink</code></td><td>text on bright buttons (green, gold)</td></tr>
       <tr><td><i class="swatch" style="background: var(--light)"></i></td><td><code>--light</code></td><td>text on red buttons and on bars</td></tr>
       <tr><td><i class="swatch" style="background: var(--line)"></i></td><td><code>--line</code></td><td>thin dividers</td></tr>
@@ -143,6 +149,14 @@
       <tr><td><code>.bar</code></td><td>progress bars; <code>.bar.hp</code> <code>.bar.boss</code>, the fill is <code>.bar &gt; i</code></td></tr>
       <tr><td><code>.boss-card</code></td><td>the boss on the quest page</td></tr>
       <tr><td><code>.raid</code> <code>.bar.raid</code></td><td>a project's raid boss in its view (picture and gold HP bar); <code>.raid.hit</code> twitches once when HP go down, <code>.raid.defeated</code> when all tasks are done</td></tr>
+      <tr><td><code>.fx</code> <code>.arena.crit</code> <code>.number</code></td><td>battle animations: <code>.fx</code> pieces lie over the arena for a moment (colors <code>--fx-hit</code>, <code>--fx-strong</code>, <code>--fx-boss</code>, <code>--fx-heal</code>, <code>--fx-ray</code>, edge <code>--fx-edge</code>, set on <code>#battle</code>); <code>.arena.crit</code> blinks for a critical hit; <code>.number.small</code> / <code>.number.big</code> show how strong a hit was</td></tr>
+      <tr><td><code>.say</code></td><td>the boss's line in its card and the pet's line, as a dialog box with ▼</td></tr>
+      <tr><td><code>.bar &gt; i</code> <code>.icons.hp</code> <code>.icons.xp</code></td><td>bars are cut into segments by a background pattern; with the bars setting "symbols" (Ruby starts with it) life and XP are rows of hearts and gems instead (<code>.icons</code>, one <code>img</code> each)</td></tr>
+      <tr><td><code>.hud</code></td><td>the arcade score line (LV, SCORE, STREAK), hidden in the other schemes</td></tr>
+      <tr><td><code>.stamp</code></td><td>the "Done" stamp on quests in the Seal scheme, hidden in the others</td></tr>
+      <tr><td><code>.seals</code> <code>.slot.chosen</code> <code>.seal-mini</code></td><td>badges: the wax seals on the hero page (the tapped one is <code>.chosen</code>) and the small seal in the chronicle</td></tr>
+      <tr><td><code>.tab-icon</code></td><td>the pixel pictures of the tabs and the sidebar</td></tr>
+      <tr><td><code>.px.dim</code></td><td>a dimmed picture (defeated raid boss, broken armor)</td></tr>
       <tr><td><code>.hero-stage</code></td><td>the big hero picture</td></tr>
       <tr><td><code>.px</code></td><td>pixel images (keep <code>image-rendering: pixelated</code>)</td></tr>
       <tr><td><code>.muted</code></td><td>secondary text</td></tr>

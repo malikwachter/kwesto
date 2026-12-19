@@ -9,6 +9,7 @@ const Battle = {
   pos: 0, direction: 1, speed: 0.9,   // pointer position 0..1, speed in widths per second
   zone: { middle: 0.5, width: 0.24 },
   running: false, busy: false, lastTime: 0, hitNo: 0,
+  lastHint: null,   // the hint the x-ray ray was last shown for
 
   async open() {
     try {
@@ -16,6 +17,7 @@ const Battle = {
       if (!r.battle) { toast(t("error.no_battle")); return load(); }
       this.data = r.battle;
       this.hitNo = 0;
+      this.lastHint = null;   // opening the battle again shows the ray again
       this.newZone(0);
       $("#battle").hidden = false;
       this.draw();
@@ -94,7 +96,7 @@ const Battle = {
         <div class="arena">
           <div class="fighter" id="f-hero">
             ${hint}
-            <div class="team">${sprite("hero", 6)}${b.pet ? sprite(b.pet.species, 4, b.pet.sad ? "sad-image" : "") : ""}</div>
+            <div class="team">${sprite("hero", 6)}${b.pet ? sprite(b.pet.species, 4, b.pet.sad ? "sad-image dim" : "") : ""}</div>
             <span class="name">${t("battle.you")} ${b.player.fatigue < 0.9 ? t("battle.tired") : ""}</span>
             ${bar(b.player.hp, b.player.hp_max, "hp", `${b.player.hp}/${b.player.hp_max}`)}
           </div>
@@ -120,6 +122,10 @@ const Battle = {
         ${items ? `<div class="muted">${t("battle.use_item")}</div><div class="battle-items">${items}</div>` : ""}
         <button class="btn grey small" data-battle="close">${t("battle.later")}</button>
       </div>`;
+    // A new hint from the pet's x-ray glasses: it looks at the boss (once per hint, not on every redraw).
+    const seen = h && b.pet && h.candidates ? JSON.stringify(h) : null;
+    if (seen && seen !== this.lastHint) BattleFx.xray();
+    this.lastHint = seen;
   },
 
   async turn(action, extra = {}) {
@@ -143,24 +149,17 @@ const Battle = {
     }
   },
 
-  // Show the messages one after another, with shaking and damage numbers.
+  // Show the messages one after another. The animations live in battle-fx.js;
+  // each one says how long it takes, so the next message waits for it.
   async play(messages) {
     const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
     for (const m of messages) {
       const log = document.querySelector("#b-log");
       if (log) log.insertAdjacentHTML("beforeend", `<p>${esc(tm(m))}</p>`);
-      const target = m.who === "boss" ? "#f-hero" : m.who === "info" ? null : "#f-boss";
-      const el = target && document.querySelector(target);
-      if (el && m.damage > 0) {
-        el.classList.remove("shake", "flash");
-        void el.offsetWidth;   // restart the animation
-        el.classList.add(m.who === "boss" ? "flash" : "shake");
-        const exact = m.quality === 1 ? t("battle.exact") : "";
-        el.insertAdjacentHTML("beforeend", `<span class="number ${m.who === "boss" ? "red" : ""}">-${m.damage}${exact}</span>`);
-        if (m.who === "boss") buzz("boss");   // buzz(): app.js, quiet if switched off in ⚙
-        else if (m.crit) buzz("crit");
-      }
-      await wait(m.who === "info" ? 900 : 650);
+      if (m.who === "info") { await wait(900); continue; }
+      if (m.who === "boss" && m.damage > 0) buzz("boss");   // buzz(): app.js, quiet if switched off in ⚙
+      else if (m.crit) buzz("crit");
+      await wait(BattleFx.show(m));
     }
   },
 

@@ -25,7 +25,7 @@ import accounts
 import game
 import rhythm
 from db import columns, delete_game
-from items import BOSSES, ITEMS, PETS
+from items import BOSSES, ITEMS, PETS, achievement_step_ok
 
 # ---------------------------------------------------------------------------
 # Tuning knobs
@@ -33,7 +33,8 @@ from items import BOSSES, ITEMS, PETS
 # The file layout; raise it when the meaning of stored data changes.
 # 2: a daily's rhythm may be an interval ("every 3 2026-12-16"), which version 1 cannot read.
 # 3: an erased quest (column "purged") has an empty title, which versions 1 and 2 refuse.
-FORMAT = 3
+# 4: gold may be below 0 (a debt from an undone check, game.add_gold), which versions 1 to 3 refuse.
+FORMAT = 4
 OLDEST_FORMAT = 1           # older files are refused: raise it only if old files can no longer be read right
 IMPORT_MAX_BYTES = 5_000_000   # a year of playing is well below 1 MB
 TEXT_MAX = 200_000          # longest single value (a battle's plan and log are the longest)
@@ -49,7 +50,7 @@ CLAMPED = {("player", "hp"): (0, game.HP_MAX),
 # Tables with a user_id column. The order matters for the import: quests first, the
 # tables below point at them.
 OWN_TABLES = ["player", "quests", "days", "pauses", "battles", "bosses", "pet", "inventory",
-              "rewards", "discoveries", "events"]
+              "rewards", "discoveries", "achievements", "events"]   # older files have no achievements: fine
 # Tables that belong to a quest (quest_id) instead of an account.
 QUEST_TABLES = ["completions", "checklist", "habit_taps"]
 # Their own id is only a number in this database: on import they get new ones.
@@ -222,6 +223,9 @@ def unknown_key(table, row):
     if table == "discoveries":
         known = ITEMS if row.get("kind") == "item" else BOSSES
         return None if row.get("key") in known else f"{row.get('kind')}:{row.get('key')}"
+    if table == "achievements":   # a badge or step this version doesn't know (or made up): skipped
+        key = row.get("key") if isinstance(row.get("key"), str) else None
+        return None if achievement_step_ok(key, row.get("step")) else f"achievement:{row.get('key')}"
     return None
 
 
@@ -321,6 +325,7 @@ def write_tables(db, uid, tables):
                 check_levels(table, values)
             old_id = values.pop("id", None) if table in NEW_IDS else None
             if table == "quests":
+                check_reminders(values)
                 values["habit_id"] = values["project_id"] = None   # set below, when all quests have their new ids
                 check_rhythms(values)
             if table in QUEST_TABLES:
@@ -378,11 +383,12 @@ def check_value(value, whole):
 
 def check_levels(table, values):
     """The hero and the pet as a real game leaves them: level at least 1, and less XP than the next
-    level needs (give_xp levels up until it is so). Gold never goes below 0. A file that breaks this
-    was changed by hand: refused, not repaired, so a made-up level never counts on the leaderboard."""
+    level needs (give_xp levels up until it is so). A file that breaks this was changed by hand:
+    refused, not repaired, so a made-up level never counts on the leaderboard. Gold may be below 0
+    since FORMAT 4 (a debt, see game.add_gold): a made-up debt only hurts its maker."""
     level, xp = values.get("level", 1), values.get("xp", 0)
     needed = game.xp_needed(level) if table == "player" else 100 * level   # the pet: see give_xp
-    if level < 1 or not 0 <= xp < needed or values.get("gold", 0) < 0:
+    if level < 1 or not 0 <= xp < needed:
         raise ValueError(f"impossible {table}")
 
 
@@ -393,6 +399,25 @@ def check_rhythms(quest):
     pending = json.loads(quest.get("pending") or "{}")
     if isinstance(pending, dict) and "rhythm" in pending:
         rhythm.check(pending["rhythm"])
+
+
+def check_reminders(quest):
+    """A quest's reminder settings, cleaned like the app cleans them (game.clean_reminder). A value this
+    version does not offer (another step, another choice) turns that reminder off instead of refusing the
+    file: a reminder does nothing in the game. Files from before reminders have none of the keys: the
+    columns' defaults (off) count then."""
+    if not set(game.REMIND_COLUMNS) & quest.keys():
+        return
+    try:
+        quest.update(game.clean_reminder(quest.get("kind"), quest.get("project_id"), quest))
+    except game.GameError:   # one bad value: only that one goes, the other settings stay
+        wanted = {k: quest.get(k) for k in game.REMIND_COLUMNS}
+        for column, clean in (("remind_time", game.clean_remind_time), ("remind_before", game.clean_remind_before)):
+            try:
+                clean(wanted[column])
+            except game.GameError:
+                wanted[column] = None
+        quest.update(game.clean_reminder(quest.get("kind"), quest.get("project_id"), wanted))
 
 
 def fit(value, table, column):

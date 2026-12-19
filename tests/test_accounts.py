@@ -125,17 +125,28 @@ class TestAccounts(unittest.TestCase):
         accounts.set_prefs(self.db, uid, {"confirm_delete": False})   # a second change keeps the first
         self.assertEqual(prefs() | {"lists": None}, {"lists": None, "start": "quests", "font": "large", "calm": False, "vibrate": True, "rail": False,
                                    "done": "fold", "confirm_delete": False, "weight": 2, "milestones": 1,
-                                   "sort": "weight", "theme": "dark", "css": True, "date": "auto", "clock": "24"})
-        # dark, auto and 24 are the defaults: older accounts keep their look
+                                   "sort": "weight", "theme": "glut", "bars": "standard", "css": True, "date": "auto", "clock": "24",
+                               "remind_battle": True, "remind_result": True, "remind_evening": True, "remind_hour": 21,
+                               "remind_daily": True, "remind_due": True, "remind_week_goal": True, "remind_hp": True,
+                               "remind_overdue": True, "remind_morning": False, "remind_morning_hour": 8,
+                               "remind_review": False, "remind_sticky": False, "remind_promote": False})
+        # glut, auto and 24 are the defaults: a color scheme nobody chose yet shows Glut (the new standard)
         accounts.set_prefs(self.db, uid, {"weight": 3, "sort": "title", "theme": "contrast"})
         self.assertEqual((prefs()["weight"], prefs()["sort"], prefs()["theme"]), (3, "title", "contrast"))
         accounts.set_prefs(self.db, uid, {"date": "iso", "clock": "12"})
         self.assertEqual((prefs()["date"], prefs()["clock"]), ("iso", "12"))
         accounts.set_prefs(self.db, uid, {"vibrate": False})   # on by default, the player can switch it off
         self.assertIs(prefs()["vibrate"], False)
-        for theme in ("forest", "lava", "ocean"):   # the extra schemes are accepted like the first four
+        for theme in ("forest", "glut", "ocean", "rubin", "verlies", "arcade", "handheld", "siegel", "kohle"):   # the extra schemes are accepted like the first four
             accounts.set_prefs(self.db, uid, {"theme": theme})
             self.assertEqual(prefs()["theme"], theme)
+        accounts.set_prefs(self.db, uid, {"bars": "icons"})
+        self.assertEqual(prefs()["bars"], "icons")
+        self.assertEqual(self.error(accounts.set_prefs, uid, {"bars": "dots"}), "error.invalid_input")
+        # Old "lava" (from a backup or an old browser) is saved as Glut, and the default is Glut too.
+        accounts.set_prefs(self.db, uid, {"theme": "lava"})
+        self.assertEqual(prefs()["theme"], "glut")
+        self.assertEqual(accounts.PREFS["theme"][0], "glut")
         # Unknown names, wrong values and wrong types (1 instead of true) are refused, and then nothing is saved.
         for bad in ({"colour": "red"}, {"font": "huge"}, {"calm": 1}, {"weight": 4}, {"weight": "3"}, {"weight": True},
                     {"sort": "random"}, {"theme": "pink"}, {"font": "small", "start": "x"}, ["font"],

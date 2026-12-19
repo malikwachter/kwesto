@@ -76,7 +76,7 @@ A project is a long-term goal made of to-dos ("tasks"). In the list it is one ca
 - **Weight ★–★★★ of the project:** decides how strong its attacks are. The tasks' weights decide their pay.
 - **Deadline (optional):** on the deadline day **one attack per missing task, at most 3**; after it **one attack a day** until the project is done or deleted. A deadline on a pause day moves to the next day without a pause. Without a deadline a project never attacks.
   - A project's attacks (deadline, milestones) **don't count for the profile streak 🔥**, like a missed weekly goal: the boss punishes them already. Its done tasks count as usual.
-- **Milestones (1–12, with a deadline):** the time from creating the project (or from setting a later deadline) to the deadline is split into N equal parts. At the end of part k, **k/N of the tasks** must be done (counted by number, rounded down, adding up: what is missing carries over). One attack per missing task, at most 3. N = 1 means only the deadline. A milestone on a pause day moves to the next day without a pause; milestones on the same day merge.
+- **Milestones (1–12, with a deadline):** the time from creating the project (or from setting a later deadline) to the deadline is split into N equal parts. At the end of part k, **k/N of the tasks** must be done (counted by number, rounded down, adding up: what is missing carries over). One attack per missing task, at most 3. N = 1 means only the deadline. **At most one milestone a day:** N is never more than the days until the deadline (a closer deadline lowers it for free; older projects with more count with fewer too). A milestone on a pause day moves to the next day without a pause; if it meets the next one there, they merge.
   - **The goal of a section** counts every task it had: a new task raises it at once, a deleted one still counts until the next section starts, **at most 7 days** after deleting. Nothing open any more = goal met.
 - **Finished** = at least one task and every task done (deleting the last open task counts too). The project cannot be checked off itself.
   - **Bonus:** half of what all its tasks paid, once more, times the deadline factor (below). No item drop.
@@ -85,7 +85,7 @@ A project is a long-term goal made of to-dos ("tasks"). In the list it is one ca
   - Taking the last tick back on the same day (or adding a new task) opens the project again and takes the bonus back (and its chronicle entry). Once the day is closed, the project is final: no new tasks, no ticks taken back, and it disappears from the list the next day. It stays in the **archive** of the chronicle (📜).
 - **Deadline factor** = 1 + early boost − delay penalty, never below 0:
   - **Early boost:** finished before the deadline: + the share of the time that was still left (20 % left = +20 %), **at most +50 %**. Measured against the earliest deadline; only if the project had its deadline from the start. Without a deadline at the end, no boost.
-  - **Delay penalty:** −5 % for every overdue day, and −5 % / −10 % / −25 % for moving the deadline later or choosing fewer milestones (more than 30 / more than 7 / 7 or fewer days before the **next check**, a milestone or the deadline). Removing the deadline counts as moving it later. Within 7 days of the next check it also costs **one attack** that night. Adds up, at most 100 %.
+  - **Delay penalty:** −5 % for every overdue day, and −5 % / −10 % / −25 % for moving the deadline later or choosing fewer milestones than would fit (more than 30 / more than 7 / 7 or fewer days before the **next check**, a milestone or the deadline). Removing the deadline counts as moving it later. Within 7 days of the next check it also costs **one attack** that night. Adds up, at most 100 %.
   - Moving the deadline earlier or adding milestones is free. Deadline and milestones change right away, the weight from tomorrow on.
   - **Hourglass ⌛ (only found, rare):** tick "Use an hourglass" when editing a project to move its deadline **up to 7 days later without delay penalty and without the extra attack**. One hourglass per move (it is used up). Only for an existing deadline, with at least as many milestones, not on a check day (a milestone or the deadline: tonight's attacks stay) and not after the deadline. Noted in the chronicle. It is only found while an open project has a deadline (otherwise it would be a find without use).
 - **Keep working on it daily (🔁 in the project's view):** one daily per project with its own rhythm, "Keep working on: project". It **ticks itself** on a day you tick any task or checklist item of the project (also one made that day) and opens again if you take everything back; it cannot be ticked by hand. After "close day" a tick no longer counts for it.
@@ -153,6 +153,7 @@ Weekday 1 = Monday … 7 = Sunday (0 works too). If day **and** weekday are both
   a bad day many weak ones. Without a completed quest you deal no damage and can only use items.
 - Highest damage per turn = (10 + 3 per level above 1 + weapon) × budget ÷ turns.
 - **Fatigue:** with little HP you hit weaker, at most 30 % less.
+- **What you see** (only a picture, no effect on the game): your hit looks weak, medium or strong by how well you timed it (outside the zone, in the zone, gold middle), not by its damage. A boss attack looks wilder the more stars the missed quest has (1–3), even if armor or a shield catches most of it. Critical hits, pet bites, shields, potions, repairs and the x-ray glasses each have their own animation. With "Reduce animations" nothing moves, only the damage number appears (its size shows the strength).
 
 ### Items in battle
 
@@ -207,7 +208,7 @@ With the **x-ray glasses** on your pet, it predicts before **every** boss attack
 
 ## Death (HP at 0)
 
-- Level −1 (not below 1), XP to 0, half your gold gone, streak gone, pet sad.
+- Level −1 (not below 1), XP to 0, half your gold gone (a debt stays whole), streak gone, pet sad.
 - With a 30 % chance a random item in your inventory breaks.
 - Afterwards full HP. The rest of the battle is dropped.
 
@@ -223,6 +224,47 @@ With the **x-ray glasses** on your pet, it predicts before **every** boss attack
 - **Finds** at streaks of 3, 7, 14, 21, 30, 50, 75, 100, 150, 200 and 365 days.
 - A day without a missed quest heals 10 HP.
 - Jokers, half shields, jesters, hourglasses and x-ray glasses are **only found**, never sold in the shop.
+
+## Achievements (badges)
+
+Badges mark progress. They give **no gold, XP or items**, only a chronicle entry, so they never pay off to play differently.
+
+Most badges have **6 steps**: bronze, silver, gold, ruby, sapphire, amethyst. The gaps grow, so the last steps take years.
+
+| Badge | Steps | Counts |
+|---|---|---|
+| Bosses defeated | 10 / 25 / 50 / 100 / 250 / 500 | bosses beaten (fled ones don't count) |
+| Streak | 30 / 75 / 150 / 365 / 730 / 1461 | your best profile streak |
+| Level | 10 / 20 / 35 / 50 / 75 / 100 | your highest level |
+| Bullseye | 1 / 3 / 10 / 25 / 50 / 100 | projects finished on time (see below) |
+| On time in a row | 3 / 5 / 10 / 15 / 25 / 40 | bullseye projects in a row |
+| Keeping at it | 30 / 60 / 100 / 200 / 365 / 730 | a project's "keep working on" daily held for so many days in a row |
+| Week goal hero | 4 / 12 / 26 / 52 / 104 / 208 | weeks in a row a good habit reached its weekly goal; only goals of **3 days or more** (bad habits never count) |
+| Unbreakable | 30 / 100 / 200 / 365 / 730 / 1461 | game days since your last death (or since the start); **pause days don't count**, but don't reset it either |
+| Loyal companion | 5 / 10 / 20 / 30 / 45 / 60 | your pet's level |
+| Collector | 10 / 15 / 20 / all | different items **found as loot**; the start kit, the shop and dev mode don't count |
+| Monster expert | 1 / 5 / 10 / 25 / 50 / 100 | **every** kind of boss beaten at least so often (a new kind of boss is needed for the next step) |
+| Big project | 20 / 40 / 75 / 125 / 200 / 300 | done tasks of one finished project; it needs **5 different days** of work, and at most **5 tasks a day** count |
+| Perfect week | 1 / 4 / 12 / 26 / 52 / 104 | game weeks (your own week start) in which every day with something due was fully done; pause days and days with nothing due are neutral, but at least **5 days** must have had something due |
+| Anniversary | 1, 2, 3 … no end | one badge for every full year since your first game day |
+| First pet | once | an egg hatched |
+| First project | once | a project finished |
+| First victory | once | a boss defeated |
+| Treat yourself | once | an own reward bought |
+| Name giver | once | your pet got a name |
+| Fully equipped | once | weapon, head, body and feet equipped at a day change |
+| X-ray vision | once | your pet gave a prediction with the x-ray glasses (in battle) |
+| Close call | once | hit in a battle and survived with 1–5 HP |
+| Penny pincher | once | 1000 gold at a day change |
+| Stylish | once | own CSS saved and switched on (given right when you save) |
+| Comeback | once | a 7-day streak after a death |
+
+- **Secret badges:** 10 more. Which and how is up to you to find out.
+- **On the hero page** every badge is a wax seal in the color of its highest step (single and secret badges: emerald; from ruby on with ribbons, amethyst with a crown). Badges not earned yet are not shown at all, only a bar with how many you have found ("12/35"). Tap a seal for the day you earned it and its next step. In the chronicle, a small seal marks each new badge. Home Assistant gets the same numbers, never a badge not earned yet (see `docs/home-assistant.md`).
+- **When:** at the day change and at the end of a battle, so only settled days count: a tick taken back can't earn one. A few happen in a moment no table remembers (in battle, saving a setting): those come right then.
+- **Never taken back:** not by dying, not by a lower level later.
+- **On time** = the project had a deadline, missed no milestone, got no delay penalty (overdue day or late extension) and was finished by the deadline. An hourglass move stays on time. To count at all, a project needs at least **5 done tasks** on at least **3 different days**, so splitting work into tiny projects earns nothing. Projects made before badges existed never count for these (nobody knows if they missed a milestone).
+- **Older games** get the other badges they already earned at their next day change, from the data there is.
 
 ## Pause (sick, holiday)
 
@@ -246,6 +288,7 @@ With the **x-ray glasses** on your pet, it predicts before **every** boss attack
 
 - Healing potion (30 gold), repair kit (40 gold).
 - Your own rewards with your own price: "an episode of a series", "pizza" … Buying takes the gold and is written into the chronicle.
+- **Debt:** taking back a check also takes back its gold, even if you spent it already. Gold can then go below 0, and the shop waits until you are out of debt. Otherwise check, spend, take back, check again would pay twice. A death halves your gold, but never a debt.
 
 ## Accounts
 
@@ -306,8 +349,9 @@ The page only shows, it changes nothing in the game.
 
   Easier also pays less, so "easy" is never simply the smart choice. Pay covers quests, habits, streak and weekly goal bonuses and the boss reward. Taking a tick back happens on the same day, so it always takes back exactly what was given.
 - **Week start:** Monday (default) or Sunday, for weekly goals, statistics and the order of the weekday buttons. A change counts from the **next week**, so the running week never changes. Monday and Sunday weeks never fit together, so the week in between is a **bridge week** once: 6 days (Monday to Saturday) when switching to Sunday, 8 days (Sunday to the next Sunday) when switching to Monday. It is a normal week for weekly goals; a goal can't need more days than the week has (6 of 6 in a 6-day week). You can switch back any time, even in the bridge week: that only plans the next bridge week. Statistics show older weeks the way weeks start now (only a picture, nothing is settled again).
-- **Display** (saved in your account, the same on every device, no effect on the game): start page, colors (dark, light, high contrast, forest, lava, ocean, or auto: follows the device's light/dark setting), text size, fewer animations, folded sidebar. Animations are also off when the system asks for less motion. Settings made in a browser before they moved into the account are taken over once.
+- **Display** (saved in your account, the same on every device, no effect on the game): start page, colors (Glut, the default for new accounts; Night, light, high contrast, forest, ocean, Ruby, Dungeon, Arcade, Handheld, Seal, Charcoal; or auto: follows the device's light/dark setting with light or Glut. The old Lava scheme became Glut; on a wide screen Handheld sits in a grey pocket console, not in the Android app), bars (like the scheme, bars, or symbols: a heart per 10 % life and a gem per 10 % XP; Ruby starts with symbols), text size, fewer animations, folded sidebar. Animations are also off when the system asks for less motion. The Android app colors its own screens (sign-in, About, crash report) in the same scheme. Settings made in a browser before they moved into the account are taken over once.
 - **Vibration** (on by default, only shown on devices with a touchscreen that can vibrate): short patterns for a boss hit, a critical hit and a level up. In the Android app the screen also stays on during a battle.
+- **Notifications** (group of its own, saved in the account; only the Android app sends them): one switch per kind, the evening and morning hour. The **lasting display** (off by default) shows **"right now"**: at most **9** open quests of today in four groups, in this order: **overdue** (a daily whose time has passed, then to-dos and projects past their deadline, most days first; 3 places), **with a time** (dailies whose time comes within the next 3 hours, soonest first; 3), **due today** (to-dos and projects, and projects with a milestone today that still lacks tasks; 2), **any time** (dailies without a time; 1). A daily's time counts even if it doesn't notify. Places a group leaves free go to the others in this order, so a place is never lost. Later dailies only count in "+ n more", the next one is named. Never listed: habits, to-dos without a deadline, a project's tasks (the project stands for them). The battle waiting has its own line. With nothing left open it shows the day's numbers instead: quests done, XP and gold earned today by quests (ticks, streak bonus, good habits, weekly goal and project bonus, not the battle), good habit taps, the streak after today and whether the boss stays quiet tonight (only yes or no). A day closed with quests left shows the same numbers, without the celebration. **Highlight in the status bar** (off) shows only where the app can do it (Android 16).
 - **Date and time:** dates like the language (the default), 11.12., 12/11 or 2026-12-11 (the only one with the year); times on a 24-hour clock (the default) or 12-hour clock with AM/PM, also in the hour choices for day change and battle deadline. Date fields in forms look the way the browser shows them.
 - **Done quests** fold behind one line ("✓ 2 done", the default), stay in place, or move to the end of their list. Folded, not hidden: a tick set by mistake can still be taken back.
 - **Ask before deleting a quest** can be switched off. Deleting an account always asks.
@@ -326,7 +370,7 @@ The page only shows, it changes nothing in the game.
 - **Import** replaces your whole game with the file's and asks for your password. Before that the app shows the backup's date and anything unusual.
 - **Days since the backup count:** they are settled as usual on the next visit, with the quests of the backup. A backup can't bring back a lost fight or a death.
 - **Signature:** the server signs every file (HMAC) for the account that exported it. Importing is always allowed. A changed file, a file from another server or from another account comes along in full, but the server can't check it, so **the leaderboard counts for you only from the import day on** (rate, streaks and bosses from that day, projects finished after it, level as levels gained since; a ✈ next to your name says so). A made-up past is worth nothing there, and an honest move to another server needs no test badge. Such a file can't bring days or bosses dated from the import day on, nor dev mode time travel. A test account's file stays a test account's file. Importing your own file on the same server changes nothing on the leaderboard. Before importing, the app says which case it is: your own unchanged file, from this server but not unchanged from your account, or from another server (every file carries a short public mark of its server for this; older files without it can only say "changed or from another server"). After the import it also says whether the file was another account's.
-- **Impossible numbers** are refused as a broken file: a number beyond ±1,000,000,000, a fraction where only whole numbers fit, a hero or pet below level 1 or with more XP than its next level needs, negative gold. Too much HP or too many project milestones are lowered to the limit, like a too long title is cut.
+- **Impossible numbers** are refused as a broken file: a number beyond ±1,000,000,000, a fraction where only whole numbers fit, a hero or pet below level 1 or with more XP than its next level needs. Gold below 0 (a debt) is fine. Too much HP or too many project milestones are lowered to the limit, like a too long title is cut.
 - **Settings** from a file go through the usual rules: difficulty from tomorrow, week start from next week, day change and time zone when the game day allows. A setting this server can't take (e.g. an unknown time zone) stays as it was, and a message names it.
 - **Other versions:** every file carries a format number. Things this server doesn't know (items, bosses, pets, tables or fields from another version) are listed before the import and skipped; everything else is taken. Titles, notes, checklist items and rewards are cleaned like typed ones and cut to this version's length limits. Files older than the oldest format the server can still read are refused.
 - **Age and trial run:** backups older than 400 days are refused (every day in between would be caught up). Before your game is replaced, the server imports the file into a copy and catches up the days there; if that fails, the file is refused and your game stays as it was.
@@ -351,4 +395,4 @@ Line breaks and tabs become one space. Invisible characters (e.g. direction mark
 
 - Whoever has access to the database can cheat. It's your own game.
 - The browser reports the slider hit quality to the server. The server only checks that it lies between 0 and 1.
-- No push notifications from the app itself. Reminders run via Home Assistant (see `docs/home-assistant.md`). For each open project it gets the next milestone (the deadline being the last one) with the days left and the tasks still missing as of today, the deadline and the open tasks past it: game days (day change hour, pause days) as in the app, only titles and numbers, never notes. Finished projects leave the next day; deleted ones never show.
+- No push notifications from the web page itself (no push service needed). Reminders come from the Android app (see Settings, Notifications) or via Home Assistant (see `docs/home-assistant.md`). For each open project it gets the next milestone (the deadline being the last one) with the days left and the tasks still missing as of today, the deadline and the open tasks past it: game days (day change hour, pause days) as in the app, only titles and numbers, never notes. Finished projects leave the next day; deleted ones never show.
