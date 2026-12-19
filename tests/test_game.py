@@ -16,6 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "app"))
 import accounts  # noqa: E402
 import db as database  # noqa: E402
 import game  # noqa: E402
+import items  # noqa: E402
 import rhythm  # noqa: E402
 
 MONDAY_MORNING = datetime(2026, 12, 7, 8, 0)
@@ -2742,7 +2743,7 @@ class TestAchievements(Basics):
         game.set_player(self.db, UID, best_level=25, best_streak=31)
         gold = self.p()["gold"]
         self.later(days=1)
-        self.assertEqual(self.badges(), {("level", 10), ("level", 25), ("streak", 30)})
+        self.assertEqual(self.badges(), {("level", 10), ("level", 20), ("streak", 30)})
         self.assertEqual(self.p()["gold"], gold)   # only a badge, no reward
         self.later(days=1)
         events = self.db.execute("SELECT count(*) FROM events WHERE key = 'event.achievement'").fetchone()[0]
@@ -2795,3 +2796,98 @@ class TestAchievements(Basics):
     def test_three_in_a_row(self):
         self.assertEqual(game.longest_run([True, True, False, True]), 2)
         self.assertEqual(game.longest_run([]), 0)
+
+    def counts(self, day="2026-12-07"):
+        return game.achievement_counts(self.db, UID, day)
+
+    def add_days(self, rows):
+        """Settled days straight into the table: (day, planned, done, pause)."""
+        self.db.executemany("INSERT OR REPLACE INTO days (user_id, day, planned, done, pause) VALUES (1, ?, ?, ?, ?)", rows)
+
+    def test_week_goal_hero_counts_good_habits_with_three_days_or_more(self):
+        """A goal of 2 days and a bad habit's limit (never tapped = weeks for nothing) don't count."""
+        for goal, bad, weeks in ((3, 0, 5), (2, 0, 30), (3, 1, 40)):
+            q = game.add_quest(self.db, UID, self.now, "Habit", "habit", 2, bad=bool(bad))
+            self.db.execute("UPDATE quests SET week_goal = ?, best_streak = ? WHERE id = ?", (goal, weeks, q))
+        self.assertEqual(self.counts()["week_goals"], 5)
+
+    def test_unbreakable_counts_days_since_the_last_death_without_pauses(self):
+        self.add_days([("2026-11-01", 2, 2, 0), ("2026-11-02", 0, 0, 1), ("2026-11-03", 2, 0, 0), ("2026-11-04", 2, 2, 0)])
+        p = self.p()
+        self.assertEqual(game.days_without_death(self.db, UID, p, "2026-11-04"), 3)   # never died, pause left out
+        self.db.execute("INSERT INTO events (user_id, time, key) VALUES (1, '2026-11-03T12:00', 'event.died')")
+        self.assertEqual(game.days_without_death(self.db, UID, self.p(), "2026-11-04"), 1)   # old game: the chronicle
+        game.set_player(self.db, UID, died_on="2026-11-01")
+        self.assertEqual(game.days_without_death(self.db, UID, self.p(), "2026-11-04"), 2)   # died_on wins
+
+    def test_companion_is_the_pets_level(self):
+        self.assertEqual(self.counts()["companion"], 0)
+        self.db.execute("INSERT INTO pet (user_id, species, level) VALUES (1, 'fox', 12)")
+        self.assertEqual(self.counts()["companion"], 12)
+
+    def test_collector_counts_only_loot(self):
+        """Start kit (in the logbook already), shop and dev tools don't count, a second find neither."""
+        found = list(game.ITEMS)[:3]
+        for key in found + found[:1]:
+            game.event(self.db, UID, self.now, "event.found", item=key)
+        game.event(self.db, UID, self.now, "event.dev_item", item=list(game.ITEMS)[5])
+        game.event(self.db, UID, self.now, "event.found", item="made_up")
+        self.assertEqual(self.counts()["collector"], 3)
+
+    def test_monsters_needs_every_kind_of_boss(self):
+        def beaten(key, status="defeated"):
+            self.db.execute("INSERT INTO bosses (user_id, key, strength, hp_max, hp, start_day, end_day, status)"
+                            " VALUES (1, ?, 1, 10, 0, '2026-11-01', '2026-11-02', ?)", (key, status))
+        kinds = list(game.BOSSES)
+        for key in kinds[:-1]:
+            beaten(key)
+            beaten(key)
+        beaten(kinds[-1], "fled")   # fled is not beaten
+        self.assertEqual(self.counts()["monsters"], 0)
+        beaten(kinds[-1])
+        self.assertEqual(self.counts()["monsters"], 1)
+
+    def test_big_project_counts_at_most_five_tasks_a_day(self):
+        pid, tasks = self.project(tasks=25)
+        days = ["2026-12-01"] * 9 + ["2026-12-02"] * 4 + ["2026-12-03"] * 4 + ["2026-12-04"] * 4 + ["2026-12-05"] * 4
+        for t, d in zip(tasks, days):
+            self.db.execute("UPDATE quests SET done_day = ? WHERE id = ?", (d, t))
+        self.db.execute("UPDATE quests SET done_day = '2026-12-05' WHERE id = ?", (pid,))
+        p = self.db.execute("SELECT * FROM quests WHERE id = ?", (pid,)).fetchone()
+        self.assertEqual(game.big_project_tasks(self.db, p), 5 + 4 * 4)   # 9 on the first day: only 5 count
+        self.db.execute("UPDATE quests SET done_day = '2026-12-04' WHERE done_day = '2026-12-05' AND id != ?", (pid,))
+        self.assertEqual(game.big_project_tasks(self.db, p), 0)   # only 4 active days
+        self.assertEqual(self.counts()["big_project"], 0)
+
+    def test_perfect_week(self):
+        start, end = game.week_of(self.db, UID, "2027-01-06")
+        week = [game.day_plus(start, i) for i in range(7)]
+        self.add_days([(d, 2, 2, 0) for d in week])
+        self.assertEqual(game.perfect_weeks(self.db, UID, end), 1)
+        self.assertEqual(game.perfect_weeks(self.db, UID, week[5]), 0)   # not over yet
+        self.add_days([(week[0], 0, 0, 1), (week[1], 0, 0, 0)])   # a pause and an empty day: neutral
+        self.assertEqual(game.perfect_weeks(self.db, UID, end), 1)
+        self.add_days([(week[2], 0, 0, 1)])   # only 4 days with something due left: too few
+        self.assertEqual(game.perfect_weeks(self.db, UID, end), 0)
+        self.add_days([(week[2], 2, 2, 0), (week[3], 3, 2.5, 0)])   # one day not fully done
+        self.assertEqual(game.perfect_weeks(self.db, UID, end), 0)
+
+    def test_anniversary_counts_on_without_end(self):
+        self.assertEqual(game.full_years("2024-02-29", "2025-02-28"), 0)
+        self.assertEqual(game.full_years("2024-02-29", "2025-03-01"), 1)
+        self.assertEqual(game.full_years(None, "2025-03-01"), 0)
+        self.add_days([("2024-12-01", 0, 0, 0)])   # the first game day, two years ago
+        self.later(days=1)
+        self.assertEqual({s for k, s in self.badges() if k == "anniversary"}, {1, 2})
+
+    def test_known_steps_for_backups(self):
+        ok = items.achievement_step_ok
+        self.assertTrue(ok("bosses", 25))
+        self.assertFalse(ok("bosses", 26))
+        self.assertTrue(ok("anniversary", 7))
+        self.assertFalse(ok("anniversary", 0))
+        self.assertFalse(ok("anniversary", True))
+        self.assertFalse(ok("anniversary", "3"))
+        self.assertTrue(ok("collector", len(items.ITEMS) - 1))   # "all" of an older version with fewer items
+        self.assertFalse(ok("collector", len(items.ITEMS) + 1))
+        self.assertFalse(ok("nonsense", 1))

@@ -21,6 +21,7 @@ import json
 import math
 import random
 import unicodedata
+from collections import Counter
 from datetime import date, datetime, time, timedelta
 
 import rhythm
@@ -121,6 +122,10 @@ HOURGLASS_DAYS = 7              # an hourglass (found only) moves a deadline up 
 CRIT_MIN_ACTIVE_DAYS = 3        # critical hit: only for projects worked on on at least 3 different days
 ON_TIME_MIN_TASKS = 5           # on-time badges: only projects with 5 done tasks (and CRIT_MIN_ACTIVE_DAYS),
                                 # so splitting work into many tiny projects earns nothing
+BIG_PROJECT_MIN_ACTIVE_DAYS = 5 # "big project" badge: only projects worked on on 5 different days …
+BIG_PROJECT_TASKS_PER_DAY = 5   # … and at most 5 tasks a day count, so splitting one evening's work earns nothing
+WEEK_GOALS_MIN_GOAL = 3         # "week goal hero" badge: only weekly goals of 3 days or more (1 tap a week is too easy)
+PERFECT_WEEK_MIN_DAYS = 5       # "perfect week": at least 5 days of the week had something due (pause/empty days are neutral)
 CRIT_BASE = 1.2                 # critical hit = highest damage of a turn × (1.2 …
 CRIT_PER_WEIGHT = 0.02          # … + 0.02 per weight point of the done tasks …
 CRIT_PER_DAY = 0.05             # … + 0.05 per active day), …
@@ -2072,7 +2077,8 @@ def achievement_counts(db, uid, day):
     at its next day change. Only the on-time badges need the new column on_time: they count from then on."""
     p = player(db, uid)
     judged = on_time_list(db, uid, day)
-    hatched = pet(db, uid) or db.execute("SELECT 1 FROM events WHERE user_id = ? AND key = 'event.pet_hatched'",
+    pt = pet(db, uid)
+    hatched = pt or db.execute("SELECT 1 FROM events WHERE user_id = ? AND key = 'event.pet_hatched'",
                                          (uid,)).fetchone()
     return {
         "bosses": db.execute("SELECT count(*) FROM bosses WHERE user_id = ? AND status = 'defeated'",
@@ -2085,7 +2091,80 @@ def achievement_counts(db, uid, day):
         "on_time_row": longest_run(judged),
         "keep_going": db.execute("SELECT max(best_streak) FROM quests WHERE user_id = ? AND kind = 'daily'"
                                  " AND project_id IS NOT NULL", (uid,)).fetchone()[0] or 0,
+        # Good habits only: a bad habit's limit counts weeks too, and one never tapped would earn it for nothing.
+        "week_goals": db.execute("SELECT max(best_streak) FROM quests WHERE user_id = ? AND kind = 'habit'"
+                                 " AND bad = 0 AND week_goal >= ?", (uid, WEEK_GOALS_MIN_GOAL)).fetchone()[0] or 0,
+        "unbreakable": days_without_death(db, uid, p, day),
+        "companion": pt["level"] if pt else 0,   # a pet can't be lost and its level never sinks
+        "collector": len(found_items(db, uid)),
+        "monsters": min(db.execute("SELECT count(*) FROM bosses WHERE user_id = ? AND key = ? AND status = 'defeated'",
+                                   (uid, key)).fetchone()[0] for key in BOSSES),
+        "big_project": max((big_project_tasks(db, p) for p in finished_projects(db, uid, day)), default=0),
+        "perfect_week": perfect_weeks(db, uid, day),
+        "anniversary": full_years(first_day(db, uid), day),
     }
+
+
+def first_day(db, uid):
+    """The first settled game day: the start of the game. It is in every backup, so it survives a move."""
+    return db.execute("SELECT min(day) FROM days WHERE user_id = ?", (uid,)).fetchone()[0]
+
+
+def full_years(start, day):
+    """Whole years from `start` to `day` (texts YYYY-MM-DD); 0 without a start. A 29 February start
+    has its anniversary on 1 March in other years: the tuple comparison handles that."""
+    if not start:
+        return 0
+    a, b = date.fromisoformat(start), date.fromisoformat(day)
+    return b.year - a.year - ((b.month, b.day) < (a.month, a.day))
+
+
+def days_without_death(db, uid, p, day):
+    """Settled game days since the last death, pause days left out (a pause protects you, so it must
+    not count). The last death: died_on, for old games the last "died" chronicle entry, else never."""
+    since = p["died_on"]
+    if not since:
+        row = db.execute("SELECT max(time) FROM events WHERE user_id = ? AND key = 'event.died'", (uid,)).fetchone()
+        since = row[0][:10] if row[0] else ""   # the real date of the entry: close enough for old games
+    return db.execute("SELECT count(*) FROM days WHERE user_id = ? AND pause = 0 AND day > ? AND day <= ?",
+                      (uid, since, day)).fetchone()[0]
+
+
+def found_items(db, uid):
+    """Items found as loot (drops), each kind once. The logbook doesn't tell finds from purchases, the
+    chronicle does: "found" is written only by drop(). Start kit, shop and the dev tools don't count."""
+    rows = db.execute("SELECT DISTINCT json_extract(params, '$.item') FROM events"
+                      " WHERE user_id = ? AND key = 'event.found'", (uid,)).fetchall()
+    return {r[0] for r in rows if r[0] in ITEMS}
+
+
+def big_project_tasks(db, p):
+    """Done tasks of a finished project for the "big project" badge: at least BIG_PROJECT_MIN_ACTIVE_DAYS
+    active days, and per day at most BIG_PROJECT_TASKS_PER_DAY count (300 tasks need 60 working days)."""
+    tasks = finished_tasks(db, p)
+    if active_days(tasks) < BIG_PROJECT_MIN_ACTIVE_DAYS:
+        return 0
+    per_day = Counter(t["done_day"] for t in tasks)
+    return sum(min(n, BIG_PROJECT_TASKS_PER_DAY) for n in per_day.values())
+
+
+def perfect_weeks(db, uid, day):
+    """Finished game weeks (the player's own week start) in which every day with something due was fully
+    done. Pause days and days with nothing due are neutral, but at least PERFECT_WEEK_MIN_DAYS days must
+    have had something due: an empty week is no achievement."""
+    weeks = {}   # week start -> [days with something due, all of them done?]
+    start = end = ""
+    for d in db.execute("SELECT * FROM days WHERE user_id = ? AND day <= ? ORDER BY day", (uid, day)).fetchall():
+        if d["pause"] or d["planned"] <= 0:
+            continue
+        if d["day"] > end:   # a new week: look it up only then (sorted days, years of them)
+            start, end = week_of(db, uid, d["day"])
+        if end > day:   # the week isn't over yet
+            continue
+        w = weeks.setdefault(start, [0, True])
+        w[0] += 1
+        w[1] = w[1] and d["done"] >= d["planned"]
+    return sum(1 for n, perfect in weeks.values() if perfect and n >= PERFECT_WEEK_MIN_DAYS)
 
 
 def finished_projects(db, uid, day):
@@ -2125,7 +2204,7 @@ def check_achievements(db, uid, now, day, messages=None):
     have = {(r["key"], r["step"]) for r in db.execute("SELECT key, step FROM achievements WHERE user_id = ?", (uid,))}
     counts = achievement_counts(db, uid, day)
     for key, steps in ACHIEVEMENTS.items():
-        for step in steps:
+        for step in steps or range(1, counts[key] + 1):   # None: every whole number up to the count (anniversary)
             if counts[key] >= step and (key, step) not in have:
                 db.execute("INSERT INTO achievements (user_id, key, step, day) VALUES (?, ?, ?, ?)", (uid, key, step, day))
                 event(db, uid, now, "event.achievement", badge=key, step=step)   # not key=: event() has its own

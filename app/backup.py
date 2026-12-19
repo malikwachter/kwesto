@@ -25,7 +25,7 @@ import accounts
 import game
 import rhythm
 from db import columns, delete_game
-from items import ACHIEVEMENTS, BOSSES, ITEMS, PETS
+from items import BOSSES, ITEMS, PETS, achievement_step_ok
 
 # ---------------------------------------------------------------------------
 # Tuning knobs
@@ -223,8 +223,8 @@ def unknown_key(table, row):
         known = ITEMS if row.get("kind") == "item" else BOSSES
         return None if row.get("key") in known else f"{row.get('kind')}:{row.get('key')}"
     if table == "achievements":   # a badge or step this version doesn't know (or made up): skipped
-        steps = ACHIEVEMENTS.get(row.get("key"), []) if isinstance(row.get("key"), str) else []
-        return None if row.get("step") in steps else f"achievement:{row.get('key')}"
+        key = row.get("key") if isinstance(row.get("key"), str) else None
+        return None if achievement_step_ok(key, row.get("step")) else f"achievement:{row.get('key')}"
     return None
 
 

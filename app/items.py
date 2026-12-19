@@ -68,18 +68,40 @@ DROP_TABLES = {
 STREAK_MILESTONES = [3, 7, 14, 21, 30, 50, 75, 100, 150, 200, 365]
 
 # Achievements (badges): key -> the counts that earn one, lowest first. One count = a single badge,
-# three = bronze, silver, gold. Only a badge and a chronicle entry, never gold or items: they mark
-# progress, they must not become a reason to play differently. What each key counts: game.achievement_counts.
+# six = bronze, silver, gold, ruby, sapphire, amethyst (the gaps grow: the last steps take years).
+# None = no fixed list: every whole number from 1 up (the anniversary, one badge per year).
+# Only a badge and a chronicle entry, never gold or items: they mark progress, they must not become
+# a reason to play differently. What each key counts: game.achievement_counts.
 ACHIEVEMENTS = {
-    "bosses": [10, 50, 100],       # bosses defeated
-    "streak": [30, 100, 365],      # best profile streak
-    "level": [10, 25, 50],         # highest level reached
-    "on_time": [1, 5, 10],         # "bullseye": projects finished without delay or missed milestone
-    "first_pet": [1],              # a pet hatched
-    "first_project": [1],          # a project finished
-    "on_time_row": [3],            # three projects in a row on time
-    "keep_going": [30],            # a project's "keep working on" daily held for 30 days
+    "bosses": [10, 25, 50, 100, 250, 500],            # bosses defeated
+    "streak": [30, 75, 150, 365, 730, 1461],          # best profile streak
+    "level": [10, 20, 35, 50, 75, 100],               # highest level reached
+    "on_time": [1, 3, 10, 25, 50, 100],               # "bullseye": projects finished without delay or missed milestone
+    "first_pet": [1],                                 # a pet hatched
+    "first_project": [1],                             # a project finished
+    "on_time_row": [3, 5, 10, 15, 25, 40],            # projects in a row on time
+    "keep_going": [30, 60, 100, 200, 365, 730],       # a project's "keep working on" daily held for so many days
+    "week_goals": [4, 12, 26, 52, 104, 208],          # weeks in a row a good habit's weekly goal (3+ days) was reached
+    "unbreakable": [30, 100, 200, 365, 730, 1461],    # game days without a death (pause days don't count)
+    "companion": [5, 10, 20, 30, 45, 60],             # the pet's level
+    "collector": [10, 15, 20, len(ITEMS)],            # different items found as loot (not bought, not the start kit)
+    "monsters": [1, 5, 10, 25, 50, 100],              # every kind of boss defeated at least so often
+    "big_project": [20, 40, 75, 125, 200, 300],       # tasks of one finished project (at most 5 count per day)
+    "perfect_week": [1, 4, 12, 26, 52, 104],          # game weeks with every due day fully done
+    "anniversary": None,                              # full years since the first game day
 }
+
+
+def achievement_step_ok(key, step):
+    """Is (key, step) a badge this version can give? For restoring a backup. Two keys are open:
+    the anniversary counts on forever, and "all items" of the collector grows with every new item,
+    so a backup from a version with fewer items keeps its old "all" (any step above the one before)."""
+    if key not in ACHIEVEMENTS or not isinstance(step, int) or isinstance(step, bool):
+        return False
+    steps = ACHIEVEMENTS[key]
+    if steps is None:
+        return 1 <= step <= 1000   # a year count: an upper bound only against made-up numbers
+    return step in steps or (key == "collector" and steps[-2] < step <= steps[-1])
 
 # Starting equipment for new players: (item, equipped?)
 START_ITEMS = [("wooden_sword", True), ("leather_vest", True), ("healing_potion", False)]
