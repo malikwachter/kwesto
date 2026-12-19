@@ -85,7 +85,8 @@ function showBadgeNews() {
 // Text → safe HTML. Icon markers from t() become pictures (see ICON_MARK in i18n.js).
 function esc(text) {
   return String(text ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]))
-    .replace(ICON_MARK, (all, name) => icon(name));
+    // An icon and the word after it stay on one line (a &nbsp; alone doesn't stop the break after a picture)
+    .replace(ICON_MARK_WORD, (all, name, rest) => `<span class="icon-word">${icon(name)}${rest}</span>`);
 }
 // picture: an <img> from sprites.js (never text from outside: it goes in as HTML), e.g. a badge's seal.
 function toast(text, kind = "", picture = "") {
