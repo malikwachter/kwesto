@@ -231,6 +231,9 @@ class TestAccounts(unittest.TestCase):
             "Version/17.0 Safari/605.1.15": "Safari · macOS",
             "Mozilla/5.0 (Linux; Android 16; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/140.0.0.0 "
             "Mobile Safari/537.36 KwestoAndroid/0.1.0": "Kwesto App · Android",
+            "Mozilla/5.0 (Linux; Android 16; wv) Chrome/140.0.0.0 KwestoAndroid/0.3.0 (Pixel 8)": "Kwesto App · Pixel 8",
+            "Mozilla/5.0 (Linux; Android 16; wv) Chrome/140.0.0.0 KwestoAndroid/0.3.0 (<b>x</b>)": "Kwesto App · Android",
+            "Mozilla/5.0 (Linux; Android 16; wv) Chrome/140.0.0.0 KwestoAndroid/0.3.0 ( )": "Kwesto App · Android",
             "curl/8.0": "", "": "", None: "",
         }
         for agent, name in agents.items():
