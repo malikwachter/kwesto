@@ -2695,6 +2695,15 @@ class TestReminders(Basics):
         groups = [g for _, g in self.sticky_rows()]
         self.assertEqual((groups.count("due"), groups.count("anytime")), (3, 6))   # 2 + 1, then the pot: 1 + 5
         self.assertEqual((len(groups), sticky["more"]), (game.STICKY_MAX, 15 - game.STICKY_MAX))
+        self.assertIsNone(self.answer()["home"])   # the widget's list only when the app asks for it
+
+    def test_right_now_home_widget(self):
+        """The home screen widget: a longer list in the same order, also with the notification off."""
+        for i in range(25):
+            game.add_quest(self.db, UID, self.now, f"Daily {i}", "daily", 2)
+        home = game.reminders(self.db, UID, self.now, self.ALL_ON | {"remind_sticky": False}, home=True)["home"]
+        self.assertEqual((len(home["items"]), home["more"]), (game.STICKY_HOME_MAX, 25 - game.STICKY_HOME_MAX))
+        self.assertEqual([e["title"] for e in home["items"][:game.STICKY_MAX]], [t for t, _ in self.sticky_rows()])
 
     def test_right_now_overdue_and_milestone(self):
         old = game.add_quest(self.db, UID, self.now, "Old", "todo", 2, due="2026-12-07")
