@@ -709,6 +709,7 @@ dialog .card { display: grid; gap: .8rem; margin: 0; }
   padding: .6rem .9rem; max-width: 90vw; animation: slide-in .25s ease-out;
 }
 .toast.error { background: var(--red); color: var(--light); }
+.toast.with-picture { display: flex; align-items: center; gap: .6rem; }   /* a new badge: its seal before the text */
 @keyframes slide-in { from { transform: translateY(-20px); opacity: 0; } }
 
 /* ------------------------------------------------------------------ Battle */

@@ -57,16 +57,34 @@ async function load() {
   version.textContent = versionName(S.account.version);
   version.disabled = S.account.version === "dev";
   showNews();
+  showBadgeNews();
+}
+
+// New badges the player wasn't shown yet (game.badge_news): mostly from the day change, which nobody
+// watches. One toast each, with its seal, then the server forgets them: the Android app sends no
+// notification for what the page already showed (and the other way round). A hidden page shows nothing:
+// it would use the news up unseen, and it loads again anyway when it comes back (visibilitychange).
+let badgeNewsShown = 0;
+function showBadgeNews() {
+  const news = S.badge_news;
+  if (!news || document.hidden || news.steps <= badgeNewsShown) return;   // the "seen" may still be on its way
+  badgeNewsShown = news.steps;
+  [...news.new].reverse().forEach((b) =>   // oldest first, so the newest ends up at the bottom
+    toast(t("battle.achievement", { badge: b.key, step: b.step }), "", seal(b.key, b.tier, 2)));
+  if (news.count > news.new.length) toast(t("badges.more", { n: news.count - news.new.length }));
+  api("/api/badges/seen", { steps: news.steps }).catch((e) => toast(e.message, "error"));
 }
 
 // ------------------------------------------------------------------ Helpers
 function esc(text) {
   return String(text ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 }
-function toast(text, kind = "") {
+// picture: an <img> from sprites.js (never text from outside: it goes in as HTML), e.g. a badge's seal.
+function toast(text, kind = "", picture = "") {
   const el = document.createElement("div");
-  el.className = "toast " + kind;
+  el.className = "toast " + kind + (picture ? " with-picture" : "");
   el.textContent = text;
+  if (picture) el.insertAdjacentHTML("afterbegin", picture);
   $("#toasts").append(el);
   setTimeout(() => el.remove(), 3500);
 }
@@ -323,7 +341,7 @@ let doneOpen = false;         // the folded done quests stay open while you work
 function loadPrefs() {
   let saved = {};
   try { saved = JSON.parse(localStorage.getItem(PREFS_STORAGE)) || {}; } catch { /* blocked or broken: defaults */ }
-  return { start: "quests", font: "normal", calm: false, vibrate: true, rail: false, done: "fold", confirm_delete: true, weight: 2, milestones: 1, sort: "weight", theme: "glut", bars: "standard", css: true, date: "auto", clock: "24", remind_battle: true, remind_result: true, remind_evening: true, remind_hour: 21, remind_daily: true, remind_due: true, remind_week_goal: true, remind_hp: true, remind_overdue: true, remind_morning: false, remind_morning_hour: 8, remind_review: false, remind_sticky: false, remind_promote: false, ...saved };
+  return { start: "quests", font: "normal", calm: false, vibrate: true, rail: false, done: "fold", confirm_delete: true, weight: 2, milestones: 1, sort: "weight", theme: "glut", bars: "standard", css: true, date: "auto", clock: "24", remind_battle: true, remind_result: true, remind_badge: true, remind_evening: true, remind_hour: 21, remind_daily: true, remind_due: true, remind_week_goal: true, remind_hp: true, remind_overdue: true, remind_morning: false, remind_morning_hour: 8, remind_review: false, remind_sticky: false, remind_promote: false, ...saved };
 }
 
 function cachePrefs() {
@@ -975,7 +993,8 @@ function badgeCard(list) {
         </div>`).join("")}</div>` : ""}
       ${chosen ? `<div class="item-info"><strong>${esc(t("badge." + chosen.key, { step: chosen.step }))}</strong>
           <p>${t("badges.earned_on", { date: fmtDate(chosen.day) })}${chosen.next === null ? ""
-            : "<br>" + esc(t("badges.next", { badge: chosen.key, step: chosen.next }))}</p></div>`
+            : "<br>" + esc(t("badges.next", { badge: chosen.key, step: chosen.next }))}</p>
+          ${APP?.share_badge === true ? `<button class="btn small" data-action="share-badge">${t("badges.share")}</button>` : ""}</div>`
         : list.earned.length ? `<p class="muted">${t("badges.tap")}</p>` : ""}
     </div>`;
 }
@@ -1250,7 +1269,8 @@ function licenseNote() {
 // Inside the Kwesto Android app, the app puts globalThis.kwestoApp into the page before this script
 // runs: { version: "0.2.0", news: [...], changes: [...] }, each entry { version, text: { en, de } },
 // newest first. "news" are the app's versions this phone hasn't seen yet. An app that sends the
-// notifications adds reminders: true (then ⚙ shows "Advanced", see drawReminders). The app listens on
+// notifications adds reminders: true (then ⚙ shows "Advanced", see drawReminders), one that can share a
+// badge as a picture share_badge: true (then the profile shows "Share"). The app listens on
 // KwestoApp (only for this server's own page); in a browser both are missing and nothing happens.
 const APP = globalThis.kwestoApp && typeof globalThis.kwestoApp === "object" ? globalThis.kwestoApp : null;
 let appNews = Array.isArray(APP?.news) ? APP.news : [];
@@ -1784,7 +1804,7 @@ async function importFile(form) {
 // app sends. "Advanced" (sound, importance …) is Android's own channel screen: only an app that can open it.
 const REMIND_GROUPS = {
   day: ["remind_evening", "remind_hour", "remind_daily", "remind_morning", "remind_morning_hour"],
-  battle: ["remind_battle", "remind_result", "remind_hp"],
+  battle: ["remind_battle", "remind_result", "remind_hp", "remind_badge"],
   deadlines: ["remind_due", "remind_overdue", "remind_week_goal"],
   review: ["remind_review", "remind_sticky", "remind_promote"],
 };
@@ -2838,6 +2858,11 @@ document.addEventListener("click", async (e) => {
     case "battle": Battle.open(); break;
     case "select-item": selectedItem = Number(id); drawHero(); break;
     case "select-badge": selectedBadge = id; drawHero(); break;
+    case "share-badge": {   // the app draws the picture itself (its own copy of the seals) and opens Android's share sheet
+      const b = S.achievements.earned.find((e) => e.key === selectedBadge);
+      if (b) tellApp({ type: "share-badge", key: b.key, step: b.step, tier: b.tier, day: b.day });
+      break;
+    }
     case "equip": await run(`/api/items/${id}/equip`); break;
     case "use": selectedItem = null; await run(`/api/items/${id}/use`); break;
     case "shop-buy": if (await run(`/api/shop/${id}/buy`)) toast(t("shop.bought")); break;

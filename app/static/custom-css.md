@@ -122,7 +122,7 @@ the sidebar appears on the left.
 | `.hero-stage` | the big hero picture on the hero page |
 | `.px` | pixel images (keep `image-rendering: pixelated`) |
 | `.muted` | secondary text |
-| `.toast` | short messages at the bottom; `.toast.error` |
+| `.toast` | short messages at the bottom; `.toast.error`, `.toast.with-picture` (a new badge with its seal) |
 | `input`, `select`, `textarea` | form fields |
 
 ## Examples

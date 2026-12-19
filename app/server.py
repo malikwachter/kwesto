@@ -294,7 +294,12 @@ def api_battle(db, uid, now, data, g):
 
 
 def api_battle_turn(db, uid, now, data, g):
-    return game.battle_turn(db, uid, now, data.get("action"), data.get("quality", 0), data.get("item"))
+    return game.player_battle_turn(db, uid, now, data.get("action"), data.get("quality", 0), data.get("item"))
+
+
+def api_badges_seen(db, uid, now, data, g):
+    """The page showed the new badges as toasts, or the app as a notification: no news any more."""
+    game.badges_seen(db, uid, data.get("steps"))
 
 
 def api_quest_new(db, uid, now, data, g, source="app"):
@@ -686,6 +691,7 @@ ROUTES = [
     ("POST", r"/api/news/seen", api_news_seen, "app"),
     ("GET", r"/api/battle", api_battle, "app"),
     ("POST", r"/api/battle/turn", api_battle_turn, "app"),
+    ("POST", r"/api/badges/seen", api_badges_seen, "app"),
     ("POST", r"/api/quests", api_quest_new, "app"),
     ("POST", r"/api/rhythm", api_rhythm, "app"),
     ("POST", r"/api/quests/(\d{1,18})/check", api_check, "app"),

@@ -63,6 +63,7 @@ PREFS = {
     # "do not disturb", so they are not here.
     "remind_battle": (True, False),    # battle waiting, before its deadline
     "remind_result": (True, False),    # result of an auto battle
+    "remind_badge": (True, False),     # a new badge (game.badge_news), mostly from the day change
     "remind_evening": (True, False),   # quests still open in the evening (with the streak if it is at risk)
     "remind_hour": game.REMIND_EVENING_HOURS,   # … at this hour; deadlines count from it too
     "remind_daily": (True, False),     # a daily's own time (each daily has its own switch, off at first)
