@@ -26,7 +26,8 @@ from datetime import date, datetime, time, timedelta
 
 import rhythm
 from db import delete_game
-from items import ACHIEVEMENTS, BOSSES, DROP_TABLES, ITEMS, PETS, START_ITEMS, STREAK_MILESTONES
+from items import (ACHIEVEMENTS, BOSSES, DROP_TABLES, ITEMS, PETS, SECRET_ACHIEVEMENTS, START_ITEMS,
+                   STREAK_MILESTONES, achievement_step_ok)
 
 # ---------------------------------------------------------------------------
 # Tuning knobs: make the game easier or harder here.
@@ -126,6 +127,8 @@ BIG_PROJECT_MIN_ACTIVE_DAYS = 5 # "big project" badge: only projects worked on o
 BIG_PROJECT_TASKS_PER_DAY = 5   # … and at most 5 tasks a day count, so splitting one evening's work earns nothing
 WEEK_GOALS_MIN_GOAL = 3         # "week goal hero" badge: only weekly goals of 3 days or more (1 tap a week is too easy)
 PERFECT_WEEK_MIN_DAYS = 5       # "perfect week": at least 5 days of the week had something due (pause/empty days are neutral)
+CLOSE_CALL_HP = 5               # "close call" badge: hit in a battle and left with 1 to 5 HP
+FULL_GEAR = ("weapon", "head", "body", "feet")   # "fully equipped": these slots (the pet's glasses don't count)
 CRIT_BASE = 1.2                 # critical hit = highest damage of a turn × (1.2 …
 CRIT_PER_WEIGHT = 0.02          # … + 0.02 per weight point of the done tasks …
 CRIT_PER_DAY = 0.05             # … + 0.05 per active day), …
@@ -795,6 +798,7 @@ def check_quest(db, uid, now, quest_id, done=None, day=None):
             db.execute("UPDATE checklist SET done_day = ? WHERE quest_id = ?", (today, q["id"]))
         else:
             db.execute("UPDATE checklist SET done_day = ? WHERE quest_id = ? AND done_day IS NULL", (today, q["id"]))
+    note_uncheck(db, uid, now, today, q["id"], target)
 
     sign = 1 if target else -1
     xp, gold = pay(db, uid, today, q["weight"])
@@ -1644,7 +1648,7 @@ def settle_habit_streaks(db, uid, day):
             db.execute("UPDATE quests SET streak = 0 WHERE id = ?", (q["id"],))
 
 
-def settle_profile_streak(db, uid, now, plan, result, messages):
+def settle_profile_streak(db, uid, now, day, plan, result, messages):
     """At the end of the battle (not at the day change), because only then we know
     whether you died (streak gone anyway, so the joker stays) or beat the boss
     (counts like a fulfilled day, even below STREAK_MIN_SHARE)."""
@@ -1669,6 +1673,7 @@ def settle_profile_streak(db, uid, now, plan, result, messages):
         else:
             set_player(db, uid, streak=0)
             messages.append(info("battle.streak_broken", days=p["streak"]))
+            event(db, uid, now, "event.streak_broken", days=p["streak"], day=day)   # day: for the "got up" badge
 
 
 def prepare_day(db, uid, day, now):
@@ -1844,6 +1849,8 @@ def battle_turn(db, uid, now, action, quality=0.0, inventory_id=None):
     # A hint about the next attack only after your own hit. Rolled once and stored,
     # so reloading the page cannot roll a better one.
     st["hint"] = make_hint(db, uid, day, plan, st, hit)
+    if st["hint"] and "level" in st["hint"]:   # a real prediction through the x-ray glasses
+        give_badge(db, uid, now, "xray", messages)
 
     finished = st["attack_i"] >= len(plan["attacks"]) and st["turn_i"] >= plan["turns"]
     if finished:
@@ -1870,6 +1877,7 @@ def hero_turn(db, uid, now, day, plan, st, boss, action, quality, inventory_id, 
         key = "battle.you_hit" if plan["budget"] else "battle.no_strength"
         messages.append({"who": "you", "damage": damage, "quality": hit, "tier": hit_tier(hit),
                          **msg(key, damage=damage)})
+        note_bullseye(db, uid, now, hit, messages)
         if not st.get("crits_done"):   # finished projects strike once, right after your first attack
             st["crits_done"] = True
             for c in plan["crits"]:
@@ -1898,6 +1906,16 @@ def hero_turn(db, uid, now, day, plan, st, boss, action, quality, inventory_id, 
 def hit_tier(quality):
     """How strong your hit looks in battle: 1 graze, 2 in the zone, 3 gold middle (HIT_TIERS)."""
     return 1 + sum(quality >= limit for limit in HIT_TIERS)
+
+
+def note_bullseye(db, uid, now, hit, messages):
+    """"Bullseye" (secret): gold middle hits in a row, across battles. Any weaker hit starts over
+    (an auto battle's weak hits too). Counted over battles: inside one battle 5 hits need 5 turns,
+    and only 5 missed quests give that many, which would reward missing."""
+    row = player(db, uid)["gold_row"] + 1 if hit_tier(hit) == 3 else 0
+    set_player(db, uid, gold_row=row)
+    if row >= ACHIEVEMENTS["bullseye"][0]:
+        give_badge(db, uid, now, "bullseye", messages)
 
 
 def attack_tier(attack):
@@ -2037,8 +2055,9 @@ def death(db, uid, now, battle_day, plan, messages):
 def end_battle(db, uid, now, b, plan, st, result, messages):
     if result == "death":
         death(db, uid, now, b["day"], plan, messages)
-    settle_profile_streak(db, uid, now, plan, result, messages)
+    settle_profile_streak(db, uid, now, b["day"], plan, result, messages)
     if result != "death":
+        battle_badges(db, uid, now, b["day"], plan, st, messages)   # before healing: "close call" looks at the HP left
         if not plan["attacks"] and DIFFICULTIES[plan["difficulty"]]["heal"]:   # hardcore never heals
             set_player(db, uid, hp=min(HP_MAX, player(db, uid)["hp"] + HEAL_GOOD_DAY))
             messages.append(info("battle.good_day", hp=HEAL_GOOD_DAY))
@@ -2050,6 +2069,17 @@ def end_battle(db, uid, now, b, plan, st, result, messages):
     event(db, uid, now, "event.battle_over", day=b["day"], result=result)
     db.commit()
     return {"messages": messages, "over": True, "result": result}
+
+
+def battle_badges(db, uid, now, day, plan, st, messages):
+    """Badges only the end of a survived battle knows about.
+    Close call: hit in this battle and left with 1 to CLOSE_CALL_HP (already low before, but not hit, isn't close).
+    Got up (secret): everything done on the day right after the streak broke."""
+    if st.get("was_hit") and 1 <= player(db, uid)["hp"] <= CLOSE_CALL_HP:
+        give_badge(db, uid, now, "close_call", messages)
+    if plan["done"] and not plan["attacks"] and count_events(
+            db, uid, "event.streak_broken", "json_extract(params, '$.day') = ?", day_plus(day, -1)):
+        give_badge(db, uid, now, "got_up", messages)
 
 
 def auto_battles(db, uid, now):
@@ -2080,9 +2110,9 @@ def achievement_counts(db, uid, day):
     pt = pet(db, uid)
     hatched = pt or db.execute("SELECT 1 FROM events WHERE user_id = ? AND key = 'event.pet_hatched'",
                                          (uid,)).fetchone()
+    bosses = db.execute("SELECT count(*) FROM bosses WHERE user_id = ? AND status = 'defeated'", (uid,)).fetchone()[0]
     return {
-        "bosses": db.execute("SELECT count(*) FROM bosses WHERE user_id = ? AND status = 'defeated'",
-                             (uid,)).fetchone()[0],
+        "bosses": bosses,
         "streak": p["best_streak"],
         "level": p["best_level"],
         "on_time": sum(judged),
@@ -2102,7 +2132,74 @@ def achievement_counts(db, uid, day):
         "big_project": max((big_project_tasks(db, p) for p in finished_projects(db, uid, day)), default=0),
         "perfect_week": perfect_weeks(db, uid, day),
         "anniversary": full_years(first_day(db, uid), day),
+        "first_win": bosses,
+        "rewarded": count_events(db, uid, "event.reward_bought"),
+        "namer": 1 if pt and pt["name"] else 0,
+        "fully_equipped": 1 if set(FULL_GEAR) <= equipped_slots(db, uid) else 0,
+        "saver": p["gold"],
+        "comeback": p["streak"] if last_death(db, uid, p) else 0,   # death sets the streak to 0: all of it is after
+        "identity_crisis": count_events(db, uid, "event.pet_renamed", "json_extract(params, '$.old') IS NOT NULL"),
+        "regular": most_bought_reward(db, uid),
+        "back_from_holiday": holiday_return(db, uid, day),
+        "final_whistle": sum(1 for p in finished_projects(db, uid, day) if p["done_day"] == p["due"] and big_enough(db, p)),
+        "weekend_warrior": full_weekends(db, uid, day),
+        "pet_birthday": full_years(hatch_day(db, uid), day),
+        # Only quests of their own: a project's tasks would count twice (as tasks and as the project).
+        "archivist": db.execute("SELECT count(*) FROM quests WHERE user_id = ? AND kind IN ('todo', 'project')"
+                                " AND project_id IS NULL AND done_day <= ?", (uid, day)).fetchone()[0],
     }
+
+
+def count_events(db, uid, key, where="1", *values):
+    """How many chronicle entries of this kind there are. `where`: an extra condition, fixed SQL from
+    this file only, with ? for `values` (never a value written into the SQL text)."""
+    return db.execute(f"SELECT count(*) FROM events WHERE user_id = ? AND key = ? AND {where}",
+                      (uid, key, *values)).fetchone()[0]
+
+
+def most_bought_reward(db, uid):
+    """How often the most bought own reward was bought. "The same" = the same title (the chronicle
+    keeps titles, not ids)."""
+    row = db.execute("SELECT count(*) FROM events WHERE user_id = ? AND key = 'event.reward_bought'"
+                     " GROUP BY json_extract(params, '$.title') ORDER BY 1 DESC LIMIT 1", (uid,)).fetchone()
+    return row[0] if row else 0
+
+
+def equipped_slots(db, uid):
+    """The slots something is worn in right now, e.g. {"weapon", "body"}."""
+    rows = db.execute("SELECT item FROM inventory WHERE user_id = ? AND equipped = 1", (uid,)).fetchall()
+    return {ITEMS[r["item"]].get("slot") for r in rows if r["item"] in ITEMS}
+
+
+def hatch_day(db, uid):
+    """The day the pet hatched (from the chronicle), or None."""
+    row = db.execute("SELECT min(time) FROM events WHERE user_id = ? AND key = 'event.pet_hatched'", (uid,)).fetchone()
+    return row[0][:10] if row[0] else None
+
+
+def fulfilled(d):
+    """A settled day (row of `days`) with something due, all of it done."""
+    return not d["pause"] and 0 < d["planned"] <= d["done"]
+
+
+def holiday_return(db, uid, day):
+    """"Back from holiday": the longest run of pause days after which the first day with something due
+    was fully done. Days with nothing due in between are neutral; a day not fully done ends the run."""
+    best = run = 0
+    for d in db.execute("SELECT * FROM days WHERE user_id = ? AND day <= ? ORDER BY day", (uid, day)).fetchall():
+        if d["pause"]:
+            run += 1
+        elif d["planned"] > 0:
+            if fulfilled(d):
+                best = max(best, run)
+            run = 0
+    return best
+
+
+def full_weekends(db, uid, day):
+    """Weekends with Saturday and Sunday both fully done."""
+    good = {d["day"] for d in db.execute("SELECT * FROM days WHERE user_id = ? AND day <= ?", (uid, day)) if fulfilled(d)}
+    return sum(1 for d in good if date.fromisoformat(d).weekday() == 5 and day_plus(d, 1) in good)
 
 
 def first_day(db, uid):
@@ -2121,13 +2218,18 @@ def full_years(start, day):
 
 def days_without_death(db, uid, p, day):
     """Settled game days since the last death, pause days left out (a pause protects you, so it must
-    not count). The last death: died_on, for old games the last "died" chronicle entry, else never."""
-    since = p["died_on"]
-    if not since:
-        row = db.execute("SELECT max(time) FROM events WHERE user_id = ? AND key = 'event.died'", (uid,)).fetchone()
-        since = row[0][:10] if row[0] else ""   # the real date of the entry: close enough for old games
+    not count). Never died: every day counts."""
+    since = last_death(db, uid, p) or ""
     return db.execute("SELECT count(*) FROM days WHERE user_id = ? AND pause = 0 AND day > ? AND day <= ?",
                       (uid, since, day)).fetchone()[0]
+
+
+def last_death(db, uid, p):
+    """The day of the last death, or None: died_on, for old games the last "died" chronicle entry."""
+    if p["died_on"]:
+        return p["died_on"]
+    row = db.execute("SELECT max(time) FROM events WHERE user_id = ? AND key = 'event.died'", (uid,)).fetchone()
+    return row[0][:10] if row[0] else None   # the real date of the entry: close enough for old games
 
 
 def found_items(db, uid):
@@ -2181,12 +2283,17 @@ def on_time_list(db, uid, day):
     (overdue day or late extension), finished by the deadline. An hourglass move stays on time: it is a find."""
     judged = []
     for p in finished_projects(db, uid, day):
-        tasks = finished_tasks(db, p)
-        if p["on_time"] is None or not p["due"] or len(tasks) < ON_TIME_MIN_TASKS \
-                or active_days(tasks) < CRIT_MIN_ACTIVE_DAYS:
+        if p["on_time"] is None or not p["due"] or not big_enough(db, p):
             continue
         judged.append(bool(p["on_time"]) and not p["late"] and p["done_day"] <= p["due"])
     return judged
+
+
+def big_enough(db, p):
+    """A finished project big enough for a deadline badge: ON_TIME_MIN_TASKS done tasks on at least
+    CRIT_MIN_ACTIVE_DAYS days. Otherwise a one-task project due today would earn it in a minute."""
+    tasks = finished_tasks(db, p)
+    return len(tasks) >= ON_TIME_MIN_TASKS and active_days(tasks) >= CRIT_MIN_ACTIVE_DAYS
 
 
 def longest_run(values):
@@ -2204,12 +2311,61 @@ def check_achievements(db, uid, now, day, messages=None):
     have = {(r["key"], r["step"]) for r in db.execute("SELECT key, step FROM achievements WHERE user_id = ?", (uid,))}
     counts = achievement_counts(db, uid, day)
     for key, steps in ACHIEVEMENTS.items():
-        for step in steps or range(1, counts[key] + 1):   # None: every whole number up to the count (anniversary)
-            if counts[key] >= step and (key, step) not in have:
-                db.execute("INSERT INTO achievements (user_id, key, step, day) VALUES (?, ?, ?, ?)", (uid, key, step, day))
-                event(db, uid, now, "event.achievement", badge=key, step=step)   # not key=: event() has its own
-                if messages is not None:
-                    messages.append(info("battle.achievement", badge=key, step=step))
+        n = counts.get(key, 0)   # missing: a badge given the moment it happens (give_badge), not counted here
+        for step in steps or range(1, n + 1):   # None: every whole number up to the count (anniversary)
+            if n >= step and (key, step) not in have:
+                grant(db, uid, now, key, step, day, messages)
+
+
+def grant(db, uid, now, key, step, day, messages=None):
+    """Stores one badge and writes it into the chronicle (and the battle, if `messages` is given)."""
+    db.execute("INSERT INTO achievements (user_id, key, step, day) VALUES (?, ?, ?, ?)", (uid, key, step, day))
+    event(db, uid, now, "event.achievement", badge=key, step=step)   # not key=: event() has its own
+    if messages is not None:
+        messages.append(info("battle.achievement", badge=key, step=step))
+
+
+def give_badge(db, uid, now, key, messages=None):
+    """A single badge right when it happens (in battle, when saving a setting), if not had yet.
+    For things no table remembers, so the day change could not find them later."""
+    step = ACHIEVEMENTS[key][0]
+    if not db.execute("SELECT 1 FROM achievements WHERE user_id = ? AND key = ? AND step = ?", (uid, key, step)).fetchone():
+        grant(db, uid, now, key, step, today_of(db, uid, now).isoformat(), messages)
+
+
+def achievement_list(db, uid):
+    """The player's badges for the profile: what is earned, and how many secret ones are still hidden.
+    A secret badge not earned yet is only counted: its key would give away what earns it."""
+    earned = [dict(r) for r in db.execute("SELECT key, step, day FROM achievements WHERE user_id = ? ORDER BY day, key, step",
+                                          (uid,)) if achievement_step_ok(r["key"], r["step"])]
+    found = {e["key"] for e in earned}
+    return {"earned": earned,
+            "open": [k for k in ACHIEVEMENTS if k not in SECRET_ACHIEVEMENTS],
+            "secret_hidden": len(SECRET_ACHIEVEMENTS - found)}
+
+
+def check_style(db, uid, now, own_css_on):
+    """"Stylish": own CSS saved and switched on. Checked when the settings are saved, because a
+    setting is no game day: waiting for the day change would feel broken."""
+    if own_css_on:
+        give_badge(db, uid, now, "stylish")
+        db.commit()
+
+
+# "Undecided" (secret) counts in memory only: uid -> (game day, quest id, unchecks so far). The badge
+# brings nothing, so a restart that forgets the count does no harm, and the database needs nothing.
+UNCHECKS = {}
+
+
+def note_uncheck(db, uid, now, today, quest_id, done):
+    """Counts how often one quest is unchecked on one day; checking it again after the 5th earns the badge."""
+    day, qid, n = UNCHECKS.get(uid, (None, None, 0))
+    if (day, qid) != (today, quest_id):
+        n = 0
+    if not done:
+        UNCHECKS[uid] = (today, quest_id, n + 1)
+    elif n >= ACHIEVEMENTS["undecided"][0]:
+        give_badge(db, uid, now, "undecided")
 
 
 # ---------------------------------------------------------------------------
@@ -2287,9 +2443,14 @@ def delete_reward(db, uid, reward_id):
     db.commit()
 
 
-def rename_pet(db, uid, name):
+def rename_pet(db, uid, name, now=None):
+    """Names the pet. A real change goes into the chronicle (old = the name before, None the first time):
+    the "identity crisis" badge counts those."""
     name = clean_text(name, PET_NAME_MAX, "error.name_missing")
+    pt = pet(db, uid)
     db.execute("UPDATE pet SET name = ? WHERE user_id = ?", (name, uid))
+    if pt and now and pt["name"] != name:
+        event(db, uid, now, "event.pet_renamed", name=name, old=pt["name"])
     db.commit()
 
 
