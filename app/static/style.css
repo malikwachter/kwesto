@@ -108,6 +108,22 @@ input[type="checkbox"] { width: 1.3rem; height: 1.3rem; flex: none; padding: 0; 
 .field-line { display: flex; align-items: center; justify-content: space-between; gap: .6rem; margin: .4rem 0; }
 .field-line select { width: auto; max-width: 60%; }
 
+/* ⚙ "App" (only inside the Android app, drawAppGroup): a pixel square per permission, green = on,
+   red = off; the widgets as tiles with a tiny picture of each. */
+.app-state { display: inline-block; width: .7rem; height: .7rem; border: 2px solid var(--border); margin-right: .45rem; vertical-align: -1px; }
+.app-state.on { background: var(--green); }
+.app-state.off { background: var(--red); }
+.app-widgets { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; }
+.app-widget { display: grid; gap: .4rem; justify-items: center; align-content: start; text-align: center;
+  background: var(--panel-light); border: var(--pixel) solid var(--border); padding: .5rem; }
+.widget-preview { width: 100%; height: 3.6rem; box-sizing: border-box; overflow: hidden; display: grid; gap: .2rem; align-content: start;
+  background: var(--night); border: 2px solid var(--border); padding: .3rem; font-size: .6rem; text-align: left; }
+.widget-preview b { color: var(--gold); text-transform: uppercase; letter-spacing: .05em; }
+.widget-preview > span { display: flex; gap: .3rem; align-items: center; }
+.widget-preview .stroke { flex: 1; height: .35rem; background: var(--line); }   /* a quest's title, as a grey stroke */
+.widget-preview .widget-bars { flex: 1; display: grid; gap: .25rem; align-content: center; }
+.widget-preview .bar { height: 7px; border-width: 1px; margin: 0; }
+
 /* Display settings (only this browser, see applyPrefs in core.js) */
 html[data-font="small"], html[data-font="small"] body { font-size: 13px; }
 html[data-font="large"], html[data-font="large"] body { font-size: 17px; }

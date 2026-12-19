@@ -15,6 +15,7 @@ function drawSettings() {
     </div>`)}
     ${group("game", drawGameSettings(), drawPause(), drawClock())}
     ${group("notifications", drawReminders())}
+    ${drawAppGroup()}
     ${group("account", `<div class="card">
       <h2>${t("settings.account")}</h2>
       <p>${esc(t("settings.logged_in_as", { name: S.account.name, role: t("role." + S.account.role) }))}</p>
@@ -221,6 +222,48 @@ function drawReminders() {
       ${groups}
       ${APP?.reminders ? `<button class="btn grey" data-action="app-notifications">${t("settings.remind_advanced")}</button>` : ""}
     </div>`;
+}
+
+// The "App" group: only inside the Android app, once it told the page what it can (appCaps, about.js).
+// Every permission line has "Change", also when it is on: taking a permission back should be as easy as
+// giving it. A placed widget has no button, since only the home screen itself can remove it.
+const APP_WIDGETS = ["right_now", "hero"];   // an unknown key (a newer app) has no name here and is left out
+
+// A tiny picture of each widget, drawn from the page's own parts so it follows the color scheme.
+const APP_WIDGET_PREVIEW = {
+  right_now: () => `<b>${t("settings.app_widget_right_now")}</b>
+    <span>${icon("checkbox")}<i class="stroke"></i></span><span>${icon("checkbox")}<i class="stroke"></i></span>`,
+  hero: () => `<span>${sprite("hero", 2)}<span class="widget-bars"><span class="bar xp"><i style="width:60%"></i></span>
+    <span class="bar hp"><i style="width:80%"></i></span></span></span>`,
+};
+
+function drawAppGroup() {
+  if (!appCaps) return `<div class="group" id="app-group" hidden></div>`;
+  const perm = (kind, offNote) => {
+    if (typeof appCaps[kind] !== "boolean") return "";   // exact: null below Android 12
+    const on = appCaps[kind];
+    const state = t(on ? "settings.app_on" : "settings.app_off");
+    return `<div class="field-line"><span><i class="app-state ${on ? "on" : "off"}" role="img" aria-label="${state}" title="${state}"></i>
+      ${t("settings.app_" + kind)}</span>
+      <button class="btn grey small" data-action="app-permission" data-kind="${kind}">${t("settings.app_change")}</button></div>
+      ${on ? "" : `<p class="muted">${t(offNote)}</p>`}`;
+  };
+  const widgets = (Array.isArray(appCaps.widgets) ? appCaps.widgets : [])
+    .filter((w) => APP_WIDGETS.includes(w?.key))
+    .map((w) => `<div class="app-widget">
+      <div class="widget-preview">${APP_WIDGET_PREVIEW[w.key]()}</div>
+      <span>${t("settings.app_widget_" + w.key)}</span>
+      ${w.placed ? `<span class="muted">${t("settings.app_widget_placed")}</span>`
+        : w.add ? `<button class="btn small" data-action="app-widget" data-kind="${w.key}">${t("settings.app_widget_add")}</button>`
+        : `<span class="muted">${t("settings.app_widget_howto")}</span>`}
+    </div>`).join("");
+  return `<div class="group" id="app-group"><h2 class="group-title">${t("settings.group_app")}</h2>
+    <div class="card">
+      <h2>${t("settings.app_permissions")}</h2>
+      ${perm("notify", "settings.app_notify_off")}${perm("exact", "settings.app_exact_off")}
+    </div>
+    ${widgets ? `<div class="card"><h2>${t("settings.app_widgets")}</h2><div class="app-widgets">${widgets}</div></div>` : ""}
+  </div>`;
 }
 
 function drawGameSettings() {

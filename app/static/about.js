@@ -89,6 +89,25 @@ function tellApp(message) {
   try { globalThis.KwestoApp?.postMessage(JSON.stringify(message)); } catch { /* old app: nothing to tell */ }
 }
 
+// What the app can do on this phone right now: Android's permissions and the placed home screen widgets.
+// kwestoApp above is set once when the page loads, but these change while it is open (the player allows
+// notifications in Android's settings and comes back). So the page asks ({"type": "capabilities"}) and
+// the app answers by calling kwestoAppCapabilities(), and again each time it comes back to the front:
+// { notify: bool, exact: bool or null (Android below 12 has no such permission), widgets: [{ key, placed, add }] }.
+// null = no answer (a browser, or an app older than 0.3): ⚙ shows no "App" group (drawAppGroup).
+let appCaps = null;
+globalThis.kwestoAppCapabilities = (info) => {
+  appCaps = info && typeof info === "object" ? info : null;
+  // Only the group is drawn again: a whole new ⚙ would throw away what is typed in its forms.
+  const old = document.getElementById("app-group");
+  if (old) old.outerHTML = drawAppGroup();
+};
+function askAppCapabilities() {
+  if (APP) tellApp({ type: "capabilities" });
+}
+askAppCapabilities();
+document.addEventListener("visibilitychange", () => { if (!document.hidden) askAppCapabilities(); });
+
 // ------------------------------------------------------------------ Vibration
 // Short patterns in milliseconds: vibrate, pause, vibrate … Each one is over before the battle shows
 // its next message (650 ms), because a new pattern would cut off the running one.
