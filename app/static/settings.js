@@ -4,11 +4,14 @@
 function drawSettings() {
   const langButtons = Object.entries(LANGUAGES).map(([code, name]) =>
     `<label><input type="radio" name="lang" value="${code}" data-action="language" ${code === LANG ? "checked" : ""}><span>${name}</span></label>`).join("");
-  // A whole group (heading and all its cards) in one box: one grid cell on wide screens.
+  // A whole group (heading and all its cards) in one box. On wide screens only the open one shows.
   const group = (key, ...cards) =>
-    `<div class="group"><h2 class="group-title">${t("settings.group_" + key)}</h2>${cards.join("")}</div>`;
+    `<div class="group${key === settingsGroup ? " open" : ""}" data-group="${key}"><h2 class="group-title">${t("settings.group_" + key)}</h2>${cards.join("")}</div>`;
   const admin = S.account.role !== "user";
+  if (!settingsMenu().includes(settingsGroup)) settingsGroup = "display";   // e.g. "app", and the app is gone
   $("#page-settings").innerHTML = `
+    <nav class="settings-menu">${drawSettingsMenu()}</nav>
+    <div class="settings-groups">
     ${group("display", drawDisplay(), `<div class="card">
       <h2>${t("settings.language")}</h2>
       <div class="choice">${langButtons}</div>
@@ -34,7 +37,28 @@ function drawSettings() {
     </div>`, drawTotp(), drawSessions(), drawBackup())}
     ${group("extras", drawOwnCss(), drawHaToken())}
     ${admin ? group("admin", drawDev(), S.account.role === "admin" ? drawAccounts() + drawLegal() : "") : ""}
-    <div class="wide">${drawVersion()}</div>`;
+    <div class="wide">${drawVersion()}</div>
+    </div>`;
+}
+
+// ------------------------------------------------------------------ Menu of the groups (wide screens)
+// From 720 px ⚙ shows a menu on the left and only the chosen group: side by side, a tall group
+// (many devices under "Account") left holes next to the shorter ones. On a phone the menu is hidden
+// and all groups follow each other as before. Which group is open is only this page's state.
+let settingsGroup = "display";
+
+const settingsMenu = () => ["display", "game", "notifications", ...(appCaps ? ["app"] : []), "account", "extras",
+  ...(S.account.role !== "user" ? ["admin"] : [])];
+
+const drawSettingsMenu = () => settingsMenu().map((key) =>
+  `<button class="${key === settingsGroup ? "on" : ""}" data-action="settings-group" data-kind="${key}">${t("settings.group_" + key)}</button>`).join("");
+
+// Only classes change, nothing is drawn again: what is typed in another group's form stays.
+function openSettingsGroup(key) {
+  settingsGroup = key;
+  document.querySelectorAll("#page-settings [data-group]").forEach((g) => g.classList.toggle("open", g.dataset.group === key));
+  document.querySelectorAll(".settings-menu button").forEach((b) => b.classList.toggle("on", b.dataset.kind === key));
+  scrollTo({ top: 0 });
 }
 
 // Display settings: saved in the account (see loadPrefs).
@@ -239,6 +263,7 @@ const APP_WIDGET_PREVIEW = {
 
 function drawAppGroup() {
   if (!appCaps) return `<div class="group" id="app-group" hidden></div>`;
+  const open = settingsGroup === "app" ? " open" : "";
   const perm = (kind, offNote) => {
     if (typeof appCaps[kind] !== "boolean") return "";   // exact: null below Android 12
     const on = appCaps[kind];
@@ -257,7 +282,7 @@ function drawAppGroup() {
         : w.add ? `<button class="btn small" data-action="app-widget" data-kind="${w.key}">${t("settings.app_widget_add")}</button>`
         : `<span class="muted">${t("settings.app_widget_howto")}</span>`}
     </div>`).join("");
-  return `<div class="group" id="app-group"><h2 class="group-title">${t("settings.group_app")}</h2>
+  return `<div class="group${open}" id="app-group" data-group="app"><h2 class="group-title">${t("settings.group_app")}</h2>
     <div class="card">
       <h2>${t("settings.app_permissions")}</h2>
       ${perm("notify", "settings.app_notify_off")}${perm("exact", "settings.app_exact_off")}
