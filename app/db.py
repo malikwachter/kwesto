@@ -415,7 +415,7 @@ def take_over_session_keys(db):
     logged out by the update. The old cookies look exactly like the new ones ("id.key.expiry.signature"),
     so they simply find this session. Which device it is shows up with its next request (sessions.find).
     Runs once: afterwards the old keys are empty. Hash and lifetime as in sessions.py (key_hash,
-    LIFETIME_DAYS); not imported from there, because sessions.py needs game.py, which needs this file."""
+    LIFETIME_DAYS); not imported from there, because sessions.py needs the game package, which needs this file."""
     now = int(time.time())
     for row in db.execute("SELECT id, session_key FROM accounts WHERE session_key != ''").fetchall():
         db.execute("INSERT OR IGNORE INTO sessions (user_id, key_hash, created, expires) VALUES (?, ?, ?, ?)",

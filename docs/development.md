@@ -21,7 +21,7 @@ deno lint --rules-exclude=no-unused-vars,no-undef,no-window app/static/*.js
 ## How it fits together
 
 ```
-Phone/browser ──► app.js ──fetch──► server.py ──► game.py ──► SQLite (data/kwesto.db)
+Phone/browser ──► app.js ──fetch──► server.py ──► game/ ──► SQLite (data/kwesto.db)
 Home Assistant ──token──► /api/ha/… ─┘
 ```
 
@@ -33,7 +33,14 @@ The browser looks the key up in `app/static/i18n.js`, so a new item, boss or mes
 | File | What's inside | Change it for … |
 |---|---|---|
 | `app/items.py` | all items, bosses, pets, drop chances | new items, bosses, values |
-| `app/game.py` | **all game rules**; tuning knobs at the top | difficulty, new mechanics |
+| `app/game/` | **all game rules**, one module per theme (list and import order in `__init__.py`, which hands every name on: `game.add_quest(...)` works as before) | new mechanics: in the module of its theme |
+| `app/game/knobs.py` | every tuning number | difficulty, balance |
+| `app/game/core.py` | errors and messages, game day and week, player, equipment, XP, gold, drops, checking text and numbers | – |
+| `app/game/quests.py`, `projects.py` | quests, habits, checklists; projects, milestones, deadlines | quest rules |
+| `app/game/day.py`, `battle.py` | the daily settlement; boss, pet and the battle | battle rules |
+| `app/game/badges.py`, `shop.py` | achievements; items, shop, rewards, pause | new badges, items in use |
+| `app/game/statistics.py`, `chronicle.py`, `views.py` | read only: statistics and leaderboard, the archive, the state for the page and Home Assistant | new numbers to show |
+| `app/game/widget.py`, `dev.py` | reminders and widgets of the Android app (`GET /api/widget`); dev mode | – |
 | `app/db.py` | database tables (SQLite), upgrades of older databases | new columns/tables |
 | `app/accounts.py` | accounts, roles, password hashes, two-factor login, settings | roles, account rules |
 | `app/totp.py` | two-factor codes (TOTP, RFC 6238) and recovery codes: only the math | – |

@@ -529,8 +529,7 @@ class TestStreaks(Basics):
         self.assertFalse(self.has_joker())                # and used up
 
     def test_joker_stays_when_you_die(self):
-        game.DEATH_ITEM_LOSS_CHANCE, old = 0, game.DEATH_ITEM_LOSS_CHANCE   # no random item loss here
-        self.addCleanup(setattr, game, "DEATH_ITEM_LOSS_CHANCE", old)
+        self.enterContext(mock.patch.object(game.battle, "DEATH_ITEM_LOSS_CHANCE", 0))   # no random item loss here
         self.dailies(2)
         game.set_player(self.db, UID, streak=3, hp=5)
         self.joker()
@@ -550,8 +549,7 @@ class TestStreaks(Basics):
         self.assertEqual(self.p()["streak"], 1)
 
     def test_closing_early_is_final_for_that_day(self):
-        game.DEATH_ITEM_LOSS_CHANCE, old = 0, game.DEATH_ITEM_LOSS_CHANCE
-        self.addCleanup(setattr, game, "DEATH_ITEM_LOSS_CHANCE", old)
+        self.enterContext(mock.patch.object(game.battle, "DEATH_ITEM_LOSS_CHANCE", 0))
         self.dailies(2)
         game.set_player(self.db, UID, streak=3)
         self.joker()
@@ -692,7 +690,7 @@ class TestJesterAndHints(Basics):
         game.battle_turn(self.db, UID, self.now, "item", inventory_id=self.give("healing_potion"))
         self.assertEqual(self.hint(), {"reason": "item"})   # it watched you, not the boss
         self.db.execute("UPDATE pet SET sad_until = '2026-12-31'")
-        with mock.patch.object(game, "HINT_SAD_FORGET", 1.0):
+        with mock.patch.object(game.battle, "HINT_SAD_FORGET", 1.0):
             game.battle_turn(self.db, UID, self.now, "attack", 1.0)
         self.assertEqual(self.hint(), {"reason": "sad"})
 
@@ -1445,7 +1443,7 @@ class TestProjects(Basics):
         self.assertEqual([(t["title"], t["weight"], t["early"]) for t in todos], [("Call", 1, -1), ("Taxes", 3, 3)])
 
     def test_archive_pages_go_on_after_a_bookmark_even_when_new_entries_arrive(self):
-        with mock.patch.object(game, "ARCHIVE_SIZE", 2):
+        with mock.patch.object(game.chronicle, "ARCHIVE_SIZE", 2):
             for i in range(3):
                 self.check(game.add_quest(self.db, UID, self.now, f"Done {i}", "todo"))
             self.later(days=1)
@@ -1507,7 +1505,7 @@ class TestProjects(Basics):
         game.add_quest(self.db, UID, self.now, "Shop", "todo", note="Buy ÄPFEL and 50% off")
         for quest_id in [r["id"] for r in self.db.execute("SELECT id FROM quests WHERE kind = 'todo'")]:
             self.check(quest_id)
-        with mock.patch.object(game, "ARCHIVE_SIZE", 1):
+        with mock.patch.object(game.chronicle, "ARCHIVE_SIZE", 1):
             for i in range(3):
                 self.check(game.add_quest(self.db, UID, self.now, f"Other {i}", "todo"))
             self.later(days=1)
