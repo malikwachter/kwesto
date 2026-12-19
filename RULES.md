@@ -259,7 +259,8 @@ Most badges have **6 steps**: bronze, silver, gold, ruby, sapphire, amethyst. Th
 | Stylish | once | own CSS saved and switched on (given right when you save) |
 | Comeback | once | a 7-day streak after a death |
 
-- **Secret badges:** 10 more, shown only as "???" until you earn one. Which and how is up to you to find out.
+- **Secret badges:** 10 more. Which and how is up to you to find out.
+- **On the hero page** every badge is a wax seal in the color of its highest step (single and secret badges: emerald; from ruby on with ribbons, amethyst with a crown). Badges not earned yet are not shown at all, only a bar with how many you have found ("12/35"). Tap a seal for the day you earned it and its next step. In the chronicle, a small seal marks each new badge.
 - **When:** at the day change and at the end of a battle, so only settled days count: a tick taken back can't earn one. A few happen in a moment no table remembers (in battle, saving a setting): those come right then.
 - **Never taken back:** not by dying, not by a lower level later.
 - **On time** = the project had a deadline, missed no milestone, got no delay penalty (overdue day or late extension) and was finished by the deadline. An hourglass move stays on time. To count at all, a project needs at least **5 done tasks** on at least **3 different days**, so splitting work into tiny projects earns nothing. Projects made before badges existed never count for these (nobody knows if they missed a milestone).

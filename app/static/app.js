@@ -5,6 +5,7 @@
 const $ = (sel) => document.querySelector(sel);
 let S = null;          // last state from the server
 let selectedItem = null;
+let selectedBadge = null;   // key of the seal tapped on the hero page
 
 // ------------------------------------------------------------------ Server
 async function api(path, data) {
@@ -952,10 +953,30 @@ function drawHero() {
         </div>`
       : `<div class="pet">${sprite("egg", 5)}<span class="muted">${t("pet.egg_hint")}</span></div>`}
     </div>
+    ${badgeCard(S.achievements)}
     <div class="card wide">
       <h2>${t("inventory.title")}</h2>
       <div class="grid">${S.inventory.map(itemSlot).join("")}</div>
       ${item ? itemInfo(item) : `<p class="muted">${t("inventory.tap")}</p>`}
+    </div>`;
+}
+
+// Badges: only the earned ones, each in the color of its highest step. What is still missing stays
+// hidden; the server only says how many there are, so the bar shows "12/35".
+function badgeCard(list) {
+  if (!list) return "";   // a state from before badges (the page may be newer than the server for a moment)
+  const chosen = list.earned.find((b) => b.key === selectedBadge);
+  return `<div class="card wide">
+      <h2>${t("badges.title")}</h2>
+      ${bar(list.earned.length, list.total, "", t("badges.progress", { n: list.earned.length, total: list.total }))}
+      ${list.earned.length ? `<div class="seals">${list.earned.map((b) => `
+        <div class="slot ${b.key === selectedBadge ? "chosen" : ""}" data-action="select-badge" data-id="${b.key}">
+          ${seal(b.key, b.tier, 4, "", true)}<span>${esc(t("badge." + b.key, { step: b.step }))}</span>
+        </div>`).join("")}</div>` : ""}
+      ${chosen ? `<div class="item-info"><strong>${esc(t("badge." + chosen.key, { step: chosen.step }))}</strong>
+          <p>${t("badges.earned_on", { date: fmtDate(chosen.day) })}${chosen.next === null ? ""
+            : "<br>" + esc(t("badges.next", { badge: chosen.key, step: chosen.next }))}</p></div>`
+        : list.earned.length ? `<p class="muted">${t("badges.tap")}</p>` : ""}
     </div>`;
 }
 
@@ -1035,7 +1056,8 @@ function drawChronicle() {
   $("#page-chronicle").innerHTML = `
     <div class="card">
       <h2>${t("chronicle.title")}</h2>
-      <ul class="chronicle">${S.events.map((e) => `<li><time>${fmtDate(e.time)} ${fmtTime(e.time)}</time>${esc(tm(e))}</li>`).join("")}</ul>
+      <ul class="chronicle">${S.events.map((e) => `<li><time>${fmtDate(e.time)} ${fmtTime(e.time)}</time>${
+        e.params.tier === undefined ? "" : seal(e.params.badge, e.params.tier, 2, "seal-mini")}${esc(tm(e))}</li>`).join("")}</ul>
     </div>
     <div class="card">
       <h2>${t("archive.title")}</h2>
@@ -2815,6 +2837,7 @@ document.addEventListener("click", async (e) => {
     case "close-day": await closeDay(); break;
     case "battle": Battle.open(); break;
     case "select-item": selectedItem = Number(id); drawHero(); break;
+    case "select-badge": selectedBadge = id; drawHero(); break;
     case "equip": await run(`/api/items/${id}/equip`); break;
     case "use": selectedItem = null; await run(`/api/items/${id}/use`); break;
     case "shop-buy": if (await run(`/api/shop/${id}/buy`)) toast(t("shop.bought")); break;

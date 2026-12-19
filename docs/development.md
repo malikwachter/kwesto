@@ -50,7 +50,7 @@ The browser looks the key up in `app/static/i18n.js`, so a new item, boss or mes
 | `app/static/markdown.js` | small Markdown reader for quest notes (escapes first, only http(s) links) and the toolbar above the note field | new Markdown features, toolbar buttons |
 | `app/static/battle.js` | battle screen and slider | battle feel |
 | `app/static/battle-fx.js` | battle animations (hits by tier, boss attacks, shields, items, pet bite, x-ray ray) | how a moment of the battle looks |
-| `app/static/sprites.js` | pixel images as text | draw your own monsters |
+| `app/static/sprites.js` | pixel images as text; badge seals (frame + 5×5 symbol per badge, `seal()`) | draw your own monsters; a new badge needs a symbol in `BADGE_SYMBOLS` |
 | `app/static/style.css` | colors (at the top in `:root`, one block per color scheme) and layout | look, new color schemes |
 | `app/static/theme.js` | puts on colors, text size and the own CSS before the page is drawn (no flash) | – |
 | `app/static/custom-css.*` | guides to the page's CSS: AI prompt (`.md`), page for people (`.html`, `.de.html`) | after renaming classes or variables, in all three (`test_custom_css_doc.py` notices) |

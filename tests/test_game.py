@@ -2989,14 +2989,27 @@ class TestAchievements(Basics):
         self.db.execute("UPDATE quests SET done_day = '2026-12-07' WHERE id IN (?, ?, ?)", (pid, q, tasks[0]))
         self.assertEqual(self.counts()["archivist"], 2)   # the task is part of the project, not one of its own
 
-    def test_secret_badges_stay_hidden_until_earned(self):
+    def test_badge_list_shows_only_earned_badges(self):
         game.give_badge(self.db, UID, self.now, "got_up")
-        game.give_badge(self.db, UID, self.now, "close_call")
+        for step in (10, 25):
+            game.grant(self.db, UID, self.now, "bosses", step, "2026-12-07")
+        game.grant(self.db, UID, self.now, "anniversary", 7, "2026-12-07")
         badges = game.achievement_list(self.db, UID)
-        self.assertEqual({e["key"] for e in badges["earned"]}, {"got_up", "close_call"})
-        self.assertEqual(badges["secret_hidden"], len(items.SECRET_ACHIEVEMENTS) - 1)
-        self.assertFalse(set(badges["open"]) & items.SECRET_ACHIEVEMENTS)
-        self.assertLessEqual(items.SECRET_ACHIEVEMENTS, set(items.ACHIEVEMENTS))
+        self.assertEqual(badges["total"], len(items.ACHIEVEMENTS))   # only a number: no names of what is missing
+        by_key = {e["key"]: e for e in badges["earned"]}
+        self.assertEqual(set(by_key), {"got_up", "bosses", "anniversary"})   # one entry per badge
+        self.assertEqual((by_key["bosses"]["step"], by_key["bosses"]["tier"], by_key["bosses"]["next"]), (25, 1, 50))
+        self.assertEqual((by_key["got_up"]["tier"], by_key["got_up"]["next"]), (6, None))   # emerald, no next step
+        self.assertEqual((by_key["anniversary"]["tier"], by_key["anniversary"]["next"]), (5, 8))   # amethyst from year 6
+
+    def test_badge_tier_of_an_older_collector_step(self):
+        self.assertEqual(game.achievement_tier("collector", len(items.ITEMS) - 1), 2)   # an old "all": above gold's 20
+        self.assertEqual(game.achievement_tier("level", 100), 5)
+
+    def test_chronicle_entry_of_a_badge_knows_its_color(self):
+        game.grant(self.db, UID, self.now, "streak", 75, "2026-12-07")
+        e = game.state(self.db, UID, self.now)["events"][0]
+        self.assertEqual((e["params"]["badge"], e["params"]["tier"]), ("streak", 1))
 
     def test_known_steps_for_backups(self):
         ok = items.achievement_step_ok
