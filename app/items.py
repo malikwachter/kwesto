@@ -2,7 +2,7 @@
 
 Safe to play around with: add new items, change values.
 Every item needs a unique key (e.g. "healing_potion"). Names and descriptions
-are not stored here but in static/i18n.js (one entry per language), so the app
+are not stored here but in static/i18n-<language>.js (one file per language), so the app
 can show them in every language.
 
 Fields:
@@ -27,7 +27,7 @@ ITEMS = {
     "joker": dict(type="consumable", rarity="rare", effect="joker", image="joker"),
     # Battle only, costs your turn: blocks the next attack and gives that quest its streak back.
     "jester": dict(type="consumable", rarity="rare", effect="jester", image="jester"),
-    # Used when editing a project: moves its deadline up to 7 days later without penalty (see game.py).
+    # Used when editing a project: moves its deadline up to 7 days later without penalty (see game/projects.py).
     "hourglass": dict(type="consumable", rarity="rare", effect="deadline", image="hourglass"),
 
     # --- Pet gear (the pet wears it) ---

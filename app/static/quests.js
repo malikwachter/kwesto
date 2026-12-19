@@ -1,0 +1,472 @@
+// Kwesto – the interface, part 2 of 8: the quest list. Dailies, to-dos, habits and projects,
+// their order and filter, checklist, note, search and the week preview.
+
+let projectOpen = null;   // id of the project whose own view is shown instead of the quest list
+
+function drawQuests() {
+  const shown = projectOpen && byId(S.quests, projectOpen);
+  if (shown) return drawProject(shown);
+  projectOpen = null;   // finished (gone the next day) or deleted: back to the list
+  const b = S.boss;
+  const daysLeft = Math.round((new Date(b.end_day) - new Date(S.today)) / 864e5) + 1;
+  const dailies = S.quests.filter((q) => q.kind === "daily");
+  const todos = S.quests.filter((q) => q.kind === "todo" && !q.project_id);   // a project's tasks are in its view
+  const habits = S.quests.filter((q) => q.kind === "habit");
+  const projects = S.quests.filter((q) => q.kind === "project");
+  // What the boss says: a battle waits / dailies still open today / all done / nothing due today
+  const openToday = dailies.filter((q) => q.due_today && !q.done).length;
+  const bossSays = S.battle_open ? "battle" : openToday === 1 ? "open_one" : openToday ? "open"
+    : dailies.some((q) => q.due_today) ? "done" : "free";
+  $("#page-quests").innerHTML = `
+    ${S.battle_open ? `<div class="battle-call wide"><strong>${esc(t("quests.battle_waiting"))}</strong>
+        <div class="muted" style="color:inherit">${t("quests.battle_deadline", { date: fmtDate(S.battle_deadline), time: fmtTime(S.battle_deadline) })}</div>
+        <button class="btn" data-action="battle">${t("quests.to_battle")}</button></div>` : ""}
+    <div class="boss-side wide">
+      <div class="card boss-card">
+        ${sprite(b.image, 4)}
+        <h2>${esc(t("boss." + b.key))}</h2>
+        ${bar(b.hp, b.hp_max, "boss", `${b.hp}/${b.hp_max}`)}
+        <span class="muted">${t("boss.flees_in", { days: daysLeft })}</span>
+        ${say(t("boss." + b.key), "boss.say_" + bossSays, { n: openToday })}
+      </div>
+      <div class="row quest-tools">
+        <button class="btn" data-action="week">${esc(t("week.open"))}</button>
+        <button class="btn" data-action="search">${esc(t("search.open"))}</button>
+      </div>
+    </div>
+    <div class="card">
+      ${listHead("daily", t("quests.dailies"))}
+      ${questList("daily", dailies, t("quests.no_dailies"))}
+    </div>
+    <div class="card">
+      ${listHead("todo", t("quests.todos"))}
+      ${questList("todo", todos, t("quests.nothing_open"))}
+    </div>
+    ${projects.length ? `<div class="card">
+      ${listHead("project", t("quests.projects"))}
+      ${questList("project", projects, "", (p) => projectCard(p, "open-project"))}
+    </div>` : ""}
+    <div class="card">
+      ${listHead("habit", t("quests.habits"))}
+      ${habitList(habits)}
+    </div>
+    <div class="row wide">
+      <button class="btn gold" data-action="new">${t("quests.add")}</button>
+      ${S.pause_today ? `<button class="btn grey" disabled>${t("quests.paused")}</button>`   // ticks still count, but pay nothing
+        : S.closed ? `<button class="btn grey" disabled>${t("quests.day_closed", { hour: S.day_change_hour })}</button>`
+                 : `<button class="btn grey" data-action="close-day">${t("quests.close_day")}</button>`}
+    </div>`;
+}
+
+// The date line of a to-do or project: overdue, due today (the server decides both) or just the date.
+const dueText = (q, date) => q.overdue ? t("quest.overdue_since", { date: fmtDate(date) })
+  : q.due_is_today ? t("quest.due_today") : t("quest.due", { date: fmtDate(date) });
+
+// The project's raid boss in its view: HP = stars of the open tasks (the server counts them).
+// Only a picture, it does no damage. It twitches once when its HP went down since the last drawing.
+const raidSeen = {};   // project id → HP last drawn
+function raidBoss(p) {
+  const { hp, hp_max } = p.raid;
+  const state = hp_max && !hp ? "defeated" : hp < (raidSeen[p.id] ?? hp) ? "hit" : "";
+  raidSeen[p.id] = hp;
+  // A project without tasks shows a full boss: nothing is won yet
+  return `<div class="raid ${state}">${sprite("raid_fort", 4, state === "defeated" ? "dim" : "")}
+    ${hp_max ? bar(hp, hp_max, "raid", `HP ${hp}/${hp_max}`) : bar(1, 1, "raid")}</div>`;
+}
+
+// A project as a card with its progress. In the list a tap opens its view, in its view the edit form
+// (there the raid boss takes the place of the progress bar; a server older than the page sends no
+// `raid`, then the plain bar stays).
+function projectCard(p, action) {
+  const parts = [t("project.tasks", p.tasks)];
+  parts.push(p.deadline ? dueText(p, p.deadline) : t("project.no_deadline"));
+  const m = p.milestone;   // the next milestone before the deadline, with what is still missing for it
+  if (m) parts.push(t(m.missing ? "project.milestone" : "project.milestone_met", { ...m, date: fmtDate(m.day) }));
+  if (p.factor !== 1) parts.push(t("project.factor", { factor: p.factor }));   // early boost or delay penalty
+  if (p.pending) parts.push(t("quest.pending", { changes: pendingText(p.pending) }));
+  const classes = ["quest", "project", "stacked", p.done && "done", p.overdue && "overdue", p.due_is_today && "due-today"].filter(Boolean).join(" ");
+  return `<div class="${classes}" data-action="${action}" data-id="${p.id}">
+    <div class="title">${esc(p.title)}</div>${stamp(p)}
+    ${action === "edit" && p.raid ? raidBoss(p) : bar(p.tasks.done, p.tasks.total || 1, "", `${p.tasks.done}/${p.tasks.total}`)}
+    <div class="note-line">
+      <div class="meta">${stars(p.weight)} ${parts.map((x) => `<span>${esc(x)}</span>`).join(" · ")}</div>
+      ${noteButton(p)}
+    </div>
+  </div>`;
+}
+
+// The project's own view, in place of the quest list: its card, its tasks, a button for a new task
+// and one for its "keep working on" daily (only one per project, not for a finished one).
+function drawProject(p) {
+  const tasks = S.quests.filter((q) => q.project_id === p.id && q.kind === "todo");
+  $("#page-quests").innerHTML = `
+    <div class="row wide"><button class="btn grey" data-action="close-project">${esc(t("project.back"))}</button></div>
+    <div class="card wide">${projectCard(p, "edit")}</div>
+    <div class="card wide">
+      ${listHead("task", t("list.tasks"))}
+      ${questList("task", tasks, t("project.no_tasks"))}
+      <div class="row">
+        <button class="btn gold" data-action="new-task" ${p.done && S.closed ? "disabled" : ""}>${t("project.add_task")}</button>
+        ${p.has_work || p.done ? "" : `<button class="btn" data-action="new-work">${esc(t("work.add"))}</button>`}
+      </div>
+    </div>`;
+}
+
+// A project's "keep working on" daily (a daily with project_id) shows its project's title.
+const isWork = (q) => q.kind === "daily" && !!q.project_id;
+const questTitle = (q) => isWork(q) ? t("work.title", { title: q.title }) : q.title;
+
+// Done quests as chosen in ⚙: where they are ("normal"), at the end ("end") or folded behind
+// one line ("fold"). Folded, not hidden: a tick set by mistake can still be taken back.
+// `row` draws one entry: a quest row by default, the project list passes its cards.
+function questList(name, all, empty, row = questRow) {
+  const { list, hidden } = viewList(name, all);
+  const more = hiddenLine(name, hidden);
+  const open = list.filter((q) => !q.done);
+  const done = list.filter((q) => q.done);
+  if (!list.length) return hidden ? more : `<p class="muted">${empty}</p>`;
+  if (prefs.done === "normal") return list.map(row).join("") + more;
+  if (prefs.done === "end" || !done.length) return [...open, ...done].map(row).join("") + more;
+  return open.map(row).join("") + `<details class="done-fold" ${doneOpen ? "open" : ""}>
+    <summary>${esc(t("quests.done_folded", { count: done.length }))}</summary>${done.map(row).join("")}</details>` + more;
+}
+
+// Habits are tapped, never "done" for good: no folding, just order and filter.
+function habitList(all) {
+  const { list, hidden } = viewList("habit", all);
+  if (!list.length && !hidden) return `<p class="muted">${t("quests.no_habits")}</p>`;
+  return list.map(habitRow).join("") + hiddenLine("habit", hidden);
+}
+
+// ------------------------------------------------------------------ Order and filter of the lists
+// Every list (dailies, to-dos, habits, projects, a project's tasks) has its own order and filter,
+// saved in the account (prefs.lists, checked by accounts.LISTS), so phone and desktop show the same.
+// Until a list is changed it starts from the old single order setting (prefs.sort).
+let revealId = null;   // the search's target is shown even when the filter would hide it
+
+function listView(name) {
+  const old = LIST_SORTS[name].includes(prefs.sort) ? prefs.sort : "weight";
+  return prefs.lists?.[name] || { sort: old, rev: false, stars: [1, 2, 3], today: false, only: [] };
+}
+const filterChanged = (name, v) => v.stars.length < 3 || v.only.length > 0 || (name === "daily" && v.today);
+
+// The value a quest is ordered by; null = it has none (no date, no checklist) and goes last either way.
+function sortValue(name, sort, q) {
+  if (sort === "weight") return q.weight;
+  if (sort === "created") return q.id;   // ids grow with every new quest
+  if (sort === "title") return q.title;
+  if (sort === "streak") return q.streak || 0;
+  if (sort === "time") {
+    // A daily's own time, in minutes from the day change: with the new day at 4:00, 1:00 is that day's
+    // night and comes after 23:00, like in the reminders. No time: last.
+    if (!q.remind_time) return null;
+    const [h, m] = q.remind_time.split(":").map(Number);
+    return (h < S.account.day_change_hour ? h + 24 : h) * 60 + m;
+  }
+  if (sort === "urgency") {
+    if (name === "daily") return q.due_today ? (q.done ? 1 : 0) : q.starts_later ? 3 : 2;   // open today first
+    if (name === "project") return q.milestone?.day || q.deadline || null;   // the next check day
+    return q.due || null;
+  }
+  if (name === "project") return q.tasks.total ? q.tasks.done / q.tasks.total : null;   // progress
+  return q.checklist.length ? q.checklist.filter((i) => i.done).length / q.checklist.length : null;
+}
+
+function keepQuest(name, v, q) {
+  if (q.id === revealId) return true;
+  if (!v.stars.includes(q.weight)) return false;
+  if (name === "daily" && !v.today && !q.due_today) return false;
+  return v.only.every((o) => o === "checklist" ? q.checklist.length > 0 : o === "note" ? !!q.note : q.overdue);
+}
+
+function viewList(name, all) {
+  const v = listView(name);
+  const list = all.filter((q) => keepQuest(name, v, q));
+  const turn = (SORT_DOWN.includes(v.sort) ? -1 : 1) * (v.rev ? -1 : 1);
+  list.sort((a, b) => {
+    const x = sortValue(name, v.sort, a), y = sortValue(name, v.sort, b);
+    if (x === null || y === null) {
+      if (x !== y) return x === null ? 1 : -1;
+    } else {
+      const c = typeof x === "string" ? x.localeCompare(y, LANG, { sensitivity: "base" }) : x - y;
+      if (c) return c * turn;
+    }
+    return b.weight - a.weight || a.id - b.id;   // equal: important first, then older first
+  });
+  return { list, hidden: all.length - list.length };
+}
+
+function listHead(name, title) {
+  const v = listView(name);
+  return `<div class="list-head"><h2>${title}</h2>
+    <span class="list-tools">
+      <button type="button" class="tool-btn" data-action="list-sort" data-list="${name}" title="${t("list.sort")}" aria-label="${t("list.sort")}">${icon("sort")}</button>
+      <button type="button" class="tool-btn ${filterChanged(name, v) ? "active" : ""}" data-action="list-filter" data-list="${name}" title="${t("list.filter")}" aria-label="${t("list.filter")}">${icon("filter")}</button>
+    </span></div>`;
+}
+
+const hiddenLine = (name, n) => n
+  ? `<button type="button" class="hidden-line" data-action="list-filter" data-list="${name}">${t("list.hidden", { n })}</button>` : "";
+
+// The small menu below ⇅ or ⏷. It stays open while choosing; a tap outside or Esc closes it.
+let listMenu = null;   // { name, kind: "sort" | "filter" }
+function openListMenu(button, kind) {
+  listMenu = { name: button.dataset.list, kind };
+  drawListMenu();
+  const box = $("#list-menu");
+  box.showModal();
+  const r = button.getBoundingClientRect();
+  const width = box.offsetWidth;
+  box.style.left = Math.max(8, Math.min(innerWidth - width - 8, r.right - width)) + "px";
+  box.style.top = Math.min(r.bottom + 6, innerHeight - box.offsetHeight - 8) + "px";
+}
+
+function drawListMenu() {
+  const { name, kind } = listMenu;
+  const v = listView(name);
+  const body = kind === "sort"
+    ? `<h3>${t("list.sort")}</h3>
+      ${LIST_SORTS[name].map((s) => `<button type="button" class="menu-item ${s === v.sort ? "active" : ""}" data-action="list-sort-pick" data-sort="${s}">
+        <span>${t("sort." + s)}</span>${s === v.sort ? `<small>${t(`sort.${s}_${v.rev ? 1 : 0}`)} ${icon(v.rev ? "up" : "down")}</small>` : ""}</button>`).join("")}
+      <p class="muted">${t("list.sort_hint")}</p>`
+    : `<h3>${t("list.filter")}</h3>
+      <div class="choice small">${[1, 2, 3].map((w) => `<label><input type="checkbox" data-list-star="${w}" ${v.stars.includes(w) ? "checked" : ""}><span>${icon("star").repeat(w)}</span></label>`).join("")}</div>
+      ${name === "daily" ? `<label class="check-line"><input type="checkbox" data-list-today ${v.today ? "checked" : ""}> ${t("list.today")}</label>` : ""}
+      ${LIST_ONLY[name].map((o) => `<label class="check-line"><input type="checkbox" data-list-only="${o}" ${v.only.includes(o) ? "checked" : ""}> ${t("list.only_" + o)}</label>`).join("")}
+      <button type="button" class="btn small grey" data-action="list-reset" ${filterChanged(name, v) ? "" : "disabled"}>${t("list.reset")}</button>`;
+  $("#list-menu-body").innerHTML = body;
+}
+
+// Saves one list's view (the server keeps the others) and redraws the list and the open menu.
+function setListView(name, view) {
+  prefs.lists = { ...listViews(), [name]: view };
+  cachePrefs();
+  drawQuests();
+  if (listMenu) drawListMenu();
+  api("/api/settings", { prefs: { lists: { [name]: view } } }).catch((err) => toast(err.message, "error"));
+}
+const listViews = () => Object.fromEntries(Object.keys(LIST_SORTS).map((n) => [n, listView(n)]));
+
+$("#list-menu").addEventListener("click", (e) => { if (e.target === e.currentTarget) e.currentTarget.close(); });   // tap beside it
+$("#list-menu").addEventListener("close", () => (listMenu = null));
+$("#list-menu").addEventListener("change", (e) => {
+  const { name } = listMenu, v = listView(name), d = e.target.dataset;
+  if (d.listStar) {
+    const w = Number(d.listStar);
+    setListView(name, { ...v, stars: e.target.checked ? [...v.stars, w].sort() : v.stars.filter((x) => x !== w) });
+  } else if ("listToday" in d) setListView(name, { ...v, today: e.target.checked });
+  else if (d.listOnly) {
+    setListView(name, { ...v, only: e.target.checked ? [...v.only, d.listOnly] : v.only.filter((x) => x !== d.listOnly) });
+  }
+});
+
+// The tilted "DONE" stamp of the Siegel scheme. Always in the page, the CSS shows it only there.
+const stamp = (q) => q.done ? `<span class="stamp">${t("quest.stamp")}</span>` : "";
+
+function questRow(q) {
+  const classes = ["quest", q.done && "done", !q.due_today && "not-today", q.overdue && "overdue", q.due_is_today && "due-today"].filter(Boolean).join(" ");
+  // The info as separate pieces: each one stays together, a line only breaks between them (CSS .meta > span).
+  const parts = [];
+  if (q.kind === "daily") {
+    if (q.starts_later) parts.push(t("quest.from", { date: fmtDate(q.start_day) }));
+    parts.push(rhythmText(q.rhythm_parts));
+    if (q.remind_time) parts.push(t("quest.remind_at", { time: fmtHour(Number(q.remind_time.slice(0, 2)), q.remind_time.slice(3)) }));
+  } else if (!q.project_id) {   // a project's task has no date of its own, the project's deadline counts
+    parts.push(q.due ? dueText(q, q.due) : t("quest.no_date"));
+  }
+  if (q.source === "ha") parts.push("HA");
+  if (q.habit_id) parts.push(t("quest.plan_of"));   // a habit's plan: checking it taps the habit
+  if (isWork(q)) parts.push(t("work.of"));   // ticks itself with the project's tasks
+  if (q.kind === "daily" && q.streak > 0) parts.push(t("quest.streak", { days: q.streak }));
+  if (q.pending) parts.push(t("quest.pending", { changes: pendingText(q.pending) }));
+  const meta = stars(q.weight) + " " + parts.map((p) => `<span>${esc(p)}</span>`).join(" · ");
+  const locked = !q.due_today || (q.kind === "daily" && S.closed);
+  // A "keep working on" daily ticks itself with the project's tasks: its box leads to the project instead.
+  const box = isWork(q)
+    ? `<button class="check linked" data-action="open-project" data-id="${q.project_id}" title="${t("work.open")}">${q.done ? icon("tick") : ""}</button>`
+    : `<button class="check" data-action="check" data-id="${q.id}" ${locked ? "disabled" : ""}>${q.done ? icon("tick") : ""}</button>`;
+  // Title on its own line across the full width, so long titles don't get squeezed by the buttons.
+  // A click anywhere on the card opens the edit form; check box and clipboard have their own
+  // data-action and win, because the click handler looks for the closest one (see below).
+  return `<div class="${classes} stacked" data-action="edit" data-id="${q.id}" title="${t("quest.edit")}">
+    <div class="title">${esc(questTitle(q))}</div>${stamp(q)}
+    <div class="quest-line">
+      ${box}
+      <div class="meta">${meta}</div>
+      ${noteButton(q)}
+      ${q.checklist.length ? checklistButton(q) : ""}
+    </div>
+  </div>`;
+}
+
+// A habit looks like a quest card, but instead of a check box it has a tap button (+ or −)
+// that can be pressed several times a day, and a small ↶ to take one tap back.
+// Good habits turn green once tapped, bad ones red. No line through the title: you may tap again.
+// A bad habit with a weekly limit turns red only above it: free taps attack nobody.
+function habitRow(q) {
+  const free = q.bad && q.week_goal && q.week_days <= q.week_goal;
+  const classes = ["quest", "stacked", q.taps && !free && (q.bad ? "slipped" : "tapped")].filter(Boolean).join(" ");
+  const parts = [t(q.bad ? "habit.bad" : "habit.good")];
+  if (q.taps) parts.push(t("quest.taps", { n: q.taps }));
+  if (q.has_plan) parts.push(t("habit.has_plan"));
+  // A good habit's weekly goal counts days, a bad habit's limit counts taps (week_days is that number then)
+  if (q.week_goal) parts.push(t(q.bad ? "habit.limit" : "habit.week", { n: q.week_days, goal: q.week_goal }));
+  // With a weekly goal or limit the streak counts weeks in a row, not days
+  if (q.streak > 0) parts.push(q.week_goal ? t("quest.streak_weeks", { weeks: q.streak })
+                                           : t(q.bad ? "quest.clean" : "quest.streak", { days: q.streak }));
+  const p = q.pending || {};
+  if ("weight" in p) parts.push(t("quest.pending", { changes: pendingText(p) }));
+  // A new weekly goal waits until the next week starts (week_from), so it gets its own date
+  const [on, off] = q.bad ? ["habit.limit_from", "habit.limit_off_from"] : ["habit.goal_from", "habit.goal_off_from"];
+  if ("week_goal" in p) parts.push(t(p.week_goal ? on : off, { date: fmtDate(p.week_from), goal: p.week_goal }));
+  const meta = stars(q.weight) + " " + parts.map((p) => `<span>${esc(p)}</span>`).join(" · ");
+  const locked = S.closed ? "disabled" : "";   // after "close day" today's taps are fixed (like dailies)
+  return `<div class="${classes}" data-action="edit" data-id="${q.id}" title="${t("quest.edit")}">
+    <div class="title">${esc(q.title)}</div>
+    <div class="quest-line">
+      <button class="check" data-action="tap" data-id="${q.id}" title="${t("quest.tap")}" ${locked}>${q.bad ? "−" : "+"}</button>
+      <div class="meta">${meta}</div>
+      ${q.taps ? `<button class="check undo" data-action="untap" data-id="${q.id}" title="${t("quest.untap")}" ${locked}>${icon("undo")}</button>` : ""}
+      ${noteButton(q)}
+    </div>
+  </div>`;
+}
+
+// ------------------------------------------------------------------ Checklist
+const listDone = (q) => q.checklist.filter((i) => i.done).length;
+
+// Clipboard with "3/10" and a small bar below it; opens the checklist popup.
+function checklistButton(q) {
+  const done = listDone(q), total = q.checklist.length;
+  return `<button class="list-btn" data-action="checklist" data-id="${q.id}" title="${t("quest.checklist")}">
+    ${sprite("clipboard", 2)}<small>${done}/${total}</small>
+    <span class="mini-bar"><i style="width:${(done / total) * 100}%"></i></span></button>`;
+}
+
+// ------------------------------------------------------------------ Note (Markdown: markdown.js)
+// 📝 next to the clipboard, built the same way. Just for fun its bar shows how much of the
+// allowed length the note uses (the limit is the form's maxlength, the server checks it too).
+function noteButton(q) {
+  if (!q.note) return "";
+  const used = Math.min(1, q.note.length / questForm.note.maxLength);
+  return `<button class="list-btn note-btn" data-action="note" data-id="${q.id}" title="${t("quest.note")}">
+    <span class="note-icon">${icon("note")}</span><small>${q.note.length}</small>
+    <span class="mini-bar"><i style="width:${used * 100}%"></i></span></button>`;
+}
+
+function openNote(q) {
+  $("#note-title").textContent = questTitle(q);
+  $("#note-text").innerHTML = markdown(q.note);   // safe: markdown() escapes every piece
+  showSheet($("#note-dialog"));
+}
+
+// ------------------------------------------------------------------ Search
+// Only in the browser: S.quests already holds every active quest with its note (dailies not due
+// today, habits, projects with their tasks, to-dos done today). What is only in the archive is not found.
+// Lower case on both sides, so "äpfel" finds "Äpfel" too.
+function openSearch() {
+  $("#search-input").value = "";
+  drawSearch();
+  $("#search-dialog").showModal();
+  $("#search-input").focus();
+}
+
+function drawSearch() {
+  const words = $("#search-input").value.trim().toLocaleLowerCase();
+  if (!words) { $("#search-results").innerHTML = ""; return; }
+  const hits = (S.quests.filter((q) =>
+    questTitle(q).toLocaleLowerCase().includes(words) || (q.note || "").toLocaleLowerCase().includes(words)));
+  $("#search-results").innerHTML = hits.map((q) => searchRow(q, words)).join("")
+    || `<p class="muted">${t("search.nothing")}</p>`;
+}
+
+// One hit: title, then its kind (and project), then a bit of the note around the found words.
+function searchRow(q, words) {
+  const where = [t("kind." + q.kind)];
+  const project = q.project_id && byId(S.quests, q.project_id);
+  if (project && !isWork(q)) where.push(mark("finish") + " " + project.title);   // a "keep working on" daily names it already
+  if (q.done) where.push(mark("tick"));
+  const at = (q.note || "").toLocaleLowerCase().indexOf(words);
+  const bit = at < 0 ? "" : (at > 20 ? "…" : "") + q.note.slice(Math.max(0, at - 20), at + words.length + 30) + "…";
+  return `<button type="button" class="shop-row archive-row" data-action="search-go" data-id="${q.id}">
+      <span class="title">${esc(questTitle(q))}<br><small class="muted">${esc(where.join(" · "))}${bit ? `<br>${icon("note")} ${esc(bit)}` : ""}</small></span>
+    </button>`;
+}
+
+// Leads to a hit: a project or a project's task opens the project's view, anything else is shown in
+// the list. A folded "done" list is opened, and the quest blinks so the eye finds it.
+async function goToQuest(id) {
+  if (!(await leaveDrafts("quests"))) return;   // the search stays open
+  const q = byId(S.quests, id);
+  $("#search-dialog").close();
+  openTab("quests");
+  projectOpen = q.kind === "project" ? q.id : q.kind === "todo" ? q.project_id : null;
+  revealId = q.id;   // found by the search: shown this once even if the list's filter hides it
+  drawQuests();
+  revealId = null;
+  const el = document.querySelector(`#page-quests .quest[data-id="${q.id}"]`);
+  if (!el) return;
+  const fold = el.closest("details");
+  if (fold) fold.open = true;
+  el.scrollIntoView({ block: "center" });
+  el.classList.add("found");
+  // Take the class off once it has blinked: a hidden page restarts its animations when it is shown again.
+  el.addEventListener("animationend", () => el.classList.remove("found"), { once: true });
+}
+$("#search-input").addEventListener("input", drawSearch);
+
+// ------------------------------------------------------------------ Week preview
+// The server says which quest is due on which day (it knows the rhythms, pauses and changes from
+// tomorrow on); the titles come from S.quests, which holds every active quest already.
+async function openWeek() {
+  const week = await api("/api/week");
+  $("#week-body").innerHTML = week.days.map(weekDay).join("");
+  $("#week-dialog").showModal();
+}
+
+// One day: deadlines, checks and weekly goals written out, the dailies only counted (unfold for titles).
+function weekDay(d) {
+  const title = (id) => { const q = byId(S.quests, id); return q ? esc(questTitle(q)) : "?"; };
+  const lines = [
+    ...d.checks.map((c) => `${icon("finish")} ${title(c.id)} · ${t(c.k === c.n ? "week.deadline" : "week.milestone", c)}`),
+    ...d.todos.map((id) => `${icon("calendar")} ${title(id)} · ${t("week.todo")}`),
+    ...d.week_goals.map((g) => `${icon("target")} ${title(g.id)} · ${t("week.goal", g)}`),
+  ];
+  const dailies = d.dailies.length ? `<details><summary>${t("week.dailies", { n: d.dailies.length })}</summary>
+      <ul>${d.dailies.map((id) => `<li>${title(id)}</li>`).join("")}</ul></details>` : "";
+  const empty = !lines.length && !dailies ? `<p class="muted">${esc(t(d.pause ? "week.pause" : "week.nothing"))}</p>` : "";
+  const weekday = weekdayName(new Date(d.day + "T12:00:00").getDay() || 7);
+  return `<section class="week-day"><h3>${weekday} ${fmtDate(d.day)}</h3>
+      ${lines.map((l) => `<p>${l}</p>`).join("")}${dailies}${empty}</section>`;
+}
+
+// deno-lint-ignore prefer-const -- changed in another file (lint sees one file at a time)
+let checklistId = null;   // quest whose checklist popup is open
+
+// Draws the popup from the latest state S, so it is up to date after every tick.
+function drawChecklist() {
+  const q = byId(S.quests, checklistId);
+  if (!q || !q.checklist.length) { $("#checklist-dialog").close(); return; }
+  const done = listDone(q), total = q.checklist.length;
+  // Same locks as the quest's own check box (see questRow)
+  const locked = !q.due_today || (q.kind === "daily" && S.closed);
+  $("#checklist-title").textContent = q.title;
+  $("#checklist-progress").innerHTML = bar(done, total, "", `${done}/${total}`);
+  $("#checklist-items").innerHTML = q.checklist.map((i) => `<div class="quest ${i.done ? "done" : ""}">
+    <button type="button" class="check" data-action="item-check" data-id="${i.id}" ${locked ? "disabled" : ""}>${i.done ? icon("tick") : ""}</button>
+    <div class="title">${esc(i.text)}</div></div>`).join("");
+}
+
+
+// What changes tomorrow (see edit_quest in game/quests.py), e.g. "★★★ · Mon–Fri".
+function pendingText(p) {
+  const parts = [];
+  if ("weight" in p) parts.push(mark("star").repeat(p.weight));   // a marker in text: esc() makes it a picture
+  if ("rhythm" in p) {
+    // A moved interval reads like the old one ("every 3 days"): its first date tells them apart
+    const every = p.rhythm_parts?.every;
+    parts.push(every ? t("rhythm.every_from", { n: every, date: fmtDate(p.rhythm_parts.anchor) }) : rhythmText(p.rhythm_parts));
+  }
+  if ("due" in p) parts.push(p.due ? t("quest.due", { date: fmtDate(p.due) }) : t("quest.no_date"));
+  return parts.join(" · ");
+}

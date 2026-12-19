@@ -1,35 +1,50 @@
-"""Tests for the translations in app/static/i18n.js. Run with:  python3 -m unittest discover tests
+"""Tests for the translations: app/static/i18n-<code>.js, one file per language. Run with:
+python3 -m unittest discover tests
 
 A missing key would silently fall back to English, so nobody would notice.
-These tests read the JavaScript file as plain text and compare every language with English.
+These tests read the JavaScript files as plain text and compare every language with English.
 """
 import re
+import sys
 import unittest
 from pathlib import Path
 
-I18N = Path(__file__).resolve().parent.parent / "app" / "static" / "i18n.js"
+APP = Path(__file__).resolve().parent.parent / "app"
+STATIC = APP / "static"
+sys.path.insert(0, str(APP))
+
+import accounts  # noqa: E402
 
 KEY = re.compile(r'^\s*"([\w.]+)":', re.M)        # a line like   "tab.quests": "Quests",
 BLANK = re.compile(r"\{(\w+)\}")                    # a blank like  {level}
 
 
 def read_languages():
-    """Returns {language: {key: set of blanks}} for every block in STRINGS."""
-    text = I18N.read_text(encoding="utf-8")
-    # Drop comment lines first: they mention blanks like {value} that are not part of any text.
-    text = "\n".join(line for line in text.splitlines() if not line.strip().startswith("//"))
+    """Returns {language: {key: set of blanks}}, one entry per file i18n-<code>.js."""
     languages = {}
-    # A language block starts with "  en: {" and ends with "  },".
-    for match in re.finditer(r"^  (\w+): \{$(.*?)^  \},$", text, re.M | re.S):
-        body = match.group(2)
+    for path in sorted(STATIC.glob("i18n-*.js")):
+        code = path.stem.removeprefix("i18n-")
+        text = path.read_text(encoding="utf-8")
+        # Drop comment lines first: they mention blanks like {value} that are not part of any text.
+        text = "\n".join(line for line in text.splitlines() if not line.strip().startswith("//"))
+        # The texts stand between "STRINGS.de = {" and the "};" at the start of a line.
+        match = re.search(rf"^STRINGS\.{code} = \{{$(.*?)^\}};$", text, re.M | re.S)
+        assert match, f"{path.name}: no block STRINGS.{code} = {{ … }};"
+        body = match.group(1)
         keys = list(KEY.finditer(body))
         entries = {}
         for i, key in enumerate(keys):
             # The text of a key runs until the next key (some texts span several lines).
             end = keys[i + 1].start() if i + 1 < len(keys) else len(body)
             entries[key.group(1)] = set(BLANK.findall(body[key.end():end]))
-        languages[match.group(1)] = entries
+        languages[code] = entries
     return languages
+
+
+def js_languages():
+    """The codes in LANGUAGES of i18n.js, e.g. const LANGUAGES = { de: "Deutsch", en: "English" };"""
+    line = re.search(r"^const LANGUAGES = \{(.*)\};", (STATIC / "i18n.js").read_text(encoding="utf-8"), re.M)
+    return set(re.findall(r"(\w+):", line.group(1)))
 
 
 class TranslationTest(unittest.TestCase):
@@ -39,6 +54,18 @@ class TranslationTest(unittest.TestCase):
 
     def test_german_exists(self):
         self.assertIn("de", self.languages)
+
+    def test_every_language_everywhere(self):
+        # A language file alone is not enough: i18n.js, the server and the page must know it too.
+        self.assertEqual(js_languages(), set(self.languages), "LANGUAGES in i18n.js")
+        self.assertEqual(set(accounts.LANGUAGES), set(self.languages), "LANGUAGES in accounts.py")
+        html = (STATIC / "index.html").read_text(encoding="utf-8")
+        sw = (STATIC / "sw.js").read_text(encoding="utf-8")
+        for code in self.languages:
+            self.assertIn(f'<script src="/i18n-{code}.js"></script>', html)
+            self.assertIn(f'"/i18n-{code}.js"', sw)
+        # The language files fill STRINGS, so they come after i18n.js
+        self.assertLess(html.index('src="/i18n.js"'), min(html.index(f'src="/i18n-{c}.js"') for c in self.languages))
 
     def test_every_language_has_every_key(self):
         for lang, entries in self.languages.items():

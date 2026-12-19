@@ -1,7 +1,7 @@
 // Loaded in <head>, before the page is drawn: sets colors and text size from this browser's copy
 // of the settings (localStorage "kw-prefs"), so the page never flashes in the dark default first.
 // It has to be its own file: the Content-Security-Policy forbids scripts written inside the HTML.
-// app.js calls applyLook() again once the account has sent its settings.
+// core.js calls applyLook() again once the account has sent its settings.
 const FONT_SIZES = ["small", "normal", "large"];
 const THEMES = ["glut", "dark", "light", "contrast", "forest", "ocean", "rubin", "verlies", "arcade", "handheld", "siegel", "kohle", "auto"];   // glut = default, lava is gone
 const deviceLight = matchMedia("(prefers-color-scheme: light)");   // the device's own light/dark setting
@@ -23,7 +23,7 @@ function applyLook(p) {
   document.querySelector('meta[name="theme-color"]').content = getComputedStyle(root).getPropertyValue("--night").trim();
 }
 
-// The player's own CSS (⚙ Display). A <style> after style.css, so its rules win over ours.
+// The player's own CSS (⚙ Display). A <style> after style.css and themes.css, so its rules win over ours.
 // textContent takes the text as plain text: even "</style><script>" stays harmless CSS.
 // Emergency exit: CSS like body{display:none} hides the settings too, so opening the app
 // with #nocss at the end of the address skips it.

@@ -118,11 +118,13 @@ the sidebar appears on the left.
 | `.stamp` | the "Done" stamp on quests in the Seal scheme, hidden in the others |
 | `.seals`, `.slot.chosen`, `.seal-mini` | badges: the wax seals on the hero page (the tapped one is `.chosen`) and the small seal in the chronicle |
 | `.tab-icon` | the pixel pictures of the tabs and the sidebar |
+| `.px.icon`, `.px.glyph` | small pixel symbols in texts and buttons (fire, coin, tick …); a `.glyph` is a shape painted in the text color (`background: currentColor`), so `color` recolors it |
+| `.settings-menu`, `.settings-menu button.on` | wide screens only (from 720 px): the menu of the settings groups on the left, the chosen group marked |
 | `.px.dim` | a dimmed picture (defeated raid boss, broken armor) |
 | `.hero-stage` | the big hero picture on the hero page |
 | `.px` | pixel images (keep `image-rendering: pixelated`) |
 | `.muted` | secondary text |
-| `.toast` | short messages at the bottom; `.toast.error` |
+| `.toast` | short messages at the bottom; `.toast.error`, `.toast.with-picture` (a new badge with its seal) |
 | `input`, `select`, `textarea` | form fields |
 
 ## Examples

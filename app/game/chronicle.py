@@ -1,0 +1,165 @@
+"""Archive (shown in the chronicle): what left the quest list, read only,
+plus copying and erasing an archived quest.
+"""
+import itertools
+import json
+from datetime import date
+
+import rhythm
+
+from .knobs import ARCHIVE_SEARCH_MAX, ARCHIVE_SIZE, ID_MAX
+from .core import clean_int, clean_text, day_plus, GameError, today_of
+from .projects import active_days, crit_factor, days_until, finished_tasks
+from .quests import checklist_rows
+
+
+# ---------------------------------------------------------------------------
+# Archive (shown in the chronicle): what left the quest list, read only.
+# A finished to-do or project leaves the list the day after; from then on it is final
+# (nothing can be taken back), so the archive only shows what was done before today.
+# ---------------------------------------------------------------------------
+def project_bonuses(db, uid):
+    """Project id → its finishing bonus. Read from the chronicle: it depended on that day's
+    difficulty, so it can't be worked out again later."""
+    bonus = {}
+    for r in db.execute("SELECT params FROM events WHERE user_id = ? AND key = 'event.project_done' ORDER BY id", (uid,)):
+        params = json.loads(r["params"])
+        bonus[params.get("id")] = params
+    return bonus
+
+
+def project_summary(db, p, bonus):
+    """One finished project for the archive. xp/gold None = no chronicle entry (very old game)."""
+    tasks = finished_tasks(db, p)
+    paid = bonus.get(p["id"], {})
+    return {"id": p["id"], "kind": "project", "title": p["title"], "weight": p["weight"],
+            "created_day": p["created_day"], "done_day": p["done_day"], "due": p["due"], "note": bool(p["note"]),
+            "xp": paid.get("xp"), "gold": paid.get("gold"), "crit": crit_factor(db, p),
+            "late": p["late"], "active_days": active_days(tasks), "tasks": len(tasks)}
+
+
+def todo_summary(q):
+    """One done to-do for the archive. early = days done before its due date (negative = late)."""
+    return {"id": q["id"], "kind": "todo", "title": q["title"], "weight": q["weight"],
+            "created_day": q["created_day"], "done_day": q["done_day"], "due": q["due"],
+            "early": days_until(q["done_day"], q["due"]) if q["due"] else None}
+
+
+def deleted_summary(db, q):
+    """One deleted daily or habit for the archive. count = days a daily was done, or a habit's taps in all."""
+    if q["kind"] == "daily":
+        count = db.execute("SELECT count(*) FROM completions WHERE quest_id = ?", (q["id"],)).fetchone()[0]
+    else:
+        count = db.execute("SELECT COALESCE(SUM(taps), 0) FROM habit_taps WHERE quest_id = ?", (q["id"],)).fetchone()[0]
+    return {"id": q["id"], "kind": q["kind"], "title": q["title"], "weight": q["weight"],
+            "created_day": q["created_day"], "deleted_day": day_plus(q["deleted_from"], -1),
+            "rhythm_parts": rhythm.describe(q["rhythm"]) if q["kind"] == "daily" else None,
+            "bad": bool(q["bad"]), "weeks": bool(q["week_goal"]), "best_streak": q["best_streak"], "count": count}
+
+
+# What the archive holds, by filter. Each kind only once:
+# - finished projects (deleted ones too: they were finished, the total in the statistics counts them),
+# - done to-dos outside projects (not deleted ones: deleting means "throw away", and moving a to-do
+#   deletes the original, which would then show up twice; a project's tasks are in its own view),
+# - deleted dailies and habits, without a habit's plan and a project's "keep working on" daily
+#   (they went along with their habit or project, they are no quests of their own).
+ARCHIVE_FILTERS = {
+    "project": "kind = 'project' AND done_day IS NOT NULL",
+    "todo": "kind = 'todo' AND project_id IS NULL AND deleted_from IS NULL AND done_day IS NOT NULL",
+    "deleted": "kind IN ('daily', 'habit') AND habit_id IS NULL AND project_id IS NULL AND deleted_from IS NOT NULL",
+}
+ARCHIVE_FILTERS["all"] = " OR ".join(f"({where})" for where in ARCHIVE_FILTERS.values())
+
+
+def archive_query(show):
+    """The archive's rows as SQL (parameters :uid and :today), each with its "gone" day (see archive).
+    One place for the list, copying and erasing, so they always agree on what is in the archive.
+    Erased quests (purge_quest) are never in it again."""
+    return ("SELECT * FROM (SELECT *, CASE WHEN kind IN ('daily', 'habit') THEN deleted_from"
+            " ELSE date(done_day, '+1 day') END AS gone FROM quests WHERE user_id = :uid AND purged IS NULL AND ("
+            + ARCHIVE_FILTERS[show] + ")) WHERE gone <= :today")
+
+
+def archive(db, uid, now, show="all", before=None, words=None):
+    """One page of the archive, newest first: at most ARCHIVE_SIZE entries, mixed kinds.
+    show = one of ARCHIVE_FILTERS. words: only entries with these words in the title or note.
+    before = "day,id" from the last page's "next": the page goes on after that entry.
+    A bookmark instead of a count ("skip 15"): if something lands in the archive meanwhile,
+    counting would show an entry twice, the bookmark doesn't.
+
+    "gone" is the first day an entry was no longer in the quest list: the day after it was done,
+    or its deleted_from. Something done or deleted today still counts today (it can be taken back),
+    so it lands in the archive tomorrow. A project's note and tasks come with archived_project,
+    so a page stays a small answer."""
+    if show not in ARCHIVE_FILTERS:
+        raise GameError("error.invalid_input")
+    # Upper and lower case alike, also for "Ä" (SQLite's LIKE only knows A–Z): compared here in Python.
+    words = clean_text(words, ARCHIVE_SEARCH_MAX, missing=None).casefold()
+    sql = archive_query(show)
+    params = {"uid": uid, "today": today_of(db, uid, now).isoformat()}
+    if before:
+        day, _, quest_id = str(before).partition(",")
+        try:
+            params["day"] = date.fromisoformat(day).isoformat()
+        except ValueError:
+            raise GameError("error.invalid_input") from None
+        params["id"] = clean_int(quest_id, 1, ID_MAX, "error.invalid_input")
+        sql += " AND (gone, id) < (:day, :id)"   # everything after the bookmark in the order below
+    sql += " ORDER BY gone DESC, id DESC"
+    rows = db.execute(sql + ("" if words else " LIMIT :limit"), params | {"limit": ARCHIVE_SIZE + 1})
+    if words:
+        rows = (r for r in rows if words in r["title"].casefold() or words in (r["note"] or "").casefold())
+    page = list(itertools.islice(rows, ARCHIVE_SIZE + 1))   # one more than shown: is there a next page?
+    bonus = project_bonuses(db, uid) if any(r["kind"] == "project" for r in page) else {}
+    entries = [project_summary(db, r, bonus) if r["kind"] == "project" else todo_summary(r) if r["kind"] == "todo"
+               else deleted_summary(db, r) for r in page[:ARCHIVE_SIZE]]
+    last = page[ARCHIVE_SIZE - 1] if len(page) > ARCHIVE_SIZE else None
+    return {"entries": entries, "next": f"{last['gone']},{last['id']}" if last else None}
+
+
+def archived_project(db, uid, now, project_id):
+    """One finished project of the archive with its note and its done tasks, read only.
+    Only what the archive lists (finished before today), anything else is "not found"."""
+    p = archive_entry(db, uid, now, project_id, "project", "error.project_not_found")
+    return project_summary(db, p, project_bonuses(db, uid)) | {
+        "note": p["note"] or "", "task_list": [todo_summary(t) for t in finished_tasks(db, p)]}
+
+
+def archive_entry(db, uid, now, quest_id, show="all", error="error.quest_not_found"):
+    """One quest the archive lists (with this filter), else GameError(error)."""
+    quest_id = clean_int(quest_id, 1, ID_MAX, error)
+    q = db.execute(archive_query(show) + " AND id = :id",
+                   {"uid": uid, "today": today_of(db, uid, now).isoformat(), "id": quest_id}).fetchone()
+    if not q:
+        raise GameError(error)
+    return q
+
+
+def archived_copy(db, uid, now, quest_id):
+    """A done to-do or deleted daily/habit of the archive, with what the app's edit form needs to make
+    a copy of it ("duplicate", startCopy in quest-form.js). The copy itself is a new quest (add_quest with all
+    its rules): new streak, no done days, so copying gains nothing. Not a project: it would need its
+    tasks and deadline copied too (like "duplicate" in the quest list)."""
+    q = archive_entry(db, uid, now, quest_id)
+    if q["kind"] == "project":
+        raise GameError("error.quest_not_found")
+    return {k: q[k] for k in ("id", "kind", "title", "weight", "rhythm", "due", "week_goal", "note")} | {
+        "bad": bool(q["bad"]), "checklist": [{"text": c["text"]} for c in checklist_rows(db, q["id"])]}
+
+
+def purge_quest(db, uid, now, quest_id):
+    """Erases an archived quest for good: its title, note and checklist. Only what the archive lists,
+    so only what is final (done or deleted before today): nothing in today's battle can change.
+    The row itself stays with its days, streaks and weight, so statistics, leaderboard, boss HP and
+    old battles count exactly as before: erasing can never make a game look better.
+    What belongs to it goes along (a project's tasks and "keep working on" daily, a habit's plan):
+    they carry the same text. The chronicle keeps its entries as they were written (a diary).
+    `purged` (the day) marks it: never in the archive again, never editable (own_quest)."""
+    q = archive_entry(db, uid, now, quest_id)
+    ids = [q["id"]] + [r[0] for r in db.execute(
+        "SELECT id FROM quests WHERE (habit_id = ? OR project_id = ?) AND user_id = ?", (q["id"], q["id"], uid))]
+    marks = ", ".join("?" * len(ids))   # one "?" per id: the ids are numbers from the database, never typed text
+    db.execute(f"UPDATE quests SET title = '', note = NULL, purged = ? WHERE id IN ({marks})",
+               [today_of(db, uid, now).isoformat(), *ids])
+    db.execute(f"DELETE FROM checklist WHERE quest_id IN ({marks})", ids)
+    db.commit()

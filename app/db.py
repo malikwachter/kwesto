@@ -58,7 +58,8 @@ CREATE TABLE IF NOT EXISTS player (
     best_level    INTEGER NOT NULL DEFAULT 1,
     settled_until TEXT NOT NULL,       -- last game day a battle was prepared for
     died_on       TEXT,                -- game day of the last death (for Home Assistant)
-    gold_row      INTEGER NOT NULL DEFAULT 0   -- gold middle hits in a row, across battles ("bullseye" badge)
+    gold_row      INTEGER NOT NULL DEFAULT 0,  -- gold middle hits in a row, across battles ("bullseye" badge)
+    badges_seen   INTEGER NOT NULL DEFAULT 0   -- how many achievements rows the player was shown (game.badge_news)
 );
 
 CREATE TABLE IF NOT EXISTS quests (
@@ -136,6 +137,7 @@ CREATE TABLE IF NOT EXISTS days (
 CREATE TABLE IF NOT EXISTS pauses (
     user_id INTEGER NOT NULL,
     day     TEXT NOT NULL,
+    spontaneous INTEGER NOT NULL DEFAULT 0,   -- 1 = set on the day itself, uses the quota (game/day.py)
     PRIMARY KEY (user_id, day)
 );
 
@@ -295,8 +297,9 @@ def upgrade(db):
         db.execute(f"INSERT INTO {table} (user_id, {copy}) SELECT 1, {copy} FROM old_{table}")
         db.execute(f"DROP TABLE old_{table}")
     # 2026-12: dev mode, then streaks per quest. All new columns are numbers starting at 0.
+    # 2026-12 (v0.9): spontaneous pause days. Older pauses were all planned ahead, so 0 is right for them.
     new_columns = {"accounts": ["test_account", "time_offset"], "quests": ["streak", "best_streak"],
-                   "completions": ["bonus_xp", "bonus_gold"]}
+                   "completions": ["bonus_xp", "bonus_gold"], "pauses": ["spontaneous"]}
     for table, names in new_columns.items():
         for column in names:
             if column not in columns(db, table):
@@ -395,6 +398,11 @@ def upgrade(db):
     # 2026-12: the secret "bullseye" badge counts gold hits over battles. 0 for old games: they start counting now.
     if "gold_row" not in columns(db, "player"):
         db.execute("ALTER TABLE player ADD COLUMN gold_row INTEGER NOT NULL DEFAULT 0")
+    # 2026-12: new badges as toast / notification. Badges from before count as shown: otherwise an
+    # old game would greet the player with a pile of "new" badges right after the update.
+    if "badges_seen" not in columns(db, "player"):
+        db.execute("ALTER TABLE player ADD COLUMN badges_seen INTEGER NOT NULL DEFAULT 0")
+        db.execute("UPDATE player SET badges_seen = (SELECT count(*) FROM achievements a WHERE a.user_id = player.user_id)")
     if not db.execute("SELECT 1 FROM discoveries LIMIT 1").fetchone():
         backfill_discoveries(db)
     # 2026-12: the archive goes back to the very first quest. An index lets SQLite jump to one
@@ -409,7 +417,7 @@ def take_over_session_keys(db):
     logged out by the update. The old cookies look exactly like the new ones ("id.key.expiry.signature"),
     so they simply find this session. Which device it is shows up with its next request (sessions.find).
     Runs once: afterwards the old keys are empty. Hash and lifetime as in sessions.py (key_hash,
-    LIFETIME_DAYS); not imported from there, because sessions.py needs game.py, which needs this file."""
+    LIFETIME_DAYS); not imported from there, because sessions.py needs the game package, which needs this file."""
     now = int(time.time())
     for row in db.execute("SELECT id, session_key FROM accounts WHERE session_key != ''").fetchall():
         db.execute("INSERT OR IGNORE INTO sessions (user_id, key_hash, created, expires) VALUES (?, ?, ?, ?)",

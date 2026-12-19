@@ -1,0 +1,521 @@
+"""The API: one function per address under /api/..., and ROUTES, the list of all of them with
+who may call them. server.py checks the login and calls these functions; they call the game.
+"""
+import logging
+import threading
+from datetime import datetime
+
+import accounts
+import backup
+import changes
+import courses
+import game
+import legal
+import qr
+import rhythm
+import sessions
+
+from config import HA_TOKEN, HA_USER, KEY
+
+log = logging.getLogger("kwesto")   # the same log as server.py
+
+# Which session the request that is running right now came with. Most API functions don't need it,
+# only those about logins ("this device"). Every request runs in its own thread; threading.local
+# gives each thread its own value, so two requests can never mix them up.
+# Also the server's address as the browser named it (only for the label in the authenticator app).
+this_request = threading.local()
+
+
+# ---------------------------------------------------------------------------
+# API: every function gets (db, now, data, groups) and returns a dictionary.
+# data = JSON from the request, groups = parts of the address (e.g. the quest id)
+# ---------------------------------------------------------------------------
+def name_of(db, uid):
+    """The account name for the log (the id, if the account is gone)."""
+    account = accounts.get(db, uid)
+    return account["name"] if account else uid
+
+
+def api_state(db, uid, now, data, g):
+    account = accounts.get(db, uid)
+    return game.state(db, uid, now) | {"account": accounts.view(account) | {"ha_linked": ha_linked(db, account)}}
+
+
+def ha_linked(db, account):
+    """Can Home Assistant play this game? With its own token, or as KW_HA_USER of the shared one.
+    Then the app shows quest ids (HA can check off by id). Here and not in accounts.view:
+    only the server knows KW_HA_TOKEN."""
+    if account["ha_token"]:
+        return True
+    shared = accounts.find(db, HA_USER) if HA_TOKEN else None
+    return bool(shared and shared["id"] == account["id"])
+
+
+def api_stats(db, uid, now, data, g):
+    """The statistics page. Its own address, so the year of data is only read when the page is opened."""
+    return game.stats(db, uid, now)
+
+
+def api_archive(db, uid, now, data, g):
+    """The archive in the chronicle. Its own address: it grows with every done to-do, so it is only
+    read when the page is opened, one page at a time, and without the projects' notes and tasks
+    (see api_archive_project). ?show=all|project|todo|deleted &q=search words &before=bookmark."""
+    return game.archive(db, uid, now, data.get("show", "all"), data.get("before"), data.get("q"))
+
+
+def api_week(db, uid, now, data, g):
+    """The week preview: only read when its popup opens, the state stays small."""
+    return game.week_preview(db, uid, now)
+
+
+def api_archive_project(db, uid, now, data, g):
+    return {"project": game.archived_project(db, uid, now, int(g[0]))}
+
+
+def api_archive_copy(db, uid, now, data, g):
+    """The values for "make a copy" of an archive entry. Creating the copy is the normal /api/quests."""
+    return {"quest": game.archived_copy(db, uid, now, int(g[0]))}
+
+
+def api_archive_purge(db, uid, now, data, g):
+    game.purge_quest(db, uid, now, int(g[0]))
+    return {}
+
+
+def api_changes(db, uid, now, data, g):
+    """All versions with their release notes: only read when the player taps the version."""
+    return {"version": changes.CURRENT, "changes": changes.VERSIONS}
+
+
+def api_news_seen(db, uid, now, data, g):
+    accounts.news_seen(db, uid)
+
+
+def api_battle(db, uid, now, data, g):
+    return {"battle": game.battle_view(db, uid, now)}
+
+
+def api_battle_turn(db, uid, now, data, g):
+    return game.player_battle_turn(db, uid, now, data.get("action"), data.get("quality", 0), data.get("item"))
+
+
+def api_badges_seen(db, uid, now, data, g):
+    """The page showed the new badges as toasts, or the app as a notification: no news any more."""
+    game.badges_seen(db, uid, data.get("steps"))
+
+
+def api_quest_new(db, uid, now, data, g, source="app"):
+    new_id = game.add_quest(db, uid, now, data.get("title"), data.get("kind", "todo"), data.get("weight", 2),
+                            data.get("rhythm") or "* * *", data.get("due"), source, data.get("start"),
+                            data.get("checklist"), bool(data.get("bad")), data.get("habit_id"),
+                            data.get("week_goal"), data.get("project_id"), data.get("milestones"), data.get("work_of"),
+                            data.get("note"), reminder_of(data))
+    return {"id": new_id}
+
+
+def reminder_of(data):
+    """The reminder settings the request sends (remind_time, remind_on, remind_before). Only the keys
+    it really has: on an edit, a key left out keeps its value (see game.edit_quest)."""
+    return {k: data[k] for k in game.REMIND_COLUMNS if k in data}
+
+
+def api_rhythm(db, uid, now, data, g):
+    """Preview for the form: is the expression valid, when are the next dates?"""
+    start = data.get("start") or game.today_of(db, uid, now).isoformat()
+    try:
+        dates = rhythm.upcoming(data.get("expression", ""), datetime.fromisoformat(start).date())
+    except rhythm.RhythmError as e:
+        return {"valid": False, "error": e.key, "params": e.params}
+    return {"valid": True, "parts": rhythm.describe(data["expression"]),
+            "upcoming": [d.isoformat() for d in dates]}
+
+
+def api_check(db, uid, now, data, g):
+    """Without data it toggles (the page). The app's notification sends {"done": true, "day": "…"}:
+    only ever checks off, and only on the notification's game day."""
+    done, day = data.get("done"), data.get("day")
+    if (done is not None and not isinstance(done, bool)) or (day is not None and not isinstance(day, str)):
+        raise game.GameError("error.invalid_input")
+    return {"messages": game.check_quest(db, uid, now, int(g[0]), done, day)}
+
+
+def api_tap(db, uid, now, data, g):
+    """Habits: +1 tap for today, or with {"undo": true} one tap back."""
+    return {"messages": game.tap_habit(db, uid, now, int(g[0]), bool(data.get("undo")))}
+
+
+def api_edit(db, uid, now, data, g):
+    if "project_id" in data:   # all or nothing: a move that would fail stops the edit too
+        game.check_move(db, uid, now, int(g[0]), data["project_id"])
+    game.edit_quest(db, uid, now, int(g[0]), data.get("title"), data.get("weight", 2),
+                    data.get("rhythm"), data.get("due"), data.get("checklist"), data.get("week_goal"),
+                    data.get("milestones"), data.get("note"), data.get("hourglass") is True, reminder_of(data))
+    if "project_id" in data:   # only to-dos and tasks send it: moving into, between or out of projects
+        new_id, messages = game.move_quest(db, uid, now, int(g[0]), data["project_id"])
+        return {"id": new_id, "messages": messages}
+
+
+def api_check_item(db, uid, now, data, g):
+    return {"messages": game.check_item(db, uid, now, int(g[0]))}
+
+
+def api_delete(db, uid, now, data, g):
+    return {"messages": game.delete_quest(db, uid, now, int(g[0]))}
+
+
+def api_close_day(db, uid, now, data, g):
+    game.close_day(db, uid, now)
+
+
+def api_item_use(db, uid, now, data, g):
+    return {"messages": [game.use_item(db, uid, now, int(g[0]))]}
+
+
+def api_item_equip(db, uid, now, data, g):
+    game.equip(db, uid, now, int(g[0]))
+
+
+def api_shop_buy(db, uid, now, data, g):
+    game.buy(db, uid, now, g[0])
+
+
+def api_reward_new(db, uid, now, data, g):
+    game.add_reward(db, uid, data.get("title"), data.get("price"))
+
+
+def api_reward_buy(db, uid, now, data, g):
+    game.buy_reward(db, uid, now, int(g[0]))
+
+
+def api_reward_delete(db, uid, now, data, g):
+    game.delete_reward(db, uid, int(g[0]))
+
+
+def api_pause(db, uid, now, data, g):
+    # A range ("from", "to") or one day ("day", as older apps send it).
+    first = str(data.get("from") or data.get("day") or "")
+    game.set_pauses(db, uid, now, first, str(data.get("to") or first), bool(data.get("on", True)))
+
+
+def api_pet_name(db, uid, now, data, g):
+    game.rename_pet(db, uid, data.get("name"), now)
+
+
+def api_settings(db, uid, now, data, g):
+    if "language" in data:
+        accounts.set_language(db, uid, data["language"])
+    if "prefs" in data:
+        accounts.set_prefs(db, uid, data["prefs"])
+    if "custom_css" in data:
+        accounts.set_custom_css(db, uid, data["custom_css"])
+    if "custom_css" in data or "prefs" in data:   # the "stylish" badge: right away, a setting has no game day
+        acc = accounts.get(db, uid)
+        game.check_style(db, uid, now, bool(acc["custom_css"]) and accounts.prefs_or_default(acc)["css"])
+    if "leaderboard" in data:
+        accounts.set_leaderboard(db, uid, data["leaderboard"])
+    if "battle_deadline" in data:
+        game.set_battle_deadline(db, uid, data["battle_deadline"])
+    if "difficulty" in data:
+        game.set_difficulty(db, uid, now, data["difficulty"])
+    if "week_start" in data:
+        game.set_week_start(db, uid, now, data["week_start"])
+    if "day_change" in data or "timezone" in data:   # waits for the next game day if it would move today's
+        if accounts.set_clock(db, uid, data.get("day_change"), data.get("timezone")):
+            return {"messages": [game.msg("msg.clock_planned")]}
+
+
+def api_ha_token_new(db, uid, now, data, g):
+    """A new Home Assistant token for the own account. The answer is the only time it is ever shown."""
+    return {"token": accounts.new_ha_token(db, uid, data.get("password"), data.get("code"))}
+
+
+def api_ha_token_delete(db, uid, now, data, g):
+    accounts.delete_ha_token(db, uid)
+
+
+def api_accounts(db, uid, now, data, g):
+    return {"accounts": accounts.overview(db, accounts.get(db, uid)["timezone"]), "signup": accounts.signup_open(db)}
+
+
+def api_signup_setting(db, uid, now, data, g):
+    accounts.set_signup(db, uid, data.get("admin_password"), data.get("open"))
+    log.info("open sign-up switched %s by %r", "on" if data.get("open") else "off", name_of(db, uid))
+
+
+# An admin's changes to accounts ask for the admin's own password ("admin_password"), like the
+# player's own risky actions do: with a stolen admin cookie alone nobody can make themselves an
+# admin account, reset the admin's password or delete accounts.
+def api_account_new(db, uid, now, data, g):
+    accounts.require_password(db, uid, data.get("admin_password"))
+    new_id = accounts.create(db, data.get("name"), data.get("password"), data.get("role", "user"))
+    game.settle(db, new_id, now)   # creates the hero right away
+    log.info("account created: %r (%s) by %r", name_of(db, new_id), accounts.get(db, new_id)["role"], name_of(db, uid))
+    return {"id": new_id}
+
+
+def api_account_role(db, uid, now, data, g):
+    accounts.require_password(db, uid, data.get("admin_password"))
+    accounts.set_role(db, int(g[0]), data.get("role"))
+    log.info("role changed: %r is now %s, by %r", name_of(db, int(g[0])), accounts.get(db, int(g[0]))["role"],
+             name_of(db, uid))
+
+
+def api_account_password(db, uid, now, data, g):
+    accounts.require_password(db, uid, data.get("admin_password"))
+    keep = this_request.session if int(g[0]) == uid else None   # the admin's own account: keep this device logged in
+    accounts.set_password(db, int(g[0]), data.get("password"), keep_session=keep)
+    log.info("password reset: %r by %r", name_of(db, int(g[0])), name_of(db, uid))
+
+
+def api_account_delete(db, uid, now, data, g):
+    accounts.require_password(db, uid, data.get("admin_password"))
+    name = name_of(db, int(g[0]))   # before deleting, afterwards it is gone
+    accounts.delete(db, int(g[0]))
+    log.warning("account deleted: %r by %r", name, name_of(db, uid))
+
+
+def api_delete_own_account(db, uid, now, data, g):
+    """Delete your own account, with the password. Only the id goes into the log, not the name:
+    the player wanted everything gone. An empty "_session" clears this device's cookie."""
+    accounts.delete_own(db, uid, data.get("password"))
+    log.warning("account deleted by its owner: id=%s", uid)
+    return {"_session": ""}
+
+
+def api_legal(db, uid, now, data, g):
+    """Imprint and privacy notice: readable without logging in (uid and now are None here)."""
+    return {"texts": legal.texts(db)}
+
+
+def api_legal_save(db, uid, now, data, g):
+    legal.save(db, data)
+    log.info("imprint/privacy changed by %r, now shown: %s", name_of(db, uid), legal.shown(db) or "none")
+
+
+def api_totp_setup(db, uid, now, data, g):
+    """Step 1 of the two-factor setup: a new secret, as text and as QR code for the authenticator app."""
+    result = accounts.totp_setup(db, uid, data.get("password"), this_request.host)
+    return result | {"qr": qr.encode(result["uri"])}
+
+
+def api_totp_enable(db, uid, now, data, g):
+    """Step 2: the first code from the app. Returns the recovery codes, shown only this once."""
+    codes = accounts.totp_enable(db, uid, data.get("code"))
+    log.info("two-factor login switched on: %r", name_of(db, uid))
+    return {"recovery": codes}
+
+
+def api_totp_recovery(db, uid, now, data, g):
+    codes = accounts.totp_new_recovery(db, uid, data.get("password"), data.get("code"))
+    log.info("new recovery codes: %r", name_of(db, uid))
+    return {"recovery": codes}
+
+
+def api_totp_disable(db, uid, now, data, g):
+    accounts.totp_disable(db, uid, data.get("password"), code=data.get("code"))
+    log.info("two-factor login switched off: %r", name_of(db, uid))
+
+
+def api_account_totp_off(db, uid, now, data, g):
+    """An admin switches off someone's two-factor login (phone and recovery codes lost)."""
+    accounts.require_password(db, uid, data.get("admin_password"))
+    target = accounts.get_or_fail(db, int(g[0]))
+    # A note in the player's own chronicle (in their game time), so they notice if they didn't ask
+    # for it. Written first: totp_disable() commits both together.
+    game.event(db, target["id"], accounts.now(target), "event.totp_off_by_admin", admin=name_of(db, uid))
+    accounts.totp_disable(db, target["id"], check=False)
+    log.warning("two-factor login switched off: %r by %r", name_of(db, int(g[0])), name_of(db, uid))
+
+
+def api_password(db, uid, now, data, g):
+    """Change your own password. All other devices are logged out, this one stays."""
+    accounts.change_own_password(db, uid, data.get("old"), data.get("new"), this_request.session)
+    log.info("password changed: %r", name_of(db, uid))
+
+
+def api_sessions(db, uid, now, data, g):
+    """The own logins for ⚙ Account. Only read when that page is opened."""
+    zone = accounts.get(db, uid)["timezone"]
+    return {"sessions": sessions.overview(db, uid, this_request.session, zone)}
+
+
+def api_session_name(db, uid, now, data, g):
+    sessions.rename(db, uid, int(g[0]), data.get("name"))
+
+
+def api_session_end(db, uid, now, data, g):
+    """Log out one device. No password: the worst a stolen cookie can do with it is log someone out.
+    If it is this device, its cookie is cleared as well (like the normal logout)."""
+    sid = int(g[0])
+    sessions.end(db, uid, sid)
+    log.info("device logged out: %r session %s", name_of(db, uid), sid)
+    if sid == this_request.session:
+        return {"_session": ""}
+
+
+def api_sessions_end_others(db, uid, now, data, g):
+    count = accounts.log_out_others(db, uid, data.get("password"), this_request.session)
+    log.info("all other devices logged out: %r (%d)", name_of(db, uid), count)
+    return {"count": count}
+
+
+def api_dev_enable(db, uid, now, data, g):
+    game.dev_enable(db, uid, now)
+    log.info("dev mode switched on: %r", name_of(db, uid))
+
+
+def api_dev_tool(db, uid, now, data, g):
+    log.info("dev tool %r used by %r", g[0], name_of(db, uid))
+    return {"messages": game.dev_tool(db, uid, now, g[0], data.get("item"), data.get("step"))}
+
+
+def api_export(db, uid, now, data, g):
+    """The own game as a file. "settings": true = with the settings (the "all" kind)."""
+    with_settings = data.get("settings") is True
+    day = game.today_of(db, uid, now).isoformat()
+    return {"text": backup.export(db, uid, now, KEY, with_settings),
+            "name": f"kwesto-{day}-{'all' if with_settings else 'game'}.json"}
+
+
+def api_import_check(db, uid, now, data, g):
+    """What a file holds, before importing it: date, signature, unknown things. Changes nothing."""
+    return backup.read(db, uid, now, KEY, data.get("text"))[1]
+
+
+def api_import(db, uid, now, data, g):
+    messages = backup.import_file(db, uid, now, KEY, data.get("text"), data.get("password"))
+    log.warning("game imported: %r", name_of(db, uid))
+    return {"messages": messages}
+
+
+def api_course_preview(db, uid, now, data, g):
+    """Fetches a course page and lists its lessons. Changes nothing (like /api/import/check).
+    The fetch may take seconds: it runs after the lock ("_after_lock"), so nobody else waits for it."""
+    name = name_of(db, uid)
+
+    def fetch_outside_lock():
+        found = courses.preview(data.get("url"))
+        for lesson in found["lessons"]:
+            lesson["weight"] = courses.weight_for(lesson["minutes"])
+        log.info("course preview by %r: %s lessons from %r (%s)", name, len(found["lessons"]),
+                 found["url"], found["method"])
+        return found
+    return {"_after_lock": fetch_outside_lock}
+
+
+def api_course_create(db, uid, now, data, g):
+    """Creates a project with one task per lesson, from the list the player kept in the preview.
+    Everything is checked first, so a bad lesson stops it before anything exists."""
+    lessons = data.get("lessons")
+    if not isinstance(lessons, list) or not 1 <= len(lessons) <= courses.LESSONS_MAX:
+        raise game.GameError("error.course_no_lessons")
+    tasks = []
+    for lesson in lessons:
+        if not isinstance(lesson, dict):
+            raise game.GameError("error.invalid_input")
+        url = lesson.get("url")
+        tasks.append((game.clean_title(lesson.get("title")), game.clean_weight(lesson.get("weight", 1)),
+                      url if isinstance(url, str) and url.startswith(("http://", "https://")) else None))
+    # The course page goes into the project's note, unless the player wrote one
+    note = data.get("note") or (data.get("url") if isinstance(data.get("url"), str) else None)
+    project_id = game.add_quest(db, uid, now, data.get("title"), "project", data.get("weight", 2),
+                                due=data.get("due"), milestones=data.get("milestones"), note=note)
+    for title, weight, url in tasks:
+        game.add_quest(db, uid, now, title, "todo", weight, project_id=project_id, note=url)
+    return {"id": project_id, "tasks": len(tasks)}
+
+
+def api_widget(db, uid, now, data, g):
+    """For the Android app: its reminders, with ?home=1 the list for its widget "right now",
+    with ?hero=1 the values for its widget "hero"."""
+    return game.reminders(db, uid, now, accounts.prefs_or_default(accounts.get(db, uid)),
+                          home=data.get("home") == "1", hero=data.get("hero") == "1")
+
+
+def api_ha_status(db, uid, now, data, g):
+    return game.ha_status(db, uid, now)
+
+
+def api_ha_quest(db, uid, now, data, g):
+    if data.get("project") is not None:   # HA knows titles, not ids: "project": "Move" makes a task in it
+        data = data | {"project_id": game.ha_project_id(db, uid, now, data["project"])}
+    return api_quest_new(db, uid, now, data, g, source="ha")
+
+
+def api_ha_complete(db, uid, now, data, g):
+    return {"messages": game.ha_complete(db, uid, now, data.get("id"), data.get("title"))}
+
+
+# (method, address as a regular expression, function, who may call it)
+#   "app"    any logged-in account
+#   "tester" logged-in accounts with the role tester or admin (dev mode)
+#   "admin"  logged-in accounts with the role admin
+#   "ha"     Home Assistant with a token (plays the game of the token's account, or KW_HA_USER)
+#   "public" anybody, without logging in. Only for texts the law wants readable for everybody.
+#            Only GET (reading), never a game: the function gets no account (see the check below).
+ROUTES = [
+    ("GET", r"/api/legal", api_legal, "public"),
+    ("POST", r"/api/legal", api_legal_save, "admin"),
+    ("POST", r"/api/settings", api_settings, "app"),
+    ("POST", r"/api/ha-token", api_ha_token_new, "app"),
+    ("POST", r"/api/ha-token/delete", api_ha_token_delete, "app"),
+    ("GET", r"/api/accounts", api_accounts, "admin"),
+    ("POST", r"/api/accounts", api_account_new, "admin"),
+    ("POST", r"/api/accounts/signup", api_signup_setting, "admin"),
+    ("POST", r"/api/accounts/(\d{1,18})/role", api_account_role, "admin"),
+    ("POST", r"/api/accounts/(\d{1,18})/password", api_account_password, "admin"),
+    ("POST", r"/api/accounts/(\d{1,18})/delete", api_account_delete, "admin"),
+    ("POST", r"/api/accounts/(\d{1,18})/totp/delete", api_account_totp_off, "admin"),
+    ("POST", r"/api/totp/setup", api_totp_setup, "app"),
+    ("POST", r"/api/totp/enable", api_totp_enable, "app"),
+    ("POST", r"/api/totp/recovery", api_totp_recovery, "app"),
+    ("POST", r"/api/totp/delete", api_totp_disable, "app"),
+    ("POST", r"/api/password", api_password, "app"),
+    ("POST", r"/api/account/delete", api_delete_own_account, "app"),
+    ("GET", r"/api/sessions", api_sessions, "app"),
+    ("POST", r"/api/sessions/(\d{1,18})/name", api_session_name, "app"),
+    ("POST", r"/api/sessions/(\d{1,18})/delete", api_session_end, "app"),
+    ("POST", r"/api/sessions/others/delete", api_sessions_end_others, "app"),
+    ("POST", r"/api/export", api_export, "app"),
+    ("POST", r"/api/import/check", api_import_check, "app"),
+    ("POST", r"/api/import", api_import, "app"),
+    ("POST", r"/api/course/preview", api_course_preview, "app"),
+    ("POST", r"/api/course/create", api_course_create, "app"),
+    ("POST", r"/api/dev/enable", api_dev_enable, "tester"),
+    ("POST", r"/api/dev/(\w+)", api_dev_tool, "tester"),
+    ("GET", r"/api/state", api_state, "app"),
+    ("GET", r"/api/stats", api_stats, "app"),
+    ("GET", r"/api/archive", api_archive, "app"),
+    ("GET", r"/api/archive/(\d{1,18})", api_archive_project, "app"),
+    ("GET", r"/api/archive/(\d{1,18})/copy", api_archive_copy, "app"),
+    ("POST", r"/api/archive/(\d{1,18})/purge", api_archive_purge, "app"),
+    ("GET", r"/api/week", api_week, "app"),
+    ("GET", r"/api/widget", api_widget, "app"),
+    ("GET", r"/api/changes", api_changes, "app"),
+    ("POST", r"/api/news/seen", api_news_seen, "app"),
+    ("GET", r"/api/battle", api_battle, "app"),
+    ("POST", r"/api/battle/turn", api_battle_turn, "app"),
+    ("POST", r"/api/badges/seen", api_badges_seen, "app"),
+    ("POST", r"/api/quests", api_quest_new, "app"),
+    ("POST", r"/api/rhythm", api_rhythm, "app"),
+    ("POST", r"/api/quests/(\d{1,18})/check", api_check, "app"),
+    ("POST", r"/api/quests/(\d{1,18})/tap", api_tap, "app"),
+    ("POST", r"/api/quests/(\d{1,18})/edit", api_edit, "app"),
+    ("POST", r"/api/quests/(\d{1,18})/delete", api_delete, "app"),
+    ("POST", r"/api/checklist/(\d{1,18})/check", api_check_item, "app"),
+    ("POST", r"/api/close-day", api_close_day, "app"),
+    ("POST", r"/api/items/(\d{1,18})/use", api_item_use, "app"),
+    ("POST", r"/api/items/(\d{1,18})/equip", api_item_equip, "app"),
+    ("POST", r"/api/shop/(\w+)/buy", api_shop_buy, "app"),
+    ("POST", r"/api/rewards", api_reward_new, "app"),
+    ("POST", r"/api/rewards/(\d{1,18})/buy", api_reward_buy, "app"),
+    ("POST", r"/api/rewards/(\d{1,18})/delete", api_reward_delete, "app"),
+    ("POST", r"/api/pauses", api_pause, "app"),
+    ("POST", r"/api/pet/name", api_pet_name, "app"),
+    ("GET", r"/api/ha/status", api_ha_status, "ha"),
+    ("POST", r"/api/ha/quest", api_ha_quest, "ha"),
+    ("POST", r"/api/ha/complete", api_ha_complete, "ha"),
+]
+# A safety net for later changes: a "public" address that could change something would be a hole.
+assert all(method == "GET" for method, _, _, who in ROUTES if who == "public"), "public routes may only read"
+

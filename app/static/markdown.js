@@ -3,7 +3,7 @@
 // # headings (1–3), **bold**, *italic*, ~~struck~~, `code`, ``` code blocks, [links](https://…),
 // bare https:// links, - lists, 1. lists, - [ ] tasks, > quotes, | tables | and --- lines.
 //
-// Safety: every piece of the note goes through esc() (app.js) before a tag is put around it,
+// Safety: every piece of the note goes through esc() (core.js) before a tag is put around it,
 // so a note can never bring its own HTML. Links only open http(s) addresses: a "javascript:"
 // link would run code when clicked.
 
@@ -70,7 +70,7 @@ function markdown(text) {
     else if (/^\s*(-{3,}|\*{3,})\s*$/.test(line)) { flush(); out.push("<hr>"); }
     else if ((m = line.match(/^>\s?(.*)/))) add("blockquote", mdInline(m[1]));
     else if ((m = line.match(/^\s*[-*+]\s+\[([ xX])\]\s+(.*)/))) {
-      add("ul", `<li class="task">${m[1] === " " ? "☐" : "☑"} ${mdInline(m[2])}</li>`);
+      add("ul", `<li class="task">${icon(m[1] === " " ? "checkbox" : "checkbox_done")} ${mdInline(m[2])}</li>`);
     }
     else if ((m = line.match(/^\s*[-*+]\s+(.*)/))) add("ul", `<li>${mdInline(m[1])}</li>`);
     else if ((m = line.match(/^\s*\d+[.)]\s+(.*)/))) add("ol", `<li>${mdInline(m[1])}</li>`);

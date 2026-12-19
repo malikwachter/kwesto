@@ -29,7 +29,7 @@ import totp
 # Tuning knobs
 # ---------------------------------------------------------------------------
 ROLES = ["user", "tester", "admin"]        # in order: every role may do what the ones before it may
-LANGUAGES = ["de", "en"]                  # must match the blocks in static/i18n.js
+LANGUAGES = ["de", "en"]                  # must match LANGUAGES in static/i18n.js (one file i18n-<code>.js each)
 NAME_PATTERN = r"[A-Za-z0-9_.-]{1,30}"    # only plain letters: "аdmin" with a Cyrillic а would look like "admin"
 PASSWORD_MIN = 8
 PASSWORD_MAX = 256                        # long passphrases are welcome, endless ones are not
@@ -39,7 +39,7 @@ LOCK_SECONDS = 300                        # ... then 5 minutes without any passw
 HA_TOKEN_BYTES = 32                       # random bytes in a Home Assistant token: far too many to guess
 HA_TOKEN_PREFIX = "kw_"                   # makes the token recognisable (in HA's config, in a leak scanner)
 # Display settings: name -> allowed values, the first one is the default. They change nothing in the game,
-# but live in the account so a phone and a desktop look the same. Must match PAGES in static/app.js.
+# but live in the account so a phone and a desktop look the same. Must match PAGES in static/core.js.
 PREFS = {
     "start": ("quests", "hero", "shop", "chronicle", "stats", "settings"),   # page shown after opening the app
     "font": ("normal", "small", "large"),
@@ -63,6 +63,7 @@ PREFS = {
     # "do not disturb", so they are not here.
     "remind_battle": (True, False),    # battle waiting, before its deadline
     "remind_result": (True, False),    # result of an auto battle
+    "remind_badge": (True, False),     # a new badge (game.badge_news), mostly from the day change
     "remind_evening": (True, False),   # quests still open in the evening (with the streak if it is at risk)
     "remind_hour": game.REMIND_EVENING_HOURS,   # … at this hour; deadlines count from it too
     "remind_daily": (True, False),     # a daily's own time (each daily has its own switch, off at first)
@@ -81,9 +82,9 @@ PREFS = {
 # sort: what a list can be ordered by (each has its natural direction, "rev" turns it round).
 # only: filters that keep just the quests with a checklist / a note / overdue ones.
 # today: dailies only, also show the ones not due today (hidden by default).
-# Must match LIST_SORTS and LIST_ONLY in static/app.js.
+# Must match LIST_SORTS and LIST_ONLY in static/core.js.
 LISTS = {
-    "daily": {"sorts": ("weight", "created", "title", "urgency", "streak", "progress"), "only": ("checklist", "note")},
+    "daily": {"sorts": ("weight", "created", "title", "urgency", "streak", "progress", "time"), "only": ("checklist", "note")},
     "todo": {"sorts": ("weight", "created", "title", "urgency", "progress"), "only": ("checklist", "note", "overdue")},
     "habit": {"sorts": ("weight", "created", "title", "streak"), "only": ("note",)},
     "project": {"sorts": ("weight", "created", "title", "urgency", "progress"), "only": ("note", "overdue")},

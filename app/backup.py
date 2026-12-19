@@ -284,6 +284,7 @@ def replace_game(db, uid, now, content, facts, account):
         write_tables(db, uid, content["tables"])
     except (sqlite3.Error, ValueError, TypeError, KeyError, AttributeError):
         raise game.GameError("error.import_bad_file") from None   # the server rolls everything back
+    game.badges_seen(db, uid)   # the file's badges are no news: one toast for each would be a flood
     data = content.get("account") if isinstance(content.get("account"), dict) else {}
     offset = data.get("time_offset", 0)
     # A test account (dev mode here, or the file says so) stays one. A file this server can't check
@@ -441,7 +442,7 @@ def apply_settings(db, uid, now, settings):
     """Every setting goes through its usual setter, with its usual checks and delays (difficulty and
     week start from tomorrow or next week, the clock when the game day allows). One that is refused
     (e.g. a time zone this server doesn't know) stays as it was and is named in a message."""
-    # name in the file: (its label in the app, "settings.<label>" in i18n.js; the setter)
+    # name in the file: (its label in the app, "settings.<label>" in i18n-<language>.js; the setter)
     setters = {
         "language": ("language", lambda v: accounts.set_language(db, uid, v)),
         "prefs": ("display", lambda v: accounts.set_prefs(db, uid, v)),
