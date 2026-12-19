@@ -12,7 +12,7 @@ Runs as an installable web app (PWA) on phone and desktop.
 - Weekly goals for good habits, weekly limits for bad ones; projects with milestones, shown as a raid boss
 - Projects: many to-dos with a deadline, a bonus and a critical hit at the end; made from an online course with one task per lesson
 - A week preview of what comes next and a search through all quests and notes
-- Every list sorted and filtered on its own: importance, age, urgency, streak, progress; stars, today, checklist, note, overdue
+- Every list sorted and filtered on its own: importance, age, urgency, streak, progress, time; stars, today, checklist, note, overdue
 - An evening battle: every missed quest is a hit from the boss, items and a pet help you
 - Statistics, logbooks and a leaderboard for several accounts; a chronicle with an archive of everything done
 - Accounts made by the admin, or open sign-up: switched on in ⚙, anyone who reaches the server creates their own
