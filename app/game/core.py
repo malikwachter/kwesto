@@ -88,9 +88,25 @@ def set_difficulty(db, uid, now, level):
 
 def pay(db, uid, day, weight, share=1.0):
     """XP and gold for a quest of this weight on game day `day`, scaled by that day's difficulty.
-    Taking a tick back happens on the same day, so it always takes back exactly this amount."""
+    Taking a tick back happens on the same day, so it always takes back exactly this amount.
+    Nothing on a pause day: otherwise pausing every day would pay without any risk of a battle.
+    (A pause for today closes the day, see pause_today, so no tick from before it is taken back.)"""
+    if is_pause(db, uid, day):
+        return 0, 0
     factor = share * DIFFICULTIES[difficulty_on(db, uid, day)]["pay"]
     return round(XP_PER_WEIGHT * weight * factor), round(GOLD_PER_WEIGHT * weight * factor)
+
+
+def is_pause(db, uid, day):
+    return db.execute("SELECT 1 FROM pauses WHERE user_id = ? AND day = ?", (uid, day)).fetchone() is not None
+
+
+def refuse_if_paused_today(db, uid, today):
+    """A pause for today (spontaneous) closes the day: nothing can be ticked or taken back after it.
+    Ticks from before it keep what they paid; a pause day itself pays nothing (see pay)."""
+    if db.execute("SELECT 1 FROM pauses WHERE user_id = ? AND day = ? AND spontaneous = 1",
+                  (uid, today)).fetchone():
+        raise GameError("error.day_paused")
 
 
 def day_plus(day_text, days):

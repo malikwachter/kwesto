@@ -137,6 +137,7 @@ CREATE TABLE IF NOT EXISTS days (
 CREATE TABLE IF NOT EXISTS pauses (
     user_id INTEGER NOT NULL,
     day     TEXT NOT NULL,
+    spontaneous INTEGER NOT NULL DEFAULT 0,   -- 1 = set on the day itself, uses the quota (game/day.py)
     PRIMARY KEY (user_id, day)
 );
 
@@ -296,8 +297,9 @@ def upgrade(db):
         db.execute(f"INSERT INTO {table} (user_id, {copy}) SELECT 1, {copy} FROM old_{table}")
         db.execute(f"DROP TABLE old_{table}")
     # 2026-12: dev mode, then streaks per quest. All new columns are numbers starting at 0.
+    # 2026-12 (v0.9): spontaneous pause days. Older pauses were all planned ahead, so 0 is right for them.
     new_columns = {"accounts": ["test_account", "time_offset"], "quests": ["streak", "best_streak"],
-                   "completions": ["bonus_xp", "bonus_gold"]}
+                   "completions": ["bonus_xp", "bonus_gold"], "pauses": ["spontaneous"]}
     for table, names in new_columns.items():
         for column in names:
             if column not in columns(db, table):

@@ -83,9 +83,9 @@ class TestDailyRoutine(Basics):
         plan = json.loads(game.open_battle(self.db, UID)["plan"])
         self.assertEqual(len(plan["attacks"]), 1)
 
-    def test_pause_only_in_advance(self):
+    def test_pause_never_in_hindsight(self):
         with self.assertRaises(game.GameError):
-            game.set_pause(self.db, UID, self.now, game.game_day(self.now).isoformat())
+            game.set_pause(self.db, UID, self.now, "2026-12-06")
         game.add_quest(self.db, UID, self.now, "Sports", "daily", 3, start=TOMORROW)
         game.set_pause(self.db, UID, self.now, "2026-12-08")
         self.later(days=2)              # Tuesday is paused, so no battle for it

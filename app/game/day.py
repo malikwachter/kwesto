@@ -5,10 +5,11 @@ import json
 import math
 from datetime import date, datetime, time, timedelta
 
-from .knobs import STREAK_MIN_SHARE, TURNS_PERFECT_DAY, WEEK_GOAL_MAX_ATTACKS
-from .core import (battle_deadline_hour, counts_on, create_if_new, day_plus, difficulty_on,
-                   GameError, player, rng, set_player, today_of, week_of, week_start)
-from .projects import note_milestones, project_attacks, project_crits, settle_projects
+from .knobs import (PAUSE_MAX_DAYS_AHEAD, PAUSE_RANGE_MAX_DAYS, PAUSE_SPONTANEOUS_MAX, PAUSE_SPONTANEOUS_WINDOW,
+                    STREAK_MIN_SHARE, TURNS_PERFECT_DAY, WEEK_GOAL_MAX_ATTACKS)
+from .core import (battle_deadline_hour, counts_on, create_if_new, day_plus, difficulty_on, event,
+                   GameError, is_pause, player, rng, set_player, today_of, week_of, week_start)
+from .projects import check_days, note_milestones, project_attacks, project_crits, settle_projects
 from .badges import check_achievements
 from .quests import (apply_pending, bad_habit_attacks, habit_taps, is_done, is_work, scheduled_on,
                      tapped_days, week_taps, with_parent, work_ended)
@@ -249,3 +250,100 @@ def prepare_day(db, uid, day, now):
     deadline = datetime.combine(date.fromisoformat(day) + timedelta(days=1), time(battle_deadline_hour(db, uid)))
     db.execute("INSERT OR REPLACE INTO battles (user_id, day, status, deadline, plan, state) VALUES (?, ?, 'open', ?, ?, ?)",
                (uid, day, deadline.isoformat(), json.dumps(plan), json.dumps(state)))
+
+
+# ---------------------------------------------------------------------------
+# Pause (sick, holiday)
+# ---------------------------------------------------------------------------
+# Relief in advance is free, relief right away is limited: a pause planned from tomorrow on costs
+# nothing, a pause for today (sick in the morning) uses a small quota and is refused on check days.
+# Pause days are stored one row per day, so a range is simply several rows.
+def set_pause(db, uid, now, day, on=True):
+    """One day. Kept for callers that send a single day."""
+    set_pauses(db, uid, now, day, day, on)
+
+
+def set_pauses(db, uid, now, first, last=None, on=True):
+    """Pauses (or takes back) the days from `first` to `last`. If `first` is today, today is a
+    spontaneous pause (see pause_today) and the rest is planned. Taking back only works from tomorrow
+    on: never in hindsight, and a pause for today has closed the day already."""
+    last = last or first
+    date.fromisoformat(first), date.fromisoformat(last)   # a broken date is refused here
+    today = today_of(db, uid, now).isoformat()
+    if last < first:
+        raise GameError("error.pause_order")
+    if days_between(first, last) >= PAUSE_RANGE_MAX_DAYS:
+        raise GameError("error.pause_too_long", days=PAUSE_RANGE_MAX_DAYS)
+    if first < today:
+        raise GameError("error.pause_past")
+    if first == today and not on:
+        raise GameError("error.pause_today_final")
+    if first > day_plus(today, PAUSE_MAX_DAYS_AHEAD):
+        raise GameError("error.pause_too_far", days=PAUSE_MAX_DAYS_AHEAD)
+    if first == today:
+        pause_today(db, uid, now)   # checks first, so a refused today adds no planned days either
+        if first == last:
+            return
+        first = day_plus(today, 1)
+    days = [(uid, day_plus(first, i)) for i in range(days_between(first, last) + 1)]
+    if on:
+        db.executemany("INSERT OR IGNORE INTO pauses (user_id, day) VALUES (?, ?)", days)
+    else:
+        db.executemany("DELETE FROM pauses WHERE user_id = ? AND day = ?", days)
+    db.commit()
+
+
+def days_between(first, last):
+    return (date.fromisoformat(last) - date.fromisoformat(first)).days
+
+
+def spontaneous_used(db, uid, today):
+    """The spontaneous pause days in the last PAUSE_SPONTANEOUS_WINDOW days (today included), oldest first.
+    A rolling window: unused days lapse, so there is nothing to save up."""
+    since = day_plus(today, 1 - PAUSE_SPONTANEOUS_WINDOW)
+    return [r["day"] for r in db.execute("SELECT day FROM pauses WHERE user_id = ? AND spontaneous = 1"
+                                         " AND day BETWEEN ? AND ? ORDER BY day", (uid, since, today))]
+
+
+def pause_quota(db, uid, today):
+    """For the settings: how many spontaneous days are left, and when the next used one frees up."""
+    used = spontaneous_used(db, uid, today)
+    return {"left": max(0, PAUSE_SPONTANEOUS_MAX - len(used)), "max": PAUSE_SPONTANEOUS_MAX,
+            "window": PAUSE_SPONTANEOUS_WINDOW,
+            "next": day_plus(used[0], PAUSE_SPONTANEOUS_WINDOW) if used else None}
+
+
+def is_check_day(db, uid, day):
+    """A day on which something is settled that a spontaneous pause must not dodge: a project's
+    milestone or deadline (also a late extension and deleting a project, which is settled pro rata)
+    and the end of a habit's weekly goal. A bad habit's limit is not one: it attacks tap by tap."""
+    for q in db.execute("SELECT * FROM quests WHERE user_id = ? AND kind IN ('project', 'habit')", (uid,)):
+        if not counts_on(q, day):
+            continue
+        if q["kind"] == "project":
+            if q["due"] and not (q["done_day"] and q["done_day"] <= day) and (
+                    q["extended_day"] == day or q["deleted_from"] == day_plus(day, 1)
+                    or any(check == day for _, check, _, _ in check_days(db, q))):
+                return True
+        elif q["week_goal"] and not q["bad"] and week_check_day(db, q, day):
+            return True
+    return False
+
+
+def pause_today(db, uid, now):
+    """Sick in the morning: today becomes a pause day, using one day of the quota. It closes the day
+    like "close day": what is ticked keeps its pay, nothing more can be ticked or taken back (otherwise
+    tick, pause, take back would keep the pay), and the pause itself can't be taken back."""
+    today = today_of(db, uid, now).isoformat()
+    if is_pause(db, uid, today):
+        return   # planned already: free, nothing to do
+    if player(db, uid)["settled_until"] >= today:
+        raise GameError("error.already_closed")
+    quota = pause_quota(db, uid, today)
+    if not quota["left"]:
+        raise GameError("error.pause_quota", max=quota["max"], days=quota["window"], day=quota["next"])
+    if is_check_day(db, uid, today):
+        raise GameError("error.pause_check_day")
+    db.execute("INSERT INTO pauses (user_id, day, spontaneous) VALUES (?, ?, 1)", (uid, today))
+    event(db, uid, now, "event.pause_today", left=quota["left"] - 1, max=quota["max"])
+    close_day(db, uid, now)

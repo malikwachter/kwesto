@@ -1,12 +1,10 @@
-"""Using items, the shop, own rewards, the pet's name and pause days.
+"""Using items, the shop, own rewards and the pet's name (pause days: day.py).
 """
-from datetime import date, timedelta
-
 from items import ITEMS
 
-from .knobs import HP_MAX, PAUSE_MAX_DAYS_AHEAD, PET_NAME_MAX, REWARD_PRICE_MAX, REWARD_TITLE_MAX
+from .knobs import HP_MAX, PET_NAME_MAX, REWARD_PRICE_MAX, REWARD_TITLE_MAX
 from .core import (add_item, clean_int, clean_text, equipped, event, GameError, msg, own_item, pet,
-                   player, set_player, today_of)
+                   player, set_player)
 
 
 # ---------------------------------------------------------------------------
@@ -94,17 +92,3 @@ def rename_pet(db, uid, name, now=None):
         event(db, uid, now, "event.pet_renamed", name=name, old=pt["name"])
     db.commit()
 
-
-def set_pause(db, uid, now, day, on=True):
-    """Sick or on holiday: only for coming days, never in hindsight."""
-    date.fromisoformat(day)
-    today = today_of(db, uid, now)
-    if day <= today.isoformat():
-        raise GameError("error.pause_tomorrow")
-    if day > (today + timedelta(days=PAUSE_MAX_DAYS_AHEAD)).isoformat():
-        raise GameError("error.pause_too_far", days=PAUSE_MAX_DAYS_AHEAD)
-    if on:
-        db.execute("INSERT OR IGNORE INTO pauses (user_id, day) VALUES (?, ?)", (uid, day))
-    else:
-        db.execute("DELETE FROM pauses WHERE user_id = ? AND day = ?", (uid, day))
-    db.commit()

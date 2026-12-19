@@ -141,7 +141,8 @@ document.addEventListener("submit", async (e) => {
   }
   if (e.target.id === "pause-form") {
     e.preventDefault();
-    await run("/api/pauses", { day: e.target.day.value, on: true });
+    const f = e.target;
+    await run("/api/pauses", { from: f.from.value, to: f.to.value || f.from.value, on: true });
   }
   if (e.target.id === "account-form") {
     e.preventDefault();
@@ -341,7 +342,12 @@ document.addEventListener("click", async (e) => {
     case "shop-buy": if (await run(`/api/shop/${id}/buy`)) toast(t("shop.bought")); break;
     case "reward-buy": if (await run(`/api/rewards/${id}/buy`)) toast(t("shop.treat")); break;
     case "reward-delete": await run(`/api/rewards/${id}/delete`); break;
-    case "pause-remove": await run("/api/pauses", { day: id, on: false }); break;
+    case "pause-remove": {
+      const [from, to] = id.split("/");
+      await run("/api/pauses", { from, to, on: false });
+      break;
+    }
+    case "pause-today": if (await ask(t("confirm.pause_today"))) await run("/api/pauses", { from: S.today, on: true }); break;
     case "pet-name": {
       const name = await ask(t("prompt.pet_name"), { level: "info", value: petName(S.pet) });
       if (name) await run("/api/pet/name", { name });
