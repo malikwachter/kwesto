@@ -41,7 +41,7 @@ function drawSettings() {
 function drawDisplay() {
   const done = DONE_MODES.map((m) => `<option value="${m}" ${m === prefs.done ? "selected" : ""}>${t("settings.done_" + m)}</option>`).join("");
   const weights = [1, 2, 3].map((w) =>
-    `<label><input type="radio" name="pref-weight" value="${w}" data-pref="weight" ${w === prefs.weight ? "checked" : ""}><span>${t("weight." + w)}</span></label>`).join("");
+    `<label><input type="radio" name="pref-weight" value="${w}" data-pref="weight" ${w === prefs.weight ? "checked" : ""}><span>${esc(t("weight." + w))}</span></label>`).join("");
   // 1 to 12 = game.PROJECT_MILESTONES_MAX, like the field in the quest form
   const milestones = Array.from({ length: 12 }, (_, i) => i + 1).map((n) =>
     `<option value="${n}" ${n === prefs.milestones ? "selected" : ""}>${n}</option>`).join("");
