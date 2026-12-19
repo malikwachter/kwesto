@@ -284,6 +284,7 @@ class TestServer(unittest.TestCase):
 
         self.assertEqual(self.request("/api/settings", {"language": "de"})[0], 200)
         self.assertEqual(json.loads(self.request("/api/state")[1])["account"]["language"], "de")
+        self.assertEqual(self.request("/api/settings", {"custom_css": "body { margin: 0; }"})[0], 200)   # + "stylish" badge
 
     def test_9_dev_mode(self):
         self.log_in()

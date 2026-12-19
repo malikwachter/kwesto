@@ -57,7 +57,8 @@ CREATE TABLE IF NOT EXISTS player (
     best_streak   INTEGER NOT NULL DEFAULT 0,
     best_level    INTEGER NOT NULL DEFAULT 1,
     settled_until TEXT NOT NULL,       -- last game day a battle was prepared for
-    died_on       TEXT                 -- game day of the last death (for Home Assistant)
+    died_on       TEXT,                -- game day of the last death (for Home Assistant)
+    gold_row      INTEGER NOT NULL DEFAULT 0   -- gold middle hits in a row, across battles ("bullseye" badge)
 );
 
 CREATE TABLE IF NOT EXISTS quests (
@@ -391,6 +392,9 @@ def upgrade(db):
     # change finds them in the data there is (game.check_achievements).
     if "on_time" not in columns(db, "quests"):
         db.execute("ALTER TABLE quests ADD COLUMN on_time INTEGER")
+    # 2026-12: the secret "bullseye" badge counts gold hits over battles. 0 for old games: they start counting now.
+    if "gold_row" not in columns(db, "player"):
+        db.execute("ALTER TABLE player ADD COLUMN gold_row INTEGER NOT NULL DEFAULT 0")
     if not db.execute("SELECT 1 FROM discoveries LIMIT 1").fetchone():
         backfill_discoveries(db)
     # 2026-12: the archive goes back to the very first quest. An index lets SQLite jump to one

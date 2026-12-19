@@ -89,7 +89,33 @@ ACHIEVEMENTS = {
     "big_project": [20, 40, 75, 125, 200, 300],       # tasks of one finished project (at most 5 count per day)
     "perfect_week": [1, 4, 12, 26, 52, 104],          # game weeks with every due day fully done
     "anniversary": None,                              # full years since the first game day
+    # Single badges (emerald). The one count is the real number needed, so it lives here too.
+    "first_win": [1],                                 # first boss defeated
+    "rewarded": [1],                                  # first own reward bought
+    "namer": [1],                                     # the pet got a name
+    "fully_equipped": [1],                            # weapon, head, body and feet equipped at once
+    "xray": [1],                                      # the pet gave its first hint with the x-ray glasses (in battle)
+    "close_call": [1],                                # hit in a battle and left with 1–5 HP (CLOSE_CALL_HP)
+    "saver": [1000],                                  # gold saved up at a day change
+    "stylish": [1],                                   # own CSS saved and switched on (when saving the settings)
+    "comeback": [7],                                  # a streak this long after a death
+    # Secret badges (SECRET_ACHIEVEMENTS): shown only once earned.
+    "bullseye": [5],                                  # gold middle hits in a row, across battles
+    "undecided": [5],                                 # one quest unchecked and checked again so often on one day
+    "identity_crisis": [5],                           # the pet renamed so often (its first name doesn't count)
+    "regular": [10],                                  # the same own reward bought so often
+    "back_from_holiday": [7],                         # pause days in a row, then the first day with something due fully done
+    "final_whistle": [1],                             # a project finished exactly on its deadline (big enough, like bullseye)
+    "got_up": [1],                                    # the streak broke, the very next day everything done
+    "weekend_warrior": [1],                           # Saturday and Sunday of one weekend fully done
+    "pet_birthday": [1],                              # the pet turned one year old
+    "archivist": [100],                               # to-dos and projects done
 }
+
+# Secret badges: until earned the server sends only how many there are, not which or how (the fun
+# is finding them). Only a mark: they are given exactly like the others.
+SECRET_ACHIEVEMENTS = {"bullseye", "undecided", "identity_crisis", "regular", "back_from_holiday",
+                       "final_whistle", "got_up", "weekend_warrior", "pet_birthday", "archivist"}
 
 
 def achievement_step_ok(key, step):

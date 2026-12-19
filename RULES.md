@@ -249,8 +249,18 @@ Most badges have **6 steps**: bronze, silver, gold, ruby, sapphire, amethyst. Th
 | Anniversary | 1, 2, 3 … no end | one badge for every full year since your first game day |
 | First pet | once | an egg hatched |
 | First project | once | a project finished |
+| First victory | once | a boss defeated |
+| Treat yourself | once | an own reward bought |
+| Name giver | once | your pet got a name |
+| Fully equipped | once | weapon, head, body and feet equipped at a day change |
+| X-ray vision | once | your pet gave a prediction with the x-ray glasses (in battle) |
+| Close call | once | hit in a battle and survived with 1–5 HP |
+| Penny pincher | once | 1000 gold at a day change |
+| Stylish | once | own CSS saved and switched on (given right when you save) |
+| Comeback | once | a 7-day streak after a death |
 
-- **When:** at the day change and at the end of a battle, so only settled days count: a tick taken back can't earn one.
+- **Secret badges:** 10 more, shown only as "???" until you earn one. Which and how is up to you to find out.
+- **When:** at the day change and at the end of a battle, so only settled days count: a tick taken back can't earn one. A few happen in a moment no table remembers (in battle, saving a setting): those come right then.
 - **Never taken back:** not by dying, not by a lower level later.
 - **On time** = the project had a deadline, missed no milestone, got no delay penalty (overdue day or late extension) and was finished by the deadline. An hourglass move stays on time. To count at all, a project needs at least **5 done tasks** on at least **3 different days**, so splitting work into tiny projects earns nothing. Projects made before badges existed never count for these (nobody knows if they missed a milestone).
 - **Older games** get the other badges they already earned at their next day change, from the data there is.

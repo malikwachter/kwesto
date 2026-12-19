@@ -389,7 +389,7 @@ def api_pause(db, uid, now, data, g):
 
 
 def api_pet_name(db, uid, now, data, g):
-    game.rename_pet(db, uid, data.get("name"))
+    game.rename_pet(db, uid, data.get("name"), now)
 
 
 def api_settings(db, uid, now, data, g):
@@ -399,6 +399,9 @@ def api_settings(db, uid, now, data, g):
         accounts.set_prefs(db, uid, data["prefs"])
     if "custom_css" in data:
         accounts.set_custom_css(db, uid, data["custom_css"])
+    if "custom_css" in data or "prefs" in data:   # the "stylish" badge: right away, a setting has no game day
+        acc = accounts.get(db, uid)
+        game.check_style(db, uid, now, bool(acc["custom_css"]) and accounts.prefs_or_default(acc)["css"])
     if "leaderboard" in data:
         accounts.set_leaderboard(db, uid, data["leaderboard"])
     if "battle_deadline" in data:

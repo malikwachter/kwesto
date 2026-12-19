@@ -2880,8 +2880,128 @@ class TestAchievements(Basics):
         self.later(days=1)
         self.assertEqual({s for k, s in self.badges() if k == "anniversary"}, {1, 2})
 
+    def test_single_badges_from_the_data_there_is(self):
+        c = self.counts()
+        for key in ("rewarded", "namer", "fully_equipped", "comeback", "identity_crisis", "regular"):
+            self.assertEqual(c[key], 0, key)
+        game.add_reward(self.db, UID, "Cake", 5)
+        game.set_player(self.db, UID, gold=1000, streak=7)
+        game.buy_reward(self.db, UID, self.now, 1)
+        self.db.execute("INSERT INTO pet (user_id, species) VALUES (1, 'fox')")
+        game.rename_pet(self.db, UID, "Rex", self.now)
+        game.add_item(self.db, UID, self.now, "leather_cap", equipped=True)   # sword and vest come with the start
+        c = self.counts()
+        self.assertEqual((c["rewarded"], c["namer"], c["saver"]), (1, 1, 995))
+        self.assertEqual(c["fully_equipped"], 0)   # no shoes yet
+        self.assertEqual(c["comeback"], 0)   # a streak of 7, but never died
+        game.add_item(self.db, UID, self.now, "cloth_shoes", equipped=True)
+        game.set_player(self.db, UID, died_on="2026-11-01")
+        c = self.counts()
+        self.assertEqual((c["fully_equipped"], c["comeback"]), (1, 7))
+
+    def test_identity_crisis_counts_real_renames(self):
+        """The first name and the same name again are no rename."""
+        self.db.execute("INSERT INTO pet (user_id, species) VALUES (1, 'fox')")
+        for name in ("A", "B", "B", "C", "D", "E"):
+            game.rename_pet(self.db, UID, name, self.now)
+        self.assertEqual(self.counts()["identity_crisis"], 4)
+        game.rename_pet(self.db, UID, "F", self.now)
+        self.later(days=1)
+        self.assertIn(("identity_crisis", 5), self.badges())
+
+    def test_regular_counts_the_same_reward(self):
+        game.set_player(self.db, UID, gold=1000)
+        game.add_reward(self.db, UID, "Cake", 1)
+        game.add_reward(self.db, UID, "Film", 1)
+        for _ in range(9):
+            game.buy_reward(self.db, UID, self.now, 1)
+        game.buy_reward(self.db, UID, self.now, 2)
+        self.assertEqual(self.counts()["regular"], 9)
+
+    def test_close_call_and_got_up_at_the_end_of_a_battle(self):
+        day = "2026-12-07"
+        plan = {"done": ["A"], "attacks": []}
+        game.set_player(self.db, UID, hp=4)
+        game.battle_badges(self.db, UID, self.now, day, plan, {"was_hit": False}, [])
+        self.assertEqual(self.badges(), set())   # low HP, but not hit in this battle; the streak never broke
+        game.event(self.db, UID, self.now, "event.streak_broken", days=5, day="2026-12-05")
+        game.battle_badges(self.db, UID, self.now, day, plan, {"was_hit": True}, [])
+        self.assertEqual(self.badges(), {("close_call", 1)})   # broken two days before: not the very next day
+        game.event(self.db, UID, self.now, "event.streak_broken", days=5, day="2026-12-06")
+        messages = []
+        game.battle_badges(self.db, UID, self.now, day, plan, {"was_hit": True}, messages)
+        self.assertEqual(self.badges(), {("close_call", 1), ("got_up", 1)})
+        self.assertEqual([m["params"]["badge"] for m in messages], ["got_up"])   # close call not twice
+
+    def test_bullseye_counts_gold_hits_over_battles(self):
+        for hit in (1.0, 1.0, 0.9, 1.0, 1.0, 1.0, 1.0):
+            game.note_bullseye(self.db, UID, self.now, hit, [])
+        self.assertEqual(self.p()["gold_row"], 4)   # the 0.9 started over
+        self.assertEqual(self.badges(), set())
+        game.note_bullseye(self.db, UID, self.now, 1.0, [])
+        self.assertEqual(self.badges(), {("bullseye", 5)})
+
+    def test_undecided_needs_five_unchecks_of_one_quest(self):
+        game.UNCHECKS.clear()
+        q = game.add_quest(self.db, UID, self.now, "A", "todo", 1)
+        game.check_quest(self.db, UID, self.now, q)
+        for _ in range(4):
+            game.check_quest(self.db, UID, self.now, q)   # off
+            game.check_quest(self.db, UID, self.now, q)   # on again
+        self.assertEqual(self.badges(), set())
+        game.check_quest(self.db, UID, self.now, q)
+        game.check_quest(self.db, UID, self.now, q)
+        self.assertEqual(self.badges(), {("undecided", 5)})
+
+    def test_stylish_only_with_own_css_on(self):
+        game.check_style(self.db, UID, self.now, False)
+        self.assertEqual(self.badges(), set())
+        game.check_style(self.db, UID, self.now, True)
+        self.assertEqual(self.badges(), {("stylish", 1)})
+
+    def test_back_from_holiday(self):
+        self.add_days([("2026-11-0" + str(i), 0, 0, 1) for i in range(1, 8)]
+                      + [("2026-11-08", 0, 0, 0), ("2026-11-09", 3, 3, 0)])   # an empty day in between: neutral
+        self.assertEqual(game.holiday_return(self.db, UID, "2026-11-30"), 7)
+        self.add_days([("2026-11-09", 3, 2, 0)])   # the first day back not fully done
+        self.assertEqual(game.holiday_return(self.db, UID, "2026-11-30"), 0)
+
+    def test_weekend_warrior(self):
+        self.add_days([("2026-11-07", 2, 2, 0), ("2026-11-08", 1, 0, 0),    # Sunday missed
+                       ("2026-11-14", 2, 2, 0), ("2026-11-15", 1, 1, 0),    # a full weekend
+                       ("2026-11-21", 0, 0, 1), ("2026-11-22", 1, 1, 0)])   # Saturday paused
+        self.assertEqual(game.full_weekends(self.db, UID, "2026-11-30"), 1)
+
+    def test_final_whistle_needs_the_deadline_day_and_a_big_project(self):
+        pid, tasks = self.project(due="2026-12-09")   # Monday 7th: finished on Wednesday 9th
+        self.finish_over_three_days(tasks)
+        self.assertIn(("final_whistle", 1), self.badges())
+        self.assertEqual(self.counts("2026-12-10")["final_whistle"], 1)
+        self.db.execute("UPDATE quests SET due = '2026-12-10' WHERE id = ?", (pid,))
+        self.assertEqual(self.counts("2026-12-10")["final_whistle"], 0)   # a day early is no final whistle
+
+    def test_pet_birthday_and_archivist(self):
+        game.event(self.db, UID, self.now, "event.pet_hatched", species="fox")
+        self.db.execute("UPDATE events SET time = '2025-12-07T10:00' WHERE key = 'event.pet_hatched'")
+        self.assertEqual(self.counts()["pet_birthday"], 1)
+        pid, tasks = self.project(tasks=3)
+        q = game.add_quest(self.db, UID, self.now, "A", "todo", 1)
+        self.db.execute("UPDATE quests SET done_day = '2026-12-07' WHERE id IN (?, ?, ?)", (pid, q, tasks[0]))
+        self.assertEqual(self.counts()["archivist"], 2)   # the task is part of the project, not one of its own
+
+    def test_secret_badges_stay_hidden_until_earned(self):
+        game.give_badge(self.db, UID, self.now, "got_up")
+        game.give_badge(self.db, UID, self.now, "close_call")
+        badges = game.achievement_list(self.db, UID)
+        self.assertEqual({e["key"] for e in badges["earned"]}, {"got_up", "close_call"})
+        self.assertEqual(badges["secret_hidden"], len(items.SECRET_ACHIEVEMENTS) - 1)
+        self.assertFalse(set(badges["open"]) & items.SECRET_ACHIEVEMENTS)
+        self.assertLessEqual(items.SECRET_ACHIEVEMENTS, set(items.ACHIEVEMENTS))
+
     def test_known_steps_for_backups(self):
         ok = items.achievement_step_ok
+        self.assertTrue(ok("comeback", 7))
+        self.assertFalse(ok("comeback", 1))
         self.assertTrue(ok("bosses", 25))
         self.assertFalse(ok("bosses", 26))
         self.assertTrue(ok("anniversary", 7))
