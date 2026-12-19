@@ -95,6 +95,7 @@ STICKY_MAX = 9                  # at most 9 entries: places a group leaves free 
 STICKY_HOME_MAX = 20            # the home screen widget: as many as fit its size (scrolls), same groups and order
 #                                 of its due day (0 = at that hour, 24 = the evening before, 168 = a week before)
 LEADERBOARD_RATE_DAYS = 30      # leaderboard: completion rate over the last 30 days
+BADGE_NEWS_MAX = 5              # new badges not shown yet: the newest 5 by name (toast, notification), the rest only counted
 REVIEW_PERIODS = {"week": 7, "month": 30, "half_year": 182, "year": 365}   # statistics: look-backs in days
 STATS_WEEKS = 52                # statistics: one bar per week for the last 52 weeks
 STATS_WEEKDAY_MIN_DAYS = 3      # best weekday: only weekdays with at least 3 settled days take part
@@ -2374,6 +2375,43 @@ def achievement_list(db, uid):
     return {"earned": earned, "total": len(ACHIEVEMENTS)}
 
 
+def badge_news(db, uid):
+    """Badges the player has not been shown yet, or None. The page shows them as toasts, the Android
+    app as a notification (whoever comes first), then they say so (badges_seen). Needed because many
+    badges come at the day change: in no battle, often while nobody looks.
+    The marker player.badges_seen is a count of rows, oldest first: rows are never taken back (dev
+    mode's reset deletes the player with them, so the marker starts at 0 again). Capped all the same."""
+    rows = db.execute("SELECT key, step, day FROM achievements WHERE user_id = ? ORDER BY rowid", (uid,)).fetchall()
+    seen = min(player(db, uid)["badges_seen"], len(rows))
+    new = [r for r in rows[seen:] if achievement_step_ok(r["key"], r["step"])]
+    if not new:
+        return None
+    return {"steps": len(rows), "count": len(new),   # steps: send it back to badges_seen
+            "new": [{"key": r["key"], "step": r["step"], "day": r["day"], "tier": achievement_tier(r["key"], r["step"])}
+                    for r in reversed(new[-BADGE_NEWS_MAX:])]}   # newest first
+
+
+def badges_seen(db, uid, steps=None):
+    """The player was shown the badges up to `steps` (badge_news' "steps"; None = all there are).
+    Never more than there are: a badge earned meanwhile stays news."""
+    have = db.execute("SELECT count(*) FROM achievements WHERE user_id = ?", (uid,)).fetchone()[0]
+    seen = min(player(db, uid)["badges_seen"], have)
+    if steps is None or type(steps) is not int:
+        steps = have
+    set_player(db, uid, badges_seen=max(seen, min(steps, have)))
+
+
+def player_battle_turn(db, uid, now, action, quality=0.0, inventory_id=None):
+    """A turn the player fights (an auto battle calls battle_turn directly). Badges it brings show in
+    the battle itself, so they are no news afterwards. Only if nothing older is still waiting: that
+    the page shows with the rest."""
+    caught_up = badge_news(db, uid) is None
+    result = battle_turn(db, uid, now, action, quality, inventory_id)
+    if caught_up:
+        badges_seen(db, uid)
+    return result
+
+
 def check_style(db, uid, now, own_css_on):
     """"Stylish": own CSS saved and switched on. Checked when the settings are saved, because a
     setting is no game day: waiting for the day change would feel broken."""
@@ -3099,6 +3137,7 @@ def state(db, uid, now):
                                                  (uid, today))],
         "events": [event_view(e) for e in db.execute("SELECT * FROM events WHERE user_id = ? ORDER BY id DESC LIMIT 30", (uid,))],
         "achievements": achievement_list(db, uid),
+        "badge_news": badge_news(db, uid),
         "dev": dev_view(db, uid, now),
     }
 
@@ -3530,7 +3569,8 @@ def reminders(db, uid, now, settings, home=False, hero=False):
     and the open quests for the quiet lasting notification, each only if switched on.
     home = the app has a home screen widget "right now": its own longer list under "home", always (it
     is the player's choice to place it). Its own key, so older apps never see a notification switched off.
-    hero = the app has a home screen widget "hero": the hero's values under "hero" (hero_card)."""
+    hero = the app has a home screen widget "hero": the hero's values under "hero" (hero_card).
+    "badges": badges not shown yet (badge_news), for the notification "new badge", if switched on."""
     r = Reminders(db, uid, now, settings)
     r.battle()
     r.evening_and_dailies()
@@ -3542,7 +3582,8 @@ def reminders(db, uid, now, settings, home=False, hero=False):
             "last_auto_battle": r.last_auto_battle() if settings.get("remind_result") else None,
             "sticky": r.sticky() if settings.get("remind_sticky") else None,
             "home": r.sticky(STICKY_HOME_MAX) if home else None,
-            "hero": hero_card(db, uid, now) if hero else None}
+            "hero": hero_card(db, uid, now) if hero else None,
+            "badges": badge_news(db, uid) if settings.get("remind_badge") else None}
 
 
 def ha_status(db, uid, now):

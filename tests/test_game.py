@@ -2776,6 +2776,71 @@ class TestAchievements(Basics):
         self.assertEqual((badges["found"], badges["steps"]), (2, 3))   # two badges, three seals in all
         self.assertEqual(badges["last"], {"key": "bosses", "step": 25, "day": "2026-12-05"})
 
+    def test_badge_news_until_shown(self):
+        """New badges wait as news until the page (toast) or the app (notification) says it showed them."""
+        self.assertIsNone(game.badge_news(self.db, UID))
+        game.grant(self.db, UID, self.now, "bosses", 10, "2026-12-01")
+        game.grant(self.db, UID, self.now, "first_pet", 1, "2026-12-01")
+        news = game.badge_news(self.db, UID)
+        self.assertEqual((news["steps"], news["count"]), (2, 2))
+        self.assertEqual(news["new"][0], {"key": "first_pet", "step": 1, "day": "2026-12-01", "tier": 6})   # newest first
+        self.assertEqual(game.state(self.db, UID, self.now)["badge_news"], news)
+        game.grant(self.db, UID, self.now, "level", 10, "2026-12-02")   # comes in while the toast is up
+        game.badges_seen(self.db, UID, news["steps"])
+        self.assertEqual([b["key"] for b in game.badge_news(self.db, UID)["new"]], ["level"])   # stays news
+        game.badges_seen(self.db, UID, 99)   # never above what there is
+        self.assertIsNone(game.badge_news(self.db, UID))
+        game.grant(self.db, UID, self.now, "streak", 30, "2026-12-03")
+        self.assertEqual(game.badge_news(self.db, UID)["count"], 1)
+
+    def test_badge_news_only_the_newest_by_name(self):
+        for step in game.ACHIEVEMENTS["bosses"]:
+            game.grant(self.db, UID, self.now, "bosses", step, "2026-12-01")
+        news = game.badge_news(self.db, UID)
+        self.assertEqual(news["count"], len(game.ACHIEVEMENTS["bosses"]))
+        self.assertEqual(len(news["new"]), game.BADGE_NEWS_MAX)
+        self.assertEqual(news["new"][0]["step"], game.ACHIEVEMENTS["bosses"][-1])
+
+    def test_badge_news_after_a_reset_start_over(self):
+        """Dev mode's reset deletes the badges and the player with its marker: new badges still show."""
+        game.grant(self.db, UID, self.now, "bosses", 10, "2026-12-01")
+        game.badges_seen(self.db, UID)
+        database.delete_game(self.db, UID)
+        game.settle(self.db, UID, self.now)   # creates the hero again
+        game.grant(self.db, UID, self.now, "first_pet", 1, "2026-12-02")
+        self.assertEqual(game.badge_news(self.db, UID)["new"][0]["key"], "first_pet")
+
+    def test_badges_from_the_day_change_are_news_for_the_app(self):
+        game.set_player(self.db, UID, best_level=10)
+        self.later(days=1)
+        on = game.reminders(self.db, UID, self.now, {"remind_badge": True})["badges"]
+        self.assertEqual(on["new"][0]["key"], "level")
+        self.assertIsNone(game.reminders(self.db, UID, self.now, {"remind_badge": False})["badges"])
+
+    def boss_one_hit_from_the_tenth_victory(self):
+        for _ in range(9):
+            self.db.execute("INSERT INTO bosses (user_id, key, strength, hp_max, hp, start_day, end_day, status)"
+                            " VALUES (1, 'shuffle_slime', 1, 10, 0, '2026-12-01', '2026-12-02', 'defeated')")
+        q = game.add_quest(self.db, UID, self.now, "A", "daily", 3)
+        game.active_boss(self.db, UID, game.game_day(self.now).isoformat(), self.now)
+        self.db.execute("UPDATE bosses SET hp = 1 WHERE status = 'active'")
+        game.check_quest(self.db, UID, self.now, q)
+
+    def test_badges_shown_in_the_battle_are_no_news(self):
+        self.boss_one_hit_from_the_tenth_victory()
+        self.later(hours=20)
+        game.badges_seen(self.db, UID)   # the page showed what the day change brought
+        game.player_battle_turn(self.db, UID, self.now, "attack", 1.0)
+        self.assertIn(("bosses", 10), self.badges())
+        self.assertIsNone(game.badge_news(self.db, UID))
+
+    def test_badges_of_an_auto_battle_stay_news(self):
+        """Nobody watched the auto battle: its badges must still reach the player."""
+        self.boss_one_hit_from_the_tenth_victory()
+        self.later(days=2)   # the deadline passed: auto battle
+        self.assertIn(("bosses", 10), self.badges())
+        self.assertIn("bosses", [b["key"] for b in game.badge_news(self.db, UID)["new"]])
+
     def project(self, tasks=5, due="2026-12-17", milestones=1):
         pid = game.add_quest(self.db, UID, self.now, "Move", "project", 2, due=due, milestones=milestones)
         return pid, [game.add_quest(self.db, UID, self.now, f"Task {i}", "todo", 2, project_id=pid) for i in range(tasks)]

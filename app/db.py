@@ -58,7 +58,8 @@ CREATE TABLE IF NOT EXISTS player (
     best_level    INTEGER NOT NULL DEFAULT 1,
     settled_until TEXT NOT NULL,       -- last game day a battle was prepared for
     died_on       TEXT,                -- game day of the last death (for Home Assistant)
-    gold_row      INTEGER NOT NULL DEFAULT 0   -- gold middle hits in a row, across battles ("bullseye" badge)
+    gold_row      INTEGER NOT NULL DEFAULT 0,  -- gold middle hits in a row, across battles ("bullseye" badge)
+    badges_seen   INTEGER NOT NULL DEFAULT 0   -- how many achievements rows the player was shown (game.badge_news)
 );
 
 CREATE TABLE IF NOT EXISTS quests (
@@ -395,6 +396,11 @@ def upgrade(db):
     # 2026-12: the secret "bullseye" badge counts gold hits over battles. 0 for old games: they start counting now.
     if "gold_row" not in columns(db, "player"):
         db.execute("ALTER TABLE player ADD COLUMN gold_row INTEGER NOT NULL DEFAULT 0")
+    # 2026-12: new badges as toast / notification. Badges from before count as shown: otherwise an
+    # old game would greet the player with a pile of "new" badges right after the update.
+    if "badges_seen" not in columns(db, "player"):
+        db.execute("ALTER TABLE player ADD COLUMN badges_seen INTEGER NOT NULL DEFAULT 0")
+        db.execute("UPDATE player SET badges_seen = (SELECT count(*) FROM achievements a WHERE a.user_id = player.user_id)")
     if not db.execute("SELECT 1 FROM discoveries LIMIT 1").fetchone():
         backfill_discoveries(db)
     # 2026-12: the archive goes back to the very first quest. An index lets SQLite jump to one

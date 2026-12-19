@@ -88,6 +88,7 @@ class TestBackup(unittest.TestCase):
         self.import_(json.dumps(content))
         rows = self.db.execute("SELECT key, step FROM achievements WHERE user_id = ?", (self.anna,)).fetchall()
         self.assertEqual([tuple(r) for r in rows], [("level", 10)])
+        self.assertIsNone(game.badge_news(self.db, self.anna))   # imported badges are no news (no toast flood)
 
     def test_another_account_gets_new_ids_and_a_fresh_leaderboard(self):
         """Anna's file in Ben's account: the quest ids are Anna's, so Ben's copies get new ones,
