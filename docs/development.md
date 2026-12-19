@@ -56,6 +56,7 @@ The browser looks the key up in `app/static/i18n.js`, so a new item, boss or mes
 | `app/static/sw.js` | service worker (offline, installable) | bump `VERSION` after changes |
 | `tests/` | automated tests (`test_i18n.py` checks that every language has every text) | new tests for new rules |
 | `tools/icons.py` | creates the app icons | change the icon |
+| `tools/demo.py` | creates a demo account that played for a while (default 90 days), through the game's own functions; server stopped, password from `KW_PASSWORD` | try the page or the app with a full game, screenshots |
 | `tools/changes.py` | writes all version tags' texts into `app/changes.json` (not in git) | run it locally to see the version and the news popup; delete the file to be back on "dev" |
 | `Containerfile`, `deploy/` | container image, Quadlet and compose file | deployment |
 | `.github/workflows/` | tests on every push, release on every version tag | CI and releases |
