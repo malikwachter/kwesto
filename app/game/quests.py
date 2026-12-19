@@ -12,8 +12,8 @@ from .knobs import (CHECKLIST_MAX_ITEMS, CHECKLIST_TEXT_MAX, HABIT_BAD_MAX_ATTAC
                     QUEST_STREAK_BONUS_MAX, REMIND_BEFORE_HOURS, REMIND_TIME_STEP, RHYTHM_MAX,
                     TITLE_MAX, WEEK_GOAL_BONUS, WEEK_GOAL_MAX, WEEK_LIMIT_MAX)
 from .core import (add_gold, clean_int, clean_text, day_change_hour, GameError, give_xp, msg,
-                   next_week_start, own_quest, pay, player, today_of, visible_only, week_of,
-                   week_start)
+                   next_week_start, own_quest, pay, player, refuse_if_paused_today, today_of,
+                   visible_only, week_of, week_start)
 from .projects import clean_milestones, milestones_max, open_project, set_deadline, update_project
 from .badges import note_uncheck
 
@@ -260,6 +260,7 @@ def check_quest(db, uid, now, quest_id, done=None, day=None):
     today = today_of(db, uid, now).isoformat()
     if day is not None and day != today:
         raise GameError("error.day_over")
+    refuse_if_paused_today(db, uid, today)
     q = own_quest(db, uid, quest_id)
     if q["kind"] == "habit":
         raise GameError("error.habit_tap")   # habits are tapped (tap_habit), not checked off
@@ -357,6 +358,7 @@ def tap_habit(db, uid, now, quest_id, undo=False):
     Like dailies, today's taps are locked once the day is closed, so you cannot undo them before the battle."""
     today = today_of(db, uid, now).isoformat()
     q = own_quest(db, uid, quest_id, kind="habit")
+    refuse_if_paused_today(db, uid, today)
     if player(db, uid)["settled_until"] >= today:
         raise GameError("error.day_closed", hour=day_change_hour(db, uid))
     before = habit_taps(db, q["id"], today)
@@ -594,6 +596,7 @@ def check_item(db, uid, now, item_id):
                      " WHERE c.id = ? AND q.user_id = ? AND q.deleted_from IS NULL", (item_id, uid)).fetchone()
     if not row:
         raise GameError("error.quest_not_found")
+    refuse_if_paused_today(db, uid, today)
     q = db.execute("SELECT * FROM quests WHERE id = ?", (row["quest_id"],)).fetchone()
     if q["kind"] == "daily":   # same locks as for ticking the daily itself
         if player(db, uid)["settled_until"] >= today:

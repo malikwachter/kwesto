@@ -12,11 +12,11 @@ no import cycles (a module half loaded while another one needs it):
     projects    projects, milestones, deadlines
     badges      achievements and the news of new ones
     quests      creating, editing, checking off quests; habits; checklists
-    shop        using items, shop, rewards, pause
+    shop        using items, shop, rewards
     statistics  statistics page and leaderboard
     chronicle   the archive of the chronicle
     battle      boss, pet, the battle
-    day         the daily settlement
+    day         the daily settlement, pause days
     dev         dev mode
     views       the state for the page, week preview, Home Assistant
     widget      reminders and widgets of the Android app

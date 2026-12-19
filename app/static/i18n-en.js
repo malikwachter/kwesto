@@ -432,6 +432,7 @@ STRINGS.en = {
   "confirm.delete": "Delete quest? It still counts today.",
   "confirm.delete_project": "Delete the project with all its tasks and its daily? Today it still counts pro rata.",
   "confirm.close_day": "Close the day now? Everything open counts as missed, then it's off to battle.",
+  "confirm.pause_today": "Pause today? This uses one spontaneous day and closes the day: nothing more can be ticked or taken back, and the pause can't be undone.",
 
   // Rhythm (text built from the parts the server sends)
   "rhythm.daily": "daily",
@@ -631,8 +632,14 @@ STRINGS.en = {
 
   // Chronicle page
   "pause.title": "Pause (sick, holiday)",
-  "pause.hint": "Only from tomorrow on, never in hindsight. On pause days the boss does not attack.",
+  "pause.hint": "No battle on pause days, and ticks pay nothing.",
   "pause.add": "Add pause",
+  "pause.from": "From",
+  "pause.to": "To (optional)",
+  "pause.today": "Pause today",
+  "pause.today_paused": "Today is paused.",
+  "pause.quota": "{left} of {max} spontaneous days left (per {days} days)",
+  "pause.quota_none": "No spontaneous days left until {day}",
   "chronicle.title": "Chronicle",
 
   // Battle screen
@@ -727,6 +734,7 @@ STRINGS.en = {
   "event.dev_time": "🧪 Dev: time travel +{minutes} min.",
   "event.dev_reset": "🧪 Dev: game reset.",
   "event.imported": "📦 Game imported (backup from {day}).",
+  "event.pause_today": "Paused today ({left} of {max} spontaneous days left).",
   "event.broken": "{item} broke in battle.",
   "event.boss_defeated": "{boss} defeated.",
   "event.pet_hatched": "A {species} hatched.",
@@ -815,7 +823,13 @@ STRINGS.en = {
   "error.reward_invalid": "Enter a title and a price (at least 1).",
   "error.reward_not_found": "Reward not found.",
   "error.name_missing": "Name missing.",
-  "error.pause_tomorrow": "A pause is only possible from tomorrow on, not for today or in hindsight.",
+  "error.pause_past": "A pause can't be set in hindsight.",
+  "error.pause_order": "The pause ends before it starts.",
+  "error.pause_too_long": "A pause is at most {days} days long. Add another one for more.",
+  "error.pause_today_final": "Today's pause can't be taken back.",
+  "error.pause_quota": "No spontaneous days left: at most {max} per {days} days. The next one is free on {day}. Pauses from tomorrow on are always possible.",
+  "error.pause_check_day": "Not today: a milestone, deadline or weekly goal is settled tonight. Pauses from tomorrow on are always possible.",
+  "error.day_paused": "Today is paused: nothing can be ticked or taken back.",
   "error.pause_too_far": "At most {days} days in advance.",
   "error.no_open_quest": "No open quest “{title}” found.",
   "error.no_project": "No project “{title}” found.",

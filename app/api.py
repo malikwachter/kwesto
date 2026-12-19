@@ -192,7 +192,9 @@ def api_reward_delete(db, uid, now, data, g):
 
 
 def api_pause(db, uid, now, data, g):
-    game.set_pause(db, uid, now, data.get("day", ""), bool(data.get("on", True)))
+    # A range ("from", "to") or one day ("day", as older apps send it).
+    first = str(data.get("from") or data.get("day") or "")
+    game.set_pauses(db, uid, now, first, str(data.get("to") or first), bool(data.get("on", True)))
 
 
 def api_pet_name(db, uid, now, data, g):

@@ -467,13 +467,35 @@ function drawLegal() {
 }
 
 // The pause days: a setting of the game (see drawSettings), not part of the chronicle.
+// Planned from tomorrow on (a range), or today with the quota (the server checks quota and check days).
 function drawPause() {
+  const q = S.pause_quota;
+  const today = S.pause_today
+    ? `<p>${t("pause.today_paused")}</p>`
+    : `<div class="row"><button class="btn small" data-action="pause-today" ${q.left && !S.day_closed ? "" : "disabled"}>${t("pause.today")}</button>
+        <span class="muted">${q.left ? t("pause.quota", { left: q.left, max: q.max, days: q.window }) : t("pause.quota_none", { day: q.next })}</span></div>`;
+  const tomorrow = addDays(S.today, 1);
   return `<div class="card">
       <h2>${t("pause.title")}</h2>
       <p class="muted">${t("pause.hint")}</p>
-      <form id="pause-form" class="row"><input type="date" name="day" required style="flex:2"><button class="btn small">${t("pause.add")}</button></form>
-      ${S.pauses.map((d) => `<div class="shop-row"><span class="title">${fmtDate(d)}</span><button class="x" data-action="pause-remove" data-id="${d}">✕</button></div>`).join("")}
+      ${today}
+      <form id="pause-form" class="row">
+        <input type="date" name="from" required min="${tomorrow}" value="${tomorrow}" aria-label="${t("pause.from")}" style="flex:2">
+        <input type="date" name="to" min="${tomorrow}" aria-label="${t("pause.to")}" style="flex:2">
+        <button class="btn small">${t("pause.add")}</button></form>
+      ${pauseRanges(S.pauses).map(([a, b]) => `<div class="shop-row"><span class="title">${a === b ? fmtDate(a) : `${fmtDate(a)} – ${fmtDate(b)}`}</span><button class="x" data-action="pause-remove" data-id="${a}/${b}">✕</button></div>`).join("")}
     </div>`;
+}
+
+// Neighbouring pause days shown as one range: the server keeps one row per day.
+function pauseRanges(days) {
+  const ranges = [];
+  for (const d of days) {
+    const last = ranges.at(-1);
+    if (last && addDays(last[1], 1) === d) last[1] = d;
+    else ranges.push([d, d]);
+  }
+  return ranges;
 }
 
 // The drafts' saves (see DRAFTS in core.js) return true when the server took them: "save all" goes on only then.

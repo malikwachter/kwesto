@@ -41,8 +41,8 @@ from files above it. Lint checks each file alone, so a `let` that another file c
 | `app/game/knobs.py` | every tuning number | difficulty, balance |
 | `app/game/core.py` | errors and messages, game day and week, player, equipment, XP, gold, drops, checking text and numbers | – |
 | `app/game/quests.py`, `projects.py` | quests, habits, checklists; projects, milestones, deadlines | quest rules |
-| `app/game/day.py`, `battle.py` | the daily settlement; boss, pet and the battle | battle rules |
-| `app/game/badges.py`, `shop.py` | achievements; items, shop, rewards, pause | new badges, items in use |
+| `app/game/day.py`, `battle.py` | the daily settlement and pause days; boss, pet and the battle | battle rules |
+| `app/game/badges.py`, `shop.py` | achievements; items, shop, rewards | new badges, items in use |
 | `app/game/statistics.py`, `chronicle.py`, `views.py` | read only: statistics and leaderboard, the archive, the state for the page and Home Assistant | new numbers to show |
 | `app/game/widget.py`, `dev.py` | reminders and widgets of the Android app (`GET /api/widget`); dev mode | – |
 | `app/db.py` | database tables (SQLite), upgrades of older databases | new columns/tables |

@@ -8,7 +8,7 @@ from items import ACHIEVEMENTS, ITEMS, achievement_step_ok
 
 from .knobs import HINT_FIRST_QUALITY, HP_MAX, PREVIEW_DAYS
 from .core import (base_damage, day_change_hour, day_plus, difficulty_on, equipped_joker, GameError,
-                   pet, planned, player, protection_percent, read_plan, today_of, weapon_bonus,
+                   is_pause, pet, planned, player, protection_percent, read_plan, today_of, weapon_bonus,
                    week_start_view, xp_needed)
 from .projects import (check_days, crit_factor, days_until, deadline_day, deadline_factor,
                        milestone_goal, milestones_of, next_check, overdue, project_tasks, raid_hp,
@@ -18,7 +18,7 @@ from .quests import (check_quest, checklist_rows, clean_title, habit_taps, is_do
                      item_done, scheduled_on, tapped_days, week_taps, with_parent, work_ended)
 from .battle import (active_boss, boss_view, care, fatigue, is_sad, make_hint, max_damage,
                      open_battle)
-from .day import day_balance, streak_quests, streak_status, week_check_day, week_goal_missing
+from .day import day_balance, pause_quota, streak_quests, streak_status, week_check_day, week_goal_missing
 from .dev import dev_view
 
 
@@ -159,6 +159,8 @@ def state(db, uid, now):
         "rewards": [dict(r) for r in db.execute("SELECT * FROM rewards WHERE user_id = ? ORDER BY price", (uid,))],
         "pauses": [r["day"] for r in db.execute("SELECT day FROM pauses WHERE user_id = ? AND day > ? ORDER BY day",
                                                  (uid, today))],
+        "pause_quota": pause_quota(db, uid, today),
+        "pause_today": is_pause(db, uid, today),
         "events": [event_view(e) for e in db.execute("SELECT * FROM events WHERE user_id = ? ORDER BY id DESC LIMIT 30", (uid,))],
         "achievements": achievement_list(db, uid),
         "badge_news": badge_news(db, uid),

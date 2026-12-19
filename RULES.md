@@ -269,9 +269,14 @@ Most badges have **6 steps**: bronze, silver, gold, ruby, sapphire, amethyst. Th
 
 ## Pause (sick, holiday)
 
-- Set in the settings (⚙, group "Game").
-- Can only be set **from tomorrow on**, never for today or in hindsight, at most 30 days in advance.
-- There is no battle on pause days. The streak stays where it is.
+- Set in the settings (⚙, group "Game"). Never in hindsight.
+- **Planned (from tomorrow on): free.** One day or a range (from – to), starting at most 30 days ahead and at most 30 days long; for longer, add another range. Planned days can be taken back until the day before.
+- **Today (spontaneous, e.g. sick in the morning):** at most **3 days in any 30 days**. Unused days lapse, nothing can be saved up. A range that starts today uses one day for today; the rest is planned and free. A pause planned for today already costs nothing.
+  - **Not on check days:** not when a project milestone or deadline is settled tonight (also a late extension or deleting a project with a deadline, which is settled pro rata) or a habit's weekly goal. A bad habit's weekly limit is no check day.
+  - **It closes the day** like "close day": what is ticked keeps its pay, nothing more can be ticked or taken back, and the pause itself can't be taken back. Otherwise tick, pause, take back would keep the pay. Not possible once the day is closed.
+  - It is written into the chronicle.
+- There is no battle on pause days. Streaks stay where they are.
+- **Ticks on pause days pay nothing** (no XP, no gold, no streak bonus, no weekly goal or project bonus): otherwise pausing every day would pay without any risk. Ticking still counts as done (to-dos, project tasks, weekly goals).
 
 ## Chronicle and archive (📜)
 
