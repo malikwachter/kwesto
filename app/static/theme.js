@@ -23,7 +23,7 @@ function applyLook(p) {
   document.querySelector('meta[name="theme-color"]').content = getComputedStyle(root).getPropertyValue("--night").trim();
 }
 
-// The player's own CSS (⚙ Display). A <style> after style.css, so its rules win over ours.
+// The player's own CSS (⚙ Display). A <style> after style.css and themes.css, so its rules win over ours.
 // textContent takes the text as plain text: even "</style><script>" stays harmless CSS.
 // Emergency exit: CSS like body{display:none} hides the settings too, so opening the app
 // with #nocss at the end of the address skips it.

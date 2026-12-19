@@ -2,7 +2,7 @@
 app/static/custom-css.html / custom-css.de.html (for people, English / German).
 Run with:  python3 -m unittest discover tests
 
-The guides name variables, classes and ids. If one of them is renamed in style.css or index.html,
+The guides name variables, classes and ids. If one of them is renamed in style.css, themes.css or index.html,
 a guide would quietly point to something that no longer exists. These tests notice.
 """
 import re
@@ -43,7 +43,8 @@ def named(text, pattern):
 class TestCustomCssGuides(unittest.TestCase):
     """Both guides: for an AI (custom-css.md) and for people (custom-css.html)."""
     def setUp(self):
-        self.css = (STATIC / "style.css").read_text(encoding="utf-8")
+        # The page's CSS is two files: layout and default colors, then the color schemes.
+        self.css = "\n".join((STATIC / name).read_text(encoding="utf-8") for name in ("style.css", "themes.css"))
         self.html = (STATIC / "index.html").read_text(encoding="utf-8")
         self.guides = {"custom-css.md": ai_guide(), "custom-css.html": human_guide("custom-css.html"),
                        "custom-css.de.html": human_guide("custom-css.de.html")}   # people's guide in German
@@ -51,12 +52,12 @@ class TestCustomCssGuides(unittest.TestCase):
     def test_variables_exist(self):
         for guide, text in self.guides.items():
             for name in named(text, VARIABLE):
-                self.assertIn(name + ":", self.css, f"{name} is in {guide} but not defined in style.css")
+                self.assertIn(name + ":", self.css, f"{name} is in {guide} but not defined in style.css or themes.css")
 
     def test_classes_exist(self):
         for guide, text in self.guides.items():
             for name in named(text, CLASS):
-                self.assertRegex(self.css, rf"\.{name}\b", f".{name} is in {guide} but not in style.css")
+                self.assertRegex(self.css, rf"\.{name}\b", f".{name} is in {guide} but not in style.css or themes.css")
 
     def test_ids_exist(self):
         for guide, text in self.guides.items():

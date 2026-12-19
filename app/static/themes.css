@@ -1,0 +1,351 @@
+/* Kwesto – color schemes and their shapes (⚙ Display, saved in the account).
+   Loaded right after style.css: the default colors are there in :root, the layout too. A scheme here
+   only overrides variables (top) and adds the shapes that make its character (bottom).
+   Own CSS from ⚙ comes after this file, so it still wins. */
+
+/* Color schemes. theme.js sets html[data-theme]; "auto" becomes light or dark there, following the
+   device. Each scheme only overrides the variables of :root in style.css. */
+html[data-theme="light"] {   /* parchment, like an old treasure map */
+  --night: #efe2bf;
+  --panel: #fbf3dc;
+  --panel-light: #e4d2a6;
+  --border: #1b1f3a;
+  --text: #1b1f3a;
+  --muted: #6a5636;
+  --green: #1a7a46;      /* darker than in the night, so it stays readable on paper */
+  --gold: #8f6100;
+  --red: #c0331b;
+  --blue: #2f6aa3;
+  --purple: #6e4fae;
+  --ink: #fbf3dc;        /* light text on the darker gold and green */
+  --line: rgba(27, 31, 58, .18);
+  --dots: rgba(27, 31, 58, .07);
+  --backdrop: rgba(60, 45, 20, .55);
+  --backdrop-danger: rgba(120, 20, 10, .55);
+  --rare: #c9d6ef;
+  --epic: #dccbef;
+  --scene: #d9c79b;
+  --sky: #bcd6ea;
+  --ground: #c7a978;
+  --zone: rgba(30, 138, 80, .45);
+  --heat0: #e0cfa3;
+  --heat1: #a9d4a6;
+  --heat2: #6fb889;
+  --heat3: #3f9e66;
+  --scheme: light;
+}
+html[data-theme="contrast"] {   /* high contrast: black, white, strong yellow and green */
+  --night: #000;
+  --panel: #000;
+  --panel-light: #2a2a2a;
+  --border: #fff;
+  --text: #fff;
+  --muted: #d8d8d8;
+  --green: #3dff8f;
+  --gold: #ffe000;
+  --red: #ff5a3c;
+  --blue: #6cb6ff;
+  --purple: #d9c6ff;
+  --ink: #000;
+  --light: #fff;
+  --line: rgba(255, 255, 255, .6);
+  --dots: transparent;
+  --backdrop: rgba(0, 0, 0, .85);
+  --backdrop-danger: rgba(80, 0, 0, .9);
+  --rare: #0b2a66;
+  --epic: #3d0b66;
+  --scene: #000;
+  --sky: #000;
+  --ground: #1a1a1a;
+  --zone: rgba(61, 255, 143, .5);
+  --heat0: #222;
+  --heat1: #0b5e2e;
+  --heat2: #179c4c;
+  --heat3: #2ad16e;
+}
+html[data-theme="forest"] {   /* deep forest: moss, leaves and wood */
+  --night: #16261c;
+  --panel: #1f3527;
+  --panel-light: #2a4633;
+  --border: #0a140e;
+  --text: #e6eedc;
+  --muted: #9db59f;
+  --green: #6fd36a;
+  --gold: #e8b64a;
+  --red: #e05a3a;
+  --blue: #4f9bb5;
+  --purple: #c3a6d8;
+  --ink: #0a140e;
+  --line: rgba(157, 181, 159, .22);
+  --dots: rgba(255, 255, 255, .04);
+  --backdrop: rgba(8, 16, 10, .8);
+  --rare: #24425a;
+  --epic: #45305e;
+  --scene: #0c160f;
+  --sky: #1d3a2a;
+  --ground: #3b2a1a;     /* wooden floor */
+  --zone: rgba(111, 211, 106, .45);
+  --heat0: #1a2c20;
+  --heat1: #2c5e2e;
+  --heat2: #3f8a3d;
+  --heat3: #57b052;
+}
+/* Glut: the default since v0.8 (Designkonzept Ausgabe 3). Jade is the main color, so red stays free
+   for life and danger. Replaces the old "lava" scheme, which is read as Glut from now on. */
+html[data-theme="glut"] {
+  --night: #1c0a0e;
+  --panel: #2e1117;
+  --panel-light: #451a22;
+  --border: #0a0305;
+  --text: #f6e7e2;
+  --muted: #c99a98;
+  --green: #3fcfae;
+  --gold: #ffc53d;
+  --red: #ff4130;
+  --red-dark: #a3170e;   /* second color of the warning stripes */
+  --boss: #ff4130;       /* boss red like life: no purple in Glut */
+  --blue: #7aa7ff;
+  --purple: #d9a6ff;
+  --ink: #0a1f1a;
+  --line: rgba(201, 154, 152, .22);
+  --dots: rgba(255, 120, 110, .06);
+  --backdrop: rgba(20, 5, 8, .8);
+  --rare: #3a2050;
+  --epic: #5a1f4a;
+  --scene: #12060a;
+  --sky: #3a1218;
+  --ground: #240a0f;
+  --zone: rgba(63, 207, 174, .45);
+  --heat0: #2a1116;
+  --heat1: #1f5f52;
+  --heat2: #2a8f78;
+  --heat3: #35b197;
+}
+/* The six new schemes of the Designkonzept (Ausgabe 3). Only colors here; their shapes (Verlies menu,
+   arcade tubes, Siegel stamp, Rubin hearts) follow in their own step. Boss, rarity, battle scene and
+   calendar are not in the concept: chosen with Nudel on 2026-12-18 (variant B each).
+   The calendar's busiest day is --green, so --heat3 must differ from it (5 visible steps). */
+html[data-theme="rubin"] {
+  --night: #170b11; --panel: #25111c; --panel-light: #3a1a2b; --border: #07030a;
+  --text: #f8eaf0; --muted: #bf95a8; --green: #d61f5b; --xp: #8fd2ff; --gold: #ffcd3c; --red: #ff5a2e; --red-dark: #8f1d0c;
+  --blue: #b48cff; --purple: #b48cff; --boss: #ff5a2e; --ink: #ffffff; --light: #ffffff; --line: rgba(191, 149, 168, .22);
+  --dots: rgba(255, 90, 140, .05); --backdrop: rgba(23, 11, 17, .8); --rare: #23284f; --epic: #4a1a40;
+  --scene: #0e0609; --sky: #2a1030; --ground: #1a0a14; --zone: rgba(143, 210, 255, .45);
+  --heat0: #25111c; --heat1: #4f1530; --heat2: #7f1a44; --heat3: #ab1d51;
+}
+html[data-theme="verlies"] {   /* dungeon: gold on deep red, like a role-playing menu */
+  --night: #13060a; --panel: #2c0a13; --panel-light: #5a1424; --border: #050103;
+  --text: #fff5ea; --muted: #d9aaa2; --green: #ffd34d; --xp: #6fd2ff; --gold: #ffd34d; --red: #ff5747; --frame: #f3e3d3;
+  --blue: #b9a3ff; --purple: #b9a3ff; --ink: #13060a; --light: #ffffff; --line: rgba(217, 170, 162, .22);
+  --dots: rgba(255, 255, 255, .03); --backdrop: rgba(19, 6, 10, .8); --rare: #22304d; --epic: #43204f;
+  --scene: #0a0306; --sky: #4a1420; --ground: #2a0e14; --zone: rgba(111, 210, 255, .45);
+  --heat0: #2c0a13; --heat1: #5a1424; --heat2: #8c4a2a; --heat3: #c99a35;
+}
+html[data-theme="arcade"] {   /* arcade: neon on black */
+  --night: #050507; --panel: #0d0a10; --panel-light: #1a1220; --border: #000000;
+  --text: #fbe9ef; --muted: #9a8a96; --green: #ff2d55; --xp: #00e5ff; --gold: #ffe600; --red: #ff3b3b; --frame: #ff2d55;
+  --glow: rgba(255, 45, 85, .55);   /* neon light around cards and buttons (Arcade only) */
+  --blue: #b26bff; --purple: #b26bff; --ink: #050507; --light: #ffffff; --line: rgba(154, 138, 150, .22);
+  --dots: transparent; --backdrop: rgba(5, 5, 7, .85); --rare: #0f2a3a; --epic: #2e1040;
+  --scene: #000000; --sky: #12052a; --ground: #0a0018; --zone: rgba(0, 229, 255, .5);
+  --heat0: #0d0a10; --heat1: #3a0a1a; --heat2: #7a1230; --heat3: #c01f45;
+}
+html[data-theme="handheld"] {   /* handheld: four tones only, light */
+  --night: #f3d6c1; --panel: #f3d6c1; --panel-light: #c4503f; --border: #2a0e10;
+  --text: #2a0e10; --muted: #6e1f25; --green: #6e1f25; --gold: #6e1f25; --red: #c4503f;
+  --blue: #6e1f25; --purple: #6e1f25; --ink: #f3d6c1; --light: #f3d6c1; --line: rgba(110, 31, 37, .35);
+  --dots: transparent; --backdrop: rgba(42, 14, 16, .7); --rare: #c4503f; --epic: #6e1f25;
+  /* the battle is light like the rest of the screen (dark red text on the darkest tone was unreadable);
+     the slider's zone is solid, a see-through one would mix a fifth tone */
+  --scene: #f3d6c1; --sky: #f3d6c1; --ground: #c4503f; --zone: #c4503f;
+  --px-tones: #2a0e10 #6e1f25 #c4503f #f3d6c1;   /* pixel pictures in these four tones too (sprites.js) */
+  /* only the four tones, so the calendar shows three steps (busiest = --green) */
+  --heat0: #f3d6c1; --heat1: #c4503f; --heat2: #c4503f; --heat3: #6e1f25; --scheme: light;
+}
+html[data-theme="siegel"] {   /* seal: parchment, wax red and dark ink */
+  --night: #efe1c6; --panel: #faf1de; --panel-light: #e6d3ad; --border: #3b1e15;
+  --text: #2a1610; --muted: #7a5a44; --green: #9e1b2a; --xp: #2c6e63; --gold: #a46b08; --red: #e0321e;
+  --blue: #2f5f9e; --purple: #6e4fae; --ink: #ffffff; --light: #ffffff; --line: rgba(59, 30, 21, .3);
+  --dots: rgba(59, 30, 21, .06); --backdrop: rgba(59, 30, 21, .6); --rare: #d3dcea; --epic: #e0d0e6;
+  --scene: #d9c49f; --sky: #cfdde6; --ground: #c7a978; --zone: rgba(44, 110, 99, .45);
+  --heat0: #e6d3ad; --heat1: #e3b5a8; --heat2: #cf7f7d; --heat3: #b44a52; --scheme: light;
+}
+html[data-theme="kohle"] {   /* charcoal: true black, thin lines instead of surfaces */
+  --night: #000000; --panel: #000000; --panel-light: #1a0b0e; --border: #000000; --line: #3a1a20;
+  --text: #e6d8d4; --muted: #9a7f7b; --green: #35c4a2; --gold: #f2b632; --red: #ff4130; --red-dark: #7a120a;
+  --blue: #6d9bff; --purple: #6d9bff; --boss: #ff4130; --ink: #00120d; --light: #fff4ee;
+  --dots: transparent; --backdrop: rgba(0, 0, 0, .85); --rare: #10182e; --epic: #22102a;
+  --scene: #000000; --sky: #12060a; --ground: #1a0b0e; --zone: rgba(53, 196, 162, .4);
+  --heat0: #0a0305; --heat1: #0f2e28; --heat2: #1a5c4e; --heat3: #268f78;
+}
+html[data-theme="ocean"] {   /* deep sea: blue water, turquoise main color */
+  --night: #0f2433;
+  --panel: #163447;
+  --panel-light: #1f455c;
+  --border: #06121b;
+  --text: #e3f1f5;
+  --muted: #8fb3c2;
+  --green: #2fd1b0;
+  --gold: #f5c542;
+  --red: #ef5b4c;
+  --blue: #5aa9e6;
+  --purple: #b3a7ec;
+  --ink: #06121b;
+  --line: rgba(143, 179, 194, .22);
+  --dots: rgba(255, 255, 255, .05);
+  --backdrop: rgba(4, 14, 22, .8);
+  --rare: #1d3f7a;
+  --epic: #3e2f70;
+  --scene: #08171f;
+  --sky: #1a4a66;
+  --ground: #0c2a3a;
+  --zone: rgba(47, 209, 176, .45);
+  --heat0: #12293a;
+  --heat1: #155a5a;
+  --heat2: #1d8a7f;
+  --heat3: #25ae9a;
+}
+
+/* ---------- Scheme styles (Designkonzept Ausgabe 3) ----------
+   Shapes that belong to one scheme only: they make its character. The colors are in the blocks at the top.
+   html[data-theme="…"] in front makes a rule stronger than the general one, wherever that stands.
+   Quest states keep their colored border: the rules here leave .overdue, .due-today and .slipped alone. */
+
+/* Shown by one scheme only: the Siegel stamp and the Arcade score line. */
+.stamp, .hud { display: none; }
+
+
+/* Done quests fade like in Night, but not in Handheld (only four tones) and Siegel (the stamp shows it) */
+html[data-theme="handheld"] .quest.done, html[data-theme="siegel"] .quest.done { opacity: 1; }
+
+/* Note for all schemes below: #more-menu stands in its own selector, never inside :is(). :is() is as
+   strong as its strongest entry, so an id there would beat the state colors of every quest. */
+
+/* Kohle (OLED): true black, thin lines instead of surfaces and shadows */
+html[data-theme="kohle"] :is(.card, .quest), html[data-theme="kohle"] #more-menu { background: #000; border-width: 1px; box-shadow: none; }
+html[data-theme="kohle"] :is(.card, .quest:not(.overdue, .due-today, .slipped)), html[data-theme="kohle"] #more-menu { border-color: var(--line); }
+html[data-theme="kohle"] #tabs { background: #000; border-top: 1px solid var(--line); }
+html[data-theme="kohle"] #tabs button.active { background: #000; color: var(--green); }
+html[data-theme="kohle"] .btn { box-shadow: none; border-width: 1px; border-color: var(--line); }
+html[data-theme="kohle"] .check { background: #000; border: 1px solid var(--muted); }
+html[data-theme="kohle"] :is(.bar, .slider) { border: 1px solid var(--line); }
+
+/* Rubin: buttons with a bevel like console keys (light top left, dark bottom right), sunken check boxes */
+html[data-theme="rubin"] .btn, html[data-theme="rubin"] #tabs button { box-shadow: inset 2px 2px 0 rgba(255, 255, 255, .28), inset -2px -2px 0 rgba(0, 0, 0, .35); }
+html[data-theme="rubin"] .btn:active { transform: none; box-shadow: inset -2px -2px 0 rgba(255, 255, 255, .28), inset 2px 2px 0 rgba(0, 0, 0, .35); }
+html[data-theme="rubin"] .check { background: var(--night); box-shadow: inset 2px 2px 0 rgba(0, 0, 0, .5); }
+html[data-theme="rubin"] .quest.done .check { background: var(--green); color: #fff; box-shadow: inset 2px 2px 0 rgba(255, 255, 255, .3); }
+html[data-theme="rubin"] :is(.card, .quest) { box-shadow: none; outline: 2px solid var(--border); }
+html[data-theme="rubin"] :is(.card, .quest:not(.overdue, .due-today, .slipped)) { border-color: var(--panel-light); }
+
+/* Verlies: menu windows like in role-playing games, ▶ pointers instead of button surfaces */
+html[data-theme="verlies"] .card, html[data-theme="verlies"] #more-menu { background: linear-gradient(var(--panel-light), var(--panel));
+  border: 2px solid var(--frame); box-shadow: 0 0 0 2px var(--border), inset 0 0 0 1px var(--border); border-radius: 4px; }
+html[data-theme="verlies"] .quest { background: none; border-color: transparent; box-shadow: none; }
+html[data-theme="verlies"] .check { background: none; border-color: var(--frame); }
+html[data-theme="verlies"] .quest.done .check { background: var(--xp); color: var(--ink); }
+html[data-theme="verlies"] .btn { background: none; border-color: transparent; box-shadow: none; color: var(--text); text-align: left; }
+html[data-theme="verlies"] .btn:not(.grey, .red)::before { content: "▶ "; color: var(--gold); }
+html[data-theme="verlies"] .btn:hover { color: var(--gold); }
+html[data-theme="verlies"] .btn:active { transform: none; }
+html[data-theme="verlies"] .btn.red { color: var(--red); }
+html[data-theme="verlies"] #tabs { border-top: 2px solid var(--frame); }
+html[data-theme="verlies"] #tabs button.active { background: none; color: var(--gold); }
+
+/* Spielhalle (Arcade): neon outlines, tube lines over everything, capital letters, a score line at the top
+   (LV, SCORE, STREAK; the concept had only score and streak, Nudel added the level on 2026-12-18) */
+html[data-theme="arcade"] body { text-transform: uppercase; letter-spacing: .04em; }
+html[data-theme="arcade"] :is(input, textarea, select) { text-transform: none; }   /* what you type stays as typed */
+html[data-theme="arcade"] body::after { content: ""; position: fixed; inset: 0; z-index: 100; pointer-events: none;
+  background: repeating-linear-gradient(0deg, rgba(0, 0, 0, .28) 0 1px, transparent 1px 3px); }
+html[data-theme="arcade"] :is(.card, .quest), html[data-theme="arcade"] #more-menu { background: var(--panel); border-width: 2px;
+  box-shadow: 0 0 6px var(--glow), inset 0 0 4px var(--glow); }
+html[data-theme="arcade"] :is(.card, .quest:not(.overdue, .due-today, .slipped)), html[data-theme="arcade"] #more-menu { border-color: var(--frame); }
+html[data-theme="arcade"] .btn { background: var(--night); border: 2px solid var(--green); color: var(--green);
+  box-shadow: 0 0 8px var(--glow); text-shadow: 0 0 4px var(--green); }
+html[data-theme="arcade"] .btn:active { transform: none; }
+html[data-theme="arcade"] .btn.gold { border-color: var(--gold); color: var(--gold); text-shadow: 0 0 4px var(--gold); }
+html[data-theme="arcade"] .btn.grey { border-color: var(--muted); color: var(--text); text-shadow: none; box-shadow: none; }
+/* danger is orange and dashed here, so it never looks like the red-pink main color */
+html[data-theme="arcade"] .btn.red { border-style: dashed; border-color: #ff9f1a; color: #ff9f1a; text-shadow: none; box-shadow: none; }
+html[data-theme="arcade"] #tabs button.active { background: var(--night); color: var(--green); }
+html[data-theme="arcade"] .bar { background: #000; border: 2px solid #555; }
+html[data-theme="arcade"] .bar[class] > i { background-image: repeating-linear-gradient(90deg, transparent 0 5px, #000 5px 7px); box-shadow: none; }
+html[data-theme="arcade"] .quest.done .check { background: var(--xp); }
+html[data-theme="arcade"] #header .stats > span { display: none; }   /* level, gold and flame: the score line instead */
+html[data-theme="arcade"] .hud { display: flex; gap: 1.5rem; font-size: 1.1rem; font-weight: 700; color: var(--gold); text-shadow: 0 0 5px var(--gold); }
+html[data-theme="arcade"] .hud small { display: block; font-size: .6rem; color: var(--muted); text-shadow: none; }
+
+/* Handheld: only four tones, flat surfaces, life as a hatched bar */
+html[data-theme="handheld"] :is(.card, .quest), html[data-theme="handheld"] #more-menu { box-shadow: none; border-width: 2px; }
+html[data-theme="handheld"] :is(.quest, .slot) { background: var(--panel); }   /* --panel-light is the red here: rows stay light */
+/* Rarity as an inner frame instead of a background: a red or dark box would swallow the picture */
+html[data-theme="handheld"] .slot.rare { background: var(--panel); box-shadow: inset 0 0 0 3px var(--red); }
+html[data-theme="handheld"] .slot.epic { background: var(--panel); box-shadow: inset 0 0 0 3px var(--muted); }
+html[data-theme="handheld"] .slot.unknown { opacity: 1; border-style: dashed; }
+html[data-theme="handheld"] .slot.unknown .px.silhouette { opacity: 1; }
+html[data-theme="handheld"] .btn { box-shadow: 2px 2px 0 var(--border); }
+html[data-theme="handheld"] .btn.red { background: var(--border); color: var(--night); }
+html[data-theme="handheld"] .bar.hp > i { background: repeating-linear-gradient(45deg, var(--red) 0 2px, var(--border) 2px 4px); }
+/* Sad pet, defeated raid boss, broken armor: sprites.js draws them one tone darker instead of grey and see-through.
+   The raid boss still tips over, so it reads as defeated by its shape too. */
+html[data-theme="handheld"] .px.dim { filter: none; opacity: 1; }
+/* Battle effects in its lightest tone (the other colors are in style.css, #battle) */
+html[data-theme="handheld"] #battle { --fx-hit: #f3d6c1; --fx-strong: #f3d6c1; --fx-boss: #f3d6c1; --fx-heal: #f3d6c1; --fx-ray: #f3d6c1; }
+/* Handheld case on the desktop, as in the design concept (chapter 9): the page sits in a grey pocket
+   console with a label. The case is a frame fixed to the window, so it stays whole while the page
+   scrolls underneath like on a real screen (the window still scrolls, nothing in app.js changes).
+   Its two greys belong to the device, not to the scheme: the screen keeps its four tones.
+   Not in the Android app (html.in-app, set in theme.js). */
+@media (min-width: 1000px) {
+  html[data-theme="handheld"]:not(.in-app) {
+    --case-side: 18px; --case-top: 30px; --case-bottom: 26px; --case-trim: 3px;
+    --case-inner: calc(100dvh - var(--case-top) - var(--case-bottom) - 2 * var(--case-trim));   /* the screen's height */
+  }
+  html[data-theme="handheld"]:not(.in-app) body {
+    padding: calc(var(--case-top) + var(--case-trim)) calc(var(--case-side) + var(--case-trim)) calc(var(--case-bottom) + var(--case-trim));
+  }
+  /* The dark trim around the screen. Its wide shadow paints the grey case all around, into the round corners too. */
+  html[data-theme="handheld"]:not(.in-app) body::before {
+    content: ""; position: fixed; z-index: 30; pointer-events: none;
+    inset: var(--case-top) var(--case-side) var(--case-bottom);
+    border: var(--case-trim) solid #3c3a40; border-radius: 10px 10px 34px 10px;
+    box-shadow: 0 0 0 100vmax #8d8a8f;
+  }
+  html[data-theme="handheld"]:not(.in-app) body::after {   /* the label printed on the case */
+    content: "KWESTO · POCKET"; position: fixed; z-index: 31; pointer-events: none;
+    top: 11px; left: calc(var(--case-side) + 8px);
+    font: 700 10px/1 var(--font); letter-spacing: 2px; color: #3c3a40;
+  }
+  /* Sticky and full-height parts fit inside the screen instead of the window */
+  html[data-theme="handheld"]:not(.in-app) :is(#header, #sidebar) { top: calc(var(--case-top) + var(--case-trim)); }
+  html[data-theme="handheld"]:not(.in-app) #sidebar { height: var(--case-inner); }
+  html[data-theme="handheld"]:not(.in-app) :is(#app, .center) { min-height: var(--case-inner); }
+  html[data-theme="handheld"]:not(.in-app) #battle {
+    inset: calc(var(--case-top) + var(--case-trim)) calc(var(--case-side) + var(--case-trim)) calc(var(--case-bottom) + var(--case-trim));
+  }
+  html[data-theme="handheld"]:not(.in-app) #toasts { top: calc(var(--case-top) + 1rem); }
+}
+
+/* Siegel: parchment, ink and wax seal. Double lines instead of shadows, a stamp instead of crossing out */
+html[data-theme="siegel"] :is(.card, .quest), html[data-theme="siegel"] #more-menu { box-shadow: none; border: 2px solid var(--border);
+  outline: 1px solid var(--border); outline-offset: 2px; }
+/* States as in the Designkonzept: the inner line stays ink, the outer one takes the color, a bit thicker so it shows */
+html[data-theme="siegel"] .quest:is(.overdue, .slipped, .due-today) { border-color: var(--border); outline-width: 3px; }
+html[data-theme="siegel"] .quest:is(.overdue, .slipped) { outline-color: var(--red); }
+html[data-theme="siegel"] .quest.due-today { outline-color: var(--gold); }
+html[data-theme="siegel"] #tabs { box-shadow: 0 -3px 0 var(--panel), 0 -4px 0 var(--border); }
+/* The outer line reaches 5px past the card (offset 2 + 3): more room between rows, so two never touch */
+html[data-theme="siegel"] .quest { position: relative; margin-bottom: calc(.5rem + 8px); }
+html[data-theme="siegel"] .quest.done { padding-right: 6.5rem; }   /* room for the stamp, so it never covers the title */
+html[data-theme="siegel"] .quest.done .title { text-decoration: none; }
+html[data-theme="siegel"] .stamp { display: block; position: absolute; right: .6rem; top: 50%; transform: translateY(-50%) rotate(-9deg);
+  font-size: .75rem; font-weight: 700; text-transform: uppercase; letter-spacing: .1em; color: var(--green);
+  border: 2px solid var(--green); padding: 0 .3rem; opacity: .85; pointer-events: none; }
+html[data-theme="siegel"] .check { border-radius: 50%; }
+html[data-theme="siegel"] .quest.done .check { background: var(--green); color: #fff; }
+html[data-theme="siegel"] .btn { box-shadow: none; border-radius: 3px; border-width: 2px; }
+html[data-theme="siegel"] .btn:not(.grey, .red, .gold) { box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .25); color: #fff; }
+html[data-theme="siegel"] .btn:active { transform: none; }
+html[data-theme="siegel"] .btn.red { background: none; color: var(--red); border: 2px dashed var(--red); }
+html[data-theme="siegel"] #header .avatar { border: 2px solid var(--border); border-radius: 50%; padding: 4px; background: var(--panel-light); }
