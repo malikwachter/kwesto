@@ -8,7 +8,7 @@ What this file does:
   1. Serve the files from static/ (the app in the browser)
   2. Provide the API under /api/... (JSON in, JSON out)
   3. Check the login (name + password for the app, token for Home Assistant)
-The game rules live in game.py, accounts in accounts.py.
+The game rules live in the package game/, accounts in accounts.py.
 
 Settings via environment variables:
   KW_PASSWORD       password of the first account "admin", only used while no account exists yet

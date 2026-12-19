@@ -1,0 +1,51 @@
+"""The game rules of Kwesto.
+
+Everything that is "game" lives in this package: checking off quests, XP and levels, the daily
+settlement, boss battles, the pet, items. The web server (server.py) only calls
+these functions.
+
+One module per theme. Each one only imports from the ones above it in this list, so there are
+no import cycles (a module half loaded while another one needs it):
+
+    knobs       every tuning number
+    core        errors, messages, game day and week, player, equipment, XP, drops, input basics
+    projects    projects, milestones, deadlines
+    badges      achievements and the news of new ones
+    quests      creating, editing, checking off quests; habits; checklists
+    shop        using items, shop, rewards, pause
+    statistics  statistics page and leaderboard
+    chronicle   the archive of the chronicle
+    battle      boss, pet, the battle
+    day         the daily settlement
+    dev         dev mode
+    views       the state for the page, week preview, Home Assistant
+    widget      reminders and widgets of the Android app
+
+Every function gets `db` (the database), `uid` (whose game: the account id) and
+`now` (the current time) passed in. That way the tests (tests/test_*.py) can
+simply use a different time, and every query only touches that account's rows.
+Important: a query by id (quest, item, reward) always checks `user_id` too, otherwise
+one player could use another player's items.
+
+The server never sends finished sentences. Messages and errors are a key plus
+values, e.g. {"key": "msg.level_up", "params": {"level": 3}}. The app looks the key
+up in static/i18n.js and shows the text in the player's language.
+
+The rules in words are in RULES.md.
+"""
+# Everything is handed on here, so other files keep writing `import game` and
+# `game.add_quest(...)` as before. A test that changes a number for a while patches the module
+# that uses it (e.g. game.battle.DEATH_ITEM_LOSS_CHANCE): changing game.X would not reach it.
+from .knobs import *  # noqa: F401,F403
+from .core import *  # noqa: F401,F403
+from .projects import *  # noqa: F401,F403
+from .badges import *  # noqa: F401,F403
+from .quests import *  # noqa: F401,F403
+from .shop import *  # noqa: F401,F403
+from .statistics import *  # noqa: F401,F403
+from .chronicle import *  # noqa: F401,F403
+from .battle import *  # noqa: F401,F403
+from .day import *  # noqa: F401,F403
+from .dev import *  # noqa: F401,F403
+from .views import *  # noqa: F401,F403
+from .widget import *  # noqa: F401,F403

@@ -1,7 +1,7 @@
 # Kwesto – Game rules
 
 Core idea: **a good average counts more than any single day.** A bad day hurts, a good week makes up for it.
-All numbers are tuning knobs at the top of `app/game.py` or in `app/items.py`.
+All numbers are tuning knobs in `app/game/knobs.py` or in `app/items.py`.
 
 ## Quests
 

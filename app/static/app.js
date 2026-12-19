@@ -932,7 +932,7 @@ $("#checklist-new").addEventListener("keydown", (e) => {
   if (e.key === "Enter") { e.preventDefault(); addFormItem(); }
 });
 
-// What changes tomorrow (see edit_quest in game.py), e.g. "★★★ · Mon–Fri".
+// What changes tomorrow (see edit_quest in game/quests.py), e.g. "★★★ · Mon–Fri".
 function pendingText(p) {
   const parts = [];
   if ("weight" in p) parts.push("★".repeat(p.weight));   // plain text: the result gets escaped with esc()
@@ -966,7 +966,7 @@ function drawHero() {
           <span class="${pt.sad ? "sad" : "muted"}">${pt.sad ? t("pet.sad_until", { date: fmtDate(pt.sad_until) }) : t("pet.ready")}</span>
           <button class="btn small grey" data-action="pet-name">${t("pet.rename")}</button>
           ${say(petName(pt), "pet.say_" + (pt.sad ? "sad"
-            : pt.care < 50 ? "care"   // below 50 % care it also sees worse in battle (HINT_CARE_MIN in game.py)
+            : pt.care < 50 ? "care"   // below 50 % care it also sees worse in battle (HINT_CARE_MIN in game/knobs.py)
             : S.quests.some((q) => q.done) ? "good" : "start"))}
         </div>`
       : `<div class="pet">${sprite("egg", 5)}<span class="muted">${t("pet.egg_hint")}</span></div>`}
@@ -1376,7 +1376,7 @@ async function jump(j) {
   if (j.go === "close" && !S.closed) await closeDay();   // closed already: the list shows it
   if (j.go === "new") {
     openQuestForm(null);
-    // Cut like the server does (TITLE_MAX, NOTE_MAX in game.py). Set after openQuestForm(), so the
+    // Cut like the server does (TITLE_MAX, NOTE_MAX in game/knobs.py). Set after openQuestForm(), so the
     // shared text counts as unsaved: closing the form asks before it is lost.
     questForm.title.value = j.title.replace(/\s+/g, " ").trim().slice(0, 100);
     questForm.note.value = j.note.trim().slice(0, 2000);
