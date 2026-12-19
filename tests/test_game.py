@@ -2705,6 +2705,17 @@ class TestReminders(Basics):
         self.assertEqual((len(home["items"]), home["more"]), (game.STICKY_HOME_MAX, 25 - game.STICKY_HOME_MAX))
         self.assertEqual([e["title"] for e in home["items"][:game.STICKY_MAX]], [t for t, _ in self.sticky_rows()])
 
+    def test_hero_widget(self):
+        """The widget "hero": only when asked, egg (no pet) first, gold debt stays negative, a sad pet."""
+        self.assertIsNone(self.answer()["hero"])
+        game.set_player(self.db, UID, level=3, gold=-7, hp=20)
+        hero = game.reminders(self.db, UID, self.now, self.ALL_ON, hero=True)["hero"]
+        self.assertEqual(hero, {"level": 3, "xp": 0, "xp_needed": game.xp_needed(3), "hp": 20,
+                                "hp_max": game.HP_MAX, "gold": -7, "pet": None})
+        self.db.execute("INSERT INTO pet (user_id, species, name, sad_until) VALUES (?, 'fox', 'Fuchsi', '2099-01-01')", (UID,))
+        pet = game.reminders(self.db, UID, self.now, self.ALL_ON, hero=True)["hero"]["pet"]
+        self.assertEqual(pet, {"species": "fox", "name": "Fuchsi", "level": 1, "sad": True})
+
     def test_right_now_overdue_and_milestone(self):
         old = game.add_quest(self.db, UID, self.now, "Old", "todo", 2, due="2026-12-07")
         game.add_quest(self.db, UID, self.now, "Pills", "daily", 2, reminder={"remind_time": "07:00"})
