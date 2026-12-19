@@ -297,6 +297,7 @@ document.addEventListener("click", async (e) => {
     case "app-about": tellApp({ type: "app-about" }); break;
     case "app-notifications": tellApp({ type: "app-notifications" }); break;   // the app opens Android's channel screen
     // "App" group in ⚙: the app opens Android's page for that permission, or asks the launcher to place the widget.
+    case "settings-group": openSettingsGroup(el.dataset.kind); break;
     case "app-permission": tellApp({ type: "app-permission", which: el.dataset.kind }); break;
     case "app-widget": tellApp({ type: "app-widget", key: el.dataset.kind }); break;
     case "legal": openLegal(el.dataset.kind); break;

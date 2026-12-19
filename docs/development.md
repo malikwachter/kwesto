@@ -65,7 +65,7 @@ from files above it. Lint checks each file alone, so a `let` that another file c
 | `app/static/quest-form.js` | the quest form (new and edit, rhythm, reminders, checklist) and the project from a course | new fields of a quest |
 | `app/static/hero.js` | hero (inventory, badges), shop, chronicle and archive | those pages |
 | `app/static/stats.js` | the statistics page | new numbers or charts |
-| `app/static/settings.js` | the settings page (⚙): game, display, reminders, account, devices, two-factor login, backup, Home Assistant, dev mode, admin | new settings |
+| `app/static/settings.js` | the settings page (⚙): game, display, reminders, the Android app, account, devices, two-factor login, backup, Home Assistant, dev mode, admin; from 720 px a menu of the groups with only the open one shown (`openSettingsGroup()`) | new settings |
 | `app/static/about.js` | version and release notes, the Android app (`kwestoApp`, `tellApp()`), vibration, imprint and privacy notice | – |
 | `app/static/app.js` | loaded last: login, jumps (`/#go=…`), what a click, input or form does (`data-action="…"`), the start | new buttons and forms |
 | `app/static/markdown.js` | small Markdown reader for quest notes (escapes first, only http(s) links) and the toolbar above the note field | new Markdown features, toolbar buttons |

@@ -101,6 +101,8 @@ globalThis.kwestoAppCapabilities = (info) => {
   // Only the group is drawn again: a whole new ⚙ would throw away what is typed in its forms.
   const old = document.getElementById("app-group");
   if (old) old.outerHTML = drawAppGroup();
+  const menu = document.querySelector(".settings-menu");   // the menu gains or loses "App"
+  if (menu) menu.innerHTML = drawSettingsMenu();
 };
 function askAppCapabilities() {
   if (APP) tellApp({ type: "capabilities" });

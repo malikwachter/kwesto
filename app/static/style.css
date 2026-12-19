@@ -51,7 +51,7 @@ a { color: var(--gold); }   /* the browser's blue is hard to read on night blue 
 h3 { font-size: .85rem; color: var(--muted); }
 /* Settings page: a heading above each group of cards (game, display, account …). */
 .group-title { font-size: .8rem; letter-spacing: .15em; text-transform: uppercase; margin: 1.6rem 0 .6rem; }
-#page-settings > :first-child > .group-title { margin-top: 0; }
+.settings-groups > :first-child > .group-title { margin-top: 0; }
 /* Done quests folded behind one line (⚙ Display). */
 .done-fold summary { cursor: pointer; color: var(--muted); font-size: .85rem; padding: .4rem 0; }
 .muted { color: var(--muted); font-size: .85rem; }
@@ -107,6 +107,7 @@ input[type="checkbox"] { width: 1.3rem; height: 1.3rem; flex: none; padding: 0; 
 .check-line { cursor: pointer; }
 .field-line { display: flex; align-items: center; justify-content: space-between; gap: .6rem; margin: .4rem 0; }
 .field-line select { width: auto; max-width: 60%; }
+.settings-menu { display: none; }   /* phone: all groups in a row, no menu (wide screens: see below) */
 
 /* ⚙ "App" (only inside the Android app, drawAppGroup): a pixel square per permission, green = on,
    red = off; the widgets as tiles with a tiny picture of each. */
@@ -683,6 +684,7 @@ dialog .card { display: grid; gap: .8rem; margin: 0; }
   .slot:hover { border-color: var(--muted); }
   #tabs button:hover { color: var(--text); }
   .x:hover { color: var(--red); }
+  .settings-menu button:not(.on):hover { color: var(--gold); }
 }
 
 /* --- Tablet and larger: page content in two columns --- */
@@ -692,14 +694,21 @@ dialog .card { display: grid; gap: .8rem; margin: 0; }
   .page > *, .boss-side .quest-tools { margin-bottom: 0; }   /* the grid's gap is the space now */
   /* minmax(0, …): both columns really half. A plain 1fr never gets narrower than its widest
      unbreakable content, so the pause card's date field made "game" wider than "display". */
-  #page-settings { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .wide { grid-column: 1 / -1; }
   #page-hero { align-items: stretch; }   /* hero and pet side by side: both cards as tall as the taller one */
-  /* Settings: one group per grid cell, filled row by row (left, right, next row), so the order of
-     importance reads like a book. Newspaper columns (CSS columns) would fill the whole left side
-     first and push the second group to the bottom. A short group leaves some space below it. */
-  #page-settings .group-title { margin-top: 0; }
+  /* Settings: the menu of the groups on the left, only the open group on the right, its cards in one
+     column. Two columns of groups (or of cards) left holes next to a tall one (many devices). */
+  #page-settings { grid-template-columns: 11rem minmax(0, 1fr); }
+  .settings-menu { display: grid; align-self: start; position: sticky; top: calc(var(--header-h, 3rem) + 1rem);
+    background: var(--panel); border: var(--pixel) solid var(--border); box-shadow: var(--shadow); padding: .4rem 0; }
+  .settings-menu button { font: inherit; font-size: .75rem; letter-spacing: .06em; text-transform: uppercase; text-align: left;
+    background: none; border: 0; color: var(--text); padding: .45rem .8rem; cursor: pointer; }
+  .settings-menu button.on { background: var(--green); color: var(--ink); font-weight: 700; }
+  .settings-groups { max-width: 40rem; }
+  #page-settings .group:not(.open) { display: none; }
+  #page-settings .group-title { display: none; }   /* the menu names the group already */
   #page-settings .group > .card:last-child { margin-bottom: 0; }
+  #page-settings .wide { margin-top: 1.2rem; }
   .boss-card .px { width: 96px; height: auto; }
   .boss-card .bar { height: 18px; }
   .boss-card .bar > b { font-size: 12px; line-height: 14px; }
