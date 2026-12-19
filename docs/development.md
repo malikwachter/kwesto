@@ -21,7 +21,7 @@ deno lint --rules-exclude=no-unused-vars,no-undef,no-window app/static/*.js
 ## How it fits together
 
 ```
-Phone/browser ──► app.js ──fetch──► server.py ──► game/ ──► SQLite (data/kwesto.db)
+Phone/browser ──► app.js ──fetch──► server.py ──► api.py ──► game/ ──► SQLite (data/kwesto.db)
 Home Assistant ──token──► /api/ha/… ─┘
 ```
 
@@ -51,7 +51,9 @@ The browser looks the key up in `app/static/i18n.js`, so a new item, boss or mes
 | `app/changes.py` | the running version and the release notes (from `app/changes.json`, made at release time), which ones a player hasn't seen | – |
 | `app/sessions.py` | logins, one per device (table `sessions`, not in any backup): cookie key as hash, rough device name, last active, logging out | how long a login lasts, how often "last active" is written |
 | `app/legal.py` | the server's imprint and privacy notice (table `site`, not in any backup); empty = no link | – |
-| `app/server.py` | web server, login, list of all API addresses (`ROUTES`, with who may call them) | new API addresses |
+| `app/server.py` | web server: static files, login and its limits, cookies, security headers; calls the API | how requests are handled |
+| `app/api.py` | one function per API address and their list (`ROUTES`, with who may call them) | new API addresses |
+| `app/config.py` | settings from environment variables (`KW_…`) and the key that signs login cookies | new settings |
 | `app/static/i18n.js` | **all visible texts**, one block per language | wording, new languages |
 | `app/static/app.js` | interface: quests, hero, shop, chronicle, settings | look and controls |
 | `app/static/markdown.js` | small Markdown reader for quest notes (escapes first, only http(s) links) and the toolbar above the note field | new Markdown features, toolbar buttons |
@@ -89,7 +91,7 @@ The app sends its WebView's User-Agent plus `KwestoAndroid/<version>`; `sessions
 - POST requests from a browser must come from the app itself (`Origin` = `Host`) and send exactly `Content-Type: application/json`.
 - GET requests get the values after `?` as texts in `data` (at most 10, like `/api/archive?show=todo&q=…&before=…`). Check them like any input (`clean_int`, `clean_text`).
 - What is in the archive is decided in one place, `game.archive_query` (list, copy and erase use it). An erased quest (`quests.purged` set, title `""`) is never in the archive and never editable (`own_quest`).
-- Every API address needs a login, except the few marked `"public"` in `ROUTES` (imprint and privacy notice). Those may only be GET; `server.py` refuses to start otherwise, and `test_server.py` tries every address without a login.
+- Every API address needs a login, except the few marked `"public"` in `ROUTES` (imprint and privacy notice). Those may only be GET; `api.py` refuses to start otherwise, and `test_server.py` tries every address without a login.
 - Open sign-up is off until an admin switches it on in ⚙ (with the admin's own password; stored in the table `site`). `POST /api/signup` then creates a "user" account with the same rules as an admin's new account and logs it in. Every try counts per client, at most 10 an hour (`SIGNUP_MAX`), and at most 50 an hour from all clients together (`SIGNUP_MAX_ALL`), so nobody fills the server with accounts or tests many names.
 - Two-factor login (optional per account, ⚙ → Account): the password and the 6-digit code go in the same `POST /api/login` (`"code"`). Right password without code: `401 error.code_required`, no cookie. A code works only once (the used time step is stored), the code before and after the current one are accepted too (a clock 30 s off). 10 recovery codes, stored as hashes, each works once. A wrong code counts like a wrong password, so guessing codes locks the name as well; on top, 5 wrong codes in a row lock the code check of that account for 5 minutes from every address (`FAILED_CODES`). An admin can switch it off for an account (lost phone), with the admin's own password.
 - After 5 wrong passwords in a row a name is locked for 5 minutes, counted per name **and** client (so a stranger can't lock you out). A client is an IPv4 address or a whole IPv6 /64 network (`client_group`): one machine has a whole /64 to pick addresses from. Behind a reverse proxy set `KW_TRUST_PROXY=1`, otherwise every request seems to come from the proxy. The slow password hash runs outside the database lock, so a flood of logins doesn't stall the app.

@@ -20,6 +20,8 @@ os.environ.update(KW_DATA=FOLDER, KW_PASSWORD="test", KW_HA_TOKEN="haTest", KW_C
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "app"))
 
 import server  # noqa: E402
+import config  # noqa: E402
+import courses  # noqa: E402
 
 server.log.setLevel(logging.CRITICAL)   # quiet test output; assertLogs switches it on where needed
 server.LOGIN_DELAY_SECONDS = 0           # no wait after a wrong password: keeps the tests fast
@@ -71,7 +73,7 @@ class TestServer(unittest.TestCase):
     def test_1_login_page_gets_only_the_version(self):
         answer = json.loads(self.request("/api/logged-in")[1])
         self.assertEqual(answer, {"logged_in": False, "version": server.changes.CURRENT, "legal": [], "signup": False,
-                                  "source": server.SOURCE_URL_DEFAULT})
+                                  "source": config.SOURCE_URL_DEFAULT})
 
     def test_1_only_public_routes_without_login(self):
         """Every address except the "public" ones must refuse a visitor without a cookie."""
@@ -644,12 +646,12 @@ class TestServer(unittest.TestCase):
             if seen["lock_free"]:
                 server.LOCK.release()
             return '<html><a href="/c/1">One</a><a href="/c/2">Two</a></html>', url
-        original = server.courses.fetch
-        server.courses.fetch = fake_fetch
+        original = courses.fetch
+        courses.fetch = fake_fetch
         try:
             status, body, _ = self.request("/api/course/preview", {"url": "https://learn.example.org/c"})
         finally:
-            server.courses.fetch = original
+            courses.fetch = original
         self.assertEqual((status, len(json.loads(body)["lessons"])), (200, 2))
         self.assertTrue(seen["lock_free"])
 
