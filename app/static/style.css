@@ -722,15 +722,40 @@ dialog .card { display: grid; gap: .8rem; margin: 0; }
 .fighter .name { font-size: .8rem; font-weight: 700; text-transform: uppercase; }
 .fighter .bar { width: 100%; }
 .team { display: flex; align-items: end; gap: .5rem; }
-.shake { animation: shake .35s; }
-.flash { animation: flash .4s; }
 @keyframes shake { 25% { transform: translateX(-6px); } 50% { transform: translateX(6px); } 75% { transform: translateX(-3px); } }
-@keyframes flash { 0%, 100% { filter: none; } 30% { filter: brightness(3) saturate(0); } 60% { filter: hue-rotate(-40deg) brightness(1.5); } }
 .number {
   position: absolute; top: 10%; left: 50%; font-size: 1.6rem; font-weight: 900; color: var(--gold);
-  text-shadow: 3px 3px 0 var(--border); animation: rise .9s forwards; pointer-events: none;
+  text-shadow: 3px 3px 0 var(--border); animation: rise .9s forwards; pointer-events: none; white-space: nowrap;
+  z-index: 3;   /* above the pet's speech bubble */
 }
 .number.red { color: var(--red); }
+.number.heal { color: var(--green); }
+.number.small { font-size: 1.1rem; }   /* the size shows the tier, also in calm mode */
+.number.big { font-size: 2.2rem; }
+
+/* Battle effects (battle-fx.js): small pieces laid over the arena for a moment.
+   Every piece has a dark edge, so it shows on a dark boss as well as on a light sky.
+   Handheld draws them all in its lightest tone: a fifth color would break the four tones. */
+#battle {
+  --fx-hit: #ffffff; --fx-strong: var(--gold); --fx-boss: var(--red); --fx-heal: var(--green);
+  --fx-ray: var(--xp, var(--blue)); --fx-edge: var(--border);
+}
+html[data-theme="handheld"] #battle { --fx-hit: #f3d6c1; --fx-strong: #f3d6c1; --fx-boss: #f3d6c1; --fx-heal: #f3d6c1; --fx-ray: #f3d6c1; }
+.fx { position: absolute; pointer-events: none; z-index: 2; outline: 2px solid var(--fx-edge); }
+.fx-hit { background: var(--fx-hit); }
+.fx-strong, .fx-shield { background: var(--fx-strong); }
+.fx-boss { background: var(--fx-boss); }
+.fx-heal { background: var(--fx-heal); }
+.fx-ray { background: var(--fx-ray); }
+.fx-dot { width: 6px; height: 6px; }
+.fx-ring { background: none; border: 3px solid var(--fx-heal); }
+.fx-plus { width: 12px; height: 12px; outline: none;   /* a pixel plus: a square cut into a cross */
+  clip-path: polygon(33% 0, 67% 0, 67% 33%, 100% 33%, 100% 67%, 67% 67%, 67% 100%, 33% 100%, 33% 67%, 0 67%, 0 33%, 33% 33%); }
+.fx-half { background: linear-gradient(var(--fx-strong) 50%, transparent 50%); }   /* a half shield */
+.fx-teeth { height: 6px; outline: none; background: repeating-linear-gradient(90deg, var(--fx-hit) 0 6px, var(--fx-edge) 6px 10px); }
+.fx-hammer { width: 14px; height: 6px; background: var(--fx-hit); transform-origin: left center; }
+.arena.crit { animation: crit-frame .5s steps(2) 2; }   /* a finished project strikes: the frame blinks */
+@keyframes crit-frame { 50% { border-color: var(--gold); } }
 @keyframes rise { to { transform: translate(-50%, -50px); opacity: 0; } }
 .battle-log { font-size: .8rem; min-height: 4.5em; margin: .8rem 0; color: var(--muted); }
 .battle-log p { margin: .15rem 0; }

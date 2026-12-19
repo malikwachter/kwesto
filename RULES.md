@@ -153,6 +153,7 @@ Weekday 1 = Monday … 7 = Sunday (0 works too). If day **and** weekday are both
   a bad day many weak ones. Without a completed quest you deal no damage and can only use items.
 - Highest damage per turn = (10 + 3 per level above 1 + weapon) × budget ÷ turns.
 - **Fatigue:** with little HP you hit weaker, at most 30 % less.
+- **What you see** (only a picture, no effect on the game): your hit looks weak, medium or strong by how well you timed it (outside the zone, in the zone, gold middle), not by its damage. A boss attack looks wilder the more stars the missed quest has (1–3), even if armor or a shield catches most of it. Critical hits, pet bites, shields, potions, repairs and the x-ray glasses each have their own animation. With "Reduce animations" nothing moves, only the damage number appears (its size shows the strength).
 
 ### Items in battle
 

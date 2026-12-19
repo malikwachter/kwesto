@@ -48,7 +48,8 @@ The browser looks the key up in `app/static/i18n.js`, so a new item, boss or mes
 | `app/static/i18n.js` | **all visible texts**, one block per language | wording, new languages |
 | `app/static/app.js` | interface: quests, hero, shop, chronicle, settings | look and controls |
 | `app/static/markdown.js` | small Markdown reader for quest notes (escapes first, only http(s) links) and the toolbar above the note field | new Markdown features, toolbar buttons |
-| `app/static/battle.js` | battle screen and slider | battle feel, animations |
+| `app/static/battle.js` | battle screen and slider | battle feel |
+| `app/static/battle-fx.js` | battle animations (hits by tier, boss attacks, shields, items, pet bite, x-ray ray) | how a moment of the battle looks |
 | `app/static/sprites.js` | pixel images as text | draw your own monsters |
 | `app/static/style.css` | colors (at the top in `:root`, one block per color scheme) and layout | look, new color schemes |
 | `app/static/theme.js` | puts on colors, text size and the own CSS before the page is drawn (no flash) | – |
