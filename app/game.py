@@ -25,7 +25,7 @@ from datetime import date, datetime, time, timedelta
 
 import rhythm
 from db import delete_game
-from items import BOSSES, DROP_TABLES, ITEMS, PETS, START_ITEMS, STREAK_MILESTONES
+from items import ACHIEVEMENTS, BOSSES, DROP_TABLES, ITEMS, PETS, START_ITEMS, STREAK_MILESTONES
 
 # ---------------------------------------------------------------------------
 # Tuning knobs: make the game easier or harder here.
@@ -119,6 +119,8 @@ PROJECT_EXTEND = ((30, 5), (7, 10), (None, 25))   # … and moving the deadline 
 PROJECT_EXTEND_ATTACK_DAYS = 7  # (the "plus one attack" for the last 7 days: else free with the bonus at 0)
 HOURGLASS_DAYS = 7              # an hourglass (found only) moves a deadline up to 7 days later without penalty or attack
 CRIT_MIN_ACTIVE_DAYS = 3        # critical hit: only for projects worked on on at least 3 different days
+ON_TIME_MIN_TASKS = 5           # on-time badges: only projects with 5 done tasks (and CRIT_MIN_ACTIVE_DAYS),
+                                # so splitting work into many tiny projects earns nothing
 CRIT_BASE = 1.2                 # critical hit = highest damage of a turn × (1.2 …
 CRIT_PER_WEIGHT = 0.02          # … + 0.02 per weight point of the done tasks …
 CRIT_PER_DAY = 0.05             # … + 0.05 per active day), …
@@ -636,12 +638,12 @@ def add_quest(db, uid, now, title, kind, weight=2, rhythm_expr="* * *", due=None
     remind = clean_reminder(kind, project_id, reminder or {})
     cur = db.execute(
         "INSERT INTO quests (user_id, title, kind, weight, rhythm, start_day, due, created_day, source, bad, habit_id,"
-        " pending, project_id, first_due, milestones, note, remind_time, remind_on, remind_before)"
-        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        " pending, project_id, first_due, milestones, note, remind_time, remind_on, remind_before, on_time)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         (uid, title, kind, weight, rhythm_expr, start, due or None, today, source, int(bad), habit_id, pending,
          project["id"] if project else work_id, (due or None) if kind == "project" else None,
          min(clean_milestones(milestones), milestones_max(today, due)) if kind == "project" else 1, note,
-         remind["remind_time"], remind["remind_on"], remind["remind_before"]))
+         remind["remind_time"], remind["remind_on"], remind["remind_before"], 1 if kind == "project" else None))
     set_checklist(db, cur.lastrowid, checklist)
     db.commit()
     return cur.lastrowid
@@ -1267,6 +1269,8 @@ def note_milestones(db, uid, day, now):
             continue
         since, _, k, n = check
         goal, done = milestone_goal(db, p, since, day, k, n)
+        if k == n or done < goal:   # no longer on time (stays empty for projects from before achievements)
+            db.execute("UPDATE quests SET on_time = 0 WHERE id = ? AND on_time IS NOT NULL", (p["id"],))
         if k == n:
             event(db, uid, now, "event.deadline_missed", title=p["title"], missing=max(1, goal - done))
         elif done < goal:
@@ -1675,6 +1679,7 @@ def prepare_day(db, uid, day, now):
     settle_week_goals(db, uid, day)
     settle_projects(db, uid, day)
     note_milestones(db, uid, day, now)
+    check_achievements(db, uid, now, day)   # the day is fixed now: a tick taken back can't earn a badge any more
     if not attacks and not hits:
         return
 
@@ -2032,6 +2037,7 @@ def end_battle(db, uid, now, b, plan, st, result, messages):
         if not plan["attacks"] and DIFFICULTIES[plan["difficulty"]]["heal"]:   # hardcore never heals
             set_player(db, uid, hp=min(HP_MAX, player(db, uid)["hp"] + HEAL_GOOD_DAY))
             messages.append(info("battle.good_day", hp=HEAL_GOOD_DAY))
+    check_achievements(db, uid, now, b["day"], messages)   # a boss beaten or the streak grown: shown in the battle
     st["result"] = result
     st["log"] = (st["log"] + [msg(m["key"], **m["params"]) for m in messages])[-30:]
     db.execute("UPDATE battles SET status = 'done', state = ? WHERE user_id = ? AND day = ?",
@@ -2055,6 +2061,76 @@ def auto_battles(db, uid, now):
             b = db.execute("SELECT * FROM battles WHERE user_id = ? AND day = ?", (uid, b["day"])).fetchone()
         event(db, uid, now, "event.auto_battle", day=b["day"])
         db.commit()
+
+
+# ---------------------------------------------------------------------------
+# Achievements (badges, no reward)
+# ---------------------------------------------------------------------------
+def achievement_counts(db, uid, day):
+    """What each badge in ACHIEVEMENTS counts, up to the settled game day `day`. All of it comes from
+    data the game keeps anyway, so a game from before this feature gets the badges it already earned
+    at its next day change. Only the on-time badges need the new column on_time: they count from then on."""
+    p = player(db, uid)
+    judged = on_time_list(db, uid, day)
+    hatched = pet(db, uid) or db.execute("SELECT 1 FROM events WHERE user_id = ? AND key = 'event.pet_hatched'",
+                                         (uid,)).fetchone()
+    return {
+        "bosses": db.execute("SELECT count(*) FROM bosses WHERE user_id = ? AND status = 'defeated'",
+                             (uid,)).fetchone()[0],
+        "streak": p["best_streak"],
+        "level": p["best_level"],
+        "on_time": sum(judged),
+        "first_pet": 1 if hatched else 0,
+        "first_project": len(finished_projects(db, uid, day)),
+        "on_time_row": longest_run(judged),
+        "keep_going": db.execute("SELECT max(best_streak) FROM quests WHERE user_id = ? AND kind = 'daily'"
+                                 " AND project_id IS NOT NULL", (uid,)).fetchone()[0] or 0,
+    }
+
+
+def finished_projects(db, uid, day):
+    """Projects finished up to `day`, oldest first. One deleted later still counts: it was finished."""
+    return db.execute("SELECT * FROM quests WHERE user_id = ? AND kind = 'project' AND done_day <= ?"
+                      " AND (deleted_from IS NULL OR deleted_from > done_day) ORDER BY done_day, id",
+                      (uid, day)).fetchall()
+
+
+def on_time_list(db, uid, day):
+    """For every finished project that counts for the on-time badges, oldest first: was it on time?
+    Counts = has a deadline, was made after this feature (on_time not empty) and is big enough
+    (ON_TIME_MIN_TASKS, CRIT_MIN_ACTIVE_DAYS). On time = no milestone missed, no delay penalty
+    (overdue day or late extension), finished by the deadline. An hourglass move stays on time: it is a find."""
+    judged = []
+    for p in finished_projects(db, uid, day):
+        tasks = finished_tasks(db, p)
+        if p["on_time"] is None or not p["due"] or len(tasks) < ON_TIME_MIN_TASKS \
+                or active_days(tasks) < CRIT_MIN_ACTIVE_DAYS:
+            continue
+        judged.append(bool(p["on_time"]) and not p["late"] and p["done_day"] <= p["due"])
+    return judged
+
+
+def longest_run(values):
+    """The most True in a row: [True, True, False, True] -> 2."""
+    best = run = 0
+    for v in values:
+        run = run + 1 if v else 0
+        best = max(best, run)
+    return best
+
+
+def check_achievements(db, uid, now, day, messages=None):
+    """Gives every badge whose count is reached and that the player doesn't have yet. Called at the
+    day change and at the end of a battle, so it only sees settled days. A badge is never taken back."""
+    have = {(r["key"], r["step"]) for r in db.execute("SELECT key, step FROM achievements WHERE user_id = ?", (uid,))}
+    counts = achievement_counts(db, uid, day)
+    for key, steps in ACHIEVEMENTS.items():
+        for step in steps:
+            if counts[key] >= step and (key, step) not in have:
+                db.execute("INSERT INTO achievements (user_id, key, step, day) VALUES (?, ?, ?, ?)", (uid, key, step, day))
+                event(db, uid, now, "event.achievement", badge=key, step=step)   # not key=: event() has its own
+                if messages is not None:
+                    messages.append(info("battle.achievement", badge=key, step=step))
 
 
 # ---------------------------------------------------------------------------

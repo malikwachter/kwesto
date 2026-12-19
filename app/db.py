@@ -91,7 +91,8 @@ CREATE TABLE IF NOT EXISTS quests (
     purged       TEXT,                               -- day its texts were erased for good, see game.purge_quest (title is "" then)
     remind_time  TEXT,                               -- dailies only: reminder time "HH:MM" on the account's clock (empty = none)
     remind_on    INTEGER NOT NULL DEFAULT 0,         -- dailies only: 1 = the Android app reminds at remind_time
-    remind_before INTEGER                            -- to-dos and projects only: reminder hours before the evening hour of the due day (empty = none)
+    remind_before INTEGER,                           -- to-dos and projects only: reminder hours before the evening hour of the due day (empty = none)
+    on_time      INTEGER                             -- projects only: 1 = no milestone missed so far, 0 = one was; empty = from before achievements (never counts)
 );
 
 -- Checklist items of a quest (game.set_checklist). Only a help for the player: no XP of their own.
@@ -193,6 +194,15 @@ CREATE TABLE IF NOT EXISTS discoveries (
     key     TEXT NOT NULL,                   -- key from ITEMS or BOSSES in items.py
     day     TEXT NOT NULL,                   -- game day of the first find
     PRIMARY KEY (user_id, kind, key)
+);
+-- Badges earned (game.check_achievements). One row per badge and step, e.g. ("bosses", 50).
+-- Never taken back: not by dying, not by a lower level later.
+CREATE TABLE IF NOT EXISTS achievements (
+    user_id INTEGER NOT NULL,
+    key     TEXT NOT NULL,                   -- key from ACHIEVEMENTS in items.py
+    step    INTEGER NOT NULL,                -- the count it was earned for (10, 50, 100 …)
+    day     TEXT NOT NULL,                   -- game day it was earned
+    PRIMARY KEY (user_id, key, step)
 );
 -- The chronicle. The server stores a key plus values, not a finished sentence,
 -- so the app can show each entry in the language the player picked.
@@ -376,6 +386,11 @@ def upgrade(db):
         db.execute("ALTER TABLE quests ADD COLUMN remind_time TEXT")
         db.execute("ALTER TABLE quests ADD COLUMN remind_on INTEGER NOT NULL DEFAULT 0")
         db.execute("ALTER TABLE quests ADD COLUMN remind_before INTEGER")
+    # 2026-12: achievements. Empty (NULL) = an old project: nobody knows if it ever missed a milestone,
+    # so it never counts for the on-time badges. Milestone badges need nothing here: the next day
+    # change finds them in the data there is (game.check_achievements).
+    if "on_time" not in columns(db, "quests"):
+        db.execute("ALTER TABLE quests ADD COLUMN on_time INTEGER")
     if not db.execute("SELECT 1 FROM discoveries LIMIT 1").fetchone():
         backfill_discoveries(db)
     # 2026-12: the archive goes back to the very first quest. An index lets SQLite jump to one
@@ -438,5 +453,5 @@ def delete_game(db, uid):
     completions, checklist and habit_taps first: they point at quests, so they must go before the quests do."""
     for table in ("completions", "checklist", "habit_taps"):
         db.execute(f"DELETE FROM {table} WHERE quest_id IN (SELECT id FROM quests WHERE user_id = ?)", (uid,))
-    for table in GAINED_USER_ID + REBUILT_WITH_USER_ID + ["discoveries"]:
+    for table in GAINED_USER_ID + REBUILT_WITH_USER_ID + ["discoveries", "achievements"]:
         db.execute(f"DELETE FROM {table} WHERE user_id = ?", (uid,))

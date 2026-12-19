@@ -67,6 +67,20 @@ DROP_TABLES = {
 # A drop at these streak lengths.
 STREAK_MILESTONES = [3, 7, 14, 21, 30, 50, 75, 100, 150, 200, 365]
 
+# Achievements (badges): key -> the counts that earn one, lowest first. One count = a single badge,
+# three = bronze, silver, gold. Only a badge and a chronicle entry, never gold or items: they mark
+# progress, they must not become a reason to play differently. What each key counts: game.achievement_counts.
+ACHIEVEMENTS = {
+    "bosses": [10, 50, 100],       # bosses defeated
+    "streak": [30, 100, 365],      # best profile streak
+    "level": [10, 25, 50],         # highest level reached
+    "on_time": [1, 5, 10],         # "bullseye": projects finished without delay or missed milestone
+    "first_pet": [1],              # a pet hatched
+    "first_project": [1],          # a project finished
+    "on_time_row": [3],            # three projects in a row on time
+    "keep_going": [30],            # a project's "keep working on" daily held for 30 days
+}
+
 # Starting equipment for new players: (item, equipped?)
 START_ITEMS = [("wooden_sword", True), ("leather_vest", True), ("healing_potion", False)]
 

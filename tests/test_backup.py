@@ -78,6 +78,17 @@ class TestBackup(unittest.TestCase):
         last = self.db.execute("SELECT key FROM events WHERE user_id = ? ORDER BY id DESC", (self.anna,)).fetchone()
         self.assertEqual(last["key"], "event.imported")
 
+    def test_badges_travel_and_made_up_ones_are_skipped(self):
+        self.db.execute("INSERT INTO achievements (user_id, key, step, day) VALUES (?, 'level', 10, '2026-12-07')",
+                        (self.anna,))
+        content = json.loads(self.export(key=b"other server"))   # unsigned: may be changed by hand
+        content["tables"]["achievements"] += [{"key": "level", "step": 11, "day": "2026-12-07"},
+                                              {"key": "laser", "step": 1, "day": "2026-12-07"}]
+        content["tables"].pop("discoveries")   # like an older file without a table: still fine
+        self.import_(json.dumps(content))
+        rows = self.db.execute("SELECT key, step FROM achievements WHERE user_id = ?", (self.anna,)).fetchall()
+        self.assertEqual([tuple(r) for r in rows], [("level", 10)])
+
     def test_another_account_gets_new_ids_and_a_fresh_leaderboard(self):
         """Anna's file in Ben's account: the quest ids are Anna's, so Ben's copies get new ones,
         and the battle's attacks point at Ben's quests. The signature is Anna's: Ben's leaderboard

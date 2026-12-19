@@ -728,6 +728,16 @@ const STRINGS = {
     "event.broken": "{item} broke in battle.",
     "event.boss_defeated": "{boss} defeated.",
     "event.pet_hatched": "A {species} hatched.",
+    "event.achievement": "Badge earned: {badge}.",
+    "battle.achievement": "Badge earned: {badge}!",
+    "badge.bosses": "{step} bosses defeated",
+    "badge.streak": "{step}-day streak",
+    "badge.level": "Level {step}",
+    "badge.on_time": "Bullseye ×{step}",
+    "badge.first_pet": "First pet",
+    "badge.first_project": "First project done",
+    "badge.on_time_row": "On time ×{step} in a row",
+    "badge.keep_going": "Keeping at it ({step} days)",
     "event.died": "Fell in battle.",
     "event.battle_over": "Battle for {day}: {result}",
     "event.auto_battle": "Auto battle for {day} (deadline missed).",
@@ -1586,6 +1596,16 @@ const STRINGS = {
     "event.broken": "{item} ist im Kampf zerbrochen.",
     "event.boss_defeated": "{boss} besiegt.",
     "event.pet_hatched": "Ein(e) {species} ist geschlüpft.",
+    "event.achievement": "Abzeichen erhalten: {badge}.",
+    "battle.achievement": "Abzeichen erhalten: {badge}!",
+    "badge.bosses": "{step} Bosse besiegt",
+    "badge.streak": "Serie von {step} Tagen",
+    "badge.level": "Level {step}",
+    "badge.on_time": "Punktlandung ×{step}",
+    "badge.first_pet": "Erstes Haustier",
+    "badge.first_project": "Erstes Projekt geschafft",
+    "badge.on_time_row": "{step}× pünktlich in Folge",
+    "badge.keep_going": "Am Ball ({step} Tage)",
     "event.died": "Im Kampf gefallen.",
     "event.battle_over": "Kampf um den {day}: {result}",
     "event.auto_battle": "Auto-Kampf um den {day} (Frist verpasst).",
@@ -1760,6 +1780,7 @@ function t(key, params = {}) {
   const p = { ...params };
   if (p.item) p.item = itemName(p.item);
   if (p.boss) p.boss = t("boss." + p.boss);
+  if (p.badge) p.badge = t("badge." + p.badge, { step: p.step });   // "badge.level" + 25 → "Level 25"
   if (p.species) {
     p.species = t("pet." + p.species);
     p.pet = p.pet_name || p.species;   // without its own name the pet is called like its species

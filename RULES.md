@@ -225,6 +225,26 @@ With the **x-ray glasses** on your pet, it predicts before **every** boss attack
 - A day without a missed quest heals 10 HP.
 - Jokers, half shields, jesters, hourglasses and x-ray glasses are **only found**, never sold in the shop.
 
+## Achievements (badges)
+
+Badges mark progress. They give **no gold, XP or items**, only a chronicle entry, so they never pay off to play differently.
+
+| Badge | Steps | Counts |
+|---|---|---|
+| Bosses defeated | 10 / 50 / 100 | bosses beaten (fled ones don't count) |
+| Streak | 30 / 100 / 365 | your best profile streak |
+| Level | 10 / 25 / 50 | your highest level |
+| Bullseye | 1 / 5 / 10 | projects finished on time (see below) |
+| First pet | once | an egg hatched |
+| First project | once | a project finished |
+| On time in a row | 3 | three bullseye projects in a row |
+| Keeping at it | 30 | a project's "keep working on" daily held for 30 days |
+
+- **When:** at the day change and at the end of a battle, so only settled days count: a tick taken back can't earn one.
+- **Never taken back:** not by dying, not by a lower level later.
+- **On time** = the project had a deadline, missed no milestone, got no delay penalty (overdue day or late extension) and was finished by the deadline. An hourglass move stays on time. To count at all, a project needs at least **5 done tasks** on at least **3 different days**, so splitting work into tiny projects earns nothing. Projects made before badges existed never count for these (nobody knows if they missed a milestone).
+- **Older games** get the other badges they already earned at their next day change, from the data there is.
+
 ## Pause (sick, holiday)
 
 - Set in the settings (⚙, group "Game").

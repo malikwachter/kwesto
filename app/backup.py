@@ -25,7 +25,7 @@ import accounts
 import game
 import rhythm
 from db import columns, delete_game
-from items import BOSSES, ITEMS, PETS
+from items import ACHIEVEMENTS, BOSSES, ITEMS, PETS
 
 # ---------------------------------------------------------------------------
 # Tuning knobs
@@ -49,7 +49,7 @@ CLAMPED = {("player", "hp"): (0, game.HP_MAX),
 # Tables with a user_id column. The order matters for the import: quests first, the
 # tables below point at them.
 OWN_TABLES = ["player", "quests", "days", "pauses", "battles", "bosses", "pet", "inventory",
-              "rewards", "discoveries", "events"]
+              "rewards", "discoveries", "achievements", "events"]   # older files have no achievements: fine
 # Tables that belong to a quest (quest_id) instead of an account.
 QUEST_TABLES = ["completions", "checklist", "habit_taps"]
 # Their own id is only a number in this database: on import they get new ones.
@@ -222,6 +222,9 @@ def unknown_key(table, row):
     if table == "discoveries":
         known = ITEMS if row.get("kind") == "item" else BOSSES
         return None if row.get("key") in known else f"{row.get('kind')}:{row.get('key')}"
+    if table == "achievements":   # a badge or step this version doesn't know (or made up): skipped
+        steps = ACHIEVEMENTS.get(row.get("key"), []) if isinstance(row.get("key"), str) else []
+        return None if row.get("step") in steps else f"achievement:{row.get('key')}"
     return None
 
 

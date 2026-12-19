@@ -2716,3 +2716,82 @@ class TestReminders(Basics):
         self.later(days=1)   # a pause day: nothing to do, nothing to celebrate
         sticky = self.answer()["sticky"]
         self.assertEqual((sticky["items"], sticky["done"]), ([], None))
+
+
+class TestAchievements(Basics):
+    """Badges: given at the day change or the end of a battle, never twice, never taken back, no reward."""
+
+    def badges(self):
+        return {(r["key"], r["step"]) for r in self.db.execute("SELECT key, step FROM achievements WHERE user_id = ?", (UID,))}
+
+    def project(self, tasks=5, due="2026-12-17", milestones=1):
+        pid = game.add_quest(self.db, UID, self.now, "Move", "project", 2, due=due, milestones=milestones)
+        return pid, [game.add_quest(self.db, UID, self.now, f"Task {i}", "todo", 2, project_id=pid) for i in range(tasks)]
+
+    def finish_over_three_days(self, tasks):
+        """Ticks the tasks on Monday (2), Tuesday (1) and Wednesday (the rest): three active days."""
+        for i, chunk in enumerate((tasks[:2], tasks[2:3], tasks[3:])):
+            if i:
+                self.later(days=1)
+            for t in chunk:
+                game.check_quest(self.db, UID, self.now, t)
+        self.later(days=1)   # Thursday: Wednesday is settled
+
+    def test_milestones_from_the_data_there_is(self):
+        """An old game gets what it earned at its next day change: no backfill needed."""
+        game.set_player(self.db, UID, best_level=25, best_streak=31)
+        gold = self.p()["gold"]
+        self.later(days=1)
+        self.assertEqual(self.badges(), {("level", 10), ("level", 25), ("streak", 30)})
+        self.assertEqual(self.p()["gold"], gold)   # only a badge, no reward
+        self.later(days=1)
+        events = self.db.execute("SELECT count(*) FROM events WHERE key = 'event.achievement'").fetchone()[0]
+        self.assertEqual(events, 3)   # never twice
+
+    def test_never_taken_back(self):
+        game.set_player(self.db, UID, best_level=10)
+        self.later(days=1)
+        game.set_player(self.db, UID, best_level=1, level=1)   # whatever happens later
+        self.later(days=1)
+        self.assertIn(("level", 10), self.badges())
+
+    def test_boss_victory_shows_the_badge_in_the_battle(self):
+        for _ in range(9):
+            self.db.execute("INSERT INTO bosses (user_id, key, strength, hp_max, hp, start_day, end_day, status)"
+                            " VALUES (1, 'shuffle_slime', 1, 10, 0, '2026-12-01', '2026-12-02', 'defeated')")
+        q = game.add_quest(self.db, UID, self.now, "A", "daily", 3)
+        game.active_boss(self.db, UID, game.game_day(self.now).isoformat(), self.now)
+        self.db.execute("UPDATE bosses SET hp = 1 WHERE status = 'active'")
+        game.check_quest(self.db, UID, self.now, q)
+        self.later(hours=20)
+        result = self.click_through_battle()
+        self.assertEqual(result["result"], "victory")
+        shown = [m["params"] for m in result["messages"] if m["key"] == "battle.achievement"]
+        self.assertEqual(shown, [{"badge": "bosses", "step": 10}, {"badge": "first_pet", "step": 1}])
+
+    def test_bullseye_for_a_project_on_time(self):
+        pid, tasks = self.project()
+        self.finish_over_three_days(tasks)
+        self.assertEqual(self.badges(), {("first_project", 1), ("on_time", 1)})
+
+    def test_small_projects_earn_no_bullseye(self):
+        """Four tasks on three days: on time, but too small (ON_TIME_MIN_TASKS)."""
+        pid, tasks = self.project(tasks=4)
+        self.finish_over_three_days(tasks)
+        self.assertEqual(self.badges(), {("first_project", 1)})
+
+    def test_projects_from_before_achievements_never_count(self):
+        pid, tasks = self.project()
+        self.db.execute("UPDATE quests SET on_time = NULL WHERE id = ?", (pid,))
+        self.finish_over_three_days(tasks)
+        self.assertNotIn(("on_time", 1), self.badges())
+
+    def test_a_missed_milestone_is_not_on_time(self):
+        pid, _ = self.project(tasks=2, due="2026-12-17", milestones=2)
+        self.assertEqual(self.db.execute("SELECT on_time FROM quests WHERE id = ?", (pid,)).fetchone()[0], 1)
+        self.later(days=9)   # nothing done until the 16th: the half-way check was missed
+        self.assertEqual(self.db.execute("SELECT on_time FROM quests WHERE id = ?", (pid,)).fetchone()[0], 0)
+
+    def test_three_in_a_row(self):
+        self.assertEqual(game.longest_run([True, True, False, True]), 2)
+        self.assertEqual(game.longest_run([]), 0)
