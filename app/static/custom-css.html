@@ -50,7 +50,7 @@
         To change a variable in every scheme: <code>html[data-theme] { --gold: #ffd700; }</code>.
         For one scheme only: <code>html[data-theme="light"] { … }</code>.</li>
       <li>Text size: <code>html[data-font="small"]</code>, <code>"normal"</code>, <code>"large"</code>.
-        Fewer animations: <code>html.calm</code>.</li>
+        Fewer animations: <code>html.calm</code>. Inside the Android app: <code>html.in-app</code>.</li>
       <li>The look: thick borders, hard shadows without blur, square corners, a monospace font, pixel images.</li>
     </ul>
   </section>
@@ -150,6 +150,13 @@
       <tr><td><code>.boss-card</code></td><td>the boss on the quest page</td></tr>
       <tr><td><code>.raid</code> <code>.bar.raid</code></td><td>a project's raid boss in its view (picture and gold HP bar); <code>.raid.hit</code> twitches once when HP go down, <code>.raid.defeated</code> when all tasks are done</td></tr>
       <tr><td><code>.fx</code> <code>.arena.crit</code> <code>.number</code></td><td>battle animations: <code>.fx</code> pieces lie over the arena for a moment (colors <code>--fx-hit</code>, <code>--fx-strong</code>, <code>--fx-boss</code>, <code>--fx-heal</code>, <code>--fx-ray</code>, edge <code>--fx-edge</code>, set on <code>#battle</code>); <code>.arena.crit</code> blinks for a critical hit; <code>.number.small</code> / <code>.number.big</code> show how strong a hit was</td></tr>
+      <tr><td><code>.say</code></td><td>the boss's line in its card and the pet's line, as a dialog box with ▼</td></tr>
+      <tr><td><code>.bar &gt; i</code> <code>.icons.hp</code> <code>.icons.xp</code></td><td>bars are cut into segments by a background pattern; with the bars setting "symbols" (Ruby starts with it) life and XP are rows of hearts and gems instead (<code>.icons</code>, one <code>img</code> each)</td></tr>
+      <tr><td><code>.hud</code></td><td>the arcade score line (LV, SCORE, STREAK), hidden in the other schemes</td></tr>
+      <tr><td><code>.stamp</code></td><td>the "Done" stamp on quests in the Seal scheme, hidden in the others</td></tr>
+      <tr><td><code>.seals</code> <code>.slot.chosen</code> <code>.seal-mini</code></td><td>badges: the wax seals on the hero page (the tapped one is <code>.chosen</code>) and the small seal in the chronicle</td></tr>
+      <tr><td><code>.tab-icon</code></td><td>the pixel pictures of the tabs and the sidebar</td></tr>
+      <tr><td><code>.px.dim</code></td><td>a dimmed picture (defeated raid boss, broken armor)</td></tr>
       <tr><td><code>.hero-stage</code></td><td>the big hero picture</td></tr>
       <tr><td><code>.px</code></td><td>pixel images (keep <code>image-rendering: pixelated</code>)</td></tr>
       <tr><td><code>.muted</code></td><td>secondary text</td></tr>

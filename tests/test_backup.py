@@ -262,10 +262,14 @@ class TestBackup(unittest.TestCase):
         """xp = 1e300 once made give_xp loop forever (1e300 - 100 == 1e300) and stopped the server for
         everyone. Numbers are capped, INTEGER columns take whole numbers only, the hero must be possible."""
         for change in ({"xp": 1e300}, {"xp": 10**10}, {"xp": 2.5}, {"xp": 100}, {"xp": -1},
-                       {"level": 0}, {"gold": -5}, {"level": None}):
+                       {"level": 0}, {"level": None}):
             content = json.loads(self.export())
             content["tables"]["player"][0].update(change)
             self.refused(content)
+        content = json.loads(self.export())
+        content["tables"]["player"][0]["gold"] = -5   # a debt (FORMAT 4, game.add_gold): a real game can have one
+        self.import_(json.dumps(content))
+        self.assertEqual(game.player(self.db, self.anna)["gold"], -5)
         content = json.loads(self.export())
         content["tables"]["pet"] = [{"species": "fox", "name": None, "level": 0, "xp": 0}]   # level 0: endless loop
         self.refused(content)

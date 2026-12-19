@@ -23,6 +23,7 @@ Their wish is at the end of this file.
   To override a variable in every scheme, write `html[data-theme] { --gold: #ffd700; }`.
   For one scheme only: `html[data-theme="light"] { … }`.
 - Text size: `html[data-font="small" | "normal" | "large"]`. Fewer animations: `html.calm`.
+  Inside the Android app: `html.in-app`.
 - The look: thick borders, hard offset shadows (no blur), square corners, a monospace font, pixel images.
 
 ## Variables
@@ -111,6 +112,13 @@ the sidebar appears on the left.
 | `.boss-card` | the boss on the quest page |
 | `.raid`, `.bar.raid` | a project's raid boss in its view (picture and gold HP bar); `.raid.hit` twitches once when HP go down, `.raid.defeated` when all tasks are done |
 | `.fx`, `.arena.crit`, `.number` | battle animations: `.fx` pieces lie over the arena for a moment (colors `--fx-hit`, `--fx-strong`, `--fx-boss`, `--fx-heal`, `--fx-ray`, edge `--fx-edge`, set on `#battle`); `.arena.crit` blinks for a critical hit; `.number.small` / `.number.big` show how strong a hit was |
+| `.say` | the boss's line in its card and the pet's line, as a dialog box with ▼ |
+| `.bar > i`, `.icons.hp`, `.icons.xp` | bars are cut into segments by a background pattern; with the bars setting "symbols" (Ruby starts with it) life and XP are rows of hearts and gems instead (`.icons`, one `img` each) |
+| `.hud` | the arcade score line (LV, SCORE, STREAK), hidden in the other schemes |
+| `.stamp` | the "Done" stamp on quests in the Seal scheme, hidden in the others |
+| `.seals`, `.slot.chosen`, `.seal-mini` | badges: the wax seals on the hero page (the tapped one is `.chosen`) and the small seal in the chronicle |
+| `.tab-icon` | the pixel pictures of the tabs and the sidebar |
+| `.px.dim` | a dimmed picture (defeated raid boss, broken armor) |
 | `.hero-stage` | the big hero picture on the hero page |
 | `.px` | pixel images (keep `image-rendering: pixelated`) |
 | `.muted` | secondary text |

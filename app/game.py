@@ -405,6 +405,13 @@ def equip(db, uid, now, inventory_id):
 # ---------------------------------------------------------------------------
 # XP, levels, drops
 # ---------------------------------------------------------------------------
+def add_gold(db, uid, amount):
+    """Gold earned (amount > 0) or taken back when a check is undone (< 0). Taking back may leave the
+    hero in debt, below 0: if it stopped at 0, spending the gold first and unchecking afterwards would
+    keep what was bought, and checking again would pay a second time. In debt the shop waits."""
+    set_player(db, uid, gold=player(db, uid)["gold"] + amount)
+
+
 def give_xp(db, uid, now, amount, messages):
     p = player(db, uid)
     xp, level, hp, best = p["xp"] + amount, p["level"], p["hp"], p["best_level"]
@@ -806,7 +813,7 @@ def check_quest(db, uid, now, quest_id, done=None, day=None):
         messages.append(msg("msg.quest_done", xp=xp, gold=gold))
         if bonus_xp or bonus_gold:
             messages.append(msg("msg.streak_bonus", xp=bonus_xp, gold=bonus_gold, days=q["streak"]))
-    set_player(db, uid, gold=max(0, player(db, uid)["gold"] + sign * (gold + bonus_gold)))
+    add_gold(db, uid, sign * (gold + bonus_gold))
     give_xp(db, uid, now, sign * (xp + bonus_xp), messages)
     if q["project_id"]:
         sync_work(db, uid, now, q["project_id"], messages)
@@ -841,7 +848,7 @@ def sync_work(db, uid, now, project_id, messages):
         bonus_xp, bonus_gold = row["bonus_xp"], row["bonus_gold"]
         db.execute("DELETE FROM completions WHERE quest_id = ? AND day = ?", (w["id"], today))
     sign = 1 if worked else -1
-    set_player(db, uid, gold=max(0, player(db, uid)["gold"] + sign * bonus_gold))
+    add_gold(db, uid, sign * bonus_gold)
     give_xp(db, uid, now, sign * bonus_xp, messages)
 
 
@@ -879,7 +886,7 @@ def tap_habit(db, uid, now, quest_id, undo=False):
             sign = -1 if undo else 1
             if not undo:
                 messages.append(msg("msg.quest_done", xp=xp, gold=gold))
-            set_player(db, uid, gold=max(0, player(db, uid)["gold"] + sign * gold))
+            add_gold(db, uid, sign * gold)
             give_xp(db, uid, now, sign * xp, messages)
         elif not undo:
             messages.append(msg("msg.habit_no_reward", max=HABIT_REWARDED_TAPS))
@@ -931,7 +938,7 @@ def week_goal_tap(db, uid, now, q, today, undo, messages):
     db.execute("UPDATE quests SET streak = MAX(0, streak + ?) WHERE id = ?", (sign, q["id"]))
     if not undo:
         messages.append(msg("msg.week_goal_reached", xp=xp, gold=gold, weeks=q["streak"] + 1))
-    set_player(db, uid, gold=max(0, player(db, uid)["gold"] + sign * gold))
+    add_gold(db, uid, sign * gold)
     give_xp(db, uid, now, sign * xp, messages)
 
 
@@ -1148,7 +1155,7 @@ def update_project(db, uid, now, project_id, messages, adding=False):
     else:   # opened again on the same day: the chronicle must not keep a finish that isn't one any more
         db.execute("DELETE FROM events WHERE id = (SELECT max(id) FROM events WHERE user_id = ?"
                    " AND key = 'event.project_done' AND json_extract(params, '$.id') = ?)", (uid, project_id))
-    set_player(db, uid, gold=max(0, player(db, uid)["gold"] + sign * gold))
+    add_gold(db, uid, sign * gold)
     give_xp(db, uid, now, sign * xp, messages)
 
 
@@ -2036,7 +2043,9 @@ def death(db, uid, now, battle_day, plan, messages):
     p = player(db, uid)
     new_level = max(1, p["level"] - 1)
     lost = [msg("battle.you_died", level=new_level)]
-    set_player(db, uid, level=new_level, xp=0, gold=p["gold"] // 2, streak=0, hp=HP_MAX,
+    # Half the gold is lost. A debt (see add_gold) stays whole: dying must never pay off half of it.
+    gold = p["gold"] // 2 if p["gold"] > 0 else p["gold"]
+    set_player(db, uid, level=new_level, xp=0, gold=gold, streak=0, hp=HP_MAX,
                died_on=today_of(db, uid, now).isoformat())
     pt = pet(db, uid)
     if pt:
@@ -3547,7 +3556,19 @@ def ha_status(db, uid, now):
         # A project's raid boss (the stars of its open tasks), next check and deadline, as in the app.
         # visible_quests has no deleted (and so no purged) projects: they are only in the archive.
         "projects": [ha_project(db, q, today) for q in quests if q["kind"] == "project"],
+        "badges": ha_badges(db, uid),
     }
+
+
+def ha_badges(db, uid):
+    """Badges for Home Assistant, like the profile: only what was earned, nothing about the rest.
+    "steps" counts every badge and step, so it grows with each new seal (a trigger for automations);
+    "found" counts badges like the profile's "12/35". The key is no text: HA has no translations."""
+    rows = [r for r in db.execute("SELECT key, step, day FROM achievements WHERE user_id = ? ORDER BY day, rowid",
+                                  (uid,)) if achievement_step_ok(r["key"], r["step"])]
+    last = rows[-1] if rows else None
+    return {"found": len({r["key"] for r in rows}), "total": len(ACHIEVEMENTS), "steps": len(rows),
+            "last": {"key": last["key"], "step": last["step"], "day": last["day"]} if last else None}
 
 
 def ha_complete(db, uid, now, quest_id=None, title=None):

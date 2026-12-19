@@ -208,7 +208,7 @@ With the **x-ray glasses** on your pet, it predicts before **every** boss attack
 
 ## Death (HP at 0)
 
-- Level −1 (not below 1), XP to 0, half your gold gone, streak gone, pet sad.
+- Level −1 (not below 1), XP to 0, half your gold gone (a debt stays whole), streak gone, pet sad.
 - With a 30 % chance a random item in your inventory breaks.
 - Afterwards full HP. The rest of the battle is dropped.
 
@@ -260,7 +260,7 @@ Most badges have **6 steps**: bronze, silver, gold, ruby, sapphire, amethyst. Th
 | Comeback | once | a 7-day streak after a death |
 
 - **Secret badges:** 10 more. Which and how is up to you to find out.
-- **On the hero page** every badge is a wax seal in the color of its highest step (single and secret badges: emerald; from ruby on with ribbons, amethyst with a crown). Badges not earned yet are not shown at all, only a bar with how many you have found ("12/35"). Tap a seal for the day you earned it and its next step. In the chronicle, a small seal marks each new badge.
+- **On the hero page** every badge is a wax seal in the color of its highest step (single and secret badges: emerald; from ruby on with ribbons, amethyst with a crown). Badges not earned yet are not shown at all, only a bar with how many you have found ("12/35"). Tap a seal for the day you earned it and its next step. In the chronicle, a small seal marks each new badge. Home Assistant gets the same numbers, never a badge not earned yet (see `docs/home-assistant.md`).
 - **When:** at the day change and at the end of a battle, so only settled days count: a tick taken back can't earn one. A few happen in a moment no table remembers (in battle, saving a setting): those come right then.
 - **Never taken back:** not by dying, not by a lower level later.
 - **On time** = the project had a deadline, missed no milestone, got no delay penalty (overdue day or late extension) and was finished by the deadline. An hourglass move stays on time. To count at all, a project needs at least **5 done tasks** on at least **3 different days**, so splitting work into tiny projects earns nothing. Projects made before badges existed never count for these (nobody knows if they missed a milestone).
@@ -288,6 +288,7 @@ Most badges have **6 steps**: bronze, silver, gold, ruby, sapphire, amethyst. Th
 
 - Healing potion (30 gold), repair kit (40 gold).
 - Your own rewards with your own price: "an episode of a series", "pizza" … Buying takes the gold and is written into the chronicle.
+- **Debt:** taking back a check also takes back its gold, even if you spent it already. Gold can then go below 0, and the shop waits until you are out of debt. Otherwise check, spend, take back, check again would pay twice. A death halves your gold, but never a debt.
 
 ## Accounts
 
@@ -369,7 +370,7 @@ The page only shows, it changes nothing in the game.
 - **Import** replaces your whole game with the file's and asks for your password. Before that the app shows the backup's date and anything unusual.
 - **Days since the backup count:** they are settled as usual on the next visit, with the quests of the backup. A backup can't bring back a lost fight or a death.
 - **Signature:** the server signs every file (HMAC) for the account that exported it. Importing is always allowed. A changed file, a file from another server or from another account comes along in full, but the server can't check it, so **the leaderboard counts for you only from the import day on** (rate, streaks and bosses from that day, projects finished after it, level as levels gained since; a ✈ next to your name says so). A made-up past is worth nothing there, and an honest move to another server needs no test badge. Such a file can't bring days or bosses dated from the import day on, nor dev mode time travel. A test account's file stays a test account's file. Importing your own file on the same server changes nothing on the leaderboard. Before importing, the app says which case it is: your own unchanged file, from this server but not unchanged from your account, or from another server (every file carries a short public mark of its server for this; older files without it can only say "changed or from another server"). After the import it also says whether the file was another account's.
-- **Impossible numbers** are refused as a broken file: a number beyond ±1,000,000,000, a fraction where only whole numbers fit, a hero or pet below level 1 or with more XP than its next level needs, negative gold. Too much HP or too many project milestones are lowered to the limit, like a too long title is cut.
+- **Impossible numbers** are refused as a broken file: a number beyond ±1,000,000,000, a fraction where only whole numbers fit, a hero or pet below level 1 or with more XP than its next level needs. Gold below 0 (a debt) is fine. Too much HP or too many project milestones are lowered to the limit, like a too long title is cut.
 - **Settings** from a file go through the usual rules: difficulty from tomorrow, week start from next week, day change and time zone when the game day allows. A setting this server can't take (e.g. an unknown time zone) stays as it was, and a message names it.
 - **Other versions:** every file carries a format number. Things this server doesn't know (items, bosses, pets, tables or fields from another version) are listed before the import and skipped; everything else is taken. Titles, notes, checklist items and rewards are cleaned like typed ones and cut to this version's length limits. Files older than the oldest format the server can still read are refused.
 - **Age and trial run:** backups older than 400 days are refused (every day in between would be caught up). Before your game is replaced, the server imports the file into a copy and catches up the days there; if that fails, the file is refused and your game stays as it was.
@@ -394,4 +395,4 @@ Line breaks and tabs become one space. Invisible characters (e.g. direction mark
 
 - Whoever has access to the database can cheat. It's your own game.
 - The browser reports the slider hit quality to the server. The server only checks that it lies between 0 and 1.
-- No push notifications from the app itself. Reminders run via Home Assistant (see `docs/home-assistant.md`). For each open project it gets the next milestone (the deadline being the last one) with the days left and the tasks still missing as of today, the deadline and the open tasks past it: game days (day change hour, pause days) as in the app, only titles and numbers, never notes. Finished projects leave the next day; deleted ones never show.
+- No push notifications from the web page itself (no push service needed). Reminders come from the Android app (see Settings, Notifications) or via Home Assistant (see `docs/home-assistant.md`). For each open project it gets the next milestone (the deadline being the last one) with the days left and the tasks still missing as of today, the deadline and the open tasks past it: game days (day change hour, pause days) as in the app, only titles and numbers, never notes. Finished projects leave the next day; deleted ones never show.
