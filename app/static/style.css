@@ -1005,7 +1005,10 @@ code { background: var(--night); padding: 0 .25em; color: var(--gold); }
 
 /* Shown by one scheme only: the Siegel stamp and the Arcade score line. Symbol rows for life and XP. */
 .stamp, .hud { display: none; }
-.icons { display: flex; flex-wrap: wrap; gap: 2px; padding: 2px 0; }
+/* Ten symbols always in one row: on narrow screens they shrink together instead of wrapping
+   (min-width: 0 lets a flex item get smaller than its picture, height: auto keeps it square). */
+.icons { display: flex; gap: 2px; padding: 2px 0; }
+.icons img { flex: 0 1 auto; min-width: 0; height: auto; }
 
 /* Done quests fade like in Night, but not in Handheld (only four tones) and Siegel (the stamp shows it) */
 html[data-theme="handheld"] .quest.done, html[data-theme="siegel"] .quest.done { opacity: 1; }
