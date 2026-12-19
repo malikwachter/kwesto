@@ -415,7 +415,7 @@ function drawHeader() {
   // Arcade shows a score line at the top instead of the stats (LV, SCORE = gold, STREAK); the CSS
   // hides it in the other schemes and hides the normal stats in Arcade.
   const hud = `<div class="hud"><div><small>LV</small>${p.level}</div>
-    <div><small>${t("hud.score")}</small>${String(p.gold).padStart(6, "0")}</div>
+    <div><small>${t("hud.score")}</small>${p.gold < 0 ? "-" + String(-p.gold).padStart(5, "0") : String(p.gold).padStart(6, "0")}</div>
     <div><small>${t("hud.streak")}</small>x${p.streak}</div></div>`;
   $("#header").innerHTML = `
     <div class="avatar">${sprite("hero", 3)}</div>

@@ -17,7 +17,9 @@ Runs as an installable web app (PWA) on phone and desktop.
 - Statistics, logbooks and a leaderboard for several accounts; a chronicle with an archive of everything done
 - Accounts made by the admin, or open sign-up: switched on in ⚙, anyone who reaches the server creates their own
 - Optional two-factor login with any authenticator app (6-digit code, QR code to scan, recovery codes)
-- German and English, seven color schemes, your own CSS
+- Badges for milestones and on-time projects, as wax seals: only the ones you found are shown
+- German and English, twelve color schemes with their own shapes, bars or heart and gem symbols, your own CSS
+- Installable as a web app with shortcuts (new quest, today, battle); an [Android app](https://github.com/malikwachter/kwesto-android) with reminders without Google
 - Export and import of your game, optional [Home Assistant](docs/home-assistant.md) connection
 - Small and simple: Python standard library and SQLite, no other dependencies
 

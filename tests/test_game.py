@@ -63,6 +63,20 @@ class TestDailyRoutine(Basics):
         game.check_quest(self.db, UID, self.now, q)   # undo
         self.assertEqual(self.p()["xp"], 0)
 
+    def test_undo_after_spending_leaves_a_debt(self):
+        """Gold stopped at 0 once: check, spend, undo, check again paid twice, as often as you liked."""
+        q = game.add_quest(self.db, UID, self.now, "Brush teeth", "daily", 2)
+        game.check_quest(self.db, UID, self.now, q)   # +8 gold
+        game.add_reward(self.db, UID, "Cake", 8)
+        reward = self.db.execute("SELECT id FROM rewards WHERE user_id = ?", (UID,)).fetchone()["id"]
+        game.buy_reward(self.db, UID, self.now, reward)
+        game.check_quest(self.db, UID, self.now, q)   # undo: the 8 gold are spent already
+        self.assertEqual(self.p()["gold"], -8)
+        with self.assertRaises(game.GameError):   # in debt the shop waits
+            game.buy_reward(self.db, UID, self.now, reward)
+        game.check_quest(self.db, UID, self.now, q)   # checked again: pays the debt, nothing more
+        self.assertEqual(self.p()["gold"], 0)
+
     def test_start_tomorrow_does_not_punish_today(self):
         game.add_quest(self.db, UID, self.now, "Read", "daily", 2, start=TOMORROW)
         self.later(days=1)
@@ -286,6 +300,13 @@ class TestBattle(Basics):
         self.assertEqual(result["result"], "death")
         p = self.p()
         self.assertEqual((p["level"], p["gold"], p["hp"], p["streak"]), (2, 50, 100, 0))
+
+    def test_death_keeps_a_debt_whole(self):
+        game.add_quest(self.db, UID, self.now, "A", "daily", 2, start=TOMORROW)
+        game.set_player(self.db, UID, level=3, gold=-7, hp=5)
+        self.later(days=2)
+        self.assertEqual(self.click_through_battle()["result"], "death")
+        self.assertEqual(self.p()["gold"], -7)   # -7 // 2 would be -4: dying must not pay off a debt
 
     def test_armor_wears_down(self):
         game.add_quest(self.db, UID, self.now, "A", "daily", 2, start=TOMORROW)
@@ -2724,6 +2745,16 @@ class TestAchievements(Basics):
 
     def badges(self):
         return {(r["key"], r["step"]) for r in self.db.execute("SELECT key, step FROM achievements WHERE user_id = ?", (UID,))}
+
+    def test_home_assistant_sees_only_earned_badges(self):
+        self.assertEqual(game.ha_status(self.db, UID, self.now)["badges"],
+                         {"found": 0, "total": len(game.ACHIEVEMENTS), "steps": 0, "last": None})
+        game.grant(self.db, UID, self.now, "bosses", 10, "2026-12-01")
+        game.grant(self.db, UID, self.now, "bosses", 25, "2026-12-05")
+        game.grant(self.db, UID, self.now, "first_pet", 1, "2026-12-03")
+        badges = game.ha_status(self.db, UID, self.now)["badges"]
+        self.assertEqual((badges["found"], badges["steps"]), (2, 3))   # two badges, three seals in all
+        self.assertEqual(badges["last"], {"key": "bosses", "step": 25, "day": "2026-12-05"})
 
     def project(self, tasks=5, due="2026-12-17", milestones=1):
         pid = game.add_quest(self.db, UID, self.now, "Move", "project", 2, due=due, milestones=milestones)
