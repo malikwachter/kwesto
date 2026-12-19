@@ -155,6 +155,13 @@ function sortValue(name, sort, q) {
   if (sort === "created") return q.id;   // ids grow with every new quest
   if (sort === "title") return q.title;
   if (sort === "streak") return q.streak || 0;
+  if (sort === "time") {
+    // A daily's own time, in minutes from the day change: with the new day at 4:00, 1:00 is that day's
+    // night and comes after 23:00, like in the reminders. No time: last.
+    if (!q.remind_time) return null;
+    const [h, m] = q.remind_time.split(":").map(Number);
+    return (h < S.account.day_change_hour ? h + 24 : h) * 60 + m;
+  }
   if (sort === "urgency") {
     if (name === "daily") return q.due_today ? (q.done ? 1 : 0) : q.starts_later ? 3 : 2;   // open today first
     if (name === "project") return q.milestone?.day || q.deadline || null;   // the next check day

@@ -330,7 +330,7 @@ const PAGES = ["quests", "hero", "shop", "chronicle", "stats", "settings"];
 const DONE_MODES = ["normal", "end", "fold"];
 // What each quest list can be ordered and filtered by (⇅ and ⏷ above it). Same as accounts.LISTS.
 const LIST_SORTS = {
-  daily: ["weight", "created", "title", "urgency", "streak", "progress"],
+  daily: ["weight", "created", "title", "urgency", "streak", "progress", "time"],   // time: only dailies have one
   todo: ["weight", "created", "title", "urgency", "progress"],
   habit: ["weight", "created", "title", "streak"],
   project: ["weight", "created", "title", "urgency", "progress"],

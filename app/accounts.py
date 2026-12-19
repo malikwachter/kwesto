@@ -84,7 +84,7 @@ PREFS = {
 # today: dailies only, also show the ones not due today (hidden by default).
 # Must match LIST_SORTS and LIST_ONLY in static/core.js.
 LISTS = {
-    "daily": {"sorts": ("weight", "created", "title", "urgency", "streak", "progress"), "only": ("checklist", "note")},
+    "daily": {"sorts": ("weight", "created", "title", "urgency", "streak", "progress", "time"), "only": ("checklist", "note")},
     "todo": {"sorts": ("weight", "created", "title", "urgency", "progress"), "only": ("checklist", "note", "overdue")},
     "habit": {"sorts": ("weight", "created", "title", "streak"), "only": ("note",)},
     "project": {"sorts": ("weight", "created", "title", "urgency", "progress"), "only": ("note", "overdue")},

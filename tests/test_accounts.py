@@ -173,6 +173,10 @@ class TestAccounts(unittest.TestCase):
                     {"todo": {"sort": "weight"}}, {"todo": good | {"extra": 1}}, ["daily"]):
             self.assertEqual(self.error(accounts.set_prefs, uid, {"lists": bad}), "error.invalid_input", bad)
         self.assertEqual(lists()["daily"], daily)
+        # Sort by a daily's own time: only dailies have one.
+        accounts.set_prefs(self.db, uid, {"lists": {"daily": good | {"sort": "time"}}})
+        self.assertEqual(lists()["daily"]["sort"], "time")
+        self.assertEqual(self.error(accounts.set_prefs, uid, {"lists": {"todo": good | {"sort": "time"}}}), "error.invalid_input")
 
     def test_custom_css(self):
         uid = accounts.create(self.db, "Anna", "secret123")
