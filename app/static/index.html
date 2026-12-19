@@ -9,6 +9,7 @@
   <link rel="icon" href="/icons/icon-192.png">
   <link rel="apple-touch-icon" href="/icons/icon-192.png">
   <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/themes.css">   <!-- after style.css: a scheme overrides its defaults -->
   <script src="/theme.js"></script>   <!-- here, not at the end: colors are set before the page is drawn -->
 </head>
 <body>
@@ -55,7 +56,7 @@
          folds into a narrow icon rail, the header as a slim bar on top of the page (see style.css). -->
     <aside id="sidebar">
       <div class="brand">Kwesto</div>
-      <!-- data-sprite: a pixel picture from sprites.js, drawn by drawTabIcons() in app.js -->
+      <!-- data-sprite: a pixel picture from sprites.js, drawn by drawTabIcons() in core.js -->
       <nav id="tabs">
         <button data-page="quests" class="active" data-i18n-title="tab.quests"><i class="tab-icon" data-sprite="sword"></i><span data-i18n="tab.quests"></span></button>
         <button data-page="hero" data-i18n-title="tab.hero"><i class="tab-icon" data-sprite="helmet"></i><span data-i18n="tab.hero"></span></button>
@@ -68,11 +69,11 @@
           <button data-page="stats" data-i18n-title="tab.stats"><i class="tab-icon" data-sprite="chart"></i><span data-i18n="tab.stats"></span></button>
           <button data-page="settings" data-i18n-title="tab.settings"><i class="tab-icon" data-sprite="gear"></i><span data-i18n="tab.settings"></span></button>
         </div>
-        <button id="more-btn" popovertarget="more-menu" data-i18n-title="tab.more"><i class="tab-icon">☰</i><span data-i18n="tab.more"></span></button>
+        <button id="more-btn" popovertarget="more-menu" data-i18n-title="tab.more"><i class="tab-icon" data-icon="menu" data-size="3"></i><span data-i18n="tab.more"></span></button>
       </nav>
-      <!-- The running version (filled in by app.js): opens the release notes. Desktop only, the phone finds it in ⚙. -->
+      <!-- The running version (filled in by about.js): opens the release notes. Desktop only, the phone finds it in ⚙. -->
       <button id="sidebar-version" class="version" data-action="changes"></button>
-      <button id="rail-toggle" data-action="rail" data-i18n-title="sidebar.toggle"><i class="tab-icon">◀</i></button>
+      <button id="rail-toggle" data-action="rail" data-i18n-title="sidebar.toggle"><i class="tab-icon" data-icon="collapse" data-size="3"></i></button>
     </aside>
     <div id="content">
       <header id="header"></header>
@@ -91,7 +92,7 @@
   <div id="battle" hidden></div>
 
   <!-- .sheet: on a phone these popups fill the space between header and tab bar and leave both
-       usable (showSheet in app.js). Elsewhere they are normal popups. -->
+       usable (showSheet in core.js). Elsewhere they are normal popups. -->
   <!-- A quest's checklist: tick items here, add or delete them in the edit form. -->
   <dialog id="checklist-dialog" class="sheet">
     <form method="dialog" class="card">
@@ -178,12 +179,12 @@
   <!-- New quest -->
   <dialog id="new-quest" class="sheet">
     <form id="quest-form" method="dialog" class="card">
-      <!-- The id only when editing and Home Assistant can play this game: HA checks off by id (app.js). -->
+      <!-- The id only when editing and Home Assistant can play this game: HA checks off by id (quest-form.js). -->
       <div class="form-head">
         <h2 id="quest-form-title" data-i18n="new.title"></h2>
         <span class="badge quest-id" id="quest-id" hidden></span>
       </div>
-      <!-- Only shown when editing: the same form is used for new and existing quests (app.js). -->
+      <!-- Only shown when editing: the same form is used for new and existing quests (quest-form.js). -->
       <p class="muted" id="edit-hint" data-i18n="edit.hint" hidden></p>
       <!-- Only for a habit's plan: title, weight and streak come from the habit (game.with_habit). -->
       <p class="muted" id="plan-hint" data-i18n="plan.hint" hidden></p>
@@ -220,7 +221,7 @@
           <label><input type="radio" name="rmode" value="interval"><span data-i18n="mode.interval"></span></label>
           <label><input type="radio" name="rmode" value="advanced"><span data-i18n="mode.advanced"></span></label>
         </div>
-        <!-- Weekday, day and month buttons are created in app.js (names in the chosen language). -->
+        <!-- Weekday, day and month buttons are created in quest-form.js (names in the chosen language). -->
         <div class="choice small" id="weekdays" hidden></div>
         <div id="monthly" hidden>
           <p class="muted" data-i18n="new.which_days"></p>
@@ -241,7 +242,7 @@
         </div>
         <p class="muted" id="rhythm-preview"></p>
         <!-- A daily's own time of day, and on top of it a notification from the Android app (game.clean_reminder).
-             The times are filled in by app.js, from the day change on: a time before it is the same game day's night. -->
+             The times are filled in by quest-form.js, from the day change on: a time before it is the same game day's night. -->
         <label class="field-line"><span data-i18n="new.remind_time"></span> <select name="remind_time"></select></label>
         <label class="check-line"><input type="checkbox" name="remind_on"> <span data-i18n="new.remind_on"></span></label>
         <div id="start-fields">
@@ -264,7 +265,7 @@
       <label id="milestones-field" hidden><span data-i18n="new.milestones"></span>
         <input type="number" name="milestones" min="1" max="12" value="1"></label>
       <!-- New projects only: one task per lesson of an online course (courses.py). The lessons are drawn by
-           app.js (drawCourse); when the page shows none, a list can be pasted instead. -->
+           quest-form.js (drawCourse); when the page shows none, a list can be pasted instead. -->
       <div id="course-fields" hidden>
         <h3 data-i18n="course.title"></h3>
         <p class="muted" data-i18n="course.hint"></p>
@@ -296,11 +297,11 @@
         <button type="button" data-action="md" data-md="h1" data-i18n-title="md.h1">H1</button>
         <button type="button" data-action="md" data-md="h2" data-i18n-title="md.h2">H2</button>
         <button type="button" data-action="md" data-md="h3" data-i18n-title="md.h3">H3</button>
-        <button type="button" data-action="md" data-md="link" data-i18n-title="md.link">🔗</button>
+        <button type="button" data-action="md" data-md="link" data-i18n-title="md.link"><i data-icon="link"></i></button>
         <button type="button" data-action="md" data-md="list" data-i18n-title="md.list">•</button>
         <button type="button" data-action="md" data-md="numbered" data-i18n-title="md.numbered">1.</button>
-        <button type="button" data-action="md" data-md="task" data-i18n-title="md.task">☐</button>
-        <button type="button" data-action="md" data-md="quote" data-i18n-title="md.quote">❝</button>
+        <button type="button" data-action="md" data-md="task" data-i18n-title="md.task"><i data-icon="checkbox"></i></button>
+        <button type="button" data-action="md" data-md="quote" data-i18n-title="md.quote"><i data-icon="quote"></i></button>
         <button type="button" data-action="md" data-md="code" data-i18n-title="md.code">&lt;/&gt;</button>
         <button type="button" data-action="md" data-md="table" data-i18n-title="md.table">▦</button>
         <button type="button" data-action="md" data-md="rule" data-i18n-title="md.rule">―</button>
@@ -308,7 +309,7 @@
       <textarea name="note" rows="4" maxlength="2000" spellcheck="true"></textarea>
       <div id="checklist-fields">
         <h3 data-i18n="new.checklist"></h3>
-        <!-- The items are drawn by app.js (drawChecklistEdit). -->
+        <!-- The items are drawn by quest-form.js (drawChecklistEdit). -->
         <div id="checklist-edit"></div>
         <div class="row">
           <input id="checklist-new" data-i18n-placeholder="new.checklist_add" maxlength="80" style="flex:1;width:auto">
@@ -317,7 +318,7 @@
       </div>
       <!-- Only when editing a good habit without a plan: opens this form as a new daily for it. -->
       <button type="button" class="btn" id="quest-plan" data-action="plan-habit" data-i18n="habit.plan" hidden></button>
-      <!-- Only when editing: turns the form into a new quest with the same values (see startCopy in app.js). -->
+      <!-- Only when editing: turns the form into a new quest with the same values (see startCopy in quest-form.js). -->
       <button type="button" class="btn grey" id="quest-duplicate" data-action="duplicate-quest" data-i18n="quest.duplicate" hidden></button>
       <div class="row">
         <button type="button" class="btn grey" data-action="close-dialog" data-i18n="cancel"></button>
@@ -327,11 +328,11 @@
     </form>
   </dialog>
 
-  <!-- The small menu of ⇅ (order) and ⏷ (filter) above each quest list, drawn by app.js (drawListMenu)
+  <!-- The small menu of ⇅ (order) and ⏷ (filter) above each quest list, drawn by quests.js (drawListMenu)
        and placed below its button. A tap beside it closes it. -->
   <dialog id="list-menu"><div class="card" id="list-menu-body"></div></dialog>
 
-  <!-- Our own popup instead of the browser's confirm()/prompt(), filled by ask() in app.js.
+  <!-- Our own popup instead of the browser's confirm()/prompt(), filled by ask() in core.js.
        The class on <dialog> (info, warn, danger) sets the color: how serious the question is. -->
   <dialog id="ask">
     <form method="dialog" class="card">
@@ -347,7 +348,7 @@
     </form>
   </dialog>
 
-  <!-- Leaving a page with unsaved fields (leaveDrafts in app.js). The pressed button's value is the answer;
+  <!-- Leaving a page with unsaved fields (leaveDrafts in core.js). The pressed button's value is the answer;
        "Cancel" comes first, so it has the focus and a quick Enter never throws anything away. -->
   <dialog id="unsaved">
     <form method="dialog" class="card">
@@ -374,10 +375,19 @@
   <div id="toasts"></div>
 
   <script src="/i18n.js"></script>
+  <script src="/i18n-en.js"></script>
+  <script src="/i18n-de.js"></script>
   <script src="/sprites.js"></script>
   <script src="/battle-fx.js"></script>
   <script src="/battle.js"></script>
   <script src="/markdown.js"></script>
+  <script src="/core.js"></script>
+  <script src="/quests.js"></script>
+  <script src="/quest-form.js"></script>
+  <script src="/hero.js"></script>
+  <script src="/stats.js"></script>
+  <script src="/settings.js"></script>
+  <script src="/about.js"></script>
   <script src="/app.js"></script>
 </body>
 </html>

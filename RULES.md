@@ -1,7 +1,7 @@
 # Kwesto – Game rules
 
 Core idea: **a good average counts more than any single day.** A bad day hurts, a good week makes up for it.
-All numbers are tuning knobs at the top of `app/game.py` or in `app/items.py`.
+All numbers are tuning knobs in `app/game/knobs.py` or in `app/items.py`.
 
 ## Quests
 
@@ -262,15 +262,21 @@ Most badges have **6 steps**: bronze, silver, gold, ruby, sapphire, amethyst. Th
 - **Secret badges:** 10 more. Which and how is up to you to find out.
 - **On the hero page** every badge is a wax seal in the color of its highest step (single and secret badges: emerald; from ruby on with ribbons, amethyst with a crown). Badges not earned yet are not shown at all, only a bar with how many you have found ("12/35"). Tap a seal for the day you earned it and its next step. In the chronicle, a small seal marks each new badge. Home Assistant gets the same numbers, never a badge not earned yet (see `docs/home-assistant.md`).
 - **When:** at the day change and at the end of a battle, so only settled days count: a tick taken back can't earn one. A few happen in a moment no table remembers (in battle, saving a setting): those come right then.
+- **You hear about each new badge once:** most come at the day change, when nobody looks. The page shows them as toasts the next time you open it; the Android app sends a notification "New badge" if the game isn't open (switch: ⚙ Reminders, "New badge"). Whichever shows it first, the other stays quiet. Badges from a battle you fight show in the battle itself. In the app you can share a badge as a picture (hero page, tap a seal, "Share"). Sharing earns nothing.
 - **Never taken back:** not by dying, not by a lower level later.
 - **On time** = the project had a deadline, missed no milestone, got no delay penalty (overdue day or late extension) and was finished by the deadline. An hourglass move stays on time. To count at all, a project needs at least **5 done tasks** on at least **3 different days**, so splitting work into tiny projects earns nothing. Projects made before badges existed never count for these (nobody knows if they missed a milestone).
 - **Older games** get the other badges they already earned at their next day change, from the data there is.
 
 ## Pause (sick, holiday)
 
-- Set in the settings (⚙, group "Game").
-- Can only be set **from tomorrow on**, never for today or in hindsight, at most 30 days in advance.
-- There is no battle on pause days. The streak stays where it is.
+- Set in the settings (⚙, group "Game"). Never in hindsight.
+- **Planned (from tomorrow on): free.** One day or a range (from – to), starting at most 30 days ahead and at most 30 days long; for longer, add another range. Planned days can be taken back until the day before.
+- **Today (spontaneous, e.g. sick in the morning):** at most **3 days in any 30 days**. Unused days lapse, nothing can be saved up. A range that starts today uses one day for today; the rest is planned and free. A pause planned for today already costs nothing.
+  - **Not on check days:** not when a project milestone or deadline is settled tonight (also a late extension or deleting a project with a deadline, which is settled pro rata) or a habit's weekly goal. A bad habit's weekly limit is no check day.
+  - **It closes the day** like "close day": what is ticked keeps its pay, nothing more can be ticked or taken back, and the pause itself can't be taken back. Otherwise tick, pause, take back would keep the pay. Not possible once the day is closed.
+  - It is written into the chronicle.
+- There is no battle on pause days. Streaks stay where they are.
+- **Ticks on pause days pay nothing** (no XP, no gold, no streak bonus, no weekly goal or project bonus): otherwise pausing every day would pay without any risk. Ticking still counts as done (to-dos, project tasks, weekly goals).
 
 ## Chronicle and archive (📜)
 
@@ -350,13 +356,13 @@ The page only shows, it changes nothing in the game.
   Easier also pays less, so "easy" is never simply the smart choice. Pay covers quests, habits, streak and weekly goal bonuses and the boss reward. Taking a tick back happens on the same day, so it always takes back exactly what was given.
 - **Week start:** Monday (default) or Sunday, for weekly goals, statistics and the order of the weekday buttons. A change counts from the **next week**, so the running week never changes. Monday and Sunday weeks never fit together, so the week in between is a **bridge week** once: 6 days (Monday to Saturday) when switching to Sunday, 8 days (Sunday to the next Sunday) when switching to Monday. It is a normal week for weekly goals; a goal can't need more days than the week has (6 of 6 in a 6-day week). You can switch back any time, even in the bridge week: that only plans the next bridge week. Statistics show older weeks the way weeks start now (only a picture, nothing is settled again).
 - **Display** (saved in your account, the same on every device, no effect on the game): start page, colors (Glut, the default for new accounts; Night, light, high contrast, forest, ocean, Ruby, Dungeon, Arcade, Handheld, Seal, Charcoal; or auto: follows the device's light/dark setting with light or Glut. The old Lava scheme became Glut; on a wide screen Handheld sits in a grey pocket console, not in the Android app), bars (like the scheme, bars, or symbols: a heart per 10 % life and a gem per 10 % XP; Ruby starts with symbols), text size, fewer animations, folded sidebar. Animations are also off when the system asks for less motion. The Android app colors its own screens (sign-in, About, crash report) in the same scheme. Settings made in a browser before they moved into the account are taken over once.
-- **Vibration** (on by default, only shown on devices with a touchscreen that can vibrate): short patterns for a boss hit, a critical hit and a level up. In the Android app the screen also stays on during a battle.
+- **Vibration** (on by default, only shown on devices with a touchscreen that can vibrate): short patterns for a boss hit, a critical hit, a level up and a new badge. In the Android app the screen also stays on during a battle.
 - **Notifications** (group of its own, saved in the account; only the Android app sends them): one switch per kind, the evening and morning hour. The **lasting display** (off by default) shows **"right now"**: at most **9** open quests of today in four groups, in this order: **overdue** (a daily whose time has passed, then to-dos and projects past their deadline, most days first; 3 places), **with a time** (dailies whose time comes within the next 3 hours, soonest first; 3), **due today** (to-dos and projects, and projects with a milestone today that still lacks tasks; 2), **any time** (dailies without a time; 1). A daily's time counts even if it doesn't notify. Places a group leaves free go to the others in this order, so a place is never lost. Later dailies only count in "+ n more", the next one is named. Never listed: habits, to-dos without a deadline, a project's tasks (the project stands for them). The battle waiting has its own line. With nothing left open it shows the day's numbers instead: quests done, XP and gold earned today by quests (ticks, streak bonus, good habits, weekly goal and project bonus, not the battle), good habit taps, the streak after today and whether the boss stays quiet tonight (only yes or no). A day closed with quests left shows the same numbers, without the celebration. **Highlight in the status bar** (off) shows only where the app can do it (Android 16).
 - **Date and time:** dates like the language (the default), 11.12., 12/11 or 2026-12-11 (the only one with the year); times on a 24-hour clock (the default) or 12-hour clock with AM/PM, also in the hour choices for day change and battle deadline. Date fields in forms look the way the browser shows them.
 - **Done quests** fold behind one line ("✓ 2 done", the default), stay in place, or move to the end of their list. Folded, not hidden: a tick set by mistake can still be taken back.
 - **Ask before deleting a quest** can be switched off. Deleting an account always asks.
 - **Order and filter** of each quest list (dailies, to-dos, habits, projects, a project's tasks) with the two buttons above it, saved in the account (the same on every device). Only the display changes.
-  - **⇅ Sort** by importance, age, title, and where it fits urgency (to-dos by due date, projects by the next milestone or deadline, dailies: open ones due today first), streak (dailies, habits) or progress (checklist, a project's tasks). Tapping the chosen order again turns it round. Equal ones: important first, then older first. Quests without a date or checklist come last either way.
+  - **⇅ Sort** by importance, age, title, and where it fits urgency (to-dos by due date, projects by the next milestone or deadline, dailies: open ones due today first), streak (dailies, habits), progress (checklist, a project's tasks) or a daily's own time (earliest first; a time before the day change counts as that day's night, so 1:00 comes after 23:00). Tapping the chosen order again turns it round. Equal ones: important first, then older first. Quests without a date, checklist or time come last either way.
   - **⏷ Filter** by stars (★ / ★★ / ★★★), only with a checklist, only with a note, only overdue ones (where it fits). Dailies not due today are hidden until you switch them on there. A dot on ⏷ shows a changed filter, a line below the list how many it hides (a tap opens the filter). A quest found by the search is shown even when the filter hides it.
   - Until a list is changed, it keeps the order chosen before this setting existed (important first, oldest first or A–Z).
 - **New quests start as** light, normal (the default) or important. Only the form's first choice, every quest can still get any weight.

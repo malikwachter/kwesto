@@ -9,7 +9,7 @@ Only what that needs: byte mode, error correction level M (15 % may be damaged),
   4. try all 8 masks and keep the one a scanner reads best (lowest penalty)
 
 encode() returns the rows as strings of "1" (dark) and "0" (light), without the quiet zone:
-the page draws them (app.js, qrSvg).
+the page draws them (settings.js, qrSvg).
 """
 
 # Level M per version: (error correction codewords per block, [(blocks, data codewords per block), ...])

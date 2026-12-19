@@ -9,6 +9,7 @@ the browser, which they may rename, and when it was last used. The full browser 
 (User-Agent) is not stored: the rough name is all the list needs.
 """
 import hashlib
+import re
 import secrets
 import time
 import zoneinfo
@@ -33,6 +34,10 @@ BROWSERS = [("KwestoAndroid/", "Kwesto App"), ("Edg", "Edge"), ("OPR/", "Opera")
             ("Chrome/", "Chrome"), ("Safari/", "Safari")]
 SYSTEMS = [("Android", "Android"), ("iPhone", "iOS"), ("iPad", "iPadOS"), ("Windows", "Windows"),
            ("CrOS", "ChromeOS"), ("Mac OS X", "macOS"), ("Linux", "Linux")]
+# The Android app (from v0.3.0) adds the phone's model: "KwestoAndroid/0.3.0 (Pixel 8)". Only plain
+# letters, digits and a few signs are taken: the string comes from outside, and a model name never needs more.
+# Anything else, or an older app without it, gives the system name ("Kwesto App · Android") as before.
+APP_MODEL = re.compile(r"KwestoAndroid/\S+ \(([A-Za-z0-9 ._+-]{1,30})\)")
 
 
 def lifetime():
@@ -47,6 +52,9 @@ def key_hash(key):
 def device_name(agent):
     """A rough name from the browser string: "Firefox · Linux". "" if nothing is recognised."""
     agent = (agent or "")[:AGENT_READ_MAX]
+    model = APP_MODEL.search(agent)
+    if model and model.group(1).strip():
+        return "Kwesto App · " + model.group(1).strip()
     found = [next((name for mark, name in table if mark in agent), None) for table in (BROWSERS, SYSTEMS)]
     return " · ".join(name for name in found if name)
 

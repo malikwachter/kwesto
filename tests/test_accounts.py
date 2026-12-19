@@ -126,7 +126,7 @@ class TestAccounts(unittest.TestCase):
         self.assertEqual(prefs() | {"lists": None}, {"lists": None, "start": "quests", "font": "large", "calm": False, "vibrate": True, "rail": False,
                                    "done": "fold", "confirm_delete": False, "weight": 2, "milestones": 1,
                                    "sort": "weight", "theme": "glut", "bars": "standard", "css": True, "date": "auto", "clock": "24",
-                               "remind_battle": True, "remind_result": True, "remind_evening": True, "remind_hour": 21,
+                               "remind_battle": True, "remind_result": True, "remind_badge": True, "remind_evening": True, "remind_hour": 21,
                                "remind_daily": True, "remind_due": True, "remind_week_goal": True, "remind_hp": True,
                                "remind_overdue": True, "remind_morning": False, "remind_morning_hour": 8,
                                "remind_review": False, "remind_sticky": False, "remind_promote": False})
@@ -173,6 +173,10 @@ class TestAccounts(unittest.TestCase):
                     {"todo": {"sort": "weight"}}, {"todo": good | {"extra": 1}}, ["daily"]):
             self.assertEqual(self.error(accounts.set_prefs, uid, {"lists": bad}), "error.invalid_input", bad)
         self.assertEqual(lists()["daily"], daily)
+        # Sort by a daily's own time: only dailies have one.
+        accounts.set_prefs(self.db, uid, {"lists": {"daily": good | {"sort": "time"}}})
+        self.assertEqual(lists()["daily"]["sort"], "time")
+        self.assertEqual(self.error(accounts.set_prefs, uid, {"lists": {"todo": good | {"sort": "time"}}}), "error.invalid_input")
 
     def test_custom_css(self):
         uid = accounts.create(self.db, "Anna", "secret123")
@@ -231,6 +235,9 @@ class TestAccounts(unittest.TestCase):
             "Version/17.0 Safari/605.1.15": "Safari · macOS",
             "Mozilla/5.0 (Linux; Android 16; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/140.0.0.0 "
             "Mobile Safari/537.36 KwestoAndroid/0.1.0": "Kwesto App · Android",
+            "Mozilla/5.0 (Linux; Android 16; wv) Chrome/140.0.0.0 KwestoAndroid/0.3.0 (Pixel 8)": "Kwesto App · Pixel 8",
+            "Mozilla/5.0 (Linux; Android 16; wv) Chrome/140.0.0.0 KwestoAndroid/0.3.0 (<b>x</b>)": "Kwesto App · Android",
+            "Mozilla/5.0 (Linux; Android 16; wv) Chrome/140.0.0.0 KwestoAndroid/0.3.0 ( )": "Kwesto App · Android",
             "curl/8.0": "", "": "", None: "",
         }
         for agent, name in agents.items():
