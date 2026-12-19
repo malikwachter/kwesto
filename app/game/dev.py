@@ -41,7 +41,7 @@ def dev_enable(db, uid, now):
 
 
 def dev_note(db, uid, now, messages, key, **params):
-    """Same key for the chronicle and the message, so one text in i18n.js does both."""
+    """Same key for the chronicle and the message, so one text in i18n-<language>.js does both."""
     event(db, uid, now, key, **params)
     messages.append(msg(key, **params))
 

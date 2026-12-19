@@ -29,7 +29,7 @@ import totp
 # Tuning knobs
 # ---------------------------------------------------------------------------
 ROLES = ["user", "tester", "admin"]        # in order: every role may do what the ones before it may
-LANGUAGES = ["de", "en"]                  # must match the blocks in static/i18n.js
+LANGUAGES = ["de", "en"]                  # must match LANGUAGES in static/i18n.js (one file i18n-<code>.js each)
 NAME_PATTERN = r"[A-Za-z0-9_.-]{1,30}"    # only plain letters: "аdmin" with a Cyrillic а would look like "admin"
 PASSWORD_MIN = 8
 PASSWORD_MAX = 256                        # long passphrases are welcome, endless ones are not

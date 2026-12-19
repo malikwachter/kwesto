@@ -17,7 +17,7 @@ rng = random.Random()           # seeded in the tests so everything is repeatabl
 
 class GameError(Exception):
     """An error the player should see (e.g. "not enough gold").
-    `key` is looked up in static/i18n.js, `params` fill in the blanks."""
+    `key` is looked up in static/i18n-<language>.js, `params` fill in the blanks."""
 
     def __init__(self, key, **params):
         super().__init__(key)

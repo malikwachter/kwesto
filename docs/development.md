@@ -26,7 +26,7 @@ Home Assistant ──token──► /api/ha/… ─┘
 ```
 
 The server never sends finished sentences, only keys plus values (e.g. `msg.level_up` with `{"level": 3}`).
-The browser looks the key up in `app/static/i18n.js`, so a new item, boss or message needs an entry there too.
+The browser looks the key up in `app/static/i18n-<language>.js`, so a new item, boss or message needs an entry there too (in every language).
 
 ## Files
 
@@ -54,7 +54,8 @@ The browser looks the key up in `app/static/i18n.js`, so a new item, boss or mes
 | `app/server.py` | web server: static files, login and its limits, cookies, security headers; calls the API | how requests are handled |
 | `app/api.py` | one function per API address and their list (`ROUTES`, with who may call them) | new API addresses |
 | `app/config.py` | settings from environment variables (`KW_…`) and the key that signs login cookies | new settings |
-| `app/static/i18n.js` | **all visible texts**, one block per language | wording, new languages |
+| `app/static/i18n.js` | looking up texts (`t()`), language choice, dates and times; `LANGUAGES` lists the languages | new languages (steps at the top of the file) |
+| `app/static/i18n-en.js`, `i18n-de.js` | **all visible texts**, one file per language (English is the reference) | wording |
 | `app/static/app.js` | interface: quests, hero, shop, chronicle, settings | look and controls |
 | `app/static/markdown.js` | small Markdown reader for quest notes (escapes first, only http(s) links) and the toolbar above the note field | new Markdown features, toolbar buttons |
 | `app/static/battle.js` | battle screen and slider | battle feel |
@@ -65,7 +66,7 @@ The browser looks the key up in `app/static/i18n.js`, so a new item, boss or mes
 | `app/static/theme.js` | puts on colors, text size and the own CSS before the page is drawn (no flash) | – |
 | `app/static/custom-css.*` | guides to the page's CSS: AI prompt (`.md`), page for people (`.html`, `.de.html`) | after renaming classes or variables, in all three (`test_custom_css_doc.py` notices) |
 | `app/static/sw.js` | service worker (offline, installable) | bump `VERSION` after changes |
-| `tests/` | automated tests, one file per theme (`game_base.py` = what the game tests share; `test_i18n.py` checks that every language has every text) | new tests for new rules |
+| `tests/` | automated tests, one file per theme (`game_base.py` = what the game tests share; `test_i18n.py` checks that every language has every text and is known everywhere) | new tests for new rules |
 | `tools/icons.py` | creates the app icons | change the icon |
 | `tools/demo.py` | creates a demo account that played for a while (default 90 days), through the game's own functions; server stopped, password from `KW_PASSWORD` | try the page or the app with a full game, screenshots |
 | `tools/changes.py` | writes all version tags' texts into `app/changes.json` (not in git) | run it locally to see the version and the news popup; delete the file to be back on "dev" |
