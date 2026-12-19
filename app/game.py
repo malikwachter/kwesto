@@ -2115,7 +2115,8 @@ def achievement_counts(db, uid, day):
     data the game keeps anyway, so a game from before this feature gets the badges it already earned
     at its next day change. Only the on-time badges need the new column on_time: they count from then on."""
     p = player(db, uid)
-    judged = on_time_list(db, uid, day)
+    finished = finished_projects(db, uid, day)   # read once: four badges look at them
+    judged = on_time_list(db, finished)
     pt = pet(db, uid)
     hatched = pt or db.execute("SELECT 1 FROM events WHERE user_id = ? AND key = 'event.pet_hatched'",
                                          (uid,)).fetchone()
@@ -2126,7 +2127,7 @@ def achievement_counts(db, uid, day):
         "level": p["best_level"],
         "on_time": sum(judged),
         "first_pet": 1 if hatched else 0,
-        "first_project": len(finished_projects(db, uid, day)),
+        "first_project": len(finished),
         "on_time_row": longest_run(judged),
         "keep_going": db.execute("SELECT max(best_streak) FROM quests WHERE user_id = ? AND kind = 'daily'"
                                  " AND project_id IS NOT NULL", (uid,)).fetchone()[0] or 0,
@@ -2138,7 +2139,7 @@ def achievement_counts(db, uid, day):
         "collector": len(found_items(db, uid)),
         "monsters": min(db.execute("SELECT count(*) FROM bosses WHERE user_id = ? AND key = ? AND status = 'defeated'",
                                    (uid, key)).fetchone()[0] for key in BOSSES),
-        "big_project": max((big_project_tasks(db, p) for p in finished_projects(db, uid, day)), default=0),
+        "big_project": max((big_project_tasks(db, p) for p in finished), default=0),
         "perfect_week": perfect_weeks(db, uid, day),
         "anniversary": full_years(first_day(db, uid), day),
         "first_win": bosses,
@@ -2150,7 +2151,7 @@ def achievement_counts(db, uid, day):
         "identity_crisis": count_events(db, uid, "event.pet_renamed", "json_extract(params, '$.old') IS NOT NULL"),
         "regular": most_bought_reward(db, uid),
         "back_from_holiday": holiday_return(db, uid, day),
-        "final_whistle": sum(1 for p in finished_projects(db, uid, day) if p["done_day"] == p["due"] and big_enough(db, p)),
+        "final_whistle": sum(1 for p in finished if p["done_day"] == p["due"] and big_enough(db, p)),
         "weekend_warrior": full_weekends(db, uid, day),
         "pet_birthday": full_years(hatch_day(db, uid), day),
         # Only quests of their own: a project's tasks would count twice (as tasks and as the project).
@@ -2285,13 +2286,13 @@ def finished_projects(db, uid, day):
                       (uid, day)).fetchall()
 
 
-def on_time_list(db, uid, day):
-    """For every finished project that counts for the on-time badges, oldest first: was it on time?
+def on_time_list(db, finished):
+    """For every finished project (finished_projects) that counts for the on-time badges, oldest first: was it on time?
     Counts = has a deadline, was made after this feature (on_time not empty) and is big enough
     (ON_TIME_MIN_TASKS, CRIT_MIN_ACTIVE_DAYS). On time = no milestone missed, no delay penalty
     (overdue day or late extension), finished by the deadline. An hourglass move stays on time: it is a find."""
     judged = []
-    for p in finished_projects(db, uid, day):
+    for p in finished:
         if p["on_time"] is None or not p["due"] or not big_enough(db, p):
             continue
         judged.append(bool(p["on_time"]) and not p["late"] and p["done_day"] <= p["due"])
@@ -3225,7 +3226,7 @@ class Reminders:
         """A daily's own time on game day `day`. A time before the day change belongs to that day's
         night: 1:00 with the day change at 4:00 is the night after `day`, not its early morning."""
         at = datetime.combine(date.fromisoformat(day), time.fromisoformat(hh_mm))
-        return at + timedelta(days=1) if at.hour < day_change_hour(self.db, self.uid) else at
+        return at + timedelta(days=1) if at.hour < self.change else at
 
     def battle(self):
         """Battle waiting (before its deadline) and the battle result (just after it). An open battle has

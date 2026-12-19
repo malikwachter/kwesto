@@ -76,8 +76,6 @@ PREFS = {
     "remind_sticky": (False, True),    # quiet lasting notification with the quests open today
     "remind_promote": (False, True),   # … highlighted in the status bar (Android 16, only if the app can)
 }
-# Settings an older version had: an old backup may still carry them, set_prefs drops them without a fuss.
-RETIRED_PREFS = {"remind_milestone"}   # milestones go with remind_due now
 # Order and filter of each quest list (⇅ and ⏷ above the list), saved as the pref "lists":
 #   {"daily": {"sort": "weight", "rev": false, "stars": [1, 2, 3], "today": false, "only": []}, ...}
 # sort: what a list can be ordered by (each has its natural direction, "rev" turns it round).
@@ -601,8 +599,6 @@ def set_prefs(db, uid, changes):
     and nothing is saved."""
     if isinstance(changes, dict) and changes.get("theme") == "lava":   # old backups still say lava: Glut now
         changes = changes | {"theme": "glut"}
-    if isinstance(changes, dict):   # without this one old key would refuse all display settings of a backup
-        changes = {k: v for k, v in changes.items() if k not in RETIRED_PREFS}
     if not isinstance(changes, dict) or not all(allowed_pref(k, v) for k, v in changes.items()):
         raise GameError("error.invalid_input")
     saved = prefs(get(db, uid)) or {}
