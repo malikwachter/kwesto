@@ -95,7 +95,7 @@ The Android app shows this page in a WebView and talks to it in two ways (in a b
 - `theme.js` sets `html.in-app` inside the app (`kwestoApp` or `KwestoAndroid/` in the User-Agent): the Handheld case (desktop only, CSS) stays out of the app.
 - Jumps: `/#go=new` (with `&title=…&note=…`), `/#go=today`, `/#go=battle`, `/#go=close`, `/#go=hero` open the quest form (only filled in, the player taps "Create"), the quest list, the battle, the question "close the day?" (nothing without a yes) or the hero page with the badges (the app's notification "new badge") (`jump()` in `app.js`, also after the login). The installed web app's shortcuts (manifest) use them, and so do the app's shortcuts and "share to Kwesto". `globalThis.kwestoJumps` lists the ones this page knows; an app that finds it missing (older server) offers none. Behind the `#`, so shared text never reaches the server's log.
 
-The app sends its WebView's User-Agent plus `KwestoAndroid/<version>`; `sessions.py` names such a login "Kwesto App · Android".
+The app sends its WebView's User-Agent plus `KwestoAndroid/<version>`, from app v0.3.0 followed by the phone's model in parentheses (`KwestoAndroid/0.3.0 (Pixel 8)`); `sessions.py` names such a login "Kwesto App · Pixel 8", without a model (or with odd characters) "Kwesto App · Android".
 
 ## Security and log
 
