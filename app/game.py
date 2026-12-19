@@ -131,6 +131,10 @@ HINT_CARDS = ("weight", "streak")       # level 1 shows the first card, level 2 
 HINT_CARE_MIN = 0.5                     # below 50 % care the pet sees one level worse (never below 1)
 HINT_FIRST_QUALITY = 0.6                # before the first attack you haven't hit yet: counts as a green hit
 HINT_SAD_FORGET = 0.7                   # a sad pet forgets the glasses 70 % of the time
+# Battle animations: how strong your hit looks (1 graze, 2 in the zone, 3 gold middle).
+# From 0.6 (edge of the zone) it is tier 2, only a perfect 1.0 is tier 3. The boss's tier is
+# the stars of the missed quest (1–3): a heavy quest attacks wildly even if armor catches most of it.
+HIT_TIERS = (0.6, 1.0)
 
 rng = random.Random()           # seeded in the tests so everything is repeatable
 
@@ -1854,7 +1858,8 @@ def hero_turn(db, uid, now, day, plan, st, boss, action, quality, inventory_id, 
         damage = round(max_damage(db, uid, p["level"], plan) * hit * fatigue(p["hp"]))
         boss_hp -= damage
         key = "battle.you_hit" if plan["budget"] else "battle.no_strength"
-        messages.append({"who": "you", "damage": damage, "quality": hit, **msg(key, damage=damage)})
+        messages.append({"who": "you", "damage": damage, "quality": hit, "tier": hit_tier(hit),
+                         **msg(key, damage=damage)})
         if not st.get("crits_done"):   # finished projects strike once, right after your first attack
             st["crits_done"] = True
             for c in plan["crits"]:
@@ -1871,13 +1876,23 @@ def hero_turn(db, uid, now, day, plan, st, boss, action, quality, inventory_id, 
         m = use_item(db, uid, now, inventory_id, st, attacks_left=len(plan["attacks"]) - st["attack_i"])
         if turns_left > 0:
             st["turn_i"] += 1   # an item costs your turn
-        messages.append({"who": "you", "damage": 0, **m})
+        messages.append({"who": "you", "damage": 0, **m})   # m["effect"] tells the browser which animation
     elif action == "continue":
         if turns_left > 0:
             raise GameError("error.turns_left")
     else:
         raise GameError("error.unknown_action")
     return boss_hp, hit
+
+
+def hit_tier(quality):
+    """How strong your hit looks in battle: 1 graze, 2 in the zone, 3 gold middle (HIT_TIERS)."""
+    return 1 + sum(quality >= limit for limit in HIT_TIERS)
+
+
+def attack_tier(attack):
+    """How wild a boss attack looks: the stars of the missed quest, 1–3."""
+    return min(3, max(1, attack.get("weight", 2)))   # .get: in case an old stored plan lacks it
 
 
 def boss_turn(db, uid, now, plan, st, boss, messages):
@@ -1890,7 +1905,7 @@ def boss_turn(db, uid, now, plan, st, boss, messages):
     hp = player(db, uid)["hp"]   # read now: a potion in your half may have healed you
     if st["shield"] in ("jester", "joker"):   # "joker": battles from before the joker became passive
         st["blocked"] += 1
-        messages.append({"who": "boss", "damage": 0,
+        messages.append({"who": "boss", "damage": 0, "tier": attack_tier(attack), "guard": "block",
                          **msg(f"battle.{st['shield']}_blocks", boss=boss["key"], quest=attack["title"])})
         if st["shield"] == "jester":
             restore_streak(db, uid, now, attack, messages)
@@ -1903,7 +1918,8 @@ def boss_turn(db, uid, now, plan, st, boss, messages):
         damage = max(1, round(damage))
         hp -= damage
         st["was_hit"] = True
-        messages.append({"who": "boss", "damage": damage,
+        messages.append({"who": "boss", "damage": damage, "tier": attack_tier(attack),
+                         "guard": "half" if st["shield"] == "half" else None,
                          **msg("battle.boss_hits", boss=boss["key"], quest=attack["title"], damage=damage)})
         wear(db, uid, now, damage, messages)
     st["shield"] = None
@@ -2077,7 +2093,7 @@ def use_item(db, uid, now, inventory_id, battle_state=None, attacks_left=0):
         raise GameError("error.unknown_effect")
     db.execute("DELETE FROM inventory WHERE id = ?", (inventory_id,))
     db.commit()
-    return result
+    return {**result, "effect": effect}   # the kind of item, for its animation in battle
 
 
 def buy(db, uid, now, item_key):

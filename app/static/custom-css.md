@@ -110,6 +110,7 @@ the sidebar appears on the left.
 | `.bar` | progress bars; `.bar.hp` (red), `.bar.boss` (purple), the fill is `.bar > i` |
 | `.boss-card` | the boss on the quest page |
 | `.raid`, `.bar.raid` | a project's raid boss in its view (picture and gold HP bar); `.raid.hit` twitches once when HP go down, `.raid.defeated` when all tasks are done |
+| `.fx`, `.arena.crit`, `.number` | battle animations: `.fx` pieces lie over the arena for a moment (colors `--fx-hit`, `--fx-strong`, `--fx-boss`, `--fx-heal`, `--fx-ray`, edge `--fx-edge`, set on `#battle`); `.arena.crit` blinks for a critical hit; `.number.small` / `.number.big` show how strong a hit was |
 | `.hero-stage` | the big hero picture on the hero page |
 | `.px` | pixel images (keep `image-rendering: pixelated`) |
 | `.muted` | secondary text |

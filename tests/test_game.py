@@ -624,6 +624,20 @@ class TestJesterAndHints(Basics):
         self.assertEqual(e.exception.key, "error.no_attack_left")
         self.assertIsNotNone(self.db.execute("SELECT 1 FROM inventory WHERE id = ?", (jester,)).fetchone())
 
+    def test_battle_messages_carry_what_the_animation_needs(self):
+        self.later(days=1)                                # all four (2 stars) missed on Tuesday
+        game.open_battle(self.db, UID)
+        half = self.give("half_shield")
+        item, boss = game.battle_turn(self.db, UID, self.now, "item", inventory_id=half)["messages"]
+        self.assertEqual(item["effect"], "half")
+        self.assertEqual((boss["tier"], boss["guard"]), (2, "half"))   # tier = stars of the quest
+        me = game.battle_turn(self.db, UID, self.now, "attack", quality=1.0)["messages"]
+        self.assertEqual(me[0]["tier"], 3)
+        self.assertIsNone(me[-1]["guard"])                # no shield this time
+
+    def test_hit_tier_follows_the_slider(self):
+        self.assertEqual([game.hit_tier(q) for q in (0.15, 0.59, 0.6, 0.99, 1.0)], [1, 1, 2, 2, 3])
+
     def pet_with_glasses(self):
         self.db.execute("INSERT INTO pet (user_id, species) VALUES (?, 'fox')", (UID,))
         self.give("xray_glasses", equip=True)
