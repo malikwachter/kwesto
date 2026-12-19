@@ -3508,7 +3508,19 @@ def day_summary(db, uid, day, p, closed):
             "closed": closed}
 
 
-def reminders(db, uid, now, settings, home=False):
+def hero_card(db, uid, now):
+    """For the app's home screen widget "hero": the hero's bars and the pet, only to read.
+    pet = None before the first boss (the widget shows the egg then). Gold may be below 0 (debt)."""
+    p = player(db, uid)
+    pt = pet(db, uid)
+    today = today_of(db, uid, now).isoformat()
+    return {"level": p["level"], "xp": p["xp"], "xp_needed": xp_needed(p["level"]),
+            "hp": p["hp"], "hp_max": HP_MAX, "gold": p["gold"],
+            "pet": ({"species": pt["species"], "name": pt["name"], "level": pt["level"],
+                     "sad": is_sad(pt, today)} if pt else None)}
+
+
+def reminders(db, uid, now, settings, home=False, hero=False):
     """The reminders of the next REMIND_AHEAD_HOURS for the Android app, which plans them on the phone.
     The server works out every time (day change, battle deadline and pause days per account), so the app
     knows no game rule. settings = the account's prefs: which kinds are on, and the hours.
@@ -3517,7 +3529,8 @@ def reminders(db, uid, now, settings, home=False):
     so a plain clock time would be wrong there. Besides the list: the newest auto battle ("battle result")
     and the open quests for the quiet lasting notification, each only if switched on.
     home = the app has a home screen widget "right now": its own longer list under "home", always (it
-    is the player's choice to place it). Its own key, so older apps never see a notification switched off."""
+    is the player's choice to place it). Its own key, so older apps never see a notification switched off.
+    hero = the app has a home screen widget "hero": the hero's values under "hero" (hero_card)."""
     r = Reminders(db, uid, now, settings)
     r.battle()
     r.evening_and_dailies()
@@ -3528,7 +3541,8 @@ def reminders(db, uid, now, settings, home=False):
     return {"reminders": sorted(r.found.values(), key=lambda e: (e["in"], e["kind"])),
             "last_auto_battle": r.last_auto_battle() if settings.get("remind_result") else None,
             "sticky": r.sticky() if settings.get("remind_sticky") else None,
-            "home": r.sticky(STICKY_HOME_MAX) if home else None}
+            "home": r.sticky(STICKY_HOME_MAX) if home else None,
+            "hero": hero_card(db, uid, now) if hero else None}
 
 
 def ha_status(db, uid, now):
