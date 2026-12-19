@@ -29,7 +29,7 @@ one player could use another player's items.
 
 The server never sends finished sentences. Messages and errors are a key plus
 values, e.g. {"key": "msg.level_up", "params": {"level": 3}}. The app looks the key
-up in static/i18n.js and shows the text in the player's language.
+up in static/i18n-<language>.js and shows the text in the player's language.
 
 The rules in words are in RULES.md.
 """

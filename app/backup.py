@@ -442,7 +442,7 @@ def apply_settings(db, uid, now, settings):
     """Every setting goes through its usual setter, with its usual checks and delays (difficulty and
     week start from tomorrow or next week, the clock when the game day allows). One that is refused
     (e.g. a time zone this server doesn't know) stays as it was and is named in a message."""
-    # name in the file: (its label in the app, "settings.<label>" in i18n.js; the setter)
+    # name in the file: (its label in the app, "settings.<label>" in i18n-<language>.js; the setter)
     setters = {
         "language": ("language", lambda v: accounts.set_language(db, uid, v)),
         "prefs": ("display", lambda v: accounts.set_prefs(db, uid, v)),

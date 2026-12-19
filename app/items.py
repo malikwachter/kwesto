@@ -2,7 +2,7 @@
 
 Safe to play around with: add new items, change values.
 Every item needs a unique key (e.g. "healing_potion"). Names and descriptions
-are not stored here but in static/i18n.js (one entry per language), so the app
+are not stored here but in static/i18n-<language>.js (one file per language), so the app
 can show them in every language.
 
 Fields:

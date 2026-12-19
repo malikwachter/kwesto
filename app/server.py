@@ -14,7 +14,7 @@ The game rules live in the package game/, accounts in accounts.py.
 Settings via environment variables: see config.py.
 
 Errors are sent as {"error": key, "params": {...}}. The app translates the key
-(see static/i18n.js), so the server itself stays free of any language.
+(see static/i18n.js and i18n-<language>.js), so the server itself stays free of any language.
 """
 import hashlib
 import hmac
