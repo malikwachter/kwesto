@@ -1346,7 +1346,8 @@ $("#legal-dialog").addEventListener("close", () => {
 // Behind the #, so a shared text never travels to the server or into its log.
 // "new" only fills in the quest form: the player still taps "Create" (nothing is made by itself).
 // "close" asks "close the day?" (the app's "all done" celebration): nothing happens without a yes.
-const JUMPS = ["new", "today", "battle", "close"];
+// "hero" opens the hero page with the badges (the app's notification "new badge").
+const JUMPS = ["new", "today", "battle", "close", "hero"];
 // The Android app asks for this list: a server without it gets no shortcuts there.
 globalThis.kwestoJumps = JUMPS;
 let pendingJump = null;   // came before the login: done after the first draw()
@@ -1363,6 +1364,10 @@ function readJump() {
 async function jump(j) {
   if (!j) return;
   if (!S) { pendingJump = j; return; }   // still on the login page
+  if (j.go === "hero") {
+    if (await leaveDrafts("hero")) openTab("hero");
+    return;
+  }
   if (!(await leaveDrafts("quests"))) return;   // typed text elsewhere: ask first, like a tab tap
   projectOpen = null;   // "today" means the quest list, not a project's own view
   drawQuests();
