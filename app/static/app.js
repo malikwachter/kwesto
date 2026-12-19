@@ -296,6 +296,9 @@ document.addEventListener("click", async (e) => {
     case "app-changes": showChanges(t("version.app_title"), appEntries(APP.changes)); break;
     case "app-about": tellApp({ type: "app-about" }); break;
     case "app-notifications": tellApp({ type: "app-notifications" }); break;   // the app opens Android's channel screen
+    // "App" group in ⚙: the app opens Android's page for that permission, or asks the launcher to place the widget.
+    case "app-permission": tellApp({ type: "app-permission", which: el.dataset.kind }); break;
+    case "app-widget": tellApp({ type: "app-widget", key: el.dataset.kind }); break;
     case "legal": openLegal(el.dataset.kind); break;
     case "md": mdTool(questForm.note, el.dataset.md); break;
     case "item-check": await run(`/api/checklist/${id}/check`); drawChecklist(); break;
