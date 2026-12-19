@@ -1,0 +1,473 @@
+// Kwesto – the interface, part 1 of 8: what every page needs. Fetches the state from the server
+// (/api/state) and draws it: draw() calls the draw functions of every page.
+// The interface is split into classic scripts by page, loaded in this order (index.html):
+// core.js, quests.js, quest-form.js, hero.js, stats.js, settings.js, about.js, app.js.
+// They share one global scope: a name from one file works in the others. Code that runs while a
+// file loads may only use names of files above it; functions run later, when all are loaded.
+// All visible texts come from i18n.js via t("key").
+
+const $ = (sel) => document.querySelector(sel);
+let S = null;          // last state from the server
+// deno-lint-ignore prefer-const -- changed in another file (lint sees one file at a time)
+let selectedItem = null;
+// deno-lint-ignore prefer-const -- changed in another file (lint sees one file at a time)
+let selectedBadge = null;   // key of the seal tapped on the hero page
+
+// ------------------------------------------------------------------ Server
+async function api(path, data) {
+  const options = data === undefined ? {} : {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data),
+  };
+  const response = await fetch(path, options);
+  const json = await response.json().catch(() => ({}));
+  if (response.status === 401 && !path.startsWith("/api/login")) { showLogin(); throw new Error(t("error.login_required")); }
+  if (!response.ok) {
+    const error = new Error(json.error ? t(json.error, json.params) : t("error.http", { status: response.status }));
+    error.key = json.error;   // for the few places that react to one error in particular
+    throw error;
+  }
+  return json;
+}
+
+// Runs an action, shows the messages and reloads afterwards.
+async function run(path, data = {}) {
+  try {
+    const r = await api(path, data);
+    (r.messages || []).forEach((m) => toast(tm(m)));
+    if ((r.messages || []).some((m) => m.key === "msg.level_up")) buzz("level_up");
+    await load();
+    return r;
+  } catch (e) { toast(e.message, "error"); }
+}
+
+async function load() {
+  S = await api("/api/state");
+  // The language saved in the account wins over the browser's, so it follows you to every device.
+  // The weekday buttons follow both the language and the week start (⚙ Settings).
+  const language = S.account.language && S.account.language !== LANG;
+  if (language) setLanguage(S.account.language);
+  if (language || S.week_start !== rhythmWeekStart) buildRhythmButtons();
+  takePrefs(S.account.prefs, S.account.custom_css);
+  if (S.account.role === "admin") {
+    // Imprint and privacy only change when the admin saves them ("legal-form"): fetched once, not after every click
+    const [list, legal] = await Promise.all([api("/api/accounts"), legalTexts ? null : api("/api/legal")]);
+    S.accounts = list.accounts;
+    S.signup = list.signup;   // open sign-up switched on (only the admin sees it)
+    if (legal) {
+      legalTexts = legal.texts;
+      legalShown = LEGAL_KINDS.filter((kind) => legalTexts[kind]);   // after saving, the links follow right away
+    }
+  }
+  draw();
+  const version = $("#sidebar-version");
+  version.textContent = versionName(S.account.version);
+  version.disabled = S.account.version === "dev";
+  showNews();
+  showBadgeNews();
+}
+
+// New badges the player wasn't shown yet (game.badge_news): mostly from the day change, which nobody
+// watches. One toast each, with its seal, then the server forgets them: the Android app sends no
+// notification for what the page already showed (and the other way round). A hidden page shows nothing:
+// it would use the news up unseen, and it loads again anyway when it comes back (visibilitychange).
+let badgeNewsShown = 0;
+function showBadgeNews() {
+  const news = S.badge_news;
+  if (!news || document.hidden || news.steps <= badgeNewsShown) return;   // the "seen" may still be on its way
+  badgeNewsShown = news.steps;
+  [...news.new].reverse().forEach((b) =>   // oldest first, so the newest ends up at the bottom
+    toast(t("battle.achievement", { badge: b.key, step: b.step }), "", seal(b.key, b.tier, 2)));
+  if (news.count > news.new.length) toast(t("badges.more", { n: news.count - news.new.length }));
+  api("/api/badges/seen", { steps: news.steps }).catch((e) => toast(e.message, "error"));
+}
+
+// ------------------------------------------------------------------ Helpers
+function esc(text) {
+  return String(text ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+// picture: an <img> from sprites.js (never text from outside: it goes in as HTML), e.g. a badge's seal.
+function toast(text, kind = "", picture = "") {
+  const el = document.createElement("div");
+  el.className = "toast " + kind + (picture ? " with-picture" : "");
+  el.textContent = text;
+  if (picture) el.insertAdjacentHTML("afterbegin", picture);
+  $("#toasts").append(el);
+  setTimeout(() => el.remove(), 3500);
+}
+function bar(value, max, kind = "", text = "") {
+  const p = Math.max(0, Math.min(100, (value / max) * 100));
+  return `<div class="bar ${kind}"><i style="width:${p}%"></i><b>${esc(text)}</b></div>`;
+}
+
+// Life and XP: a bar, or a row of ten symbols (⚙ Display → Bars). "standard" follows the color
+// scheme: Rubin starts with symbols, because its main color is red like life (Designkonzept).
+const BARS = ["standard", "bars", "icons"];
+const ICON_SCHEMES = ["rubin"];
+function useIcons() {
+  return prefs.bars === "icons" || (prefs.bars !== "bars" && ICON_SCHEMES.includes(document.documentElement.dataset.theme));
+}
+function meter(value, max, kind, text) {
+  if (!useIcons()) return bar(value, max, kind, text);
+  const css = getComputedStyle(document.documentElement);   // the scheme's colors, so the pixels match it
+  const color = (name) => css.getPropertyValue(name).trim();
+  const share = Math.max(0, Math.min(1, value / max));
+  // Life rounds up: a hero with 1 HP still has a heart. XP rounds down: a gem is only full when earned.
+  const full = kind === "hp" ? Math.ceil(share * 10) : Math.floor(share * 10);
+  const fill = kind === "hp" ? color("--red") : color("--xp") || color("--green");
+  const on = { k: color("--border"), r: fill, w: "#ffffff" };
+  const off = { k: color("--border"), r: color("--panel-light"), w: color("--panel-light") };
+  const shape = kind === "hp" ? "heart" : "gem";
+  const row = Array.from({ length: 10 }, (_, i) => sprite(shape, 2, "", i < full ? on : off)).join("");
+  return `<div class="icons ${kind}" role="img" aria-label="${esc(text)}" title="${esc(text)}">${row}</div>`;
+}
+const stars = (w) => `<span class="stars">${"★".repeat(w)}</span>`;
+const petName = (p) => p.name || t("pet." + p.species);
+// Finds a quest, item or account by its id. Number() because ids from data-id arrive as text.
+const byId = (list, id) => list.find((x) => x.id === Number(id));
+
+// Our own popup instead of confirm()/prompt(), so it looks like the rest of the app.
+// level: "info" (a plain question), "warn" (think twice), "danger" (cannot be undone).
+// Returns a Promise: true/false, or, when `value` is given, the typed text (null = cancelled).
+// Use it with await: if (await ask(t("confirm.delete"))) { … }
+// maxLength: as long as the server allows for that field (it checks again anyway).
+// secret: the field shows dots (a password), and the answer is not trimmed (spaces may belong to it).
+function ask(text, { level = "warn", value = null, maxLength = 30, extra = null, secret = false } = {}) {
+  const box = $("#ask");
+  const input = $("#ask-input");
+  // extra = { label, onClick }: a third button that does something and leaves the question open.
+  // onclick (not addEventListener), so the next ask() replaces it instead of adding a second one.
+  const more = $("#ask-extra");
+  more.hidden = !extra;
+  more.textContent = extra?.label ?? "";
+  more.onclick = extra?.onClick ?? null;
+  box.className = level;
+  $("#ask-title").textContent = t("ask." + level);
+  $("#ask-text").textContent = text;
+  $("#ask-ok").textContent = t(level === "danger" ? "ask.ok_danger" : "ok");
+  $("#ask-ok").className = "btn" + (level === "danger" ? " red" : "");
+  input.hidden = value === null;
+  input.type = secret ? "password" : "text";
+  input.value = value ?? "";
+  input.maxLength = maxLength;
+  box.returnValue = "";
+  box.showModal();
+  // Danger: the cursor starts on "Cancel", so a quick Enter never does the irreversible thing.
+  (value !== null ? input : level === "danger" ? $("#ask-cancel") : $("#ask-ok")).focus();
+  if (value) input.select();   // a value to copy (e.g. a token) is selected right away
+  // With an input: the typed text, "" if OK with an empty field, null if cancelled.
+  return new Promise((resolve) => box.addEventListener("close", () => {
+    const ok = box.returnValue === "ok";   // Esc and "Cancel" leave returnValue empty
+    resolve(value === null ? ok : ok ? (secret ? input.value : input.value.trim()) : null);
+  }, { once: true }));
+}
+
+// An admin's changes to accounts ask for the admin's own password (the server checks it).
+// Returns { admin_password } to send along, or null when cancelled or left empty.
+async function adminPassword(text = t("prompt.admin_password"), level = "info") {
+  const password = await ask(text, { level, value: "", maxLength: 256, secret: true });
+  return password ? { admin_password: password } : null;
+}
+$("#ask-cancel").addEventListener("click", () => $("#ask").close(""));
+
+// Phone popups (dialog.sheet): they fill the space between header and tab bar (style.css) and
+// leave both usable, so a tab tap leads straight to another page (openTab closes the popup).
+// That needs show() instead of showModal(): a modal popup locks the rest of the page.
+// A modal popup closes with the back button by itself, a plain one doesn't: the CloseWatcher
+// (a browser feature) catches back and Esc for it. Without CloseWatcher, or on a wider screen,
+// the popup stays modal as before.
+const PHONE = matchMedia("(max-width: 719.98px)");   // the same width as in style.css
+function showSheet(box) {
+  if (box.open) return;   // "plan it" switches the open quest form, it is shown already
+  if (!PHONE.matches || !("CloseWatcher" in window)) return box.showModal();
+  box.show();
+  box.watcher = new CloseWatcher();
+  box.watcher.onclose = () => box.close();
+}
+document.querySelectorAll("dialog.sheet").forEach((box) => box.addEventListener("close", () => {
+  // The "close" event comes a moment later: if the popup was opened again meanwhile (see below),
+  // its new watcher must stay.
+  if (box.open) return;
+  box.watcher?.destroy();
+  box.watcher = null;
+}));
+// The browser fixes modal or not when a popup opens. When the window crosses the phone width
+// while one is open, close it and open it again in the right way. Its form keeps what was typed.
+PHONE.addEventListener("change", () => document.querySelectorAll("dialog.sheet[open]").forEach((box) => {
+  box.watcher?.destroy();   // the old one goes now: the close listener above keeps hands off
+  box.watcher = null;
+  box.close();
+  showSheet(box);
+}));
+// style.css needs to know how tall header and tab bar are (they change with font size and wrapping)
+const barSizes = new ResizeObserver(() => {
+  const root = document.documentElement.style;
+  root.setProperty("--header-h", $("#header").offsetHeight + "px");
+  root.setProperty("--tabs-h", $("#tabs").offsetHeight + "px");
+});
+barSizes.observe($("#header"));
+barSizes.observe($("#tabs"));
+
+// ------------------------------------------------------------------ Unsaved changes
+// Fields you type into and then save with a button. Leaving their page (or closing the quest form)
+// asks first: cancel, discard or save all. A redraw (after any action, or when the app comes back
+// to the front) keeps what was typed. Settings that save on change (dropdowns, switches) and one-time
+// actions (password, HA token, new account, import, pause day) are not drafts.
+// page: where the fields live; null = a popup that closes with any tab tap.
+// save: an arrow, because the save functions are in files loaded after this one.
+const DRAFTS = [
+  { page: "settings", el: () => $("#legal-form"), name: () => t("settings.legal"), save: () => saveLegal() },
+  { page: "settings", el: () => $("#custom-css"), name: () => t("settings.custom_css"), save: () => saveOwnCss() },
+  { page: "shop", el: () => $("#reward-form"), name: () => t("shop.rewards"), save: () => saveReward() },
+  { page: null, el: () => (dialog.open ? questForm : null), name: () => $("#quest-form-title").textContent, save: () => saveQuest() },
+];
+
+// What a form (or a single field) holds right now. The quest form keeps its checklist outside its fields.
+function fieldValues(el) {
+  const fields = el.matches("form") ? [...el.querySelectorAll("input, textarea, select")] : [el];
+  return fields.map((f) => f.type === "checkbox" || f.type === "radio" ? f.checked : f.value);
+}
+const fieldState = (el) => JSON.stringify([fieldValues(el), el === questForm ? formItems : null]);
+function setFields(el, values) {
+  const fields = el.matches("form") ? [...el.querySelectorAll("input, textarea, select")] : [el];
+  if (fields.length !== values.length) return;   // drawn differently meanwhile: keep the new one
+  fields.forEach((f, i) => (f.type === "checkbox" || f.type === "radio" ? (f.checked = values[i]) : (f.value = values[i])));
+}
+// "Saved" = as it was drawn or last sent. The state is kept on the element itself.
+const markSaved = (el) => (el.savedState = fieldState(el));
+const isDirty = (el) => !!el && el.savedState !== undefined && fieldState(el) !== el.savedState;
+
+// Sends one draft. It counts as saved while the request runs, so the redraw afterwards shows what
+// the server stored instead of putting the typed text back. A failed save makes it unsaved again.
+async function saveDraft(el, send) {
+  const before = el.savedState;
+  markSaved(el);
+  const ok = await send();
+  if (!ok) el.savedState = before;
+  return !!ok;
+}
+
+// Before leaving for `page` (null = logging out): true = go on, false = stay.
+async function leaveDrafts(page) {
+  const lost = () => DRAFTS.filter((d) => d.page !== page && isDirty(d.el()));
+  if (!lost().length) return true;
+  const answer = await askUnsaved(lost().map((d) => d.name()));
+  if (answer === "discard") {
+    for (const d of lost()) {
+      const el = d.el();
+      if (d.page) setFields(el, JSON.parse(el.savedState)[0]);   // back to what is saved
+      else dialog.close();   // the quest form starts fresh next time anyway
+    }
+    return true;
+  }
+  if (answer !== "save") return false;
+  // One after the other: a save redraws the page, so each draft is looked up again.
+  for (const d of lost()) {
+    if (!(await d.save())) return false;   // refused: stay, its error shows as a toast
+  }
+  return true;
+}
+
+// The question itself: "save", "discard" or "" (cancel, also Esc). `names` = where the changes are.
+async function askUnsaved(names) {
+  const box = $("#unsaved");
+  $("#unsaved-text").textContent = t("unsaved.text", { list: names.join(", ") });
+  box.returnValue = "";   // Esc keeps the last answer otherwise
+  box.showModal();
+  await new Promise((resolve) => box.addEventListener("close", resolve, { once: true }));
+  return box.returnValue;
+}
+
+// Closing or reloading the page: the browser's own question (it allows no own text or buttons).
+globalThis.addEventListener("beforeunload", (e) => {
+  if (DRAFTS.some((d) => isDirty(d.el()))) e.preventDefault();
+});
+
+// Our own hint instead of the browser's bubble ("Please fill out this field"), in the app's
+// look and language. The browser still checks the rules (required, min, minlength …);
+// we only catch its "invalid" event, stop the bubble and show our text.
+let hintShown = false;
+document.addEventListener("invalid", (e) => {
+  e.preventDefault();                        // no browser bubble
+  if (hintShown) return;                     // one submit can make several fields invalid: hint only the first
+  hintShown = true;
+  setTimeout(() => (hintShown = false));     // they all arrive in the same moment, so reset right after
+  showHint(e.target);
+}, true);   // true = listen on the way down: "invalid" does not bubble up to document
+
+function hintText(el) {
+  const v = el.validity;
+  if (v.valueMissing) return t("hint.required");
+  if (v.tooShort) return t("hint.too_short", { min: el.minLength });
+  if (v.rangeUnderflow) return t("hint.too_small", { min: el.min });
+  return t("hint.invalid");
+}
+
+function showHint(el) {
+  document.querySelectorAll(".hint").forEach((h) => h.remove());
+  const hint = document.createElement("div");
+  hint.className = "hint";
+  hint.textContent = hintText(el);
+  const r = el.getBoundingClientRect();
+  hint.style.left = r.left + "px";
+  hint.style.top = r.bottom + 10 + "px";
+  // Inside an open dialog the hint must go into the dialog, otherwise the dialog covers it.
+  (el.closest("dialog") || document.body).append(hint);
+  el.focus();
+  const remove = () => hint.remove();
+  el.addEventListener("input", remove, { once: true });
+  setTimeout(remove, 4000);
+}
+
+// ------------------------------------------------------------------ Display settings
+// They change nothing in the game, but live in the account (accounts.PREFS on the server),
+// so phone and desktop look the same. This browser keeps a copy in localStorage: the text size
+// is right from the first moment, before the account has answered.
+const PREFS_STORAGE = "kw-prefs";   // key in localStorage
+const PAGES = ["quests", "hero", "shop", "chronicle", "stats", "settings"];
+const DONE_MODES = ["normal", "end", "fold"];
+// What each quest list can be ordered and filtered by (⇅ and ⏷ above it). Same as accounts.LISTS.
+const LIST_SORTS = {
+  daily: ["weight", "created", "title", "urgency", "streak", "progress"],
+  todo: ["weight", "created", "title", "urgency", "progress"],
+  habit: ["weight", "created", "title", "streak"],
+  project: ["weight", "created", "title", "urgency", "progress"],
+  task: ["weight", "created", "title", "progress"],
+};
+const LIST_ONLY = {
+  daily: ["checklist", "note"], todo: ["checklist", "note", "overdue"], habit: ["note"],
+  project: ["note", "overdue"], task: ["checklist", "note"],
+};
+const SORT_DOWN = ["weight", "streak", "progress"];   // most first; the others start with the smallest (oldest, A, soonest)
+const DATE_LOOKS = ["auto", "dmy", "mdy", "iso"];   // the same lists as accounts.PREFS "date" and "clock"
+const CLOCKS = ["24", "12"];
+// FONT_SIZES, THEMES and applyLook() come from theme.js, which runs earlier in <head>.
+const prefs = loadPrefs();
+let startPageShown = false;   // the start page opens once per visit, not after every action
+// deno-lint-ignore prefer-const -- changed in another file (lint sees one file at a time)
+let doneOpen = false;         // the folded done quests stay open while you work in the list
+
+function loadPrefs() {
+  let saved = {};
+  try { saved = JSON.parse(localStorage.getItem(PREFS_STORAGE)) || {}; } catch { /* blocked or broken: defaults */ }
+  return { start: "quests", font: "normal", calm: false, vibrate: true, rail: false, done: "fold", confirm_delete: true, weight: 2, milestones: 1, sort: "weight", theme: "glut", bars: "standard", css: true, date: "auto", clock: "24", remind_battle: true, remind_result: true, remind_badge: true, remind_evening: true, remind_hour: 21, remind_daily: true, remind_due: true, remind_week_goal: true, remind_hp: true, remind_overdue: true, remind_morning: false, remind_morning_hour: 8, remind_review: false, remind_sticky: false, remind_promote: false, ...saved };
+}
+
+function cachePrefs() {
+  try {
+    localStorage.setItem(PREFS_STORAGE, JSON.stringify(prefs));
+    localStorage.setItem(CSS_STORAGE, ownCss.text);   // CSS_STORAGE, ownCss and applyOwnCss(): theme.js
+  } catch { /* see loadPrefs */ }
+}
+
+// After every load(): the account's settings win. An account that never saved any gets the ones
+// this browser remembered from before they lived in the account (once, then the account has them).
+function takePrefs(saved, css) {
+  if (saved) Object.assign(prefs, saved);
+  else api("/api/settings", { prefs }).catch(() => {});
+  ownCss.text = css;
+  cachePrefs();
+  applyPrefs();
+}
+
+function savePref(key, value) {
+  prefs[key] = value;
+  cachePrefs();
+  applyPrefs();
+  if (key === "done") drawQuests();
+  if (key === "date" || key === "clock") draw();   // dates and times are on every page
+  if (key === "theme") draw();   // pictures everywhere: a scheme may limit their tones (--px-tones)
+  else if (key === "bars") drawHeader();
+  api("/api/settings", { prefs: { [key]: value } }).catch((err) => toast(err.message, "error"));
+}
+
+function applyPrefs() {
+  TIME_LOOK.date = prefs.date;   // read by fmtDate()/fmtTime()/fmtHour() in i18n.js
+  TIME_LOOK.clock = prefs.clock;
+  applyLook(prefs);
+  applyOwnCss(ownCss.text, prefs.css);
+}
+// "auto" follows when the device switches (e.g. at sunset); pictures are redrawn in the new colors
+deviceLight.addEventListener("change", () => { applyPrefs(); if (S) draw(); });
+
+// Tab icons are pixel pictures, not emoji: emoji come in the phone's own colorful style.
+function drawTabIcons() {
+  document.querySelectorAll(".tab-icon[data-sprite]").forEach((i) => (i.innerHTML = sprite(i.dataset.sprite, 3)));
+}
+
+function openTab(page) {
+  const tab = document.querySelector(`#tabs button[data-page="${PAGES.includes(page) ? page : "quests"}"]`);
+  document.querySelectorAll("#tabs button").forEach((b) => b.classList.toggle("active", b === tab));
+  document.querySelectorAll(".page").forEach((p) => (p.hidden = p.id !== "page-" + tab.dataset.page));
+  // A tab tap while a phone popup is open: the popup closes, back on that page it stays closed.
+  document.querySelectorAll("dialog.sheet[open]").forEach((d) => d.close());
+  const menu = $("#more-menu");   // a tap inside the ☰ menu doesn't close it by itself
+  if (menu.matches(":popover-open")) menu.hidePopover();
+  window.scrollTo(0, 0);
+  if (tab.dataset.page === "stats") loadStats();
+  if (tab.dataset.page === "chronicle") loadArchive();
+  if (tab.dataset.page === "settings") loadSessions();
+}
+
+// ------------------------------------------------------------------ Drawing
+function draw() {
+  // Unsaved drafts (see DRAFTS) survive the redraw: remember them, put them into the new fields below.
+  const kept = DRAFTS.map((d) => d.el()).map((el) => ({ el, values: isDirty(el) ? fieldValues(el) : null }));
+  $("#login").hidden = true;
+  $("#app").hidden = false;
+  drawTabIcons();
+  drawHeader();
+  drawQuests();
+  drawHero();
+  drawShop();
+  drawChronicle();
+  drawSettings();
+  DRAFTS.forEach((d, i) => {
+    const el = d.el();
+    if (!el || el === kept[i].el) return;   // not on the page, or not drawn again (the quest form)
+    markSaved(el);   // the new fields show what the server has
+    if (kept[i].values) setFields(el, kept[i].values);   // … and get the typed text back on top
+  });
+  if (!startPageShown) {
+    startPageShown = true;
+    openTab(prefs.start);
+    const first = pendingJump;   // opened with /#go=… (see JUMPS)
+    pendingJump = null;
+    jump(first);
+  } else if (!$("#page-stats").hidden) loadStats();   // after an action the open statistics page follows
+}
+
+function drawHeader() {
+  const p = S.player;
+  // Arcade shows a score line at the top instead of the stats (LV, SCORE = gold, STREAK); the CSS
+  // hides it in the other schemes and hides the normal stats in Arcade.
+  const hud = `<div class="hud"><div><small>LV</small>${p.level}</div>
+    <div><small>${t("hud.score")}</small>${p.gold < 0 ? "-" + String(-p.gold).padStart(5, "0") : String(p.gold).padStart(6, "0")}</div>
+    <div><small>${t("hud.streak")}</small>x${p.streak}</div></div>`;
+  $("#header").innerHTML = `
+    <div class="avatar">${sprite("hero", 3)}</div>
+    <div class="stats">${hud}<span>LV ${p.level}</span><span class="gold">🪙 ${p.gold}</span>${streakBadge(p)}${badges()}</div>
+    ${meter(p.hp, p.hp_max, "hp", `HP ${p.hp}/${p.hp_max}`)}
+    ${meter(p.xp, p.xp_needed, "xp", `XP ${p.xp}/${p.xp_needed}`)}`;
+}
+
+// Small signs at the end of the stats row: ADMIN (red) and TEST (gold), side by side if both apply.
+function badges() {
+  const list = [S.account.role === "admin" && "admin", S.account.test_account && "test"].filter(Boolean);
+  if (!list.length) return "";
+  return `<div class="badges">${list.map((b) => `<span class="badge ${b}">${t("badge." + b)}</span>`).join("")}</div>`;
+}
+
+// The flame: the streak, plus how far today is (done/needed), ✓ once it counts, 🃏 if a joker is ready.
+function streakBadge(p) {
+  const st = S.streak_today;
+  const today = st.needed ? (st.met ? "✓" : `${st.done}/${st.needed}`) : "";
+  const extra = [today, st.joker ? "🃏" : ""].filter(Boolean).join(" ");
+  return `<span class="streak ${st.met ? "met" : ""}" title="${t("streak.hint", { needed: st.needed, percent: st.percent })}">🔥 ${p.streak}${extra ? ` <small>${extra}</small>` : ""}</span>`;
+}
+
+// A line in a dialog box (boss card, pet box): "Name: „…“". Each situation has two lines; the date picks one,
+// so it stays the same all day and changes tomorrow. Only a picture of the moment, the server decides nothing.
+function say(who, key, params = {}) {
+  const variant = Number(S.today.slice(-2)) % 2 + 1;   // day of the month: odd → _2, even → _1
+  return `<p class="say"><b>${esc(who)}:</b> ${t(`${key}_${variant}`, params)}</p>`;
+}

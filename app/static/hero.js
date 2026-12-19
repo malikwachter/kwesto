@@ -1,0 +1,255 @@
+// Kwesto – the interface, part 4 of 8: hero (inventory, badges), shop, chronicle and archive.
+
+function drawHero() {
+  const p = S.player, pt = S.pet;
+  const item = byId(S.inventory, selectedItem);
+  $("#page-hero").innerHTML = `
+    <div class="card hero-card">
+      <!-- The stage: a big hero. Later, worn items and looks can be stacked on top of it here. -->
+      <div class="hero-stage">${sprite("hero", 8)}</div>
+      <div>
+        <h2>${t("hero.title", { level: p.level })}</h2>
+        <p>${t("hero.stats", { attack: p.attack, protection: p.protection, best: p.best_streak })}</p>
+      </div>
+    </div>
+    <div class="card">
+      <h2>${t("pet.title")}</h2>
+      ${pt ? `<div class="pet">
+          ${sprite(pt.species, 5)}
+          <strong>${esc(petName(pt))} <span class="muted">${t("pet.info", { species: pt.species, level: pt.level })}</span></strong>
+          ${bar(pt.care, 100, "", t("pet.care", { care: pt.care }))}
+          <span class="${pt.sad ? "sad" : "muted"}">${pt.sad ? t("pet.sad_until", { date: fmtDate(pt.sad_until) }) : t("pet.ready")}</span>
+          <button class="btn small grey" data-action="pet-name">${t("pet.rename")}</button>
+          ${say(petName(pt), "pet.say_" + (pt.sad ? "sad"
+            : pt.care < 50 ? "care"   // below 50 % care it also sees worse in battle (HINT_CARE_MIN in game/knobs.py)
+            : S.quests.some((q) => q.done) ? "good" : "start"))}
+        </div>`
+      : `<div class="pet">${sprite("egg", 5)}<span class="muted">${t("pet.egg_hint")}</span></div>`}
+    </div>
+    ${badgeCard(S.achievements)}
+    <div class="card wide">
+      <h2>${t("inventory.title")}</h2>
+      <div class="grid">${S.inventory.map(itemSlot).join("")}</div>
+      ${item ? itemInfo(item) : `<p class="muted">${t("inventory.tap")}</p>`}
+    </div>`;
+}
+
+// Badges: only the earned ones, each in the color of its highest step. What is still missing stays
+// hidden; the server only says how many there are, so the bar shows "12/35".
+function badgeCard(list) {
+  if (!list) return "";   // a state from before badges (the page may be newer than the server for a moment)
+  const chosen = list.earned.find((b) => b.key === selectedBadge);
+  return `<div class="card wide">
+      <h2>${t("badges.title")}</h2>
+      ${bar(list.earned.length, list.total, "", t("badges.progress", { n: list.earned.length, total: list.total }))}
+      ${list.earned.length ? `<div class="seals">${list.earned.map((b) => `
+        <div class="slot ${b.key === selectedBadge ? "chosen" : ""}" data-action="select-badge" data-id="${b.key}">
+          ${seal(b.key, b.tier, 4, "", true)}<span>${esc(t("badge." + b.key, { step: b.step }))}</span>
+        </div>`).join("")}</div>` : ""}
+      ${chosen ? `<div class="item-info"><strong>${esc(t("badge." + chosen.key, { step: chosen.step }))}</strong>
+          <p>${t("badges.earned_on", { date: fmtDate(chosen.day) })}${chosen.next === null ? ""
+            : "<br>" + esc(t("badges.next", { badge: chosen.key, step: chosen.next }))}</p>
+          ${APP?.share_badge === true ? `<button class="btn small" data-action="share-badge">${t("badges.share")}</button>` : ""}</div>`
+        : list.earned.length ? `<p class="muted">${t("badges.tap")}</p>` : ""}
+    </div>`;
+}
+
+function itemSlot(i) {
+  const broken = i.info.type === "armor" && i.durability === 0;
+  return `<div class="slot ${i.info.rarity} ${i.equipped ? "equipped" : ""} ${broken ? "broken" : ""}" data-action="select-item" data-id="${i.id}">
+    ${sprite(i.info.image, 4, broken ? "dim" : "")}<span>${esc(itemName(i.item))}</span>
+    ${i.info.type === "armor" ? `<div class="durability ${i.durability < 30 ? "low" : ""}"><i style="width:${i.durability}%"></i></div>` : ""}
+  </div>`;
+}
+
+function itemInfo(i) {
+  const type = i.info.type;
+  let button = "";
+  if (["weapon", "armor", "pet_gear"].includes(type) || i.info.effect === "joker") {
+    button = `<button class="btn small" data-action="equip" data-id="${i.id}">${t(i.equipped ? "item.unequip" : "item.equip")}</button>`;
+  }
+  // These work by themselves, in battle or (the hourglass) in a project's edit form
+  if (type === "consumable" && !["joker", "half", "jester", "deadline"].includes(i.info.effect)) {
+    button = `<button class="btn small" data-action="use" data-id="${i.id}">${t("item.use")}</button>`;
+  }
+  return `<div class="item-info"><strong>${esc(itemName(i.item))}</strong> <span class="muted">${t("rarity." + i.info.rarity)}</span>
+    <p>${esc(itemText(i.item, i.info))}${type === "armor" ? " " + t("item.durability", { durability: i.durability }) : ""}</p>${button}</div>`;
+}
+
+function drawShop() {
+  $("#page-shop").innerHTML = `
+    <div class="card">
+      <h2>${t("shop.rewards")}</h2>
+      ${S.rewards.map((r) => `<div class="shop-row"><span class="title">${esc(r.title)}</span>
+          <button class="btn small gold" data-action="reward-buy" data-id="${r.id}" ${S.player.gold < r.price ? "disabled" : ""}>🪙 ${r.price}</button>
+          <button class="x" data-action="reward-delete" data-id="${r.id}">✕</button></div>`).join("")
+        || `<p class="muted">${t("shop.rewards_empty")}</p>`}
+      <form id="reward-form" class="row" style="margin-top:.8rem">
+        <input name="title" placeholder="${t("shop.reward_placeholder")}" required maxlength="60" style="flex:2">
+        <input name="price" type="number" min="1" max="100000" placeholder="${t("shop.gold_placeholder")}" required style="flex:1">
+        <button class="btn small">+</button>
+      </form>
+    </div>
+    <div class="card">
+      <h2>${t("shop.merchant")}</h2>
+      ${S.shop.map((w) => `<div class="shop-row">${sprite(w.image, 3)}<span class="title">${esc(itemName(w.key))}<br><span class="muted">${esc(itemText(w.key, w))}</span></span>
+          <button class="btn small gold" data-action="shop-buy" data-id="${w.key}" ${S.player.gold < w.price ? "disabled" : ""}>🪙 ${w.price}</button></div>`).join("")}
+      <p class="muted">${t("shop.not_for_sale")}</p>
+    </div>`;
+}
+
+// ------------------------------------------------------------------ Chronicle and archive
+// The archive has its own address (/api/archive): it grows with every done to-do, so it is only
+// fetched while this page is open, one page at a time ("load more" fetches the next one).
+// One list of all kinds, newest first, with a filter and a search (both done by the server, so
+// old entries are found too). Notes and checklists come one at a time, when a project is tapped.
+const ARCHIVE_SHOWS = ["all", "project", "todo", "deleted"];
+let AR = { show: "all", words: "", entries: null, next: null };   // entries null = not loaded yet
+
+// more = true: the next page is added below; otherwise the list starts again (new filter or search).
+async function loadArchive(more = false) {
+  const { show, words } = AR;
+  const query = new URLSearchParams({ show });
+  if (words) query.set("q", words);
+  if (more && AR.next) query.set("before", AR.next);
+  try {
+    const page = await api("/api/archive?" + query);
+    if (AR.show !== show || AR.words !== words) return;   // a newer filter or search was asked meanwhile
+    AR.entries = more ? [...AR.entries, ...page.entries] : page.entries;
+    AR.next = page.next;
+    drawChronicle();
+  } catch (e) { toast(e.message, "error"); }
+}
+
+function drawChronicle() {
+  // draw() runs after every action: keep what is being typed in the search field and its focus.
+  const field = $("#archive-q");
+  const typed = field ? field.value : AR.words;
+  const focused = field && document.activeElement === field;
+  // Chronicle on the left, the archive on the right (on a phone: one below the other).
+  $("#page-chronicle").innerHTML = `
+    <div class="card">
+      <h2>${t("chronicle.title")}</h2>
+      <ul class="chronicle">${S.events.map((e) => `<li><time>${fmtDate(e.time)} ${fmtTime(e.time)}</time>${
+        e.params.tier === undefined ? "" : seal(e.params.badge, e.params.tier, 2, "seal-mini")}${esc(tm(e))}</li>`).join("")}</ul>
+    </div>
+    <div class="card">
+      <h2>${t("archive.title")}</h2>
+      <form id="archive-search" class="archive-search" role="search">
+        <input id="archive-q" name="q" type="search" maxlength="100" autocomplete="off" placeholder="${t("search.placeholder")}" aria-label="${t("archive.search")}">
+        <button type="submit" class="btn small" title="${t("archive.search")}" aria-label="${t("archive.search")}">🔍</button>
+      </form>
+      <div class="review-pick">${ARCHIVE_SHOWS.map((s) =>
+        `<button type="button" class="${s === AR.show ? "active" : ""}" data-action="archive-show" data-id="${s}">${t("archive.show_" + s)}</button>`).join("")}</div>
+      ${archiveList()}
+    </div>`;
+  const input = $("#archive-q");
+  input.value = typed;   // set here, not in the HTML: then no typed text can ever become HTML
+  if (focused) input.focus();
+}
+
+// The entries, "nothing found" or "load more" below the last one.
+function archiveList() {
+  if (!AR.entries) return "";
+  if (!AR.entries.length) return `<p class="muted">${t(AR.words ? "search.nothing" : "archive.empty")}</p>`;
+  return AR.entries.map((q) => archiveRow(q)).join("")
+    + (AR.next ? `<button type="button" class="btn small grey archive-more" data-action="archive-more">${t("archive.more")}</button>` : "");
+}
+
+// A new filter or search: the list starts again at the newest entry.
+function archiveFilter(show, words) {
+  AR = { show, words, entries: AR.entries, next: null };
+  drawChronicle();
+  loadArchive();
+}
+
+// One entry: title and day, a small line below with everything worth knowing. A button: it opens
+// the entry's popup (note, a project's tasks, "make a copy", "erase for good").
+// label = false: a project's task in its popup, a plain row without kind (they are all to-dos).
+function archiveRow(q, label = true) {
+  const day = q.kind === "project" || q.kind === "todo" ? fmtDate(q.done_day) : "🗑 " + fmtDate(q.deleted_day);
+  const inner = `<span class="title">${q.kind === "project" ? "🏁 " : ""}${esc(q.title)}<br><small class="muted">${archiveDetails(q, true, label)}</small></span>
+      <span>${day}</span>`;
+  return label
+    ? `<button type="button" class="shop-row archive-row" data-action="archive-open" data-id="${q.id}">${inner}</button>`
+    : `<div class="shop-row">${inner}</div>`;
+}
+
+// The small line. A project: what finishing it brought. A to-do: weight, created, deadline and
+// how many days before (or after) it, as the server counted them. A deleted daily or habit:
+// its rhythm or good/bad, weight, created, best streak and how often it was done or tapped.
+// count = false: no "tasks: n" (in the project's popup its tasks are listed right below).
+function archiveDetails(q, count = true, label = true) {
+  if (q.kind === "daily" || q.kind === "habit") {
+    return [
+      q.kind === "daily" ? `${t("kind.daily")}: ${rhythmText(q.rhythm_parts)}` : t(q.bad ? "archive.bad_habit" : "kind.habit"),
+      "★".repeat(q.weight),
+      t("archive.created", { date: fmtDate(q.created_day) }),
+      q.best_streak ? `🏆 ${q.best_streak}${q.weeks ? " " + t("stats.weeks_unit") : ""}` : "",
+      t(q.kind === "daily" ? "archive.done_days" : "archive.taps", { n: q.count }),
+    ].filter(Boolean).join(" · ");
+  }
+  const parts = q.kind === "project" ? [
+    q.xp === null ? "" : t("archive.bonus", { xp: q.xp, gold: q.gold }),   // null: no chronicle entry
+    q.crit ? `💥 ×${q.crit}` : "",
+    q.late ? t("archive.late", { percent: q.late }) : "",
+    t("archive.active_days", { n: q.active_days }),
+    count ? t("archive.task_count", { n: q.tasks }) : "",
+  ] : [
+    label ? t("kind.todo") : "",
+    "★".repeat(q.weight),
+    t("archive.created", { date: fmtDate(q.created_day) }),
+    q.due ? t("archive.due", { date: fmtDate(q.due) }) : "",
+    q.early === null ? "" : q.early > 0 ? t("archive.early", { n: q.early })
+      : q.early < 0 ? t("archive.overdue", { n: -q.early }) : t("archive.on_time"),
+  ];
+  return parts.filter(Boolean).join(" · ");
+}
+
+// One archive entry in a popup, read only: its note, a finished project also its tasks as plain rows
+// (nothing to tap or tick). Below: "make a copy" (not for projects, see game.archived_copy) and
+// "erase for good". archived = the entry and, for a copy, its full values from the server.
+let archived = null;
+async function openArchived(id) {
+  const entry = AR.entries.find((q) => q.id === id);
+  if (!entry) return;
+  const project = entry.kind === "project";
+  let full;
+  try {
+    full = project ? (await api(`/api/archive/${id}`)).project : (await api(`/api/archive/${id}/copy`)).quest;
+  } catch (e) { toast(e.message, "error"); return; }
+  archived = { entry, full };
+  $("#archive-title").textContent = (project ? "🏁 " : "") + entry.title;
+  const when = project ? t("archive.done", { date: fmtDate(entry.done_day) }) + " · " : "";
+  $("#archive-body").innerHTML = `
+    <p class="muted">${when}${archiveDetails(entry, !project)}</p>
+    ${full.note ? `<div class="note-text">${markdown(full.note)}</div>` : ""}
+    ${project ? `<h3>${t("archive.tasks")}</h3>${full.task_list.map((q) => archiveRow(q, false)).join("")}` : ""}`;   // markdown() escapes every piece
+  $("#archive-copy").hidden = project;
+  $("#archive-dialog").showModal();
+  $("#archive-body").scrollTop = 0;
+}
+
+// A copy goes through the edit form like "duplicate" in the quest list: every rule of a new quest holds.
+function copyArchived() {
+  $("#archive-dialog").close();
+  startCopy(archived.full);
+}
+
+// Title, note and checklist are gone for good; the days it was done keep counting (game.purge_quest).
+async function purgeArchived() {
+  if (!(await ask(t("archive.purge_ask", { title: archived.entry.title }), { level: "danger" }))) return;
+  try {
+    await api(`/api/archive/${archived.entry.id}/purge`, {});
+  } catch (e) { toast(e.message, "error"); return; }
+  $("#archive-dialog").close();
+  toast(t("archive.purged"));
+  archiveFilter(AR.show, AR.words);   // the list again from the top: the entry is gone
+}
+
+// A draft's save (see DRAFTS in core.js) returns true when the server took it: "save all" goes on only then.
+function saveReward() {
+  const f = $("#reward-form");
+  if (!f.reportValidity()) return false;   // as above: "save all" doesn't go through the browser's check
+  return saveDraft(f, () => run("/api/rewards", { title: f.title.value, price: Number(f.price.value) }));
+}

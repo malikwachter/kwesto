@@ -27,7 +27,7 @@ const Battle = {
   },
 
   // In the Android app the screen stays on during the battle: the app keeps it on for a while
-  // after each of these (tellApp(): app.js; in a browser nothing happens).
+  // after each of these (tellApp(): about.js; in a browser nothing happens).
   awake(on = true) { tellApp({ type: "keep-awake", on }); },
 
   close() {
@@ -157,7 +157,7 @@ const Battle = {
       const log = document.querySelector("#b-log");
       if (log) log.insertAdjacentHTML("beforeend", `<p>${esc(tm(m))}</p>`);
       if (m.who === "info") { await wait(900); continue; }
-      if (m.who === "boss" && m.damage > 0) buzz("boss");   // buzz(): app.js, quiet if switched off in ⚙
+      if (m.who === "boss" && m.damage > 0) buzz("boss");   // buzz(): about.js, quiet if switched off in ⚙
       else if (m.crit) buzz("crit");
       await wait(BattleFx.show(m));
     }

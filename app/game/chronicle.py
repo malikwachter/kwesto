@@ -137,7 +137,7 @@ def archive_entry(db, uid, now, quest_id, show="all", error="error.quest_not_fou
 
 def archived_copy(db, uid, now, quest_id):
     """A done to-do or deleted daily/habit of the archive, with what the app's edit form needs to make
-    a copy of it ("duplicate", startCopy in app.js). The copy itself is a new quest (add_quest with all
+    a copy of it ("duplicate", startCopy in quest-form.js). The copy itself is a new quest (add_quest with all
     its rules): new streak, no done days, so copying gains nothing. Not a project: it would need its
     tasks and deadline copied too (like "duplicate" in the quest list)."""
     q = archive_entry(db, uid, now, quest_id)
