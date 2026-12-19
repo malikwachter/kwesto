@@ -92,6 +92,7 @@ REMIND_BEFORE_HOURS = (0, 1, 2, 4, 24, 48, 72, 168)   # a to-do's or project's r
 STICKY_AHEAD_HOURS = 3          # "right now" (lasting notification): dailies whose time comes within 3 hours
 STICKY_SLOTS = {"overdue": 3, "time": 3, "due": 2, "anytime": 1}   # places per group, in order of rank
 STICKY_MAX = 9                  # at most 9 entries: places a group leaves free go to the others by rank
+STICKY_HOME_MAX = 20            # the home screen widget: as many as fit its size (scrolls), same groups and order
 #                                 of its due day (0 = at that hour, 24 = the evening before, 168 = a week before)
 LEADERBOARD_RATE_DAYS = 30      # leaderboard: completion rate over the last 30 days
 REVIEW_PERIODS = {"week": 7, "month": 30, "half_year": 182, "year": 365}   # statistics: look-backs in days
@@ -3360,9 +3361,10 @@ class Reminders:
         return {"event": e["id"], "day": day, "result": json.loads(b["state"]).get("result") if b else None,
                 "hp": self.player["hp"], "hp_max": HP_MAX}
 
-    def sticky(self):
+    def sticky(self, most=STICKY_MAX):
         """The lasting notification "right now": what to do next today, in groups (see sticky_groups),
-        at most STICKY_MAX. count = everything open today, more = what didn't get a place.
+        at most `most` (the home screen widget has more room). count = everything open today, more = what
+        didn't get a place.
         Once nothing is open, or the day is closed, "done" holds the day's numbers for the celebration."""
         b = open_battle(self.db, self.uid)
         battle = {"day": b["day"], "until": self.seconds(datetime.fromisoformat(b["deadline"]))} \
@@ -3378,7 +3380,7 @@ class Reminders:
             return result   # a pause day: nothing is due, nothing to celebrate
         if self.today in self.running:
             groups, later, count = self.sticky_groups()
-            result["items"] = fill_slots(groups)
+            result["items"] = fill_slots(groups, most)
             result["count"] = count
             result["more"] = count - len(result["items"])
             # The next timed daily after the window: "next: 21:15 …" when nothing is pressing.
@@ -3438,12 +3440,12 @@ class Reminders:
         return groups, later, count
 
 
-def fill_slots(groups):
+def fill_slots(groups, most=STICKY_MAX):
     """The "common pot": first every group takes up to its own places (STICKY_SLOTS), then the places
-    left go to the groups with entries left, by rank. So no place is lost, and a group with nothing
-    in it simply disappears. Returns the entries in group order, each with its "group"."""
+    left (up to `most` in all) go to the groups with entries left, by rank. So no place is lost, and a
+    group with nothing in it simply disappears. Returns the entries in group order, each with its "group"."""
     taken = {g: groups[g][:n] for g, n in STICKY_SLOTS.items()}
-    free = STICKY_MAX - sum(map(len, taken.values()))
+    free = most - sum(map(len, taken.values()))
     for g in STICKY_SLOTS:
         extra = groups[g][len(taken[g]):][:max(0, free)]
         taken[g] += extra
@@ -3506,14 +3508,16 @@ def day_summary(db, uid, day, p, closed):
             "closed": closed}
 
 
-def reminders(db, uid, now, settings):
+def reminders(db, uid, now, settings, home=False):
     """The reminders of the next REMIND_AHEAD_HOURS for the Android app, which plans them on the phone.
     The server works out every time (day change, battle deadline and pause days per account), so the app
     knows no game rule. settings = the account's prefs: which kinds are on, and the hours.
     One entry per kind and time, with a count, titles and a few numbers in "info". "in" = seconds from
     now: the phone may be in another time zone than the account, and dev mode's time travel moves `now`,
     so a plain clock time would be wrong there. Besides the list: the newest auto battle ("battle result")
-    and the open quests for the quiet lasting notification, each only if switched on."""
+    and the open quests for the quiet lasting notification, each only if switched on.
+    home = the app has a home screen widget "right now": its own longer list under "home", always (it
+    is the player's choice to place it). Its own key, so older apps never see a notification switched off."""
     r = Reminders(db, uid, now, settings)
     r.battle()
     r.evening_and_dailies()
@@ -3523,7 +3527,8 @@ def reminders(db, uid, now, settings):
     r.morning_kinds()
     return {"reminders": sorted(r.found.values(), key=lambda e: (e["in"], e["kind"])),
             "last_auto_battle": r.last_auto_battle() if settings.get("remind_result") else None,
-            "sticky": r.sticky() if settings.get("remind_sticky") else None}
+            "sticky": r.sticky() if settings.get("remind_sticky") else None,
+            "home": r.sticky(STICKY_HOME_MAX) if home else None}
 
 
 def ha_status(db, uid, now):

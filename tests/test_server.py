@@ -214,6 +214,10 @@ class TestServer(unittest.TestCase):
         answer = json.loads(self.request("/api/widget")[1])
         self.assertEqual((answer["reminders"], answer["last_auto_battle"]), ([], None))
         self.assertIsInstance(answer["sticky"]["count"], int)
+        self.assertIsNone(answer["home"])
+        # The home screen widget asks with ?home=1: its list comes even with the notification off
+        self.request("/api/settings", {"prefs": {"remind_sticky": False}})
+        self.assertIsInstance(json.loads(self.request("/api/widget?home=1")[1])["home"]["count"], int)
         self.request("/api/settings", {"prefs": {k: True for k in off} | {"remind_sticky": False}})
 
     def test_4_home_assistant(self):
