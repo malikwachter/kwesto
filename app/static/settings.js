@@ -540,7 +540,7 @@ function drawPause() {
   const q = S.pause_quota;
   const today = S.pause_today
     ? `<p>${t("pause.today_paused")}</p>`
-    : `<div class="row"><button class="btn small" data-action="pause-today" ${q.left && !S.day_closed ? "" : "disabled"}>${t("pause.today")}</button>
+    : `<div class="row"><button class="btn small" data-action="pause-today" ${q.left && !S.closed ? "" : "disabled"}>${t("pause.today")}</button>
         <span class="muted">${q.left ? t("pause.quota", { left: q.left, max: q.max, days: q.window }) : t("pause.quota_none", { day: q.next })}</span></div>`;
   const tomorrow = addDays(S.today, 1);
   return `<div class="card">

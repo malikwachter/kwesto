@@ -90,6 +90,22 @@ class TestBackup(unittest.TestCase):
         self.assertEqual([tuple(r) for r in rows], [("level", 10)])
         self.assertIsNone(game.badge_news(self.db, self.anna))   # imported badges are no news (no toast flood)
 
+    def test_spontaneous_pauses_travel_and_older_files_count_as_planned(self):
+        """A spontaneous pause uses the quota: it must stay one after an import, or importing would
+        refill the quota. Files from before v0.9 have no such column: their pauses were all planned."""
+        self.db.executemany("INSERT INTO pauses (user_id, day, spontaneous) VALUES (?, ?, ?)",
+                            [(self.anna, "2026-12-05", 1), (self.anna, "2026-12-20", 0)])
+        text = self.export()
+        self.import_(text)
+        rows = self.db.execute("SELECT day, spontaneous FROM pauses WHERE user_id = ? ORDER BY day", (self.anna,))
+        self.assertEqual([tuple(r) for r in rows], [("2026-12-05", 1), ("2026-12-20", 0)])
+        content = json.loads(self.export(key=b"other server"))
+        for row in content["tables"]["pauses"]:
+            row.pop("spontaneous")   # like a file from v0.8
+        self.import_(json.dumps(content))
+        rows = self.db.execute("SELECT day, spontaneous FROM pauses WHERE user_id = ? ORDER BY day", (self.anna,))
+        self.assertEqual([tuple(r) for r in rows], [("2026-12-05", 0), ("2026-12-20", 0)])
+
     def test_another_account_gets_new_ids_and_a_fresh_leaderboard(self):
         """Anna's file in Ben's account: the quest ids are Anna's, so Ben's copies get new ones,
         and the battle's attacks point at Ben's quests. The signature is Anna's: Ben's leaderboard

@@ -293,7 +293,16 @@ class TestReminders(Basics):
         game.close_day(self.db, UID, self.now)
         done = self.answer()["sticky"]["done"]
         self.assertEqual((done["quests"], done["of"], done["perfect"], done["closed"]), (0, 1, False, True))
+        self.assertFalse(self.answer()["sticky"]["pause"])
         game.set_pause(self.db, UID, self.now, TOMORROW)
-        self.later(days=1)   # a pause day: nothing to do, nothing to celebrate
+        self.later(days=1)   # a pause day: nothing to do, nothing to celebrate, and the app says why
         sticky = self.answer()["sticky"]
-        self.assertEqual((sticky["items"], sticky["done"]), ([], None))
+        self.assertEqual((sticky["items"], sticky["done"], sticky["pause"]), ([], None, True))
+
+    def test_right_now_after_pausing_today_says_pause(self):
+        """Pausing today closes the day, but the list says "paused", not "closed": also on the home widget."""
+        game.add_quest(self.db, UID, self.now, "Sports", "daily", 2)
+        game.set_pauses(self.db, UID, self.now, game.today_of(self.db, UID, self.now).isoformat())
+        answer = game.reminders(self.db, UID, self.now, self.ALL_ON, home=True)
+        for list_ in (answer["sticky"], answer["home"]):
+            self.assertEqual((list_["count"], list_["done"], list_["pause"]), (0, None, True))
