@@ -1,0 +1,242 @@
+"""Tests for the game rules: The battle: turns, the jester and the pet's hints, the pet.
+Run with:  python3 -m unittest discover tests
+"""
+import json
+from unittest import mock
+
+from game_base import UID, TOMORROW, Basics  # sets the path to app/ first
+import game  # noqa: E402
+
+
+class TestBattle(Basics):
+    def test_joker_only_works_equipped_not_in_battle(self):
+        game.add_quest(self.db, UID, self.now, "A", "daily", 2, start=TOMORROW)
+        self.db.execute("INSERT INTO inventory (user_id, item) VALUES (?, 'joker')", (UID,))
+        self.later(days=2)
+        joker = self.db.execute("SELECT id FROM inventory WHERE item = 'joker'").fetchone()["id"]
+        with self.assertRaises(game.GameError) as e:
+            game.battle_turn(self.db, UID, self.now, "item", inventory_id=joker)
+        self.assertEqual(e.exception.key, "error.joker_passive")
+
+    def test_death_costs_level_and_gold(self):
+        game.add_quest(self.db, UID, self.now, "A", "daily", 2, start=TOMORROW)
+        game.set_player(self.db, UID, level=3, gold=101, hp=5)
+        self.later(days=2)
+        result = self.click_through_battle()
+        self.assertEqual(result["result"], "death")
+        p = self.p()
+        self.assertEqual((p["level"], p["gold"], p["hp"], p["streak"]), (2, 50, 100, 0))
+
+    def test_death_keeps_a_debt_whole(self):
+        game.add_quest(self.db, UID, self.now, "A", "daily", 2, start=TOMORROW)
+        game.set_player(self.db, UID, level=3, gold=-7, hp=5)
+        self.later(days=2)
+        self.assertEqual(self.click_through_battle()["result"], "death")
+        self.assertEqual(self.p()["gold"], -7)   # -7 // 2 would be -4: dying must not pay off a debt
+
+    def test_armor_wears_down(self):
+        game.add_quest(self.db, UID, self.now, "A", "daily", 2, start=TOMORROW)
+        self.later(days=2)
+        self.click_through_battle()
+        vest = self.db.execute("SELECT durability FROM inventory WHERE item = 'leather_vest'").fetchone()
+        self.assertLess(vest["durability"], 100)
+
+    def test_auto_battle_after_deadline(self):
+        game.add_quest(self.db, UID, self.now, "A", "daily", 2, start=TOMORROW)
+        self.later(days=2, hours=4)     # Wednesday 12:00 = deadline for Tuesday
+        self.assertIsNone(game.open_battle(self.db, UID))
+        self.assertLess(self.p()["hp"], 100)
+
+    def test_boss_victory_brings_egg(self):
+        q = game.add_quest(self.db, UID, self.now, "A", "daily", 3)
+        game.active_boss(self.db, UID, game.game_day(self.now).isoformat(), self.now)
+        self.db.execute("UPDATE bosses SET hp = 1")
+        game.check_quest(self.db, UID, self.now, q)
+        self.later(hours=20)            # Tuesday 8:00, battle for Monday is open
+        result = self.click_through_battle()
+        self.assertEqual(result["result"], "victory")
+        self.assertIsNotNone(game.pet(self.db, UID))
+        self.assertIsNone(game.pet(self.db, UID)["name"])   # no name yet: the app shows the species
+
+    def test_sadness_depends_on_care(self):
+        self.db.execute("INSERT INTO pet (user_id, species) VALUES (1, 'fox')")
+        for i in range(1, 8):              # a perfect week
+            self.db.execute("INSERT INTO days (user_id, day, planned, done) VALUES (1, ?, 4, 4)",
+                            (game.day_plus("2026-12-07", -i),))
+        game.death(self.db, UID, self.now, "2026-12-07", {"difficulty": "normal"}, [])
+        self.assertEqual(game.pet(self.db, UID)["sad_until"], "2026-12-08")   # only 1 day
+
+    def test_level_drop_only_for_new_highest_level(self):
+        game.set_player(self.db, UID, level=2, best_level=5)
+        count = self.db.execute("SELECT COUNT(*) FROM inventory").fetchone()[0]
+        game.give_xp(self.db, UID, self.now, game.xp_needed(2), [])
+        self.assertEqual(self.p()["level"], 3)
+        self.assertEqual(self.db.execute("SELECT COUNT(*) FROM inventory").fetchone()[0], count)
+
+    def test_battle_log_stores_keys(self):
+        game.add_quest(self.db, UID, self.now, "A", "daily", 2)
+        game.add_quest(self.db, UID, self.now, "B", "daily", 2)
+        self.later(days=1)
+        game.battle_turn(self.db, UID, self.now, "attack", 1.0)
+        log = game.battle_view(self.db, UID, self.now)["log"]
+        self.assertTrue(all("key" in m and "params" in m for m in log))
+
+
+class TestTurns(Basics):
+    def plan(self):
+        return json.loads(game.open_battle(self.db, UID)["plan"])
+
+    def test_one_turn_per_missed_quest(self):
+        ids = [game.add_quest(self.db, UID, self.now, f"Q{i}", "daily", 2) for i in range(4)]
+        game.check_quest(self.db, UID, self.now, ids[0])
+        self.later(days=1)
+        p = self.plan()
+        self.assertEqual((len(p["attacks"]), p["turns"], p["budget"]), (3, 3, 2))
+
+    def test_perfect_day_ten_percent_rounded_up(self):
+        for count, turns in [(1, 1), (10, 1), (11, 2), (25, 3)]:
+            self.tearDown()   # start over with a fresh database for every case
+            self.setUp()
+            for i in range(count):
+                game.check_quest(self.db, UID, self.now, game.add_quest(self.db, UID, self.now, f"Q{i}", "daily", 1))
+            self.later(days=1)
+            self.assertEqual(self.plan()["turns"], turns, f"{count} quests")
+
+    def test_bad_day_does_not_deal_more_damage(self):
+        """The budget is spread over the turns: more turns do not mean more total damage."""
+        good = {"turns": 1, "budget": 10, "attacks": []}
+        bad = {"turns": 8, "budget": 2, "attacks": [{}] * 8}
+        total = lambda p: game.max_damage(self.db, UID, 1, p) * p["turns"]   # noqa: E731
+        self.assertGreater(total(good), total(bad))
+
+    def test_nothing_done_no_damage_to_boss(self):
+        game.add_quest(self.db, UID, self.now, "A", "daily", 2)
+        self.later(days=1)
+        boss_before = game.active_boss(self.db, UID, "2026-12-07", self.now)["hp"]
+        game.battle_turn(self.db, UID, self.now, "attack", 1.0)
+        self.assertEqual(game.active_boss(self.db, UID, "2026-12-07", self.now)["hp"], boss_before)
+
+
+class TestJesterAndHints(Basics):
+    def setUp(self):
+        super().setUp()
+        self.ids = [game.add_quest(self.db, UID, self.now, f"Q{i}", "daily", 2, start=TOMORROW) for i in range(4)]
+        self.later(days=1)                                # Tuesday: the quests start
+
+    def give(self, item, equip=False):
+        self.db.execute("INSERT INTO inventory (user_id, item) VALUES (?, ?)", (UID, item))
+        iid = self.db.execute("SELECT MAX(id) AS id FROM inventory").fetchone()["id"]
+        if equip:
+            game.equip(self.db, UID, self.now, iid)
+        return iid
+
+    def streak(self, qid):
+        return self.db.execute("SELECT streak FROM quests WHERE id = ?", (qid,)).fetchone()["streak"]
+
+    def test_jester_blocks_and_gives_the_streak_back(self):
+        self.db.execute("UPDATE quests SET streak = 5")   # all four had a streak of 5 …
+        self.later(days=1)                                # … and were missed on Tuesday
+        first = game.read_plan(game.open_battle(self.db, UID))["attacks"][0]["quest_id"]
+        self.assertEqual(self.streak(first), 0)
+        jester = self.give("jester")
+        r = game.battle_turn(self.db, UID, self.now, "item", inventory_id=jester)
+        self.assertEqual([m["key"] for m in r["messages"]],
+                         ["msg.shield_on", "battle.jester_blocks", "battle.jester_restores"])
+        self.assertEqual(self.streak(first), 5)
+        self.assertEqual(self.p()["hp"], game.HP_MAX)    # blocked
+        self.assertEqual(game.battle_view(self.db, UID, self.now)["turns_left"], 3)   # it cost the turn
+
+    def test_jester_is_kept_when_nothing_is_left_to_block(self):
+        for q in self.ids:
+            game.check_quest(self.db, UID, self.now, q)
+        self.later(days=1)                                # perfect day: no boss attack
+        jester = self.give("jester")
+        with self.assertRaises(game.GameError) as e:
+            game.battle_turn(self.db, UID, self.now, "item", inventory_id=jester)
+        self.assertEqual(e.exception.key, "error.no_attack_left")
+        self.assertIsNotNone(self.db.execute("SELECT 1 FROM inventory WHERE id = ?", (jester,)).fetchone())
+
+    def test_battle_messages_carry_what_the_animation_needs(self):
+        self.later(days=1)                                # all four (2 stars) missed on Tuesday
+        game.open_battle(self.db, UID)
+        half = self.give("half_shield")
+        item, boss = game.battle_turn(self.db, UID, self.now, "item", inventory_id=half)["messages"]
+        self.assertEqual(item["effect"], "half")
+        self.assertEqual((boss["tier"], boss["guard"]), (2, "half"))   # tier = stars of the quest
+        me = game.battle_turn(self.db, UID, self.now, "attack", quality=1.0)["messages"]
+        self.assertEqual(me[0]["tier"], 3)
+        self.assertIsNone(me[-1]["guard"])                # no shield this time
+
+    def test_hit_tier_follows_the_slider(self):
+        self.assertEqual([game.hit_tier(q) for q in (0.15, 0.59, 0.6, 0.99, 1.0)], [1, 1, 2, 2, 3])
+
+    def pet_with_glasses(self):
+        self.db.execute("INSERT INTO pet (user_id, species) VALUES (?, 'fox')", (UID,))
+        self.give("xray_glasses", equip=True)
+
+    def hint(self):
+        return game.battle_view(self.db, UID, self.now)["hint"]
+
+    def test_prediction_before_every_attack(self):
+        self.pet_with_glasses()
+        self.later(days=1)                                # all four missed on Tuesday
+        a = [x["title"] for x in game.read_plan(game.open_battle(self.db, UID))["attacks"]]
+        first = self.hint()                               # before the first attack: like a green hit
+        self.assertEqual((first["level"], len(first["candidates"])), (2, 2))
+        self.assertIn(a[0], first["candidates"])
+        self.assertEqual(self.hint(), first)              # stored: reloading rolls nothing new
+        game.battle_turn(self.db, UID, self.now, "attack", 1.0)    # gold middle: the one attacker
+        self.assertEqual(self.hint(), {"level": 3, "candidates": [a[1]], "cards": []})
+        game.battle_turn(self.db, UID, self.now, "attack", 0.15)   # miss: still level 1
+        h = self.hint()
+        self.assertEqual((h["level"], sorted(h["candidates"])), (1, sorted(a[2:])))   # only 2 left
+        self.assertEqual([c["kind"] for c in h["cards"]], ["weight"])
+        game.battle_turn(self.db, UID, self.now, "attack", 0.7)    # the last attack is predicted too
+        self.assertEqual(self.hint()["candidates"], [a[3]])
+
+    def test_no_bubble_without_glasses_and_a_reason_when_the_pet_sees_nothing(self):
+        self.later(days=1)
+        self.assertIsNone(self.hint())                    # no pet, no glasses: no bubble
+        self.db.execute("UPDATE battles SET state = json_remove(state, '$.hint')")
+        self.pet_with_glasses()
+        game.battle_turn(self.db, UID, self.now, "item", inventory_id=self.give("healing_potion"))
+        self.assertEqual(self.hint(), {"reason": "item"})   # it watched you, not the boss
+        self.db.execute("UPDATE pet SET sad_until = '2026-12-31'")
+        with mock.patch.object(game.battle, "HINT_SAD_FORGET", 1.0):
+            game.battle_turn(self.db, UID, self.now, "attack", 1.0)
+        self.assertEqual(self.hint(), {"reason": "sad"})
+
+    def test_hint_level_from_hit_and_care(self):
+        day = "2026-12-09"
+        level = lambda q: game.hint_level(self.db, UID, day, q)
+        self.assertEqual((level(1.0), level(0.7), level(0.15)), (3, 2, 1))   # no history: care 50 %
+        self.db.execute("INSERT INTO days (user_id, day, planned, done, pause) VALUES (?, '2026-12-08', 8, 2, 0)", (UID,))
+        self.assertEqual((level(1.0), level(0.7), level(0.15)), (2, 1, 1))   # care 25 %: one worse, never below 1
+
+    def test_boss_opens_with_the_least_important_quest(self):
+        for qid, streak, weight in zip(self.ids, (5, 0, 3, 0), (2, 3, 1, 1)):
+            self.db.execute("UPDATE quests SET streak = ?, weight = ? WHERE id = ?", (streak, weight, qid))
+        self.later(days=1)
+        first = game.read_plan(game.open_battle(self.db, UID))["attacks"][0]
+        self.assertEqual(first["quest_id"], self.ids[3])   # streak 0 before weight, then the lightest
+
+    def test_a_quest_attacking_several_times_is_only_once_a_candidate(self):
+        self.pet_with_glasses()
+        plan = {"attacks": [{"title": "Move"}, {"title": "Q1"}, {"title": "Move"}, {"title": "Move"}]}
+        hint = game.make_hint(self.db, UID, "2026-12-08", plan, {"attack_i": 0}, 0.0)   # level 1: up to 3 names
+        self.assertEqual(sorted(hint["candidates"]), ["Move", "Q1"])   # "Move" twice would give it away
+
+    def test_glasses_go_on_the_pet_slot(self):
+        a, b = self.give("xray_glasses", equip=True), self.give("xray_glasses", equip=True)
+        on = [r["id"] for r in self.db.execute("SELECT id FROM inventory WHERE equipped = 1 AND item = 'xray_glasses'")]
+        self.assertEqual(on, [b])                         # only one pair at a time
+
+
+class TestPet(Basics):
+    def test_pet_damage_is_spread_over_the_turns(self):
+        self.db.execute("INSERT INTO pet (user_id, species, level) VALUES (?, 'fox', 4)", (UID,))
+        bite = lambda turns: game.pet_damage(self.db, UID, "2026-12-09", turns)
+        self.assertEqual(bite(1), 22)                     # (5 + 2.5 × 4) × 50 % care × 3 bites = 22.5
+        self.assertEqual(bite(6) * 6, 24)                 # six small bites: about the same in total, not 6× more
+        self.db.execute("UPDATE pet SET sad_until = '2026-12-31'")
+        self.assertEqual(bite(1), 4)                      # sad: only 20 %

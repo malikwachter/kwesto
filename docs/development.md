@@ -62,7 +62,7 @@ The browser looks the key up in `app/static/i18n.js`, so a new item, boss or mes
 | `app/static/theme.js` | puts on colors, text size and the own CSS before the page is drawn (no flash) | – |
 | `app/static/custom-css.*` | guides to the page's CSS: AI prompt (`.md`), page for people (`.html`, `.de.html`) | after renaming classes or variables, in all three (`test_custom_css_doc.py` notices) |
 | `app/static/sw.js` | service worker (offline, installable) | bump `VERSION` after changes |
-| `tests/` | automated tests (`test_i18n.py` checks that every language has every text) | new tests for new rules |
+| `tests/` | automated tests, one file per theme (`game_base.py` = what the game tests share; `test_i18n.py` checks that every language has every text) | new tests for new rules |
 | `tools/icons.py` | creates the app icons | change the icon |
 | `tools/demo.py` | creates a demo account that played for a while (default 90 days), through the game's own functions; server stopped, password from `KW_PASSWORD` | try the page or the app with a full game, screenshots |
 | `tools/changes.py` | writes all version tags' texts into `app/changes.json` (not in git) | run it locally to see the version and the news popup; delete the file to be back on "dev" |
