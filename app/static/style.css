@@ -972,8 +972,26 @@ code { background: var(--night); padding: 0 .25em; color: var(--gold); }
 .help summary::after { content: "›"; margin-left: auto; color: var(--muted); }
 .help details[open] > summary { color: var(--gold); }
 .help details[open] > summary::after { content: "⌄"; }
-/* Every line its own small card (easier to read than bullet points), on the darker ground inside the card. */
+/* Every card of a topic on the lighter ground (help.js): rows with their icon in a column of its own,
+   a small grey heading, key words in jade, the numbers in gold (red for HP, jade for XP). */
 .help ul { list-style: none; margin: 0 0 .8rem; padding: 0; display: grid; gap: .45rem; line-height: 1.5; }
-.help li { background: var(--panel-light); border: 2px solid var(--border); padding: .45rem .65rem; }
-.help li .icon { vertical-align: -2px; }
+.help li { background: var(--panel-light); border: 2px solid var(--border); padding: .4rem .65rem; }
+.help-head { font-size: .72rem; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin-top: .15rem; }
+.help-row { display: grid; grid-template-columns: 14px 1fr; gap: 0 .55rem; align-items: start; padding: .2rem 0; }
+.help-row + .help-row { border-top: 1px dashed var(--line); }
+.help-row.plain { grid-template-columns: 1fr; }
+.help-row > .px { margin-top: .35em; }
+.help-row .icon { vertical-align: -2px; }
+.help-term { color: var(--green); }
+.help-val { color: var(--gold); font-weight: 700; }
+.help-val.hp { color: var(--red); }
+.help-val.ok { color: var(--green); }
+/* A jump: a small dark plate in the sentence, as tall as the text, edged in jade below. */
+.help-go { font: inherit; font-weight: 700; line-height: inherit; color: var(--green); background: var(--night); border: 0; padding: 0 .3em;
+  box-shadow: inset 0 -2px 0 var(--green); cursor: pointer; white-space: nowrap; }
+.help-go::after { content: " ›"; }
+.help-go .px { margin-right: .3em; }
+.help-go:hover, .help-go:focus-visible { background: var(--green); color: var(--ink); outline: 0; }
 #page-help .help { max-width: 46rem; }
+/* A jump from the help scrolls a settings card to the top: below the sticky header, not under it. */
+#page-settings .card { scroll-margin-top: calc(var(--header-h, 3rem) + .8rem); }

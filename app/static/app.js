@@ -330,6 +330,7 @@ document.addEventListener("click", async (e) => {
     case "app-notifications": tellApp({ type: "app-notifications" }); break;   // the app opens Android's channel screen
     // "App" group in ⚙: the app opens Android's page for that permission, or asks the launcher to place the widget.
     case "settings-group": openSettingsGroup(el.dataset.kind); break;
+    case "help-go": helpGo(el.dataset.kind); break;   // a jump from the help page
     case "app-permission": tellApp({ type: "app-permission", which: el.dataset.kind }); break;
     case "app-widget": tellApp({ type: "app-widget", key: el.dataset.kind }); break;
     // "folder": the app opens Android's folder picker and backs up at once; "off": it forgets the folder (files stay).
