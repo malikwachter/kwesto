@@ -263,6 +263,31 @@ const APP_WIDGET_PREVIEW = {
     <span>${icon("swords")}<i class="stroke"></i></span></span></span>`,
 };
 
+// Daily backup into a folder the player picked on the phone (the app saves POST /api/export there).
+// The folder's name comes from the phone: escaped like any foreign text. A problem turns the light red.
+const APP_BACKUP_PROBLEMS = ["folder_gone", "failed"];   // an unknown one (a newer app) shows no line
+
+function drawAppBackup() {
+  const b = appCaps.backup;
+  if (!b || typeof b !== "object") return "";   // an app without the feature: no row
+  const folder = typeof b.folder === "string" && b.folder ? b.folder : null;
+  const problem = APP_BACKUP_PROBLEMS.includes(b.problem) ? b.problem : null;
+  const ok = folder !== null && !problem;
+  const state = t(ok ? "settings.app_on" : "settings.app_off");
+  const button = (what, key, grey = true) =>
+    `<button class="btn${grey ? " grey" : ""} small" data-action="app-backup" data-kind="${what}">${t(key)}</button>`;
+  const last = typeof b.last === "string" && /^\d{4}-\d{2}-\d{2}$/.test(b.last)
+    ? t("settings.app_backup_last", { date: fmtDate(b.last) }) : t("settings.app_backup_none");
+  return `<div class="card"><h2>${t("settings.app_backup")}</h2>
+    <div class="field-line"><span><i class="app-state ${ok ? "on" : "off"}" role="img" aria-label="${state}" title="${state}"></i>
+      ${folder === null ? t("settings.app_off") : esc(folder)}</span>
+      <span>${folder === null ? button("folder", "settings.app_backup_choose", false)
+        : button("folder", "settings.app_change") + " " + button("off", "settings.app_backup_off")}</span></div>
+    ${folder === null ? "" : `<p class="muted">${last}</p>`}
+    ${problem ? `<p class="muted">${t("settings.app_backup_" + problem)}</p>` : ""}
+  </div>`;
+}
+
 function drawAppGroup() {
   if (!appCaps) return `<div class="group" id="app-group" hidden></div>`;
   const open = settingsGroup === "app" ? " open" : "";
@@ -290,6 +315,7 @@ function drawAppGroup() {
       ${perm("notify", "settings.app_notify_off")}${perm("exact", "settings.app_exact_off")}
     </div>
     ${widgets ? `<div class="card"><h2>${t("settings.app_widgets")}</h2><div class="app-widgets">${widgets}</div></div>` : ""}
+    ${drawAppBackup()}
   </div>`;
 }
 

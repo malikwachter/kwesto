@@ -324,6 +324,8 @@ document.addEventListener("click", async (e) => {
     case "settings-group": openSettingsGroup(el.dataset.kind); break;
     case "app-permission": tellApp({ type: "app-permission", which: el.dataset.kind }); break;
     case "app-widget": tellApp({ type: "app-widget", key: el.dataset.kind }); break;
+    // "folder": the app opens Android's folder picker and backs up at once; "off": it forgets the folder (files stay).
+    case "app-backup": tellApp({ type: "app-backup", do: el.dataset.kind }); break;
     case "legal": openLegal(el.dataset.kind); break;
     case "md": mdTool(questForm.note, el.dataset.md); break;
     case "item-check": await run(`/api/checklist/${id}/check`); drawChecklist(); break;
