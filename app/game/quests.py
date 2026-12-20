@@ -466,6 +466,21 @@ def week_taps(db, q, day):
                       (q["id"], week_start(db, q["user_id"], day), day, q["user_id"])).fetchone()[0]
 
 
+def habit_item(db, q, day):
+    """A habit as the Android app's habit widget shows it on `day` (also the answer to a tap).
+    week = days tapped this week for a good habit (its weekly goal counts days), taps this week for a
+    bad one (its weekly limit counts taps), like the page's quest list. goal = the weekly goal or limit."""
+    return {"id": q["id"], "title": q["title"], "bad": bool(q["bad"]), "taps": habit_taps(db, q["id"], day),
+            "week": week_taps(db, q, day) if q["bad"] else tapped_days(db, q, day), "goal": q["week_goal"]}
+
+
+def habit_items(db, uid, day):
+    """All habits in the game's order (by weight, then age), good ones first."""
+    return [habit_item(db, q, day) for q in db.execute(
+        "SELECT * FROM quests WHERE user_id = ? AND kind = 'habit' AND deleted_from IS NULL"
+        " ORDER BY bad, weight DESC, id", (uid,))]
+
+
 def bad_habit_attacks(db, q, day, week=None):
     """A bad habit's attacks in the battle of `day`: one per tap, at most HABIT_BAD_MAX_ATTACKS.
     With a weekly limit (`week_goal` of a bad habit) the first taps of the week are free and only

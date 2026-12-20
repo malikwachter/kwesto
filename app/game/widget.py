@@ -16,7 +16,7 @@ from .core import (battle_deadline_hour, day_change_hour, day_plus, pay, pet, pl
 from .projects import (check_days, days_until, deadline_day, project_bonus, project_tasks,
                        remind_before_max, shortfall)
 from .badges import badge_news
-from .quests import habit_taps, is_work, scheduled_on, tapped_days, work_ended
+from .quests import habit_items, habit_taps, is_work, scheduled_on, tapped_days, work_ended
 from .shop import goal_view
 from .battle import is_sad, open_battle
 from .encounters import open_encounter
@@ -380,7 +380,7 @@ def hero_card(db, uid, now):
                      "sad": is_sad(pt, today)} if pt else None)}
 
 
-def reminders(db, uid, now, settings, home=False, hero=False, boss=False):
+def reminders(db, uid, now, settings, home=False, hero=False, boss=False, habits=False):
     """The reminders of the next REMIND_AHEAD_HOURS for the Android app, which plans them on the phone.
     The server works out every time (day change, battle deadline and pause days per account), so the app
     knows no game rule. settings = the account's prefs: which kinds are on, and the hours.
@@ -403,7 +403,9 @@ def reminders(db, uid, now, settings, home=False, hero=False, boss=False):
     "calendar": always what the calendar says about today (calendar_card).
     "paused": always, whether today is a pause day (planned or paused in the game today).
     "phase": {"kind": "rest" | "boost", "until": last day} while Schonzeit/Schwungzeit runs today, else missing
-    (an older server never sends it: the app reads missing as none)."""
+    (an older server never sends it: the app reads missing as none).
+    habits = the app has a home screen widget "habits": {"closed": today is closed (no taps), "items": every
+    habit (habit_item)} under "habits", else missing (so the app knows an older server by it too)."""
     r = Reminders(db, uid, now, settings)
     r.battle()
     r.evening_and_dailies()
@@ -425,7 +427,9 @@ def reminders(db, uid, now, settings, home=False, hero=False, boss=False):
             "encounter": encounter_card(db, uid, r),
             "encounter_notify": bool(settings.get("remind_encounter")),
             "calendar": calendar_card(db, uid, r.today),
-            "boss": boss_card(db, uid, r) if boss else None}
+            "boss": boss_card(db, uid, r) if boss else None,
+            **({"habits": {"closed": player(db, uid)["settled_until"] >= r.today,
+                           "items": habit_items(db, uid, r.today)}} if habits else {})}
 
 
 def boss_card(db, uid, r):
