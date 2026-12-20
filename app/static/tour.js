@@ -17,7 +17,7 @@ const TOURS = {
   ],
   hero: [
     { at: "#page-hero .hero-card", key: "hero_hero" },
-    { at: '#page-hero [data-tour="pet"]', key: "hero_pet" },
+    { at: '#page-hero [data-tour="pet"]', key: () => (S.pet ? "hero_pet" : "hero_egg") },
     { at: '#page-hero [data-tour="bag"]', key: "hero_bag" },
   ],
   shop: [
@@ -77,7 +77,8 @@ function tourStep() {
       </span>
     </div>`;
   const target = step.at && document.querySelector(step.at);
-  if (onPage(target)) target.scrollIntoView({ block: "center" });
+  // instant: a smooth scroll would still run while the frame is placed
+  if (onPage(target)) target.scrollIntoView({ block: "center", behavior: "instant" });
   tourPlace();
   $("#tour [data-tour-do=next]").focus();
 }
@@ -134,4 +135,4 @@ document.addEventListener("keydown", (e) => {
   if (tour && e.key === "Escape") tourEnd();
 });
 addEventListener("resize", tourPlace);
-addEventListener("scroll", tourPlace, { passive: true });
+addEventListener("scroll", tourPlace, { passive: true, capture: true });   // capture: also inner scroll boxes

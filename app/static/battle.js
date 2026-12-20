@@ -116,7 +116,7 @@ const Battle = {
       </div>` : "";
     $("#battle").innerHTML = `
       <div>
-        <h2>${esc(t("battle.title", { date: fmtDate(b.day) }))}</h2>
+        <h2>${esc(b.practice ? t("practice.title") : t("battle.title", { date: fmtDate(b.day) }))}</h2>
         <div class="arena">
           <div class="fighter" id="f-hero">
             ${hint}

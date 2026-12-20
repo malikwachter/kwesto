@@ -634,10 +634,10 @@ dialog .card { display: grid; gap: .8rem; margin: 0; }
 .tour-buttons { display: flex; flex-wrap: wrap; gap: .4rem; justify-content: space-between; align-items: center; }
 .tour-buttons span { display: flex; gap: .4rem; margin-left: auto; }
 /* The arrow towards the part: a gold triangle at --arrow from the bubble's left edge */
-.tour-bubble[data-arrow]:not([data-arrow=""])::before { content: ""; position: absolute; border: 9px solid transparent; }
-.tour-bubble[data-arrow="up"]::before { left: var(--arrow); top: -21px; border-bottom-color: var(--gold); }
-.tour-bubble[data-arrow="down"]::before { left: var(--arrow); bottom: -21px; border-top-color: var(--gold); }
-.tour-bubble[data-arrow="left"]::before { left: -21px; top: 1rem; border-right-color: var(--gold); }
+.tour-bubble::before { position: absolute; border: 9px solid transparent; }   /* no content: no arrow */
+.tour-bubble[data-arrow="up"]::before { content: ""; left: var(--arrow); top: -21px; border-bottom-color: var(--gold); }
+.tour-bubble[data-arrow="down"]::before { content: ""; left: var(--arrow); bottom: -21px; border-top-color: var(--gold); }
+.tour-bubble[data-arrow="left"]::before { content: ""; left: -21px; top: 1rem; border-right-color: var(--gold); }
 @media (prefers-reduced-motion: reduce) { .tour-spot { transition: none; } }
 .practice-tag { padding: 0 .3rem; background: var(--gold); color: var(--ink); font-size: .7rem; font-weight: 700; border: 2px solid var(--border); }
 
