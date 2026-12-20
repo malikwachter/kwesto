@@ -287,8 +287,10 @@ class TestEncounters(Basics):
     def test_playmate_cheers_a_sad_pet(self):
         self.db.execute("INSERT INTO pet (user_id, species, sad_until) VALUES (?, 'fox', '2026-12-20')", (UID,))
         self.come("playmate")
+        self.assertFalse(game.state(self.db, UID, self.now)["pet"]["cheered"])
         self.answer()
         self.assertIsNone(game.pet(self.db, UID)["sad_until"])
+        self.assertTrue(game.state(self.db, UID, self.now)["pet"]["cheered"])   # its own line on the quest page today
 
     def test_state_and_logbook(self):
         self.come("witch")

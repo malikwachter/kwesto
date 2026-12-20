@@ -21,6 +21,7 @@ function drawHero() {
           <span class="${pt.sad ? "sad" : "muted"}">${esc(pt.sad ? t("pet.sad_until", { date: fmtDate(pt.sad_until) }) : t("pet.ready"))}</span>
           <button class="btn small grey" data-action="pet-name">${t("pet.rename")}</button>
           ${say(petName(pt), "pet.say_" + (pt.sad ? "sad"
+            : pt.cheered ? "cheered"   // a friendly animal ended its sadness today: no sad-sounding care line that day
             : pt.care < 50 ? "care"   // below 50 % care it also sees worse in battle (HINT_CARE_MIN in game/knobs.py)
             : S.quests.some((q) => q.done) ? "good" : "start"))}
         </div>`
@@ -44,7 +45,7 @@ function badgeCard(list) {
       ${bar(list.earned.length, list.total, "", t("badges.progress", { n: list.earned.length, total: list.total }))}
       ${list.earned.length ? `<div class="seals">${list.earned.map((b) => `
         <div class="slot ${b.key === selectedBadge ? "chosen" : ""}" data-action="select-badge" data-id="${b.key}">
-          ${seal(b.key, b.tier, 4, "", true)}<span>${esc(t("badge." + b.key, { step: b.step }))}</span>
+          ${seal(b.key, b.tier, 4)}<span>${esc(t("badge." + b.key, { step: b.step }))}</span>
         </div>`).join("")}</div>` : ""}
       ${chosen ? `<div class="item-info"><strong>${esc(t("badge." + chosen.key, { step: chosen.step }))}</strong>
           <p>${t("badges.earned_on", { date: fmtDate(chosen.day) })}${chosen.next === null ? ""
