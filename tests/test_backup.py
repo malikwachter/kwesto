@@ -54,8 +54,10 @@ class TestBackup(unittest.TestCase):
     def test_every_game_table_is_exported(self):
         """A new table in db.py must go into backup.py too, otherwise a backup silently misses it."""
         tables = {r["name"] for r in self.db.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
-        # accounts, counters, site (imprint/privacy) and sessions (logins) belong to the server, not to one player's game
-        self.assertEqual(tables - {"accounts", "counters", "site", "sessions"}, set(backup.OWN_TABLES + backup.QUEST_TABLES))
+        # accounts, counters, site (imprint/privacy) and sessions (logins) belong to the server, not to one player's game.
+        # queued_taps only stops an offline tap from counting twice: an imported game has none waiting.
+        self.assertEqual(tables - {"accounts", "counters", "site", "sessions", "queued_taps"},
+                         set(backup.OWN_TABLES + backup.QUEST_TABLES))
 
     def test_no_secrets_in_the_file(self):
         accounts.new_ha_token(self.db, self.anna, "secret123")

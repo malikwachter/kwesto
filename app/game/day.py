@@ -5,7 +5,7 @@ import json
 import math
 from datetime import date, datetime, time, timedelta
 
-from .knobs import (LATE_CHECK_MAX_DAYS, PAUSE_MAX_DAYS_AHEAD, PAUSE_RANGE_MAX_DAYS, PAUSE_SPONTANEOUS_MAX, PAUSE_SPONTANEOUS_WINDOW,
+from .knobs import (HABIT_REWARDED_TAPS, LATE_CHECK_MAX_DAYS, PAUSE_MAX_DAYS_AHEAD, PAUSE_RANGE_MAX_DAYS, PAUSE_SPONTANEOUS_MAX, PAUSE_SPONTANEOUS_WINDOW,
                     STREAK_MIN_SHARE, TURNS_PERFECT_DAY, WEEK_GOAL_MAX_ATTACKS)
 from .core import (add_gold, battle_deadline_hour, counts_on, create_if_new, day_plus, difficulty_on, event,
                    GameError, give_xp, is_pause, msg, own_quest, pay, phase_on, player, read_plan, rng, running_encounter, set_player,
@@ -13,7 +13,7 @@ from .core import (add_gold, battle_deadline_hour, counts_on, create_if_new, day
 from .projects import check_days, note_milestones, project_attacks, project_crits, settle_projects
 from .badges import check_achievements
 from .quests import (apply_pending, bad_habit_attacks, check_quest, habit_taps, is_done, is_work, kept_since, scheduled_on,
-                     streak_bonus, tapped_days, week_taps, with_parent, work_ended)
+                     streak_bonus, tap_habit, tapped_days, week_goal_tap, week_taps, with_parent, work_ended)
 from .battle import auto_battles
 from .encounters import encounter_morning
 from .calendar import calendar_morning
@@ -110,6 +110,87 @@ def check_late(db, uid, now, quest_id, day):
     event(db, uid, now, f"event.{late}", title=q["title"], day=day)
     db.commit()
     return messages
+
+
+def tap_late(db, uid, now, quest_id, day, tap):
+    """A habit tap the Android app queued while offline, like check_late for a tick: it counts for the
+    game day it was made on (`day`), up to LATE_CHECK_MAX_DAYS back. `tap` = the app's id for it: sent
+    twice, it counts once. Undo is never queued (taking back works only today, in the app).
+    Good habit: pays for that day, within HABIT_REWARDED_TAPS of that day, and counts for that week's
+    goal while the week is not settled yet (week_goal_tap). Bad habit: counts in that day's taps and the
+    weekly limit; its attacks go into that day's battle while nobody touched it (no turn yet), otherwise
+    there is no attack. Later days' battles stay as they are: a fight is never changed under the player.
+    Like every offline tick a matter of trust: the app could also just not send a bad tap."""
+    if not isinstance(tap, str) or not 0 < len(tap) <= 64 or not isinstance(day, str):
+        raise GameError("error.invalid_input")
+    today = today_of(db, uid, now).isoformat()
+    if day > today:
+        raise GameError("error.invalid_input")   # the app never queues a tap for a later day
+    if day < today:
+        date.fromisoformat(day)   # a broken date is refused here
+        if day < day_plus(today, -LATE_CHECK_MAX_DAYS):
+            raise GameError("error.late_too_old", days=LATE_CHECK_MAX_DAYS)
+    if db.execute("SELECT 1 FROM queued_taps WHERE user_id = ? AND tap = ?", (uid, tap)).fetchone():
+        return []   # sent twice: nothing more
+    q = own_quest(db, uid, quest_id, kind="habit")
+    if day == today:
+        messages = tap_habit(db, uid, now, q["id"])   # today as usual (also its errors)
+    else:
+        if is_pause(db, uid, day):
+            raise GameError("error.day_paused")
+        if not counts_on(q, day):
+            raise GameError("error.late_not_due")
+        messages = late_habit_tap(db, uid, now, q, day)
+    # Forget ids that can't count any more; the new one is kept as long as it could come again.
+    db.execute("DELETE FROM queued_taps WHERE user_id = ? AND day < ?", (uid, day_plus(today, -LATE_CHECK_MAX_DAYS)))
+    db.execute("INSERT INTO queued_taps (user_id, tap, day) VALUES (?, ?, ?)", (uid, tap, day))
+    db.commit()
+    return messages
+
+
+def late_habit_tap(db, uid, now, q, day):
+    """One more tap on the past game day `day` (tap_late)."""
+    before = habit_taps(db, q["id"], day)
+    attacks_before = bad_habit_attacks(db, q, day) if q["bad"] else 0
+    db.execute("INSERT OR REPLACE INTO habit_taps (quest_id, day, taps) VALUES (?, ?, ?)", (q["id"], day, before + 1))
+    messages = [msg("msg.late_tapped", day=day)]
+    if q["bad"]:
+        added = bad_habit_attacks(db, q, day) - attacks_before
+        if added and add_late_attacks(db, uid, day, q, added):
+            messages.append(msg("msg.late_attacks", attacks=added))
+    elif before + 1 <= HABIT_REWARDED_TAPS:
+        xp, gold = pay(db, uid, day, q["weight"])
+        messages.append(msg("msg.quest_done", xp=xp, gold=gold))
+        add_gold(db, uid, gold)
+        give_xp(db, uid, now, xp, messages)
+        if before == 0:   # only the first tap of a day counts for the weekly goal (skipped once that week is settled)
+            week_goal_tap(db, uid, now, q, day, False, messages)
+    else:
+        messages.append(msg("msg.habit_no_reward", max=HABIT_REWARDED_TAPS))
+    event(db, uid, now, "event.late_tapped", title=q["title"], day=day)
+    return messages
+
+
+def add_late_attacks(db, uid, day, q, count):
+    """A late bad tap's attacks into the battle of `day`, only while nobody touched it (no turn yet).
+    No battle that day (nothing was due and nothing done) or a fight already begun: no attack.
+    The day's statistics follow anyway. Returns True if the attacks went in."""
+    attacks, hits, planned, done = day_balance(db, uid, day)
+    db.execute("UPDATE days SET planned = ?, done = ? WHERE user_id = ? AND day = ?", (planned, done, uid, day))
+    b = db.execute("SELECT * FROM battles WHERE user_id = ? AND day = ? AND status = 'open'", (uid, day)).fetchone()
+    if not b:
+        return False
+    plan, st = read_plan(b), json.loads(b["state"])
+    if st["turn_i"] or st["attack_i"]:
+        return False
+    # At the end, so the boss's opening stays the one picked at the settlement. Shares follow the new planned weight.
+    plan["attacks"] += [{"title": q["title"], "weight": q["weight"], "quest_id": q["id"], "streak": q["streak"]}] * count
+    plan["attacks"] = [dict(a, share=a["weight"] / planned) for a in plan["attacks"]]
+    plan.update(planned=planned, turns=len(plan["attacks"]))
+    st["hint"] = None   # the pet's prediction is about the attacks as they were
+    db.execute("UPDATE battles SET plan = ?, state = ? WHERE user_id = ? AND day = ?",
+               (json.dumps(plan), json.dumps(st), uid, day))
+    return True
 
 
 def resettle_day(db, uid, day, quest_id):

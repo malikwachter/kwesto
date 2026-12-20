@@ -269,6 +269,16 @@ CREATE TABLE IF NOT EXISTS moods (
     PRIMARY KEY (user_id, day)
 );
 
+-- Habit taps the Android app queued offline (game.tap_late), by the id the app gave each one: a tap
+-- sent twice (the app retries when the answer got lost) counts once. Kept only while such a tap could
+-- still count (LATE_CHECK_MAX_DAYS), not in backups: an imported game has no taps waiting.
+CREATE TABLE IF NOT EXISTS queued_taps (
+    user_id INTEGER NOT NULL,
+    tap     TEXT NOT NULL,     -- the app's id for the tap
+    day     TEXT NOT NULL,     -- the game day it counts for
+    PRIMARY KEY (user_id, tap)
+);
+
 -- Numbers the server must remember for good. "last_account_id": the highest account id ever
 -- given out. SQLite would give a deleted account's id to the next new one, and a backup file is
 -- signed for an id (backup.py): the new account must never pass as the deleted one.
@@ -492,8 +502,13 @@ def to_v0_11(db):
     add_column(db, "player", "game_id TEXT")
 
 
+def to_v0_12(db):
+    """v0.12.0: habit taps queued offline. A new table only: SCHEMA makes it in every database
+    (CREATE TABLE IF NOT EXISTS), so there is nothing to change here. The step stays as a marker."""
+
+
 # In the order of the versions. Versions without a change to the tables have no step.
-UPGRADES = [to_v0_1, to_v0_2, to_v0_3, to_v0_4, to_v0_5, to_v0_7, to_v0_8, to_v0_9, to_v0_10, to_v0_11]
+UPGRADES = [to_v0_1, to_v0_2, to_v0_3, to_v0_4, to_v0_5, to_v0_7, to_v0_8, to_v0_9, to_v0_10, to_v0_11, to_v0_12]
 
 
 def every_start(db):
@@ -569,5 +584,6 @@ def delete_game(db, uid):
     completions, checklist and habit_taps first: they point at quests, so they must go before the quests do."""
     for table in ("completions", "checklist", "habit_taps"):
         db.execute(f"DELETE FROM {table} WHERE quest_id IN (SELECT id FROM quests WHERE user_id = ?)", (uid,))
-    for table in GAINED_USER_ID + REBUILT_WITH_USER_ID + ["discoveries", "achievements", "encounters", "calendar", "phases", "moods"]:
+    for table in GAINED_USER_ID + REBUILT_WITH_USER_ID + ["discoveries", "achievements", "encounters", "calendar", "phases", "moods",
+                                                         "queued_taps"]:
         db.execute(f"DELETE FROM {table} WHERE user_id = ?", (uid,))

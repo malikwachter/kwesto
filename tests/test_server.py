@@ -151,6 +151,10 @@ class TestServer(unittest.TestCase):
         self.assertEqual((answer["habit"]["taps"], answer["habit"]["week"]), (1, 1))
         self.assertEqual(answer["messages"][0]["key"], "msg.quest_done")
         self.assertEqual(self.request(f"/api/quests/{hid}/tap", {"undo": True})[0], 200)
+        queued = {"queued": True, "day": state["today"], "tap": "a1"}   # tapped offline, sent twice
+        self.assertEqual(json.loads(self.request(f"/api/quests/{hid}/tap", queued)[1])["habit"]["taps"], 1)
+        answer = json.loads(self.request(f"/api/quests/{hid}/tap", queued)[1])
+        self.assertEqual((answer["messages"], answer["habit"]["taps"]), ([], 1))
         self.assertEqual(self.request("/api/close-day", {})[0], 200)
         battle = json.loads(self.request("/api/battle")[1])["battle"]
         self.assertEqual(battle["turns_left"], 1)

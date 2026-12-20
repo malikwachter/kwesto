@@ -167,8 +167,12 @@ def api_check(db, uid, now, data, g):
 
 def api_tap(db, uid, now, data, g):
     """Habits: +1 tap for today, or with {"undo": true} one tap back. "habit" = the habit afterwards
-    (game.habit_item), so the app's habit widget redraws without asking again."""
-    messages = game.tap_habit(db, uid, now, int(g[0]), bool(data.get("undo")))
+    (game.habit_item), so the app's habit widget redraws without asking again.
+    Queued offline by the app: {"queued": true, "day", "tap": its id} counts for its own day (game.tap_late)."""
+    if data.get("queued"):
+        messages = game.tap_late(db, uid, now, int(g[0]), data.get("day"), data.get("tap"))
+    else:
+        messages = game.tap_habit(db, uid, now, int(g[0]), bool(data.get("undo")))
     return {"messages": messages, "habit": game.tapped_habit(db, uid, now, int(g[0]))}
 
 
