@@ -51,6 +51,7 @@ async function run(path, data = {}) {
 }
 
 async function load() {
+  const before = S;
   S = await api("/api/state");
   // The language saved in the account wins over the browser's, so it follows you to every device.
   // The weekday buttons follow both the language and the week start (⚙ Settings).
@@ -60,9 +61,12 @@ async function load() {
   takePrefs(S.account.prefs, S.account.custom_css);
   if (S.account.role === "admin") {
     // Imprint and privacy only change when the admin saves them ("legal-form"): fetched once, not after every click
-    const [list, legal] = await Promise.all([api("/api/accounts"), legalTexts ? null : api("/api/legal")]);
-    S.accounts = list.accounts;
-    S.signup = list.signup;   // open sign-up switched on (only the admin sees it)
+    // Offline these two have no stored answer (the account list is other people's data, it stays off the
+    // device): the page still draws, with the list from the last load, and the texts are fetched next time.
+    const [list, legal] = await Promise.all([api("/api/accounts").catch(() => null),
+      legalTexts ? null : api("/api/legal").catch(() => null)]);
+    S.accounts = list ? list.accounts : before?.accounts;
+    S.signup = list ? list.signup : before?.signup;   // open sign-up switched on (only the admin sees it)
     if (legal) {
       legalTexts = legal.texts;
       legalShown = LEGAL_KINDS.filter((kind) => legalTexts[kind]);   // after saving, the links follow right away
