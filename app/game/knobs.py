@@ -41,6 +41,7 @@ PAUSE_MAX_DAYS_AHEAD = 30       # a planned pause starts at most 30 days ahead �
 PAUSE_RANGE_MAX_DAYS = 30       # … and is at most 30 days long (one range; more ranges are fine)
 PAUSE_SPONTANEOUS_MAX = 3       # pausing today (sick in the morning): at most 3 days …
 PAUSE_SPONTANEOUS_WINDOW = 30   # … in any 30 days. Unused days lapse, nothing can be saved up
+LATE_CHECK_MAX_DAYS = 3         # a check-off the Android app queued offline counts for its own day up to 3 days back
 CHECKLIST_MAX_ITEMS = 30        # a quest's checklist: at most 30 items …
 CHECKLIST_TEXT_MAX = 80         # … of at most 80 characters
 TITLE_MAX = 100                 # longest quest title (the form stops typing there too)
