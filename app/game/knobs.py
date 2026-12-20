@@ -33,6 +33,7 @@ PET_BITES_PER_BATTLE = 3        # the pet's budget: 3 full bites per battle, spr
 XP_PER_WEIGHT = 10
 XP_LEVEL_STEP = 40              # each level needs 40 XP more than the one before (100, 140, 180 …);
                                 # was 50 before v0.10: level-ups heal fully, so they must not get too rare
+XP_LEVEL_STEP_UNTIL = 100       # … up to level 100; from there every level needs the same 4,060 XP (≈ 6 weeks at 80 %)
 GOLD_PER_WEIGHT = 4
 BOSS_WIN_XP = 60
 BOSS_WIN_GOLD = 40

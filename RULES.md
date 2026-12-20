@@ -220,7 +220,7 @@ With the **x-ray glasses** on your pet, it predicts before **every** boss attack
 - **Joker:** equip it. After a battle below 35 % that you survive, it is used up automatically and the streak holds. If you die, the streak is gone anyway and the joker stays. With a streak of 0 it is never used. Only one joker is at the ready.
 - **Quest streak (per daily):** +1 for every scheduled day it was done, 0 when missed. Days it is not scheduled don't count. Dying does not touch it. It is decided at the day change, so it stays fixed during the day.
 - **Streak bonus:** every day of a quest streak gives +5 % XP and gold for that quest, at most +50 % (10 days). It is shown as its own message. Unchecking takes back exactly what you got.
-- **Levels:** level 1 → 2 needs 100 XP, every further level 40 XP more (140, 180, …).
+- **Levels:** level 1 → 2 needs 100 XP, every further level 40 XP more (140, 180, …), up to level 100. From there every level needs 4,060 XP.
 - **Level up:** full HP. Only a **new highest level** gives a find, so dying and re-leveling does not pay off.
 - **Finds** at streaks of 3, 7, 14, 21, 30, 50, 75, 100, 150, 200 and 365 days.
 - A day without a missed quest heals 10 HP.

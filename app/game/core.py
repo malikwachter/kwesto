@@ -8,7 +8,7 @@ from datetime import date, timedelta
 
 from items import DROP_TABLES, ITEMS, START_ITEMS
 
-from .knobs import (XP_LEVEL_STEP, BATTLE_DEADLINE_HOUR, BATTLE_DEADLINE_HOURS, DAY_CHANGE_HOUR, DIFFICULTIES,
+from .knobs import (XP_LEVEL_STEP, XP_LEVEL_STEP_UNTIL, BATTLE_DEADLINE_HOUR, BATTLE_DEADLINE_HOURS, DAY_CHANGE_HOUR, DIFFICULTIES,
                     DIFFICULTY_DEFAULT, GOLD_PER_WEIGHT, HP_MAX, ID_MAX, WEEK_STARTS, XP_PER_WEIGHT)
 
 
@@ -179,7 +179,7 @@ def week_start_view(db, uid, today):
 
 def xp_needed(level):
     """How much XP you need to get from this level to the next."""
-    return 100 + XP_LEVEL_STEP * (level - 1)
+    return 100 + XP_LEVEL_STEP * (min(level, XP_LEVEL_STEP_UNTIL) - 1)
 
 
 def base_damage(level):
