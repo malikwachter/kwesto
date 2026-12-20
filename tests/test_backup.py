@@ -242,6 +242,25 @@ class TestBackup(unittest.TestCase):
             self.import_(json.dumps(content))
         self.assertEqual(e.exception.key, "error.import_bad_file")
 
+    def test_planned_changes_in_a_file_cannot_name_columns(self):
+        """`pending` holds planned edits (see game.edit_quest). Its keys once became column names in
+        apply_pending, so a crafted file could run its own SQL at the next day change: here it would
+        copy the password hash into a quest title. Only the known keys with their usual checks come in."""
+        content = json.loads(self.export())
+        walk = next(q for q in content["tables"]["quests"] if q["title"] == "Walk")
+        walk["pending"] = json.dumps({"from": "2026-12-08", "weight": 3,
+                                     "title = (SELECT password FROM accounts WHERE id = 1), note": "x"})
+        self.import_(json.dumps(content))
+        self.now += timedelta(days=1)
+        game.settle(self.db, self.anna, self.now)
+        titles = {q["title"] for q in self.quests(self.anna).values()}
+        self.assertNotIn(accounts.get(self.db, self.anna)["password"], titles)
+        self.assertEqual(self.quests(self.anna)["daily", "Walk"]["weight"], 3)   # the honest part still counts
+        for bad in ({"from": "2026-12-08", "weight": 9}, {"from": "soon", "weight": 2}, {"weight": 2},
+                    {"week_goal": 3}, ["weight"], "no json"):
+            walk["pending"] = bad if isinstance(bad, str) else json.dumps(bad)
+            self.refused(content)
+
     def test_huge_time_travel_in_a_test_file_is_refused(self):
         content = json.loads(self.export())
         content["account"] = {"test_account": 1, "time_offset": 10**12}   # minutes: far beyond year 9999

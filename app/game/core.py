@@ -475,12 +475,24 @@ def read_plan(battle):
 def info(key, **params):
     """A message in the battle that is not a hit (found item, streak, …)."""
     return {"who": "info", "damage": 0, **msg(key, **params)}
+# What a quest's `pending` may hold (see edit_quest): the planned columns and the two dates they count from.
+# apply_pending writes these keys as column names, so nothing else may ever pass (a crafted backup file did).
+PENDING_COLUMNS = ("weight", "rhythm", "due", "week_goal")
+PENDING_DATES = ("from", "week_from")
+
+
+def pending_changes(text):
+    """The planned changes stored in a quest's `pending`, only the known keys."""
+    changes = json.loads(text) if text else {}
+    return {k: v for k, v in changes.items() if k in PENDING_COLUMNS + PENDING_DATES}
+
+
 def planned(q, day):
     """The quest as it will be on `day`: changes waiting in `pending` (see edit_quest) count from their date on.
     Without this a rhythm changed today would show the old days in the week preview."""
     d = dict(q)
     if q["pending"]:
-        changes = json.loads(q["pending"])
+        changes = pending_changes(q["pending"])
         starts = {"week_goal": changes.pop("week_from", None)}
         general = changes.pop("from", None)
         d.update({k: v for k, v in changes.items() if (starts.get(k, general) or day) <= day})

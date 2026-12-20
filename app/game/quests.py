@@ -12,7 +12,7 @@ from .knobs import (CHECKLIST_MAX_ITEMS, CHECKLIST_TEXT_MAX, ENC_BOUNTY, HABIT_B
                     QUEST_STREAK_BONUS_MAX, QUICK_ADD_MAX, REMIND_BEFORE_HOURS, REMIND_TIME_STEP, RHYTHM_MAX,
                     TITLE_MAX, WEEK_GOAL_BONUS, WEEK_GOAL_MAX, WEEK_LIMIT_MAX)
 from .core import (add_gold, clean_int, clean_text, day_change_hour, GameError, give_xp, msg,
-                   next_week_start, own_quest, pay, player, refuse_if_paused_today, running_encounter, today_of,
+                   next_week_start, own_quest, pay, pending_changes, player, refuse_if_paused_today, running_encounter, today_of,
                    visible_only, week_of, week_start)
 from .projects import clean_milestones, milestones_max, open_project, set_deadline, update_project
 from .badges import note_uncheck
@@ -663,7 +663,7 @@ def apply_pending(db, uid, day):
     """Takes over planned changes (see edit_quest) that count from `day` on."""
     for q in db.execute("SELECT id, pending, week_goal FROM quests WHERE user_id = ? AND pending IS NOT NULL",
                         (uid,)).fetchall():
-        changes = json.loads(q["pending"])
+        changes = pending_changes(q["pending"])
         # Two dates: "from" for weight, rhythm and due date, "week_from" (a week start) for the weekly goal.
         start = {"week_goal": changes.pop("week_from", None)}
         general = changes.pop("from", None)
@@ -673,7 +673,7 @@ def apply_pending(db, uid, day):
         if "week_goal" in ready and (ready["week_goal"] is None) != (q["week_goal"] is None):
             # Days in a row and weeks in a row are different things: switching between them starts at 0.
             db.execute("UPDATE quests SET streak = 0 WHERE id = ?", (q["id"],))
-        for column, value in ready.items():   # the column names come from edit_quest, never from outside
+        for column, value in ready.items():   # only PENDING_COLUMNS (pending_changes), never a name from outside
             db.execute(f"UPDATE quests SET {column} = ? WHERE id = ?", (value, q["id"]))
         rest = {k: v for k, v in changes.items() if k not in ready}
         if rest:   # what still waits keeps its own date

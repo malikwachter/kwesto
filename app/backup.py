@@ -336,6 +336,7 @@ def write_tables(db, uid, tables):
                 check_reminders(values)
                 values["habit_id"] = values["project_id"] = None   # set below, when all quests have their new ids
                 check_rhythms(values)
+                values["pending"] = clean_pending(values.get("pending"), values.get("bad"))
             if table in QUEST_TABLES:
                 values["quest_id"] = quest_ids[values["quest_id"]]   # KeyError: points at no quest
             else:
@@ -438,11 +439,39 @@ def check_levels(table, values):
 
 def check_rhythms(quest):
     """A rhythm this version cannot read would break every day's settlement later, so the file is
-    refused now (RhythmError is a ValueError). The planned rhythm in `pending` counts too."""
+    refused now (RhythmError is a ValueError). The planned rhythm in `pending`: see clean_pending."""
     rhythm.check(quest.get("rhythm") or "* * *")
-    pending = json.loads(quest.get("pending") or "{}")
-    if isinstance(pending, dict) and "rhythm" in pending:
-        rhythm.check(pending["rhythm"])
+
+
+def clean_pending(text, bad):
+    """A quest's planned changes (see game.edit_quest), rebuilt from the known keys with the checks the
+    app uses. The keys become column names at the day change (game.apply_pending), so a file must never
+    bring its own. Unknown keys are dropped; a known one with a value the app would refuse, or without
+    its date, refuses the file (ValueError)."""
+    if text is None:
+        return None
+    changes = json.loads(text)   # not a text: TypeError, refused like the rest
+    if not isinstance(changes, dict):
+        raise ValueError("pending is no object")
+    clean = {k: date.fromisoformat(changes[k]).isoformat() for k in game.PENDING_DATES if k in changes}
+    try:
+        if "weight" in changes:
+            clean["weight"] = game.clean_weight(changes["weight"])
+        if "week_goal" in changes:
+            clean["week_goal"] = game.clean_week_goal(changes["week_goal"], bad)
+    except game.GameError:
+        raise ValueError("planned value out of range") from None
+    if "rhythm" in changes:
+        if not isinstance(changes["rhythm"], str):
+            raise ValueError("rhythm is no text")
+        rhythm.check(changes["rhythm"])
+        clean["rhythm"] = changes["rhythm"]
+    if "due" in changes:
+        clean["due"] = changes["due"] and date.fromisoformat(changes["due"]).isoformat()
+    if (clean.keys() & {"weight", "rhythm", "due"} and "from" not in clean) \
+            or ("week_goal" in clean and "week_from" not in clean):
+        raise ValueError("planned change without its date")
+    return json.dumps(clean) if clean.keys() & set(game.PENDING_COLUMNS) else None
 
 
 def check_reminders(quest):
