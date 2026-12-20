@@ -192,6 +192,8 @@ STRINGS.en = {
   "pet.say_sad_2": "“I'm not feeling great. I'll be back soon.”",
   "pet.say_cheered_1": "“Playing did me good! A few more quests and I'll bite hard again.”",
   "pet.say_cheered_2": "“My new friend cheered me up. With your quests I'll get strong again too.”",
+  "pet.say_cheered_good_1": "“Playing did me good! Now I'm ready for the boss.”",
+  "pet.say_cheered_good_2": "“My new friend cheered me up. Tonight I'll bite hard!”",
   "pet.say_care_1": "“Finish your quests and I'll grow stronger again.”",
   "pet.say_care_2": "“A few quests done and I'll bite hard again.”",
   "pet.say_good_1": "“Something done already, keep going!”",
