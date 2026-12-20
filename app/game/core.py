@@ -8,7 +8,7 @@ from datetime import date, timedelta
 
 from items import DROP_TABLES, ITEMS, START_ITEMS
 
-from .knobs import (BATTLE_DEADLINE_HOUR, BATTLE_DEADLINE_HOURS, DAY_CHANGE_HOUR, DIFFICULTIES,
+from .knobs import (XP_LEVEL_STEP, BATTLE_DEADLINE_HOUR, BATTLE_DEADLINE_HOURS, DAY_CHANGE_HOUR, DIFFICULTIES,
                     DIFFICULTY_DEFAULT, GOLD_PER_WEIGHT, HP_MAX, ID_MAX, WEEK_STARTS, XP_PER_WEIGHT)
 
 
@@ -179,7 +179,7 @@ def week_start_view(db, uid, today):
 
 def xp_needed(level):
     """How much XP you need to get from this level to the next."""
-    return 100 + 50 * (level - 1)
+    return 100 + XP_LEVEL_STEP * (level - 1)
 
 
 def base_damage(level):
@@ -252,8 +252,15 @@ def equipped(db, uid, item_type):
     return [r for r in rows if ITEMS[r["item"]]["type"] == item_type]
 
 
-def weapon_bonus(db, uid):
-    return sum(ITEMS[r["item"]].get("attack", 0) for r in equipped(db, uid, "weapon"))
+def weapon_percent(db, uid):
+    """The equipped weapon's bonus in percent of the base damage. In percent, not a fixed number,
+    so a weapon still matters at a high level, where the base damage has grown a lot."""
+    return sum(ITEMS[r["item"]].get("attack_percent", 0) for r in equipped(db, uid, "weapon"))
+
+
+def attack_value(db, uid, level):
+    """Base damage of this level with the weapon's bonus: the hero's attack."""
+    return base_damage(level) * (1 + weapon_percent(db, uid) / 100)
 
 
 def protection_percent(db, uid):

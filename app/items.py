@@ -12,7 +12,7 @@ Fields:
   value       strength of the effect (HP when healing, durability when repairing)
   price       if set, the shop sells the item for this much gold
   slot        weapons/armor/pet gear only: weapon, head, body, feet, pet
-  attack      bonus damage (weapon)
+  attack_percent  bonus damage in percent of the base damage (weapon)
   protection  percent less boss damage (armor, as long as it is not broken)
   image       name of the pixel image in static/sprites.js
 """
@@ -35,9 +35,9 @@ ITEMS = {
     "xray_glasses": dict(type="pet_gear", slot="pet", rarity="epic", image="glasses"),
 
     # --- Weapons ---
-    "wooden_sword": dict(type="weapon", slot="weapon", attack=2, rarity="common", image="sword"),
-    "iron_sword": dict(type="weapon", slot="weapon", attack=5, rarity="rare", image="sword"),
-    "crystal_blade": dict(type="weapon", slot="weapon", attack=9, rarity="epic", image="sword"),
+    "wooden_sword": dict(type="weapon", slot="weapon", attack_percent=5, rarity="common", image="sword"),
+    "iron_sword": dict(type="weapon", slot="weapon", attack_percent=12, rarity="rare", image="sword"),
+    "crystal_blade": dict(type="weapon", slot="weapon", attack_percent=20, rarity="epic", image="sword"),
 
     # --- Armor (wears down when you get hit) ---
     "leather_cap": dict(type="armor", slot="head", protection=3, rarity="common", image="helmet"),

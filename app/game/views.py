@@ -7,8 +7,8 @@ import rhythm
 from items import ACHIEVEMENTS, ITEMS, achievement_step_ok
 
 from .knobs import HINT_FIRST_QUALITY, HP_MAX, PREVIEW_DAYS
-from .core import (base_damage, day_change_hour, day_plus, difficulty_on, equipped_joker, GameError,
-                   is_pause, pet, planned, player, protection_percent, read_plan, today_of, weapon_bonus,
+from .core import (day_change_hour, day_plus, difficulty_on, equipped_joker, GameError,
+                   is_pause, pet, planned, player, protection_percent, read_plan, today_of, attack_value,
                    week_start_view, xp_needed)
 from .projects import (check_days, crit_factor, days_until, deadline_day, deadline_factor,
                        milestone_goal, milestones_of, next_check, overdue, project_tasks, raid_hp,
@@ -132,7 +132,7 @@ def state(db, uid, now):
     today = today_of(db, uid, now).isoformat()
     p = dict(player(db, uid))
     p.update(hp_max=HP_MAX, xp_needed=xp_needed(p["level"]),
-             attack=base_damage(p["level"]) + weapon_bonus(db, uid), protection=protection_percent(db, uid))
+             attack=round(attack_value(db, uid, p["level"])), protection=protection_percent(db, uid))
     pt = pet(db, uid)
     if pt:
         pt = dict(pt)

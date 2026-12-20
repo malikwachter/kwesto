@@ -31,6 +31,8 @@ PET_BITE_BASE = 5               # one full pet bite = (5 + 2.5 × pet level) × 
 PET_BITE_PER_LEVEL = 2.5
 PET_BITES_PER_BATTLE = 3        # the pet's budget: 3 full bites per battle, spread over the turns
 XP_PER_WEIGHT = 10
+XP_LEVEL_STEP = 40              # each level needs 40 XP more than the one before (100, 140, 180 …);
+                                # was 50 before v0.10: level-ups heal fully, so they must not get too rare
 GOLD_PER_WEIGHT = 4
 BOSS_WIN_XP = 60
 BOSS_WIN_GOLD = 40

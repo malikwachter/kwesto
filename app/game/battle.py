@@ -14,7 +14,7 @@ from .knobs import (AUTO_BATTLE_HIT, BOSS_WIN_GOLD, BOSS_WIN_XP, CLOSE_CALL_HP,
                     PET_BITES_PER_BATTLE, SAD_FACTOR, WEAR_SHARE)
 from .core import (base_damage, day_plus, discover, drop, equipped, equipped_joker, event,
                    GameError, give_xp, info, msg, pet, pet_params, player, protection_percent,
-                   read_plan, rng, set_player, today_of, weapon_bonus)
+                   read_plan, rng, set_player, today_of, attack_value)
 from .badges import badge_news, badges_seen, check_achievements, count_events, give_badge
 from .quests import with_parent
 from .shop import use_item
@@ -125,7 +125,7 @@ def max_damage(db, uid, level, plan):
     """Highest damage of one turn (slider exactly in the middle, full HP)."""
     if not plan["turns"]:
         return 0
-    return (base_damage(level) + weapon_bonus(db, uid)) * plan["budget"] / plan["turns"]
+    return attack_value(db, uid, level) * plan["budget"] / plan["turns"]
 
 
 def open_battle(db, uid):
