@@ -16,6 +16,7 @@ Settings via environment variables: see config.py.
 Errors are sent as {"error": key, "params": {...}}. The app translates the key
 (see static/i18n.js and i18n-<language>.js), so the server itself stays free of any language.
 """
+import gzip
 import hashlib
 import hmac
 import ipaddress
@@ -40,6 +41,7 @@ import db as database
 import game
 import legal
 import sessions
+import snapshots
 
 from api import ROUTES, name_of, this_request
 from config import COOKIE_SECURE, DATA, HA_TOKEN, HA_TOKEN_MIN, HA_USER, KEY, PASSWORD, PORT, SOURCE_URL, TRUST_PROXY
@@ -66,7 +68,10 @@ SIGNUP_WINDOW_SECONDS = 3600      # ... within an hour (a bot can't fill the ser
 # address (or "*" for all) -> times of its recent sign-up tries. Only in memory, like FAILED_LOGINS.
 SIGNUPS = {}
 
-DB = database.connect(DATA / "kwesto.db")
+DB_FILE = DATA / "kwesto.db"
+snapshots.before_upgrade(DB_FILE)   # a new version may change the tables at once: copy them first
+DB = database.connect(DB_FILE)
+snapshots.remember_version(DB)
 LOCK = threading.Lock()            # only one request at a time touches the database
 
 
@@ -163,6 +168,20 @@ def client_group(ip):
     return str(address)
 
 
+def log_ip(ip):
+    """An address as the log shows it: IPv4 without its last part (203.0.113.0/24), IPv6 as its /64.
+    Enough to see that many failed logins come from one place, not enough to name one device
+    (privacy: what is not stored cannot leak). The limits themselves count the full address,
+    and only in memory (FAILED_LOGINS, SIGNUPS)."""
+    try:
+        address = ipaddress.ip_address(ip)
+    except ValueError:
+        return "?"
+    if address.version == 6 and address.ipv4_mapped:
+        address = address.ipv4_mapped
+    return str(ipaddress.ip_network(f"{address}/{24 if address.version == 4 else 64}", strict=False))
+
+
 def signup_wait(client, now):
     """Seconds this client (client_group) has to wait before its next sign-up try, 0 = it may.
     Counts the try, for the client and for all together (SIGNUP_MAX_ALL: many addresses at once).
@@ -213,11 +232,11 @@ class Handler(BaseHTTPRequestHandler):
         status = int(code) if str(code).isdigit() or isinstance(code, int) else 0
         if status < 400 and (not path.startswith("/api/") or path == "/api/rhythm"):
             return   # (/api/rhythm: the form preview asks on every click)
-        log.info("%s %r -> %s ip=%s", self.command, path[:200], status or code, self.client_ip())
+        log.info("%s %r -> %s ip=%s", self.command, path[:200], status or code, self.log_ip())
 
     def log_error(self, format, *args):
         """Broken requests that http.server answers itself (bad request line, timeout)."""
-        log.warning("bad request from %s: %r", self.client_ip(), (format % args)[:200])
+        log.warning("bad request from %s: %r", self.log_ip(), (format % args)[:200])
 
     def client_ip(self):
         """Who sent the request. Behind a reverse proxy every request seems to come from the proxy;
@@ -232,6 +251,10 @@ class Handler(BaseHTTPRequestHandler):
         except ValueError:
             return self.client_address[0]
 
+    def log_ip(self):
+        """The sender's address shortened for a log line (see log_ip above)."""
+        return log_ip(self.client_ip())
+
     def foreign_origin(self):
         """Browsers send "Origin" with every POST: the page the request comes from. If that is not
         this server, a foreign page tries to act in the user's name with their cookie (CSRF).
@@ -240,11 +263,21 @@ class Handler(BaseHTTPRequestHandler):
         return origin is not None and urlsplit(origin).netloc != self.headers.get("Host")
 
     # --- Responses ---
-    def respond(self, status, body, content_type="application/json; charset=utf-8", headers=None):
+    def respond(self, status, body, content_type="application/json; charset=utf-8", headers=None, packed=None):
+        """packed: the body already gzipped (static files keep theirs, see file()), else packed here if needed."""
         if isinstance(body, (dict, list)):
             body = json.dumps(body, ensure_ascii=False).encode()
         if content_type.startswith("application/json"):   # game data: never keep a copy in a cache
             headers = {"Cache-Control": "no-store"} | (headers or {})
+        if is_text(content_type):
+            # The same address answers packed or not, depending on what the browser accepts: "Vary" tells
+            # caches so, on every such answer (also an unpacked one), or a cache could hand the wrong one on.
+            headers = (headers or {}) | {"Vary": "Accept-Encoding"}
+        if self.packable(body, content_type):
+            # Text shrinks to about a tenth (the quest page's data: 60 KB -> 5 KB after two years of
+            # play), which a phone on a weak signal feels.
+            body = packed if packed is not None else gzip.compress(body, compresslevel=6)
+            headers = headers | {"Content-Encoding": "gzip"}
         self.send_response(status)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(body)))
@@ -252,6 +285,12 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header(k, v)
         self.end_headers()
         self.wfile.write(body)
+
+    def packable(self, body, content_type):
+        """Pack with gzip? Only text (images are packed already), only from 1 KB on (below that the
+        packing costs more than it saves) and only if the browser says it can unpack it."""
+        accepted = "gzip" in (self.headers.get("Accept-Encoding") or "").lower()
+        return is_text(content_type) and accepted and len(body) >= 1024
 
     def error(self, status, key, **params):
         self.respond(status, {"error": key, "params": params})
@@ -318,7 +357,7 @@ class Handler(BaseHTTPRequestHandler):
             self.error(400, e.key, **e.params)
         except (ValueError, KeyError, TypeError, json.JSONDecodeError) as e:
             # Details into the log, not to the outside (they could show how the server is built).
-            log.warning("invalid input on %s %r: %r ip=%s", method, path[:200], str(e)[:200], self.client_ip())
+            log.warning("invalid input on %s %r: %r ip=%s", method, path[:200], str(e)[:200], self.log_ip())
             self.error(400, "error.invalid_input")
         except Exception:   # unexpected error = a bug: the whole traceback into the log, nothing to the outside
             log.exception("internal error on %s %r", method, path[:200])
@@ -331,7 +370,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.error(415, "error.json_only")   # also protects against foreign forms
         if method == "POST" and self.foreign_origin():
             log.warning("foreign page refused: origin=%r path=%r ip=%s",
-                        self.headers.get("Origin")[:100], path[:200], self.client_ip())
+                        self.headers.get("Origin")[:100], path[:200], self.log_ip())
             return self.error(403, "error.foreign_origin")
         if path == "/api/login" and method == "POST":
             return self.login()
@@ -342,7 +381,7 @@ class Handler(BaseHTTPRequestHandler):
                 session = self.session()
                 if session:   # gone on the server too: a copy of the cookie is worthless now
                     sessions.end(DB, session["user_id"], session["id"])
-                    log.info("logout: %r ip=%s", name_of(DB, session["user_id"]), self.client_ip())
+                    log.info("logout: %r ip=%s", name_of(DB, session["user_id"]), self.log_ip())
             return self.respond(200, {}, headers={"Set-Cookie": self.cookie("", 0)})
         if path == "/api/logged-in":
             # The version goes along for the login page. Anybody may see it: the code is public anyway.
@@ -380,7 +419,7 @@ class Handler(BaseHTTPRequestHandler):
                 if who == "ha":
                     account, problem = self.ha_account()
                     if problem == "error.bad_token":
-                        log.warning("home assistant: wrong or missing token, path=%r ip=%s", path[:200], self.client_ip())
+                        log.warning("home assistant: wrong or missing token, path=%r ip=%s", path[:200], self.log_ip())
                         return self.error(401, problem)
                     if problem:
                         return self.error(400, problem, name=HA_USER)
@@ -392,7 +431,7 @@ class Handler(BaseHTTPRequestHandler):
                     this_request.session = session["id"]
                     if who in ("admin", "tester") and not accounts.may(account, who):
                         log.warning("forbidden: %r (%s) tried %r ip=%s", account["name"], account["role"],
-                                    path[:200], self.client_ip())
+                                    path[:200], self.log_ip())
                         return self.error(403, f"error.{who}_only")
                 account = accounts.apply_clock(DB, account)  # a waiting day change or time zone, once its day has come
                 now = accounts.now(account)                  # with the dev mode's time travel
@@ -426,8 +465,9 @@ class Handler(BaseHTTPRequestHandler):
         guesses sent at once could all slip through before the first one is counted."""
         data = self.read_json()
         name = str(data.get("name") or "").strip().lower()   # "Admin" and "admin" count together
-        ip, shown = self.client_ip(), name[:60]
-        who, now = (name, client_group(ip)), time.time()
+        full_ip, shown = self.client_ip(), name[:60]
+        who, now = (name, client_group(full_ip)), time.time()   # the lock counts the full address (memory only)
+        ip = log_ip(full_ip)   # the log only the shortened one
         with database_turn():   # quick: memory and one read, no scrypt
             fails, locked_until, _ = FAILED_LOGINS.get(who, (0, 0, 0))
             locked = locked_until > now
@@ -479,10 +519,11 @@ class Handler(BaseHTTPRequestHandler):
         right away like after a login. Every try counts against the address (SIGNUP_MAX an hour),
         so nobody can fill the server with accounts or find out many taken names."""
         data = self.read_json()
-        ip = self.client_ip()
+        full_ip = self.client_ip()
+        ip = log_ip(full_ip)   # for the log; the limit counts the full address (memory only)
         with database_turn():   # the answer goes out after the lock: a slow client holds up nobody
             closed = not accounts.signup_open(DB)
-            wait = 0 if closed else signup_wait(client_group(ip), time.time())
+            wait = 0 if closed else signup_wait(client_group(full_ip), time.time())
             if not closed and not wait:
                 uid = accounts.create(DB, data.get("name"), data.get("password"))   # checks name and password
                 account = accounts.get(DB, uid)
@@ -508,7 +549,34 @@ class Handler(BaseHTTPRequestHandler):
         headers = {"Cache-Control": "no-cache"}
         if target.name == "sw.js":
             headers["Service-Worker-Allowed"] = "/"
-        self.respond(200, target.read_bytes(), content_type, headers)
+        body, packed = static_bytes(target)
+        self.respond(200, body, content_type, headers, packed=packed)
+
+
+def is_text(content_type):
+    """Text answers can be packed with gzip; images are packed already."""
+    return content_type.startswith(("text/", "application/json", "application/javascript",
+                                    "application/manifest+json", "image/svg+xml"))
+
+
+# Static files as bytes and gzipped, by path: read and packed once, not at every request. The key holds
+# the file's change time and size, so an edited file (a new version) is read again; old entries are
+# dropped then. Only the few files in static/, so the memory stays small.
+STATIC_CACHE = {}
+
+
+def static_bytes(target):
+    """(body, packed) of a static file; packed is None when packing makes no sense (see packable)."""
+    stat = target.stat()
+    stamp = (stat.st_mtime_ns, stat.st_size)
+    cached = STATIC_CACHE.get(target)
+    if cached and cached[0] == stamp:
+        return cached[1:]
+    body = target.read_bytes()
+    text = is_text(mimetypes.guess_type(target.name)[0] or "")
+    packed = gzip.compress(body, compresslevel=6) if text and len(body) >= 1024 else None
+    STATIC_CACHE[target] = (stamp, body, packed)   # replaces the old entry of an edited file
+    return body, packed
 
 
 def main():
@@ -535,6 +603,7 @@ def main():
         log.warning("KW_COOKIE_SECURE=0: the login cookie also travels over plain HTTP. Only for local tests!")
     if TRUST_PROXY:
         log.info("KW_TRUST_PROXY=1: client addresses are taken from X-Forwarded-For")
+    snapshots.start_nightly(DB_FILE)
     try:
         # Creating the server takes the port; only then is it really running.
         server = ThreadingHTTPServer(("0.0.0.0", PORT), Handler)

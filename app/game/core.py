@@ -3,6 +3,7 @@ the player row, equipment, XP, gold and drops, and checking plain text and numbe
 """
 import json
 import random
+import secrets
 import unicodedata
 from datetime import date, timedelta
 
@@ -10,7 +11,7 @@ from items import DROP_TABLES, ITEMS, START_ITEMS
 
 from .knobs import (XP_LEVEL_STEP, XP_LEVEL_STEP_UNTIL, BATTLE_DEADLINE_HOUR, BATTLE_DEADLINE_HOURS, DAY_CHANGE_HOUR, DIFFICULTIES,
                     CAL_HARVEST, DIFFICULTY_DEFAULT, ENC_BARD, ENC_LIBRARIAN, GOLD_PER_WEIGHT, HP_MAX, ID_MAX, WEEK_STARTS,
-                    XP_PER_WEIGHT)
+                    PHASE_DAYS, PHASES, XP_PER_WEIGHT)
 
 
 rng = random.Random()           # seeded in the tests so everything is repeatable
@@ -94,7 +95,7 @@ def pay(db, uid, day, weight, share=1.0):
     (A pause for today closes the day, see pause_today, so no tick from before it is taken back.)"""
     if is_pause(db, uid, day):
         return 0, 0
-    factor = share * DIFFICULTIES[difficulty_on(db, uid, day)]["pay"]
+    factor = share * DIFFICULTIES[difficulty_on(db, uid, day)]["pay"] * phase_factor(phase_on(db, uid, day), "pay")
     xp_factor, gold_factor = encounter_pay(db, uid, day, weight)
     return round(XP_PER_WEIGHT * weight * factor * xp_factor), round(GOLD_PER_WEIGHT * weight * factor * gold_factor)
 
@@ -126,6 +127,19 @@ def running_boost(db, uid, item, day):
     Stored in the calendar table: from the day it was used (`day`) to `until`, both included."""
     return db.execute("SELECT * FROM calendar WHERE user_id = ? AND key = ? AND day <= ? AND until >= ?"
                       " ORDER BY id DESC LIMIT 1", (uid, item, day, day)).fetchone()
+
+
+def phase_on(db, uid, day):
+    """The kind of Schonzeit/Schwungzeit ("rest", "boost") running on game day `day`, or None (game/phases.py).
+    By day like the difficulty: taking a tick back on the same day takes back what it paid."""
+    row = db.execute("SELECT kind FROM phases WHERE user_id = ? AND start <= ? AND start > ? ORDER BY start DESC LIMIT 1",
+                     (uid, day, day_plus(day, -PHASE_DAYS))).fetchone()
+    return row["kind"] if row else None
+
+
+def phase_factor(kind, what):
+    """What a phase does to "damage" or "pay": 1.0 without one (also for an unknown kind)."""
+    return PHASES[kind][what] if kind in PHASES else 1.0
 
 
 def is_pause(db, uid, day):
@@ -263,12 +277,28 @@ def pet_params(p):
     return {"pet_name": p["name"], "species": p["species"]}
 
 
+def game_id(db, uid):
+    """A random id that stays the same for one game and is new after delete_game replaced it (test mode
+    reset, import, deleting the account). The Android app keeps its folder backups of an earlier game
+    apart with it. Games from before v0.11 and imported ones get theirs on first use."""
+    row = db.execute("SELECT game_id FROM player WHERE user_id = ?", (uid,)).fetchone()
+    if not row:
+        return None
+    if not row["game_id"]:
+        db.execute("UPDATE player SET game_id = ? WHERE user_id = ?", (secrets.token_hex(8), uid))
+        db.commit()
+        return game_id(db, uid)
+    return row["game_id"]
+
+
 def create_if_new(db, uid, now):
-    """On the very first start: create the player and the starting equipment."""
+    """On the very first start: create the player and the starting equipment. A new game also gets a
+    new game_id (see game_id)."""
     if player(db, uid):
         return
     yesterday = (today_of(db, uid, now) - timedelta(days=1)).isoformat()
-    db.execute("INSERT INTO player (user_id, settled_until) VALUES (?, ?)", (uid, yesterday))
+    db.execute("INSERT INTO player (user_id, settled_until, game_id) VALUES (?, ?, ?)",
+               (uid, yesterday, secrets.token_hex(8)))
     for item, equipped in START_ITEMS:
         add_item(db, uid, now, item, equipped)
     event(db, uid, now, "event.welcome")
@@ -337,6 +367,8 @@ def give_xp(db, uid, now, amount, messages):
     xp, level, hp, best = p["xp"] + amount, p["level"], p["hp"], p["best_level"]
     if amount < 0:
         set_player(db, uid, xp=max(0, xp))   # unchecking a quest: XP is gone, but you never lose a level
+        # The pet gives back the half it got for the tick, the same way (else tick and untick raised it)
+        db.execute("UPDATE pet SET xp = max(0, xp - ?) WHERE user_id = ?", ((-amount) // 2, uid))
         return
     while xp >= xp_needed(level):
         xp -= xp_needed(level)
@@ -445,12 +477,24 @@ def read_plan(battle):
 def info(key, **params):
     """A message in the battle that is not a hit (found item, streak, …)."""
     return {"who": "info", "damage": 0, **msg(key, **params)}
+# What a quest's `pending` may hold (see edit_quest): the planned columns and the two dates they count from.
+# apply_pending writes these keys as column names, so nothing else may ever pass (a crafted backup file did).
+PENDING_COLUMNS = ("weight", "rhythm", "due", "week_goal")
+PENDING_DATES = ("from", "week_from")
+
+
+def pending_changes(text):
+    """The planned changes stored in a quest's `pending`, only the known keys."""
+    changes = json.loads(text) if text else {}
+    return {k: v for k, v in changes.items() if k in PENDING_COLUMNS + PENDING_DATES}
+
+
 def planned(q, day):
     """The quest as it will be on `day`: changes waiting in `pending` (see edit_quest) count from their date on.
     Without this a rhythm changed today would show the old days in the week preview."""
     d = dict(q)
     if q["pending"]:
-        changes = json.loads(q["pending"])
+        changes = pending_changes(q["pending"])
         starts = {"week_goal": changes.pop("week_from", None)}
         general = changes.pop("from", None)
         d.update({k: v for k, v in changes.items() if (starts.get(k, general) or day) <= day})

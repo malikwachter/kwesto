@@ -64,13 +64,35 @@ class TestBackup(unittest.TestCase):
         for secret in (account["password"], account["ha_token"], "Anna"):
             self.assertNotIn(secret, text)
 
+    def test_game_id_stays_for_a_game_and_changes_with_a_new_one(self):
+        """The Android app keeps its folder backups of an earlier game apart by this id."""
+        first = game.game_id(self.db, self.anna)
+        self.assertRegex(first, r"^[0-9a-f]{16}$")
+        self.assertEqual(game.game_id(self.db, self.anna), first)
+        self.assertNotEqual(game.game_id(self.db, self.ben), first)
+        text = self.export(settings=True)
+        self.assertNotIn(first, text)   # never in the file: it names the game on this server
+        self.import_(text)
+        after_import = game.game_id(self.db, self.anna)
+        self.assertNotIn(after_import, (None, first))
+        self.db.execute("UPDATE accounts SET test_account = 1 WHERE id = ?", (self.anna,))
+        game.dev_tool(self.db, self.anna, self.now, "reset")
+        self.assertNotIn(game.game_id(self.db, self.anna), (None, first, after_import))
+
+    def test_a_game_from_before_gets_its_id_on_first_use(self):
+        self.db.execute("UPDATE player SET game_id = NULL WHERE user_id = ?", (self.anna,))
+        made = game.game_id(self.db, self.anna)
+        self.assertTrue(made)
+        self.assertEqual(game.game_id(self.db, self.anna), made)
+
     def test_round_trip_keeps_the_game(self):
         text = self.export()
         before = game.player(self.db, self.anna)
         game.add_quest(self.db, self.anna, self.now, "Added after the backup", "todo")
         messages = self.import_(text)
         self.assertEqual(messages, [game.msg("msg.imported")])
-        self.assertEqual(dict(game.player(self.db, self.anna)), dict(before))
+        same = lambda row: {k: v for k, v in dict(row).items() if k != "game_id"}   # an import is a new game: new id
+        self.assertEqual(same(game.player(self.db, self.anna)), same(before))
         quests = self.quests(self.anna)
         self.assertNotIn(("todo", "Added after the backup"), quests)
         self.assertEqual(quests["daily", "Read"]["habit_id"], quests["habit", "Read"]["id"])   # the plan still finds its habit
@@ -94,6 +116,23 @@ class TestBackup(unittest.TestCase):
         self.assertEqual(json.loads(rows[1]["data"])["quest_id"], boxes)
         self.assertEqual(json.loads(rows[2]["data"]), {})   # broken data emptied
         self.assertIn("skin", json.loads(rows[0]["data"]))
+
+    def test_moods_and_their_settings_move_along(self):
+        """moods has no id column: its rows go back as they are, broken ones are dropped."""
+        game.set_mood_log(self.db, self.anna, self.now, True)
+        game.set_suggest(self.db, self.anna, "boost", False)
+        game.set_mood(self.db, self.anna, self.now, "2026-12-07", 2)
+        self.db.commit()
+        content = json.loads(self.export(settings=True, key=b"other server"))   # edited: unsigned
+        content["tables"]["moods"].append({"day": "2026-12-01", "level": 9})   # a level that doesn't exist
+        text = json.dumps(content)
+        game.delete_moods(self.db, self.anna)
+        game.set_mood_log(self.db, self.anna, self.now, False)
+        self.import_(text)
+        rows = self.db.execute("SELECT day, level FROM moods WHERE user_id = ?", (self.anna,)).fetchall()
+        self.assertEqual([tuple(r) for r in rows], [("2026-12-07", 2)])
+        self.assertEqual(game.mood_settings(self.db, self.anna), {"on": True, "rest": True, "boost": False})
+
 
     def test_encounter_data_the_game_cant_use_is_let_go(self):
         content = json.loads(self.export(key=b"other server"))
@@ -203,6 +242,25 @@ class TestBackup(unittest.TestCase):
             self.import_(json.dumps(content))
         self.assertEqual(e.exception.key, "error.import_bad_file")
 
+    def test_planned_changes_in_a_file_cannot_name_columns(self):
+        """`pending` holds planned edits (see game.edit_quest). Its keys once became column names in
+        apply_pending, so a crafted file could run its own SQL at the next day change: here it would
+        copy the password hash into a quest title. Only the known keys with their usual checks come in."""
+        content = json.loads(self.export())
+        walk = next(q for q in content["tables"]["quests"] if q["title"] == "Walk")
+        walk["pending"] = json.dumps({"from": "2026-12-08", "weight": 3,
+                                     "title = (SELECT password FROM accounts WHERE id = 1), note": "x"})
+        self.import_(json.dumps(content))
+        self.now += timedelta(days=1)
+        game.settle(self.db, self.anna, self.now)
+        titles = {q["title"] for q in self.quests(self.anna).values()}
+        self.assertNotIn(accounts.get(self.db, self.anna)["password"], titles)
+        self.assertEqual(self.quests(self.anna)["daily", "Walk"]["weight"], 3)   # the honest part still counts
+        for bad in ({"from": "2026-12-08", "weight": 9}, {"from": "soon", "weight": 2}, {"weight": 2},
+                    {"week_goal": 3}, ["weight"], "no json"):
+            walk["pending"] = bad if isinstance(bad, str) else json.dumps(bad)
+            self.refused(content)
+
     def test_huge_time_travel_in_a_test_file_is_refused(self):
         content = json.loads(self.export())
         content["account"] = {"test_account": 1, "time_offset": 10**12}   # minutes: far beyond year 9999
@@ -210,6 +268,30 @@ class TestBackup(unittest.TestCase):
             self.import_(json.dumps(content))
         self.assertEqual(e.exception.key, "error.import_bad_file")
         self.assertFalse(accounts.get(self.db, self.anna)["test_account"])
+
+    def test_a_file_from_the_future_is_refused(self):
+        """A last settled day after today would mean no day change, no boss and no cost until then: a free
+        pause from an edited file, or a locked game from a server whose clock ran ahead."""
+        tomorrow = (game.today_of(self.db, self.anna, self.now) + timedelta(days=1)).isoformat()
+        content = json.loads(self.export())
+        for change in ({"settled_until": tomorrow}, {"died_on": tomorrow}):
+            edited = json.loads(json.dumps(content))
+            edited["tables"]["player"][0].update(change)
+            for check in (lambda t: backup.read(self.db, self.anna, self.now, KEY, t), self.import_):
+                with self.assertRaises(game.GameError) as e:
+                    check(json.dumps(edited))
+                self.assertEqual(e.exception.key, "error.import_future")
+        with self.assertRaises(game.GameError) as e:
+            self.import_(json.dumps(content | {"day": tomorrow}))
+        self.assertEqual(e.exception.key, "error.import_future")
+        # A test account's time travel comes along, and with it its later day.
+        travelled = self.now + timedelta(days=3)   # the server adds the offset to the clock (accounts.now)
+        game.settle(self.db, self.anna, travelled)
+        self.db.execute("UPDATE accounts SET test_account = 1, time_offset = ? WHERE id = ?", (3 * 24 * 60, self.anna))
+        ahead = backup.export(self.db, self.anna, travelled, KEY, False)
+        self.db.execute("UPDATE accounts SET time_offset = 0 WHERE id = ?", (self.anna,))
+        self.import_(ahead)
+        self.assertEqual(accounts.get(self.db, self.anna)["time_offset"], 3 * 24 * 60)
 
     def test_backup_older_than_the_limit_is_refused(self):
         text = self.export()
@@ -284,6 +366,29 @@ class TestBackup(unittest.TestCase):
         game.note_ranked_best(self.db, self.anna, 405, later)
         me = next(r for r in game.leaderboard(self.db, self.anna, later) if r["me"])
         self.assertEqual((me["level"], me["streak"], me["best_streak"]), (2, 5, 5))
+
+    def test_the_leaderboard_mark_cannot_be_washed_off(self):
+        """A made-up level-99 file marks the account as moved. Exporting it then gives a file this server
+        signed; a hand-edited level-1 file in between must not lower the level the leaderboard counts from,
+        or the signed file brings 98 levels "since the import"."""
+        made_up = json.loads(self.export())
+        made_up["tables"]["player"][0].update(level=99, xp=0)
+        self.import_(json.dumps(made_up))
+        signed = self.export()   # trusted from now on: own account, own server
+        low = json.loads(self.export())
+        low["tables"]["player"][0].update(level=1, xp=0)
+        self.import_(json.dumps(low))
+        self.import_(signed)
+        today = game.today_of(self.db, self.anna, self.now)
+        me = next(r for r in game.leaderboard(self.db, self.anna, today) if r["me"])
+        self.assertEqual((me["level"], me["since"]), (0, today.isoformat()))
+        # An own file from before the mark was written into files: a moved account starts over from today.
+        old = json.loads(signed)
+        del old["account"]["ranked"], old["signature"]
+        old["signature"] = backup.signature(KEY, self.anna, old)
+        self.import_(json.dumps(old))
+        me = next(r for r in game.leaderboard(self.db, self.anna, today) if r["me"])
+        self.assertEqual((me["level"], me["since"]), (0, today.isoformat()))
 
     def test_test_account_stays_test(self):
         self.db.execute("UPDATE accounts SET test_account = 1 WHERE id = ?", (self.anna,))

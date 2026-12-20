@@ -199,6 +199,15 @@ class TestAchievements(Basics):
         game.event(self.db, UID, self.now, "event.found", item="made_up")
         self.assertEqual(self.counts()["collector"], 3)
 
+    def test_the_last_collector_step_can_be_reached(self):
+        """Only drop() writes "found", and it never hands out seasonal goods: "all" of every item was 27
+        while 23 kinds can drop."""
+        loot = {k for k, v in items.ITEMS.items() if not v.get("season")}
+        self.assertEqual(items.ACHIEVEMENTS["collector"][-1], len(loot))
+        for key in loot:
+            game.event(self.db, UID, self.now, "event.found", item=key)
+        self.assertEqual(self.counts()["collector"], items.ACHIEVEMENTS["collector"][-1])
+
     def test_monsters_needs_every_kind_of_boss(self):
         def beaten(key, status="defeated"):
             self.db.execute("INSERT INTO bosses (user_id, key, strength, hp_max, hp, start_day, end_day, status)"
@@ -380,7 +389,7 @@ class TestAchievements(Basics):
         self.assertEqual((by_key["anniversary"]["tier"], by_key["anniversary"]["next"]), (5, 8))   # amethyst from year 6
 
     def test_badge_tier_of_an_older_collector_step(self):
-        self.assertEqual(game.achievement_tier("collector", len(items.ITEMS) - 1), 2)   # an old "all": above gold's 20
+        self.assertEqual(game.achievement_tier("collector", items.ACHIEVEMENTS["collector"][-1] - 1), 2)   # an old "all": above gold's 20
         self.assertEqual(game.achievement_tier("level", 100), 5)
 
     def test_chronicle_entry_of_a_badge_knows_its_color(self):
@@ -398,6 +407,7 @@ class TestAchievements(Basics):
         self.assertFalse(ok("anniversary", 0))
         self.assertFalse(ok("anniversary", True))
         self.assertFalse(ok("anniversary", "3"))
-        self.assertTrue(ok("collector", len(items.ITEMS) - 1))   # "all" of an older version with fewer items
+        self.assertTrue(ok("collector", items.ACHIEVEMENTS["collector"][-1] - 1))   # "all" of an older version with fewer items
+        self.assertTrue(ok("collector", len(items.ITEMS)))   # the old "all" that counted seasonal goods too
         self.assertFalse(ok("collector", len(items.ITEMS) + 1))
         self.assertFalse(ok("nonsense", 1))

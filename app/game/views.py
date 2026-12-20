@@ -6,7 +6,7 @@ import json
 import rhythm
 from items import ACHIEVEMENTS, ITEMS, achievement_step_ok
 
-from .knobs import HINT_FIRST_QUALITY, HP_MAX, PREVIEW_DAYS
+from .knobs import HINT_FIRST_QUALITY, HP_MAX, PREVIEW_DAYS, QUICK_ADD_MAX
 from .core import (day_change_hour, day_plus, difficulty_on, equipped_joker, GameError,
                    is_pause, pet, planned, player, protection_percent, read_plan, today_of, attack_value,
                    week_start_view, xp_needed)
@@ -20,6 +20,8 @@ from .shop import goal_view, rewards_view
 from .battle import (active_boss, boss_view, care, fatigue, is_sad, make_hint, max_damage,
                      open_battle)
 from .day import day_balance, pause_quota, streak_quests, streak_status, week_check_day, week_goal_missing
+from .phases import phase_status
+from .mood import mood_view
 from .dev import dev_view
 from .encounters import encounter_view, open_encounter
 from .calendar import calendar_view
@@ -148,6 +150,7 @@ def state(db, uid, now):
     b = open_battle(db, uid)
     balance = day_balance(db, uid, today)
     closed = p["settled_until"] >= today
+    phases = phase_status(db, uid, today)   # for "phase" and the mood's suggestion: about six queries, once
     return {
         "today": today,
         "day_change_hour": day_change_hour(db, uid),
@@ -173,6 +176,9 @@ def state(db, uid, now):
                                                  (uid, today))],
         "pause_quota": pause_quota(db, uid, today),
         "pause_today": is_pause(db, uid, today),
+        "quick_max": QUICK_ADD_MAX,   # "several at once": the form cuts the preview here, the server checks again
+        "phase": phases,
+        "mood": mood_view(db, uid, now, phases),
         **encounter_view(db, uid, today),
         "calendar": calendar_view(db, uid, today),
         "events": [event_view(e) for e in db.execute("SELECT * FROM events WHERE user_id = ? ORDER BY id DESC LIMIT 30", (uid,))],

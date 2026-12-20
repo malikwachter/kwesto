@@ -19,6 +19,8 @@ no import cycles (a module half loaded while another one needs it):
     battle      boss, pet, the battle
     encounters  random encounters: who comes in the morning, answers, effects that run for days
     day         the daily settlement, pause days
+    phases      Schonzeit and Schwungzeit (rest and boost), started by the player
+    mood        mood logbook, suggestions of Schonzeit or Schwungzeit from it, its statistics card
     dev         dev mode
     views       the state for the page, week preview, Home Assistant
     widget      reminders and widgets of the Android app
@@ -50,6 +52,9 @@ from .calendar import *  # noqa: F401,F403
 from .battle import *  # noqa: F401,F403
 from .encounters import *  # noqa: F401,F403
 from .day import *  # noqa: F401,F403
+from .phases import *  # noqa: F401,F403
+from .mood import *  # noqa: F401,F403
+from .help import *  # noqa: F401,F403
 from .dev import *  # noqa: F401,F403
 from .views import *  # noqa: F401,F403
 from .widget import *  # noqa: F401,F403

@@ -13,8 +13,9 @@ All numbers are tuning knobs in `app/game/knobs.py` or in `app/items.py`.
 | **Habit** (good or bad) | never, tap it as often as it happens | not tapping costs nothing |
 
 - Weight: easy ★ (1), medium ★★ (2), important ★★★ (3).
-- Checking off: +10 XP and +4 gold per weight level. Unchecking takes both back.
+- Checking off: +10 XP and +4 gold per weight level. Unchecking takes both back (your pet's share too). It works on the same game day only: a done to-do is final from the next day on.
 - **Starts:** when creating a daily you choose today, tomorrow or a date. From then on it counts and punishes when left open.
+- **Several at once:** the switch below the title takes one quest per line (at most 50), `*` to `***` at the end of a line for its stars. Everything else in the form (kind, rhythm, due date, start, reminder) counts for all of them, each made by the same rules as one by one; a bad line makes none. Not for projects (they get their tasks from a course or one by one), and no note or checklist. A shared text with several lines (not a page title with its link) offers this before anything is made.
 
 ### Habits
 
@@ -193,7 +194,7 @@ With the **x-ray glasses** on your pet, it predicts before **every** boss attack
 ## Pet
 
 - The first defeated boss drops an **egg**. Your pet hatches from it.
-- It gets half your XP and levels up along with you.
+- It gets half your XP and levels up along with you. Unchecking a quest takes its half back too (never a level).
 - **Care** = your completion rate over the last 7 days. It decides how hard it strikes.
 - **Its damage:** one full bite = (5 + 2.5 × pet level) × care. Like your own damage it comes from a budget: **3 full bites per battle**, spread over your turns. One turn = one triple bite, six turns = six half bites. So missing more quests never brings more pet damage. It bites after each of your hits (not after an item), at least 1.
 - The boss never attacks the pet.
@@ -243,7 +244,7 @@ Most badges have **6 steps**: bronze, silver, gold, ruby, sapphire, amethyst. Th
 | Week goal hero | 4 / 12 / 26 / 52 / 104 / 208 | weeks in a row a good habit reached its weekly goal; only goals of **3 days or more** (bad habits never count) |
 | Unbreakable | 30 / 100 / 200 / 365 / 730 / 1461 | game days since your last death (or since the start); **pause days don't count**, but don't reset it either |
 | Loyal companion | 5 / 10 / 20 / 30 / 45 / 60 | your pet's level |
-| Collector | 10 / 15 / 20 / all | different items **found as loot**; the start kit, the shop and dev mode don't count |
+| Collector | 10 / 15 / 20 / all | different items **found as loot**; the start kit, the shop and dev mode don't count. "All" means every item that can drop (seasonal goods are only sold) |
 | Travellers | 5 / 10 / 15 / all | different random encounters met (they turned up, answered or not) |
 | Monster expert | 1 / 5 / 10 / 25 / 50 / 100 | **every** kind of boss beaten at least so often (a new kind of boss is needed for the next step) |
 | Big project | 20 / 40 / 75 / 125 / 200 / 300 | done tasks of one finished project; it needs **5 different days** of work, and at most **5 tasks a day** count |
@@ -311,6 +312,36 @@ Some days are special by the real date, the same for everyone and known in advan
   - It is written into the chronicle.
 - There is no battle on pause days. Streaks stay where they are.
 - **Ticks on pause days pay nothing** (no XP, no gold, no streak bonus, no weekly goal or project bonus): otherwise pausing every day would pay without any risk. Ticking still counts as done (to-dos, project tasks, weekly goals).
+
+## Rest and boost time (Schonzeit, Schwungzeit)
+
+Only from a suggestion of the mood logbook (see below), for 7 game days (the start day included). There is no free start, so without the logbook there is no rest or boost time. A trade, so neither one is simply better:
+
+| | Boss damage | XP and gold |
+|---|---|---|
+| **Rest time** (bad phases) | −25 % | −15 % |
+| **Boost time** (good phases) | +15 % | +15 % |
+
+- **Acts at once:** from the start day on, including tonight's battle. Once today is closed (close day, spontaneous pause) it starts tomorrow.
+- **Can't be ended early.** Otherwise you would end a boost right before a bad day and keep its extra pay without its risk.
+- One at a time. The same kind again at the earliest **30 days** after its last start; the other kind right after the running one is over.
+- It multiplies with the difficulty, also with "easy" (rest on easy: 37.5 % damage, about 64 % pay).
+- The days run on during pauses; a phase uses no spontaneous pause day.
+- Pay counts by day like the difficulty: a tick taken back on the same day takes back what it pays now. Ticking again pays the same, so nothing is gained.
+- It is written into the chronicle. The Android app's widgets show it.
+- Started from the suggestion card on the quest page. While one runs, the header shows a shield (rest) or a bolt (boost) with the days left; a tap names its effect and end.
+
+## Mood logbook
+
+Off by default (⚙ → Rules). Switched on, closing the day also asks "How was your day?" with six weather pictures, from thunderstorm (very bad) to bright sun (very good). Picking one is optional and pays nothing: no reward for any answer, so there is no reason to answer anything but the truth.
+
+- **A day closed by itself** (at the day change) gets asked about the next time you open the app: "How was yesterday?", once per device and day, and as a banner until it is answered. Answering, or "leave yesterday out", works until today is closed. A day closed by hand without a pick is not asked again.
+- **Suggestions** on the quest page, only from the logbook's own entries:
+  - **Rest time** when at least 9 of the last 14 days were "rather bad" or worse. Alternatively plan pause days.
+  - **Boost time** when at least 6 of the last 7 days were "rather good" or better **and** you did at least 90 % of the due stars in those days.
+  - Only when that kind may start (none running, 30 days since its last start). "Not now" waits 7 days, then it comes back if it still holds. "Don't suggest again" switches that kind off; both switches are in ⚙ → Rules.
+- **Statistics card:** the last 4 weeks as a calendar, the share of due stars done per mood (last 90 days, pause days left out) and, from 14 entries on, two observations: how often heavy days (more due stars than usual) were bad ones, and the worst and best weekday. They show what went together, not what caused what.
+- **Private:** only you see it. Never in Home Assistant, the Android widget, the leaderboard or the account list. Switching it off keeps the entries; "Delete all mood data" removes them. A backup carries them.
 
 ## Chronicle and archive (📜)
 
@@ -392,7 +423,7 @@ The page only shows, it changes nothing in the game.
   Easier also pays less, so "easy" is never simply the smart choice. Pay covers quests, habits, streak and weekly goal bonuses and the boss reward. Taking a tick back happens on the same day, so it always takes back exactly what was given.
 - **Week start:** Monday (default) or Sunday, for weekly goals, statistics and the order of the weekday buttons. A change counts from the **next week**, so the running week never changes. Monday and Sunday weeks never fit together, so the week in between is a **bridge week** once: 6 days (Monday to Saturday) when switching to Sunday, 8 days (Sunday to the next Sunday) when switching to Monday. It is a normal week for weekly goals; a goal can't need more days than the week has (6 of 6 in a 6-day week). You can switch back any time, even in the bridge week: that only plans the next bridge week. Statistics show older weeks the way weeks start now (only a picture, nothing is settled again).
 - **Display** (saved in your account, the same on every device, no effect on the game): start page (where the game opens; a reload stays on the open tab), colors (Glut, the default for new accounts; Night, light, high contrast, forest, ocean, Ruby, Dungeon, Arcade, Handheld, Seal, Charcoal; or auto: follows the device's light/dark setting with light or Glut. The old Lava scheme became Glut; on a wide screen Handheld sits in a grey pocket console, not in the Android app), bars (like the scheme, bars, or symbols: a heart per 10 % life and a gem per 10 % XP; Ruby starts with symbols), text size, fewer animations, folded sidebar. Animations are also off when the system asks for less motion. The Android app colors its own screens (sign-in, About, crash report) in the same scheme. Settings made in a browser before they moved into the account are taken over once.
-- **Ticked off offline** (Android app): a tick made without network is sent later and counts for the game day it was made on, up to 3 days back: XP, gold, streak bonus, that day's statistics, and a daily keeps its streak. If that day's battle was not touched yet, the boss loses the quest's attack and your budget grows, as if the tick had come on time. A battle already fought stays as it was. The app ends the day offline as well, so a tick after the day change counts for the new day. Only dailies and to-dos; habits and project tasks need network.
+- **Ticked off offline** (Android app): a tick made without network is sent later and counts for the game day it was made on, up to 3 days back: XP, gold, streak bonus, that day's statistics, and a daily keeps its streak (if it was missed again after that day, the streak it has now stays; the late day only lengthens the old run for the best streak). If that day's battle was not touched yet, the boss loses the quest's attack and your budget grows, as if the tick had come on time. A battle already fought stays as it was. The app ends the day offline as well, so a tick after the day change counts for the new day. Only dailies and to-dos; habits and project tasks need network.
 - **Vibration** (on by default, only shown on devices with a touchscreen that can vibrate): short patterns for a boss hit, a critical hit, a level up and a new badge. In the Android app the screen also stays on during a battle.
 - **Notifications** (group of its own, saved in the account; only the Android app sends them): one switch per kind, the evening and morning hour. The **lasting display** (off by default) shows **"right now"**: at most **9** open quests of today in four groups, in this order: **overdue** (a daily whose time has passed, then to-dos and projects past their deadline, most days first; 3 places), **with a time** (dailies whose time comes within the next 3 hours, soonest first; 3), **due today** (to-dos and projects, and projects with a milestone today that still lacks tasks; 2), **any time** (dailies without a time; 1). A daily's time counts even if it doesn't notify. Places a group leaves free go to the others in this order, so a place is never lost. Later dailies only count in "+ n more", the next one is named. Never listed: habits, to-dos without a deadline, a project's tasks (the project stands for them). The battle waiting has its own line. With nothing left open it shows the day's numbers instead: quests done, XP and gold earned today by quests (ticks, streak bonus, good habits, weekly goal and project bonus, not the battle), good habit taps, the streak after today and whether the boss stays quiet tonight (only yes or no). A day closed with quests left shows the same numbers, without the celebration. **Highlight in the status bar** (off) shows only where the app can do it (Android 16).
 - **Date and time:** dates like the language (the default), 11.12., 12/11 or 2026-12-11 (the only one with the year); times on a 24-hour clock (the default) or 12-hour clock with AM/PM, also in the hour choices for day change and battle deadline. Date fields in forms look the way the browser shows them.
@@ -412,11 +443,11 @@ The page only shows, it changes nothing in the game.
 - **Export** your own game as a file: the game only, or game + settings. Never in it: password, two-factor login, Home Assistant token, login keys, the account name. After moving to another server, switch two-factor login on again there.
 - **Import** replaces your whole game with the file's and asks for your password. Before that the app shows the backup's date and anything unusual.
 - **Days since the backup count:** they are settled as usual on the next visit, with the quests of the backup. A backup can't bring back a lost fight or a death.
-- **Signature:** the server signs every file (HMAC) for the account that exported it. Importing is always allowed. A changed file, a file from another server or from another account comes along in full, but the server can't check it, so **the leaderboard counts for you only from the import day on** (rate, streaks and bosses from that day, projects finished after it, level as levels gained since; a ✈ next to your name says so). A made-up past is worth nothing there, and an honest move to another server needs no test badge. Such a file can't bring days or bosses dated from the import day on, nor dev mode time travel, and every running effect (a traveller's or the calendar's, like a harvest basket) lasts at most its normal length from the import day. A traveller whose stored offer the game can't use (no goods, a negative price) moves on, and such an effect ends. A test account's file stays a test account's file. Importing your own file on the same server changes nothing on the leaderboard. Before importing, the app says which case it is: your own unchanged file, from this server but not unchanged from your account, or from another server (every file carries a short public mark of its server for this; older files without it can only say "changed or from another server"). After the import it also says whether the file was another account's.
+- **Signature:** the server signs every file (HMAC) for the account that exported it. Importing is always allowed. A changed file, a file from another server or from another account comes along in full, but the server can't check it, so **the leaderboard counts for you only from the import day on** (rate, streaks and bosses from that day, projects finished after it, level as levels gained since; a ✈ next to your name says so). A made-up past is worth nothing there, and an honest move to another server needs no test badge. Such a file can't bring days or bosses dated from the import day on, nor dev mode time travel, and every running effect (a traveller's or the calendar's, like a harvest basket) lasts at most its normal length from the import day. A traveller whose stored offer the game can't use (no goods, a negative price) moves on, and such an effect ends. A test account's file stays a test account's file. Importing your own file on the same server changes nothing on the leaderboard: the file brings back the import day it was exported with, so a moved account stays moved (an own file from before v0.11 cannot tell, so a moved account counts from the new import day then). Before importing, the app says which case it is: your own unchanged file, from this server but not unchanged from your account, or from another server (every file carries a short public mark of its server for this; older files without it can only say "changed or from another server"). After the import it also says whether the file was another account's.
 - **Impossible numbers** are refused as a broken file: a number beyond ±1,000,000,000, a fraction where only whole numbers fit, a hero or pet below level 1 or with more XP than its next level needs (for the hero: as levels needed before v0.10, +50 per level; the extra XP levels up at the next gain). Gold below 0 (a debt) is fine. Too much HP or too many project milestones are lowered to the limit, like a too long title is cut.
 - **Settings** from a file go through the usual rules: difficulty from tomorrow, week start from next week, day change and time zone when the game day allows. A setting this server can't take (e.g. an unknown time zone) stays as it was, and a message names it.
 - **Other versions:** every file carries a format number. Things this server doesn't know (items, bosses, pets, tables or fields from another version) are listed before the import and skipped; everything else is taken. Titles, notes, checklist items and rewards are cleaned like typed ones and cut to this version's length limits. Files older than the oldest format the server can still read are refused.
-- **Age and trial run:** backups older than 400 days are refused (every day in between would be caught up). Before your game is replaced, the server imports the file into a copy and catches up the days there; if that fails, the file is refused and your game stays as it was.
+- **Age and trial run:** backups older than 400 days are refused (every day in between would be caught up), and so are files whose game runs ahead of today here (a later game day, last settled day or death; a test account's time travel comes along). Phases (Schonzeit/Schwungzeit) that break the spacing or start ahead are dropped. Before your game is replaced, the server imports the file into a copy and catches up the days there; if that fails, the file is refused and your game stays as it was.
 
 ## Input limits
 

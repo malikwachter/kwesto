@@ -8,11 +8,11 @@ from datetime import date, datetime, time, timedelta
 from .knobs import (LATE_CHECK_MAX_DAYS, PAUSE_MAX_DAYS_AHEAD, PAUSE_RANGE_MAX_DAYS, PAUSE_SPONTANEOUS_MAX, PAUSE_SPONTANEOUS_WINDOW,
                     STREAK_MIN_SHARE, TURNS_PERFECT_DAY, WEEK_GOAL_MAX_ATTACKS)
 from .core import (add_gold, battle_deadline_hour, counts_on, create_if_new, day_plus, difficulty_on, event,
-                   GameError, give_xp, is_pause, msg, own_quest, pay, player, read_plan, rng, running_encounter, set_player,
+                   GameError, give_xp, is_pause, msg, own_quest, pay, phase_on, player, read_plan, rng, running_encounter, set_player,
                    today_of, week_of, week_start)
 from .projects import check_days, note_milestones, project_attacks, project_crits, settle_projects
 from .badges import check_achievements
-from .quests import (apply_pending, bad_habit_attacks, check_quest, habit_taps, is_done, is_work, scheduled_on,
+from .quests import (apply_pending, bad_habit_attacks, check_quest, habit_taps, is_done, is_work, kept_since, scheduled_on,
                      streak_bonus, tapped_days, week_taps, with_parent, work_ended)
 from .battle import auto_battles
 from .encounters import encounter_morning
@@ -83,9 +83,13 @@ def check_late(db, uid, now, quest_id, day):
         db.execute("INSERT INTO completions (quest_id, day, bonus_xp, bonus_gold) VALUES (?, ?, ?, ?)",
                    (q["id"], day, bonus_xp, bonus_gold))
         db.execute("UPDATE checklist SET done_day = ? WHERE quest_id = ?", (day, q["id"]))
-        # Kept since then (q["streak"]) + that day + the streak it had before.
-        days = q["streak"] + 1 + old
-        db.execute("UPDATE quests SET streak = ?, best_streak = MAX(best_streak, ?) WHERE id = ?", (days, days, q["id"]))
+        # Kept since then (q["streak"]) + that day + the streak it had before, if nothing was missed in between.
+        # After a later miss the streak it has now started there: that day only lengthens the old run.
+        if kept_since(db, uid, q, day, today):
+            days = q["streak"] + 1 + old
+            db.execute("UPDATE quests SET streak = ?, best_streak = MAX(best_streak, ?) WHERE id = ?", (days, days, q["id"]))
+        else:
+            db.execute("UPDATE quests SET best_streak = MAX(best_streak, ?) WHERE id = ?", (old + 1, q["id"]))
     else:
         db.execute("UPDATE quests SET done_day = ? WHERE id = ?", (day, q["id"]))
         db.execute("UPDATE checklist SET done_day = ? WHERE quest_id = ? AND done_day IS NULL", (day, q["id"]))
@@ -128,7 +132,8 @@ def resettle_day(db, uid, day, quest_id):
     plan["attacks"] = [dict(a, share=a["weight"] / planned) for a in plan["attacks"] if a.get("quest_id") != quest_id]
     plan.update(planned=planned, budget=sum(q["weight"] for q in hits), done=[q["title"] for q in hits],
                 turns=len(plan["attacks"]) or math.ceil(len(hits) * TURNS_PERFECT_DAY),
-                crits=project_crits(db, uid, day) if hits else [],
+                # The stored crits stay: project_crits hands each out once (crit_used), asking again gave none
+                crits=plan.get("crits") or (project_crits(db, uid, day) if hits else []),
                 streak=streak_status(streak_quests(attacks), streak_quests(hits)))
     st["hint"] = None   # the pet's prediction may have named the attack that is gone now
     db.execute("UPDATE battles SET plan = ?, state = ? WHERE user_id = ? AND day = ?",
@@ -325,6 +330,7 @@ def prepare_day(db, uid, day, now):
     turns = len(attacks) or math.ceil((len(attacks) + len(hits)) * TURNS_PERFECT_DAY)
     plan = {
         "difficulty": difficulty_on(db, uid, day),   # the battle keeps the difficulty of its own day
+        "phase": phase_on(db, uid, day),             # … and its Schonzeit/Schwungzeit (None without)
         "planned": planned,
         "turns": turns,
         # Daily budget: sum of the weights of all completed quests. It is spread over the turns

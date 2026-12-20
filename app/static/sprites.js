@@ -473,6 +473,18 @@ const ICONS = {
   bang: ["y", "y", "y", ".", "y"],   // the blinking "!" on the encounter banner
   moon_new: ["..aaa..", ".aAAAa.", "aAAAAAa", "aAAAAAa", "aAAAAAa", ".aAAAa.", "..aaa.."],   // calendar chips
   moon_full: ["..www..", ".wwwww.", "wwwawww", "wwwwwww", "wwwwaww", ".wwwww.", "..www.."],
+  // Mood logbook (draft P1): the moon of "close day" and "how was
+  // yesterday?", and one weather per level, 1 = thunderstorm … 6 = bright sun (no faces: no emojis).
+  moon: ["...yyy.", "..yy...", ".yy....", ".yy....", ".yy....", "..yy...", "...yyy."],
+  mood_1: [".........", "..ddd....", ".ddddddd.", "ddddddddd", "ddddddddd", ".ddydddd.", "...yy....", "....y....", "...y....."],
+  mood_2: [".........", "..ccc....", ".ccccccc.", "ccccccccc", ".ccccccc.", ".........", ".b..b..b.", "..b..b...", ".b..b..b."],
+  mood_3: [".........", ".........", "...ccc...", ".cccccc..", "cccccccc.", "ccccccccc", ".ccccccc.", ".........", "........."],
+  mood_4: ["....yyy..", "...yyyyy.", "..cccyyyy", ".ccccccy.", "ccccccccc", "ccccccccc", ".ccccccc.", ".........", "........."],
+  mood_5: [".........", "...yyy...", "..yyyyy..", ".yyyyyyy.", ".yyyyyyy.", ".yyyyyyy.", "..yyyyy..", "...yyy...", "........."],
+  mood_6: ["y...y...y", ".y.....y.", "...yyy...", "..yyyyy..", "y.yyyyy.y", "..yyyyy..", "...yyy...", ".y.....y.", "y...y...y"],
+  // Schonzeit and Schwungzeit (game/phases.py): one color, CSS paints it (jade or gold, dark on their tag).
+  phase_rest: ["xxxxxxx", "xxxxxxx", "xxxxxxx", "xxxxxxx", ".xxxxx.", "..xxx..", "...x..."],
+  phase_boost: ["....xx.", "...xx..", "..xx...", ".xxxxx.", "...xx..", "..xx...", ".xx...."],
   warning: ["...Y...", "..YyY..", "..YNY..", ".YyNyY.", ".YyyyY.", "YyyNyyY", "YYYYYYY"],
   robot: ["...r...", "...a...", "aaaaaaa", "awbwbwa", "awwwwwa", "awAAAwa", "aaaaaaa"],
   book: [".RRRRRR", "RrrrrrR", "RrYYYrR", "RrrrrrR", "RrrrrrR", "Rwwwwbw", ".RRRRbR"],
@@ -508,6 +520,9 @@ const ICONS = {
   collapse: ["...x", "..xx", ".xxx", "xxxx", ".xxx", "..xx", "...x"],
 };
 for (const [name, grid] of Object.entries(ICONS)) SPRITES["i:" + name] = grid;
+// The weather of the mood logbook in the drafts' own tones: a warm grey cloud, a dark storm cloud, gold sun, blue rain.
+const WEATHER_COLORS = { c: "#c99a98", d: "#7a6264", y: "#ffc53d", b: "#6fb7ff" };
+for (const name of ["moon", "mood_1", "mood_2", "mood_3", "mood_4", "mood_5", "mood_6"]) SPRITE_COLORS["i:" + name] = WEATHER_COLORS;
 
 // An icon as HTML ("" for an unknown name). Decoration only: the text next to it says the same.
 function icon(name, size = 2) {

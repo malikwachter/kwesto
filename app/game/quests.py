@@ -9,10 +9,10 @@ import rhythm
 
 from .knobs import (CHECKLIST_MAX_ITEMS, CHECKLIST_TEXT_MAX, ENC_BOUNTY, HABIT_BAD_MAX_ATTACKS,
                     HABIT_REWARDED_TAPS, ID_MAX, NOTE_MAX, QUEST_STREAK_BONUS,
-                    QUEST_STREAK_BONUS_MAX, REMIND_BEFORE_HOURS, REMIND_TIME_STEP, RHYTHM_MAX,
+                    QUEST_STREAK_BONUS_MAX, QUICK_ADD_MAX, REMIND_BEFORE_HOURS, REMIND_TIME_STEP, RHYTHM_MAX,
                     TITLE_MAX, WEEK_GOAL_BONUS, WEEK_GOAL_MAX, WEEK_LIMIT_MAX)
-from .core import (add_gold, clean_int, clean_text, day_change_hour, GameError, give_xp, msg,
-                   next_week_start, own_quest, pay, player, refuse_if_paused_today, running_encounter, today_of,
+from .core import (add_gold, clean_int, clean_text, day_change_hour, day_plus, GameError, give_xp, is_pause, msg,
+                   next_week_start, own_quest, pay, pending_changes, player, refuse_if_paused_today, running_encounter, today_of,
                    visible_only, week_of, week_start)
 from .projects import clean_milestones, milestones_max, open_project, set_deadline, update_project
 from .badges import note_uncheck
@@ -110,8 +110,8 @@ def clean_reminder(kind, project_id, wanted):
 
 def add_quest(db, uid, now, title, kind, weight=2, rhythm_expr="* * *", due=None, source="app", start=None,
               checklist=None, bad=False, habit_id=None, week_goal=None, project_id=None, milestones=None,
-              work_of=None, note=None, reminder=None):
-    """Creates a quest. Every quest can carry a `note` (see clean_note), even a habit's plan. Dailies get a rhythm (see rhythm.py) and a date from which
+              work_of=None, note=None, reminder=None, commit=True):
+    """Creates a quest. commit=False: the caller commits (add_quests, so a failure takes back every line). Every quest can carry a `note` (see clean_note), even a habit's plan. Dailies get a rhythm (see rhythm.py) and a date from which
     they count and cause damage when missed. Habits are good or bad (`bad`) and are tapped, not checked.
     With `habit_id` the daily becomes the firm plan of that habit (see plan_parent).
     With `work_of` it becomes the "keep working on" daily of that project (see work_parent).
@@ -172,8 +172,27 @@ def add_quest(db, uid, now, title, kind, weight=2, rhythm_expr="* * *", due=None
          min(clean_milestones(milestones), milestones_max(today, due)) if kind == "project" else 1, note,
          remind["remind_time"], remind["remind_on"], remind["remind_before"], 1 if kind == "project" else None))
     set_checklist(db, cur.lastrowid, checklist)
-    db.commit()
+    if commit:
+        db.commit()
     return cur.lastrowid
+
+
+def add_quests(db, uid, now, lines, kind, **common):
+    """"Several at once": one quest per line, [{title, weight}], all with the same `common` settings
+    (rhythm, due, start, reminder, project …), each by the same rules as add_quest. Every line is checked
+    before the first one is made, so a bad line creates nothing. The first add_quest checks the shared
+    settings; they are the same for all, so if it passes, the others do too. Not for projects (they get
+    their tasks from the course import) and not for a habit's plan or a "keep working on" daily (one each)."""
+    if (not isinstance(lines, list) or not 1 <= len(lines) <= QUICK_ADD_MAX or kind == "project"
+            or common.get("habit_id") is not None or common.get("work_of") is not None):
+        raise GameError("error.invalid_input")
+    if not all(isinstance(line, dict) for line in lines):
+        raise GameError("error.invalid_input")
+    checked = [(clean_title(line.get("title")), clean_weight(line.get("weight", 2))) for line in lines]
+    # One commit at the end: if a later line fails after all, the request's rollback takes back every one
+    ids = [add_quest(db, uid, now, title, kind, weight, commit=False, **common) for title, weight in checked]
+    db.commit()
+    return ids
 
 
 def clean_week_goal(goal, bad=False):
@@ -252,6 +271,17 @@ def is_done(db, quest, day):
                       (quest["id"], day)).fetchone() is not None
 
 
+def kept_since(db, uid, quest, day, today):
+    """Was the daily done on every due day after `day` up to yesterday (pause days left out)? Only then
+    does a streak from before `day` still connect to the one it has now."""
+    x = day_plus(day, 1)
+    while x < today:
+        if scheduled_on(quest, x) and not is_pause(db, uid, x) and not is_done(db, quest, x):
+            return False
+        x = day_plus(x, 1)
+    return True
+
+
 def check_quest(db, uid, now, quest_id, done=None, day=None):
     """Checks a quest off or takes the check mark back. done=True/False forces a state
     (for Home Assistant and the app's notification button, so calling it twice does no harm).
@@ -275,6 +305,10 @@ def check_quest(db, uid, now, quest_id, done=None, day=None):
     messages = []
     if target == was:
         return messages
+    if not target and q["kind"] != "daily" and q["done_day"] < today:
+        # Final from the next day on, like the archive shows it. Unticking later took back that day's pay
+        # (less on a pause day) and let an overdue to-do dodge every battle: ticked at night, unticked at dawn.
+        raise GameError("error.day_over")
     bonus_xp = bonus_gold = 0
     if q["kind"] == "daily":
         if player(db, uid)["settled_until"] >= today:
@@ -648,7 +682,7 @@ def apply_pending(db, uid, day):
     """Takes over planned changes (see edit_quest) that count from `day` on."""
     for q in db.execute("SELECT id, pending, week_goal FROM quests WHERE user_id = ? AND pending IS NOT NULL",
                         (uid,)).fetchall():
-        changes = json.loads(q["pending"])
+        changes = pending_changes(q["pending"])
         # Two dates: "from" for weight, rhythm and due date, "week_from" (a week start) for the weekly goal.
         start = {"week_goal": changes.pop("week_from", None)}
         general = changes.pop("from", None)
@@ -658,7 +692,7 @@ def apply_pending(db, uid, day):
         if "week_goal" in ready and (ready["week_goal"] is None) != (q["week_goal"] is None):
             # Days in a row and weeks in a row are different things: switching between them starts at 0.
             db.execute("UPDATE quests SET streak = 0 WHERE id = ?", (q["id"],))
-        for column, value in ready.items():   # the column names come from edit_quest, never from outside
+        for column, value in ready.items():   # only PENDING_COLUMNS (pending_changes), never a name from outside
             db.execute(f"UPDATE quests SET {column} = ? WHERE id = ?", (value, q["id"]))
         rest = {k: v for k, v in changes.items() if k not in ready}
         if rest:   # what still waits keeps its own date

@@ -1,6 +1,7 @@
 """Tests for the web server: starts it in the background and talks to it like a browser.
 Run with:  python3 -m unittest discover tests
 """
+import gzip
 import json
 import logging
 import os
@@ -26,6 +27,19 @@ import courses  # noqa: E402
 server.log.setLevel(logging.CRITICAL)   # quiet test output; assertLogs switches it on where needed
 server.LOGIN_DELAY_SECONDS = 0           # no wait after a wrong password: keeps the tests fast
 ADMIN = {"admin_password": "test"}       # an admin's changes to accounts ask for the admin's password
+
+
+class TestSessionKey(unittest.TestCase):
+    def test_an_empty_key_file_stops_the_start(self):
+        """A start cut off right after creating the file (or a full disk) leaves it empty: cookies and
+        backup signatures would then be signed with an empty key."""
+        path = Path(FOLDER) / "key-test"
+        for short in ("", "  \n", "a" * (config.KEY_MIN - 1)):
+            path.write_text(short)
+            with self.assertRaises(SystemExit):
+                config.read_key(path)
+        path.write_text("a" * 64 + "\n")
+        self.assertEqual(config.read_key(path), b"a" * 64)
 
 
 class TestServer(unittest.TestCase):
@@ -103,6 +117,27 @@ class TestServer(unittest.TestCase):
             self.assertIn("frame-ancestors 'none'", headers["Content-Security-Policy"])
             self.assertEqual(headers["X-Frame-Options"], "DENY")
 
+    def test_2_gzip_only_when_asked_and_worth_it(self):
+        self.log_in()
+        plain = self.request("/api/state")
+        self.assertNotIn("Content-Encoding", plain[2])   # urllib asks for none: sent as it is
+        packed = self.request("/api/state", headers={"Accept-Encoding": "gzip, deflate"})
+        self.assertEqual(packed[2]["Content-Encoding"], "gzip")
+        self.assertEqual(packed[2]["Vary"], "Accept-Encoding")
+        self.assertEqual(int(packed[2]["Content-Length"]), len(packed[1]))
+        self.assertEqual(json.loads(gzip.decompress(packed[1]))["player"], json.loads(plain[1])["player"])
+        self.assertEqual(plain[2]["Vary"], "Accept-Encoding")   # also unpacked: a cache must not hand it to all
+        script = self.request("/app.js", headers={"Accept-Encoding": "gzip"})
+        self.assertEqual(script[2]["Content-Encoding"], "gzip")
+        source = (server.STATIC / "app.js").read_bytes()
+        self.assertEqual(gzip.decompress(script[1]), source)
+        again = self.request("/app.js", headers={"Accept-Encoding": "gzip"})   # from memory, packed once
+        self.assertEqual(again[1], script[1])
+        self.assertEqual(self.request("/app.js")[1], source)
+        small = self.request("/api/legal", headers={"Accept-Encoding": "gzip"})   # under 1 KB: not worth it
+        self.assertLess(len(small[1]), 1024)
+        self.assertNotIn("Content-Encoding", small[2])
+
     def test_2_flow(self):
         self.log_in()
         status, body, _ = self.request("/api/quests", {"title": "Brush teeth", "kind": "daily", "weight": 2})
@@ -177,6 +212,19 @@ class TestServer(unittest.TestCase):
         status, body, _ = self.request("/api/quests", {"title": "Taxes", "kind": "todo", "remind_before": 5})
         self.assertEqual((status, json.loads(body)["error"]), (400, "error.bad_remind_before"))
 
+    def test_2_several_quests_at_once(self):
+        self.log_in()
+        status, body, _ = self.request("/api/quests/many", {"kind": "todo", "due": "2099-01-01",
+                                                            "lines": [{"title": "Boxes"}, {"title": "Keys", "weight": 3}]})
+        self.assertEqual((status, len(json.loads(body)["ids"])), (200, 2))
+        status, body, _ = self.request("/api/quests/many", {"kind": "todo", "lines": [{"title": "Fine"}, {"title": ""}]})
+        self.assertEqual((status, json.loads(body)["error"]), (400, "error.title_missing"))
+
+    def test_2_help_numbers(self):
+        self.log_in()
+        status, body, _ = self.request("/api/help")
+        self.assertEqual((status, json.loads(body)["streak_share"]), (200, 35))
+
     def test_3_errors_are_keys(self):
         self.log_in()
         status, body, _ = self.request("/api/quests", {"title": "", "kind": "todo"})
@@ -184,6 +232,12 @@ class TestServer(unittest.TestCase):
         self.assertEqual(json.loads(body)["error"], "error.title_missing")
         body = json.loads(self.request("/api/rhythm", {"expression": "* *"})[1])
         self.assertEqual((body["valid"], body["error"]), (False, "rhythm.three_fields"))
+        # Values of the wrong type are invalid input, not an internal error with a traceback in the log
+        for path, data in (("/api/rhythm", {"expression": 5}), ("/api/rhythm", {"expression": "* * *", "start": 5}),
+                           ("/api/rhythm", {"expression": "* * *", "start": "soon"}),
+                           ("/api/settings", {"suggest": ["rest"]}), ("/api/settings", {"suggest": "rest"})):
+            status, body, _ = self.request(path, data)
+            self.assertEqual((status, json.loads(body)["error"]), (400, "error.invalid_input"), (path, data))
         # GET values after "?" reach the game: a page of the archive, a wrong filter, too many values
         status, body, _ = self.request("/api/archive?show=todo&q=%C3%84pfel")
         self.assertEqual((status, json.loads(body)["entries"]), (200, []))
@@ -309,6 +363,7 @@ class TestServer(unittest.TestCase):
         self.log_in("cleo", "secret123")
         file = json.loads(self.request("/api/export", {"settings": True})[1])
         self.assertTrue(file["name"].endswith("-all.json"))
+        self.assertRegex(file["game"], r"^[0-9a-f]{16}$")   # the app keeps backups of an earlier game apart
         facts = json.loads(self.request("/api/import/check", {"text": file["text"]})[1])
         self.assertTrue(facts["trusted"] and facts["settings"])
         self.assertEqual(self.request("/api/import", {"text": file["text"], "password": "wrong"})[0], 400)
@@ -394,7 +449,8 @@ class TestServer(unittest.TestCase):
         with self.assertLogs("kwesto", "INFO") as logs:
             status, body, headers = signup("Newbie")
         self.assertEqual((status, body), (200, {"ok": True}))
-        self.assertTrue(any("sign-up: 'Newbie'" in line for line in logs.output))
+        self.assertTrue(any("sign-up: 'Newbie' ip=127.0.0.0/24" in line for line in logs.output))
+        self.assertFalse(any("127.0.0.1" in line for line in logs.output))   # never the full address
         type(self).cookie = headers["Set-Cookie"].split(";")[0]
         state = json.loads(self.request("/api/state")[1])
         self.assertEqual((state["account"]["name"], state["account"]["role"]), ("Newbie", "user"))
@@ -428,6 +484,19 @@ class TestServer(unittest.TestCase):
             account = server.accounts.find(server.DB, name)
             if account:
                 self.request(f"/api/accounts/{account['id']}/delete", ADMIN)
+
+    def test_9_log_shows_shortened_addresses(self):
+        self.assertEqual(server.log_ip("203.0.113.7"), "203.0.113.0/24")
+        self.assertEqual(server.log_ip("2001:db8:1:2:aaaa::1"), "2001:db8:1:2::/64")
+        self.assertEqual(server.log_ip("::ffff:203.0.113.7"), "203.0.113.0/24")
+        self.assertEqual(server.log_ip("not an address"), "?")
+        # A failed login: the line has the short address, the lock still counts the full one (in memory).
+        with self.assertLogs("kwesto", "INFO") as logs:
+            self.request("/api/login", {"name": "admin", "password": "wrong"})
+        self.assertTrue(any("ip=127.0.0.0/24" in line for line in logs.output))
+        self.assertFalse(any("127.0.0.1" in line for line in logs.output))
+        self.assertIn(("admin", "127.0.0.1"), server.FAILED_LOGINS)
+        server.FAILED_LOGINS.clear()
 
     def test_9_client_group_and_signup_window(self):
         self.assertEqual(server.client_group("203.0.113.7"), "203.0.113.7")
@@ -753,7 +822,7 @@ class TestServer(unittest.TestCase):
                 self.request("/api/state", headers={"X-Forwarded-For": "1.2.3.4, 198.51.100.7"})
         finally:
             server.TRUST_PROXY = False
-        self.assertIn("ip=198.51.100.7", logs.output[-1])
+        self.assertIn("ip=198.51.100.0/24", logs.output[-1])
 
     def test_9_stats_and_leaderboard_switch(self):
         self.log_in()

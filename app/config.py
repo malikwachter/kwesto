@@ -34,11 +34,24 @@ if not re.fullmatch(r"https?://[^\s\"'<>]{1,300}", SOURCE_URL):
 
 DATA.mkdir(parents=True, exist_ok=True)
 
-# Secret key for signing the login cookies. Created once and stored.
+# Secret key for signing the login cookies and backup files. Created once and stored.
+KEY_MIN = 32   # characters; a new key has 64
+
+
+def read_key(path):
+    """The stored key. An empty or cut-off file (a start stopped right after creating it, a full disk)
+    would sign cookies and backup files with a key anyone knows, so the server does not start then."""
+    key = path.read_text().strip()
+    if len(key) < KEY_MIN:
+        raise SystemExit(f"{path} holds no usable key (shorter than {KEY_MIN} characters). Delete it and start"
+                         " again: a new key is made, everyone logs in again and older backup files count as foreign.")
+    return key.encode()
+
+
 _key_file = DATA / "session_key"
 if not _key_file.exists():
     # os.open with 0o600 creates it readable for the owner only from the first moment
     # (write_text + chmod left it readable for others for a short while).
     with os.fdopen(os.open(_key_file, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as f:
         f.write(secrets.token_hex(32))
-KEY = _key_file.read_text().strip().encode()
+KEY = read_key(_key_file)

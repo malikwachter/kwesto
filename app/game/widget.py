@@ -22,6 +22,7 @@ from .battle import is_sad, open_battle
 from .encounters import open_encounter
 from .calendar import calendar_view
 from .day import day_balance, streak_quests, streak_status, week_goal_missing
+from .phases import phase_status
 from .views import due_of, open_today, visible_quests
 
 
@@ -400,7 +401,9 @@ def reminders(db, uid, now, settings, home=False, hero=False, boss=False):
     the boss widget shows it whatever the switch says. "encounter_notify" = remind_encounter, whether the
     app may also notify about it (an older server sends none: the app takes that as on).
     "calendar": always what the calendar says about today (calendar_card).
-    "paused": always, whether today is a pause day (planned or paused in the game today)."""
+    "paused": always, whether today is a pause day (planned or paused in the game today).
+    "phase": {"kind": "rest" | "boost", "until": last day} while Schonzeit/Schwungzeit runs today, else missing
+    (an older server never sends it: the app reads missing as none)."""
     r = Reminders(db, uid, now, settings)
     r.battle()
     r.evening_and_dailies()
@@ -408,7 +411,9 @@ def reminders(db, uid, now, settings, home=False, hero=False, boss=False):
     r.overdue()
     r.week()
     r.morning_kinds()
-    return {"today": {"day": r.today, "until": r.seconds(r.on(r.tomorrow, r.change))},
+    running = phase_status(db, uid, r.today)["running"]
+    phase = {"phase": {"kind": running["kind"], "until": running["until"]}} if running and running["start"] <= r.today else {}
+    return {**phase, "today": {"day": r.today, "until": r.seconds(r.on(r.tomorrow, r.change))},
             "paused": r.today not in r.days,   # always: the app's "paused today" bar and the hero widget's tag
             "reminders": sorted(r.found.values(), key=lambda e: (e["in"], e["kind"])),
             "last_auto_battle": r.last_auto_battle() if settings.get("remind_result") else None,

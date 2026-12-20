@@ -43,7 +43,10 @@ CREATE TABLE IF NOT EXISTS accounts (
     totp_secret     TEXT,                          -- two-factor login (totp.py): the shared secret, NULL = off
     totp_pending    TEXT,                          -- a secret being set up, until its first code was right
     totp_step       INTEGER,                       -- the last time step whose code was used (each works once)
-    totp_recovery   TEXT                           -- JSON list of the sha256 hashes of the unused recovery codes
+    totp_recovery   TEXT,                          -- JSON list of the sha256 hashes of the unused recovery codes
+    mood_since      TEXT,                          -- mood logbook (game/mood.py) on since this game day, NULL = off
+    suggest_rest    INTEGER NOT NULL DEFAULT 1,    -- 0 = "don't suggest Schonzeit again"
+    suggest_boost   INTEGER NOT NULL DEFAULT 1     -- 0 = "don't suggest Schwungzeit again"
 );
 
 -- One row per account: the hero.
@@ -59,7 +62,9 @@ CREATE TABLE IF NOT EXISTS player (
     settled_until TEXT NOT NULL,       -- last game day a battle was prepared for
     died_on       TEXT,                -- game day of the last death (for Home Assistant)
     gold_row      INTEGER NOT NULL DEFAULT 0,  -- gold middle hits in a row, across battles ("bullseye" badge)
-    badges_seen   INTEGER NOT NULL DEFAULT 0   -- how many achievements rows the player was shown (game.badge_news)
+    badges_seen   INTEGER NOT NULL DEFAULT 0,  -- how many achievements rows the player was shown (game.badge_news)
+    suggest_after TEXT,                -- no Schonzeit/Schwungzeit suggestion before this game day (game/mood.py), NULL = any day
+    game_id       TEXT                 -- random, new for each game (game.game_id); never in a backup file, NULL = not made yet
 );
 
 CREATE TABLE IF NOT EXISTS quests (
@@ -243,6 +248,25 @@ CREATE TABLE IF NOT EXISTS calendar (
     day     TEXT NOT NULL,                   -- game day it started
     until   TEXT,                            -- last game day it runs, empty = that day only
     data    TEXT NOT NULL DEFAULT '{}'       -- JSON: gift taken, goods bought, resolution broken/result
+);
+
+-- Schonzeit ("rest") and Schwungzeit ("boost"), game/phases.py: one row per started phase. It runs from
+-- `start` for knobs.PHASE_DAYS days; no end column, so an imported file can't make one last longer.
+CREATE TABLE IF NOT EXISTS phases (
+    id      INTEGER PRIMARY KEY,
+    user_id INTEGER NOT NULL,
+    kind    TEXT NOT NULL,     -- 'rest' or 'boost'
+    start   TEXT NOT NULL      -- first game day
+);
+
+-- Mood logbook (game/mood.py): how a game day went, 1 = very bad … 6 = very good (no middle).
+-- 0 = asked, but left out ("skip yesterday", or closed without a pick): not asked again, not counted.
+-- Private: only the player's own page and own backup ever see it.
+CREATE TABLE IF NOT EXISTS moods (
+    user_id INTEGER NOT NULL,
+    day     TEXT NOT NULL,
+    level   INTEGER NOT NULL,
+    PRIMARY KEY (user_id, day)
 );
 
 -- Numbers the server must remember for good. "last_account_id": the highest account id ever
@@ -435,6 +459,17 @@ def upgrade(db):
     if "badges_seen" not in columns(db, "player"):
         db.execute("ALTER TABLE player ADD COLUMN badges_seen INTEGER NOT NULL DEFAULT 0")
         db.execute("UPDATE player SET badges_seen = (SELECT count(*) FROM achievements a WHERE a.user_id = player.user_id)")
+    # 2026-12 (v0.11): mood logbook. NULL = off and nothing held back, so old rows need nothing.
+    if "mood_since" not in columns(db, "accounts"):
+        db.execute("ALTER TABLE accounts ADD COLUMN mood_since TEXT")
+        db.execute("ALTER TABLE accounts ADD COLUMN suggest_rest INTEGER NOT NULL DEFAULT 1")
+        db.execute("ALTER TABLE accounts ADD COLUMN suggest_boost INTEGER NOT NULL DEFAULT 1")
+    if "suggest_after" not in columns(db, "player"):
+        db.execute("ALTER TABLE player ADD COLUMN suggest_after TEXT")
+    # 2026-12 (v0.11): an id per game, so the app knows when a reset or an import replaced it. NULL is
+    # filled on first use (game.game_id), old rows need nothing here.
+    if "game_id" not in columns(db, "player"):
+        db.execute("ALTER TABLE player ADD COLUMN game_id TEXT")
     if not db.execute("SELECT 1 FROM discoveries LIMIT 1").fetchone():
         backfill_discoveries(db)
     # 2026-12: the archive goes back to the very first quest. An index lets SQLite jump to one
@@ -506,5 +541,5 @@ def delete_game(db, uid):
     completions, checklist and habit_taps first: they point at quests, so they must go before the quests do."""
     for table in ("completions", "checklist", "habit_taps"):
         db.execute(f"DELETE FROM {table} WHERE quest_id IN (SELECT id FROM quests WHERE user_id = ?)", (uid,))
-    for table in GAINED_USER_ID + REBUILT_WITH_USER_ID + ["discoveries", "achievements", "encounters", "calendar"]:
+    for table in GAINED_USER_ID + REBUILT_WITH_USER_ID + ["discoveries", "achievements", "encounters", "calendar", "phases", "moods"]:
         db.execute(f"DELETE FROM {table} WHERE user_id = ?", (uid,))

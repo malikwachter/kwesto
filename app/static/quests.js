@@ -29,6 +29,7 @@ function drawQuests() {
     ${S.battle_open ? `<div class="battle-call wide"><strong>${esc(t("quests.battle_waiting"))}</strong>
         <div class="muted" style="color:inherit">${t("quests.battle_deadline", { date: fmtDate(S.battle_deadline), time: fmtTime(S.battle_deadline) })}</div>
         <button class="btn" data-action="battle">${t("quests.to_battle")}</button></div>` : ""}
+    ${suggestionCard()}
     ${encounterEffects(calendarCards())}
     <div class="boss-side wide">
       <div class="card boss-card">
@@ -334,7 +335,7 @@ function questRow(q) {
   const waiting = waitingSync.has(q.id);
   if (waiting) parts.push(t("quest.waiting_sync"));
   const meta = stars(q.weight) + " " + parts.map((p) => `<span>${esc(p)}</span>`).join(" · ");
-  const locked = !q.due_today || (q.kind === "daily" && S.closed);
+  const locked = tickLocked(q);
   // A "keep working on" daily ticks itself with the project's tasks: its box leads to the project instead.
   const box = isWork(q)
     ? `<button class="check linked" data-action="open-project" data-id="${q.project_id}" title="${t("work.open")}">${q.done ? icon("tick") : ""}</button>`
@@ -494,6 +495,11 @@ function weekDay(d) {
       ${lines.map((l) => `<p>${l}</p>`).join("")}${dailies}${empty}</section>`;
 }
 
+// The quest's tick and its checklist can't change: not due today, a daily after "close day", or a done
+// to-do of an earlier day (it stays in a running project's view, but its tick is final, see game.check_quest).
+const tickLocked = (q) => !q.due_today || (q.kind === "daily" && S.closed)
+  || (q.kind === "todo" && !!q.done_day && q.done_day < S.today);
+
 // deno-lint-ignore prefer-const -- changed in another file (lint sees one file at a time)
 let checklistId = null;   // quest whose checklist popup is open
 
@@ -503,7 +509,7 @@ function drawChecklist() {
   if (!q || !q.checklist.length) { $("#checklist-dialog").close(); return; }
   const done = listDone(q), total = q.checklist.length;
   // Same locks as the quest's own check box (see questRow)
-  const locked = !q.due_today || (q.kind === "daily" && S.closed);
+  const locked = tickLocked(q);
   $("#checklist-title").textContent = q.title;
   $("#checklist-progress").innerHTML = bar(done, total, "", `${done}/${total}`);
   $("#checklist-items").innerHTML = q.checklist.map((i) => `<div class="quest ${i.done ? "done" : ""}">

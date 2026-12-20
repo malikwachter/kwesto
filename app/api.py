@@ -4,6 +4,7 @@ who may call them. server.py checks the login and calls these functions; they ca
 import logging
 import threading
 from datetime import datetime
+from urllib.parse import urlsplit
 
 import accounts
 import backup
@@ -49,6 +50,11 @@ def ha_linked(db, account):
         return True
     shared = accounts.find(db, HA_USER) if HA_TOKEN else None
     return bool(shared and shared["id"] == account["id"])
+
+
+def api_help(db, uid, now, data, g):
+    """The help page's numbers (game.help_view): its texts are in the language files."""
+    return game.help_view(db, uid, now)
 
 
 def api_stats(db, uid, now, data, g):
@@ -113,6 +119,15 @@ def api_quest_new(db, uid, now, data, g, source="app"):
     return {"id": new_id}
 
 
+def api_quest_many(db, uid, now, data, g):
+    """Several quests at once from the form's "one per line" ({lines: [{title, weight}], …the form's fields})."""
+    ids = game.add_quests(db, uid, now, data.get("lines"), data.get("kind", "todo"),
+                          rhythm_expr=data.get("rhythm") or "* * *", due=data.get("due"), start=data.get("start"),
+                          bad=bool(data.get("bad")), week_goal=data.get("week_goal"), project_id=data.get("project_id"),
+                          habit_id=data.get("habit_id"), work_of=data.get("work_of"), reminder=reminder_of(data))
+    return {"ids": ids}
+
+
 def reminder_of(data):
     """The reminder settings the request sends (remind_time, remind_on, remind_before). Only the keys
     it really has: on an edit, a key left out keeps its value (see game.edit_quest)."""
@@ -122,8 +137,15 @@ def reminder_of(data):
 def api_rhythm(db, uid, now, data, g):
     """Preview for the form: is the expression valid, when are the next dates?"""
     start = data.get("start") or game.today_of(db, uid, now).isoformat()
+    expression = data.get("expression", "")
+    if not isinstance(expression, str) or not isinstance(start, str):
+        raise game.GameError("error.invalid_input")
     try:
-        dates = rhythm.upcoming(data.get("expression", ""), datetime.fromisoformat(start).date())
+        first = datetime.fromisoformat(start).date()
+    except ValueError:
+        raise game.GameError("error.invalid_input") from None
+    try:
+        dates = rhythm.upcoming(expression, first)
     except rhythm.RhythmError as e:
         return {"valid": False, "error": e.key, "params": e.params}
     return {"valid": True, "parts": rhythm.describe(data["expression"]),
@@ -169,6 +191,7 @@ def api_delete(db, uid, now, data, g):
 
 def api_close_day(db, uid, now, data, g):
     game.close_day(db, uid, now)
+    game.note_close(db, uid, now, data.get("mood"))   # the mood picked in its dialog (logbook on)
 
 
 def api_item_use(db, uid, now, data, g):
@@ -203,6 +226,20 @@ def api_festival(db, uid, now, data, g):
     return {"messages": game.answer_festival(db, uid, now, data.get("action"))}
 
 
+def api_mood(db, uid, now, data, g):
+    # "How was yesterday?" (or changing today's answer): level 1-6, 0 = leave the day out.
+    game.set_mood(db, uid, now, data.get("day"), data.get("level"))
+
+
+def api_mood_delete(db, uid, now, data, g):
+    game.delete_moods(db, uid)
+
+
+def api_suggestion(db, uid, now, data, g):
+    # The answer to a Schonzeit/Schwungzeit suggestion: "start", "later" or "never".
+    game.answer_suggestion(db, uid, now, data.get("kind"), data.get("action"))
+
+
 def api_encounter(db, uid, now, data, g):
     return {"messages": game.answer_encounter(db, uid, now, int(g[0]), data.get("action"),
                                                data.get("item"), data.get("quality"))}
@@ -234,6 +271,13 @@ def api_settings(db, uid, now, data, g):
         game.set_battle_deadline(db, uid, data["battle_deadline"])
     if "difficulty" in data:
         game.set_difficulty(db, uid, now, data["difficulty"])
+    if "mood_log" in data:
+        game.set_mood_log(db, uid, now, data["mood_log"])
+    suggest = data.get("suggest") or {}
+    if not isinstance(suggest, dict):
+        raise game.GameError("error.invalid_input")
+    for kind, on in suggest.items():   # {"rest": false}: switch one kind's suggestions
+        game.set_suggest(db, uid, kind, on)
     if "week_start" in data:
         game.set_week_start(db, uid, now, data["week_start"])
     if "day_change" in data or "timezone" in data:   # waits for the next game day if it would move today's
@@ -391,7 +435,8 @@ def api_export(db, uid, now, data, g):
     with_settings = data.get("settings") is True
     day = game.today_of(db, uid, now).isoformat()
     return {"text": backup.export(db, uid, now, KEY, with_settings),
-            "name": f"kwesto-{day}-{'all' if with_settings else 'game'}.json"}
+            "name": f"kwesto-{day}-{'all' if with_settings else 'game'}.json",
+            "game": game.game_id(db, uid)}   # the app keeps backups of an earlier game apart
 
 
 def api_import_check(db, uid, now, data, g):
@@ -414,8 +459,9 @@ def api_course_preview(db, uid, now, data, g):
         found = courses.preview(data.get("url"))
         for lesson in found["lessons"]:
             lesson["weight"] = courses.weight_for(lesson["minutes"])
+        # Only the host: the full address says as much about the player as a quest title, and may hold a token
         log.info("course preview by %r: %s lessons from %r (%s)", name, len(found["lessons"]),
-                 found["url"], found["method"])
+                 urlsplit(found["url"]).hostname, found["method"])
         return found
     return {"_after_lock": fetch_outside_lock}
 
@@ -502,6 +548,7 @@ ROUTES = [
     ("POST", r"/api/dev/(\w+)", api_dev_tool, "tester"),
     ("GET", r"/api/state", api_state, "app"),
     ("GET", r"/api/stats", api_stats, "app"),
+    ("GET", r"/api/help", api_help, "app"),
     ("GET", r"/api/archive", api_archive, "app"),
     ("GET", r"/api/archive/(\d{1,18})", api_archive_project, "app"),
     ("GET", r"/api/archive/(\d{1,18})/copy", api_archive_copy, "app"),
@@ -514,6 +561,7 @@ ROUTES = [
     ("POST", r"/api/battle/turn", api_battle_turn, "app"),
     ("POST", r"/api/badges/seen", api_badges_seen, "app"),
     ("POST", r"/api/quests", api_quest_new, "app"),
+    ("POST", r"/api/quests/many", api_quest_many, "app"),
     ("POST", r"/api/rhythm", api_rhythm, "app"),
     ("POST", r"/api/quests/(\d{1,18})/check", api_check, "app"),
     ("POST", r"/api/quests/(\d{1,18})/tap", api_tap, "app"),
@@ -521,6 +569,9 @@ ROUTES = [
     ("POST", r"/api/quests/(\d{1,18})/delete", api_delete, "app"),
     ("POST", r"/api/checklist/(\d{1,18})/check", api_check_item, "app"),
     ("POST", r"/api/close-day", api_close_day, "app"),
+    ("POST", r"/api/mood", api_mood, "app"),
+    ("POST", r"/api/mood/delete", api_mood_delete, "app"),
+    ("POST", r"/api/suggestion", api_suggestion, "app"),
     ("POST", r"/api/items/(\d{1,18})/use", api_item_use, "app"),
     ("POST", r"/api/items/(\d{1,18})/equip", api_item_equip, "app"),
     ("POST", r"/api/shop/(\w+)/buy", api_shop_buy, "app"),

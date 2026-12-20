@@ -8,6 +8,7 @@ from .knobs import (HABIT_REWARDED_TAPS, HEATMAP_WEEKS, LEADERBOARD_RATE_DAYS, R
                     STATS_TOP_STREAKS, STATS_WEEKDAY_MIN_DAYS, STATS_WEEKS)
 from .core import day_change_hour, game_day, player, read_plan, today_of, week_start_day
 from .quests import with_parent
+from .mood import mood_stats
 
 
 # ---------------------------------------------------------------------------
@@ -255,6 +256,7 @@ def stats(db, uid, now):
         "weekdays": weekdays(settled),
         "weeks": week_bars(settled, today, week_start_day(db, uid, today.isoformat())),
         "leaderboard": leaderboard(db, uid, today),
+        "mood": mood_stats(db, uid, today),   # private: only here, never in the leaderboard
     }
 
 

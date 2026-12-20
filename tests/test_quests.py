@@ -317,3 +317,35 @@ class TestWeekPreview(Basics):
         game.check_quest(self.db, UID, self.now, todo)
         days = self.preview().values()
         self.assertFalse(any(v["dailies"] or v["todos"] or v["checks"] for v in days))
+
+
+class TestUntickLater(Basics):
+    def test_a_done_todo_is_final_from_the_next_day_on(self):
+        """Ticked every evening and unticked every morning, an overdue to-do never attacked, and the untick
+        took back that day's pay, not the pay of the day it was ticked (less on a pause day). The archive
+        treats a done to-do as final from the next day on; the server now does too."""
+        q = game.add_quest(self.db, UID, self.now, "Tax", "todo", 2)
+        game.check_quest(self.db, UID, self.now, q)
+        gold = self.p()["gold"]
+        self.later(days=1)
+        with self.assertRaises(game.GameError) as e:
+            game.check_quest(self.db, UID, self.now, q)
+        self.assertEqual(e.exception.key, "error.day_over")
+        self.assertEqual(game.check_quest(self.db, UID, self.now, q, done=True), [])   # done stays done
+        self.assertEqual(self.p()["gold"], gold)
+        q2 = game.add_quest(self.db, UID, self.now, "Post", "todo", 1)   # the same day it can still be taken back
+        game.check_quest(self.db, UID, self.now, q2)
+        game.check_quest(self.db, UID, self.now, q2)
+        self.assertIsNone(self.db.execute("SELECT done_day FROM quests WHERE id = ?", (q2,)).fetchone()[0])
+
+
+class TestPetUntick(Basics):
+    def test_the_pet_gives_back_its_half_on_an_untick(self):
+        """Tick and untick: the hero's XP went back, the pet kept its half. 100 pairs made a level-5 pet."""
+        self.db.execute("INSERT INTO pet (user_id, species) VALUES (?, 'fox')", (UID,))
+        q = game.add_quest(self.db, UID, self.now, "Walk", "daily", 3)
+        for _ in range(100):
+            game.check_quest(self.db, UID, self.now, q)
+            game.check_quest(self.db, UID, self.now, q)
+        pet = self.db.execute("SELECT level, xp FROM pet WHERE user_id = ?", (UID,)).fetchone()
+        self.assertEqual((pet["level"], pet["xp"]), (1, 0))

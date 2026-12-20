@@ -50,11 +50,11 @@ CLAMPED = {("player", "hp"): (0, game.HP_MAX),
 # Tables with a user_id column. The order matters for the import: quests first, the
 # tables below point at them.
 OWN_TABLES = ["player", "quests", "days", "pauses", "battles", "bosses", "pet", "inventory",
-              "rewards", "discoveries", "achievements", "events", "encounters", "calendar"]   # older files lack the newer ones: fine
+              "rewards", "discoveries", "achievements", "events", "encounters", "calendar", "phases", "moods"]   # older files lack the newer ones: fine
 # Tables that belong to a quest (quest_id) instead of an account.
 QUEST_TABLES = ["completions", "checklist", "habit_taps"]
 # Their own id is only a number in this database: on import they get new ones.
-NEW_IDS = ["quests", "checklist", "bosses", "inventory", "rewards", "events", "encounters", "calendar"]
+NEW_IDS = ["quests", "checklist", "bosses", "inventory", "rewards", "events", "encounters", "calendar", "phases"]
 # Texts the player typed: cleaned like in the app (see fit). (table, column) -> (longest, may be empty)
 TEXTS = {("quests", "title"): (game.TITLE_MAX, False),
          ("quests", "note"): (game.NOTE_MAX, True),
@@ -121,7 +121,8 @@ def export(db, uid, now, key, with_settings):
         # In the order they were written (rowid): an index (db.upgrade) would otherwise hand them out sorted
         # by key, and the import gives new ids in file order, so the chronicle would come back mixed up.
         rows = db.execute(f"SELECT * FROM {table} WHERE user_id = ? ORDER BY rowid", (uid,)).fetchall()
-        tables[table] = [{k: r[k] for k in r.keys() if k != "user_id"} for r in rows]
+        # game_id stays out: it names this game on this server, an import is a new game (game.game_id)
+        tables[table] = [{k: r[k] for k in r.keys() if k not in ("user_id", "game_id")} for r in rows]
     for table in QUEST_TABLES:
         rows = db.execute(f"SELECT t.* FROM {table} t JOIN quests q ON q.id = t.quest_id"
                           " WHERE q.user_id = ? ORDER BY t.rowid", (uid,)).fetchall()
@@ -132,8 +133,11 @@ def export(db, uid, now, key, with_settings):
         "kind": "all" if with_settings else "game",
         "exported": now.isoformat(timespec="minutes"),
         "day": game.today_of(db, uid, now).isoformat(),
-        # Part of the game, so it always travels: a test account stays one.
-        "account": {"test_account": account["test_account"], "time_offset": account["time_offset"]},
+        # Part of the game, so it always travels: a test account stays one, a moved account stays moved
+        # (ranked: where its leaderboard starts, see game.start_ranking; None = never moved).
+        "account": {"test_account": account["test_account"], "time_offset": account["time_offset"],
+                    "ranked": {"from": account["ranked_from"], "level": account["ranked_level"],
+                               "best": account["ranked_best"]} if account["ranked_from"] else None},
         "tables": tables,
     }
     if with_settings:
@@ -154,6 +158,7 @@ def settings_of(db, account):
         "difficulty": account["difficulty_next"] or account["difficulty"],
         "week_start": game.week_eras(db, uid)[-1][1],
         **accounts.clock_settings(account),   # day_change_hour, timezone
+        "mood": game.mood_settings(db, uid),   # logbook on, which suggestions
     }
 
 
@@ -180,6 +185,8 @@ def read(db, uid, now, key, text, others=False):
         raise game.GameError("error.import_bad_file") from None
     if (game.today_of(db, uid, now) - day).days > IMPORT_MAX_AGE_DAYS:
         raise game.GameError("error.import_too_old_backup", days=IMPORT_MAX_AGE_DAYS)
+    if runs_ahead(db, uid, now, content):
+        raise game.GameError("error.import_future")
     sent = content.pop("signature", None)
     where = origin(db, uid, key, content, sent, others)
     facts = {
@@ -192,6 +199,33 @@ def read(db, uid, now, key, text, others=False):
         "unknown": unknown_things(db, content["tables"]),
     }
     return content, facts
+
+
+def runs_ahead(db, uid, now, content):
+    """True if the file's game day, last settled day or last death lies after today. A settled day in
+    the future means no day change, no boss and no cost until then: a free pause from an edited file, or
+    a game locked without a word when the exporting server's clock ran ahead. A test account's time travel
+    comes along with the file (replace_game), so its later days are fine. Values that are no dates are
+    left to the trial run."""
+    account = accounts.get(db, uid)
+    data = content.get("account") if isinstance(content.get("account"), dict) else {}
+    offset = data.get("time_offset")
+    if (account["test_account"] or data.get("test_account")) and type(offset) is int:
+        try:
+            now += timedelta(minutes=offset - account["time_offset"])
+        except OverflowError:
+            return False   # far beyond year 9999: the trial run refuses it
+    today = game.today_of(db, uid, now)
+    rows = content["tables"].get("player")
+    days = [content.get("day")] + [row.get(column) for row in (rows if isinstance(rows, list) else []) if isinstance(row, dict)
+                    for column in ("settled_until", "died_on")]
+    for value in days:
+        try:
+            if date.fromisoformat(value) > today:
+                return True
+        except (TypeError, ValueError):
+            pass
+    return False
 
 
 def unknown_things(db, tables):
@@ -299,19 +333,37 @@ def replace_game(db, uid, now, content, facts, account):
     # Time travel only for test accounts: otherwise a changed file could set the clock ahead.
     offset = offset if test and type(offset) is int else 0
     db.execute("UPDATE accounts SET test_account = ?, time_offset = ? WHERE id = ?", (int(test), offset, uid))
+    travelled = now + timedelta(minutes=offset - account["time_offset"])   # a test file's own clock
+    game.drop_odd_phases(db, uid, game.today_of(db, uid, travelled).isoformat())
     if moved:
         game.start_ranking(db, uid, game.today_of(db, uid, now))
         game.cap_running(db, uid, game.today_of(db, uid, now).isoformat())
+    elif not test:
+        restore_ranking(db, uid, now, data, account)
     game.event(db, uid, now, "event.imported", day=facts["day"], test=test)
     db.commit()
     return test, moved
+
+
+def restore_ranking(db, uid, now, data, account):
+    """A trusted file brings back the leaderboard mark it was exported with. Without this, a signed
+    file of a made-up game washed the mark off: an edited low-level file in between re-based the
+    level, the signed file then counted every level above it as gained here. An own file from before
+    the mark travelled (no "ranked"): a moved account starts over from today, an unmoved one stays."""
+    if "ranked" not in data:
+        if account["ranked_from"]:
+            game.start_ranking(db, uid, game.today_of(db, uid, now))
+        return
+    ranked = data["ranked"] if isinstance(data["ranked"], dict) else {}
+    db.execute("UPDATE accounts SET ranked_from = ?, ranked_level = ?, ranked_best = ? WHERE id = ?",
+               (ranked.get("from"), ranked.get("level"), ranked.get("best") or 0, uid))
 
 
 def write_tables(db, uid, tables):
     quest_ids = {}   # old id from the file -> new id here
     plans = []
     for table in ["quests"] + [t for t in OWN_TABLES + QUEST_TABLES if t != "quests"]:
-        known = set(columns(db, table)) - {"user_id"}
+        known = set(columns(db, table)) - {"user_id", "game_id"}   # game_id: a new one (game.game_id)
         whole = whole_number_columns(db, table)
         for row in tables.get(table, []):
             if unknown_key(table, row):
@@ -334,6 +386,7 @@ def write_tables(db, uid, tables):
                 check_reminders(values)
                 values["habit_id"] = values["project_id"] = None   # set below, when all quests have their new ids
                 check_rhythms(values)
+                values["pending"] = clean_pending(values.get("pending"), values.get("bad"))
             if table in QUEST_TABLES:
                 values["quest_id"] = quest_ids[values["quest_id"]]   # KeyError: points at no quest
             else:
@@ -373,6 +426,14 @@ def write_tables(db, uid, tables):
             status, until = ("left", None) if status == "open" else (status, None)
         db.execute("UPDATE encounters SET data = ?, status = ?, until = ? WHERE id = ?",
                    (json.dumps(data), status, until, row["id"]))
+    # Schonzeit/Schwungzeit: a made-up kind or a start that is no date would break pay() and the page.
+    for row in db.execute("SELECT id, kind, start FROM phases WHERE user_id = ?", (uid,)).fetchall():
+        if not game.phase_row_ok(row["kind"], row["start"]):
+            db.execute("DELETE FROM phases WHERE id = ?", (row["id"],))
+    # Moods: a level outside 0-6 or a day that is no date would break the statistics.
+    for row in db.execute("SELECT day, level FROM moods WHERE user_id = ?", (uid,)).fetchall():
+        if not game.mood_row_ok(row["day"], row["level"]):
+            db.execute("DELETE FROM moods WHERE user_id = ? AND day = ?", (uid, row["day"]))
     for row in db.execute("SELECT id, data FROM calendar WHERE user_id = ?", (uid,)).fetchall():
         try:   # the same for the calendar: a broken entry becomes an empty one
             data = json.loads(row["data"])
@@ -428,11 +489,39 @@ def check_levels(table, values):
 
 def check_rhythms(quest):
     """A rhythm this version cannot read would break every day's settlement later, so the file is
-    refused now (RhythmError is a ValueError). The planned rhythm in `pending` counts too."""
+    refused now (RhythmError is a ValueError). The planned rhythm in `pending`: see clean_pending."""
     rhythm.check(quest.get("rhythm") or "* * *")
-    pending = json.loads(quest.get("pending") or "{}")
-    if isinstance(pending, dict) and "rhythm" in pending:
-        rhythm.check(pending["rhythm"])
+
+
+def clean_pending(text, bad):
+    """A quest's planned changes (see game.edit_quest), rebuilt from the known keys with the checks the
+    app uses. The keys become column names at the day change (game.apply_pending), so a file must never
+    bring its own. Unknown keys are dropped; a known one with a value the app would refuse, or without
+    its date, refuses the file (ValueError)."""
+    if text is None:
+        return None
+    changes = json.loads(text)   # not a text: TypeError, refused like the rest
+    if not isinstance(changes, dict):
+        raise ValueError("pending is no object")
+    clean = {k: date.fromisoformat(changes[k]).isoformat() for k in game.PENDING_DATES if k in changes}
+    try:
+        if "weight" in changes:
+            clean["weight"] = game.clean_weight(changes["weight"])
+        if "week_goal" in changes:
+            clean["week_goal"] = game.clean_week_goal(changes["week_goal"], bad)
+    except game.GameError:
+        raise ValueError("planned value out of range") from None
+    if "rhythm" in changes:
+        if not isinstance(changes["rhythm"], str):
+            raise ValueError("rhythm is no text")
+        rhythm.check(changes["rhythm"])
+        clean["rhythm"] = changes["rhythm"]
+    if "due" in changes:
+        clean["due"] = changes["due"] and date.fromisoformat(changes["due"]).isoformat()
+    if (clean.keys() & {"weight", "rhythm", "due"} and "from" not in clean) \
+            or ("week_goal" in clean and "week_from" not in clean):
+        raise ValueError("planned change without its date")
+    return json.dumps(clean) if clean.keys() & set(game.PENDING_COLUMNS) else None
 
 
 def check_reminders(quest):
@@ -471,6 +560,15 @@ def fit(value, table, column):
     return text
 
 
+def apply_mood(db, uid, now, value):
+    """The mood logbook's settings from a file: {"on", "rest", "boost"}."""
+    if not isinstance(value, dict):
+        raise game.GameError("error.invalid_input")
+    game.set_mood_log(db, uid, now, bool(value.get("on")))
+    for kind in ("rest", "boost"):
+        game.set_suggest(db, uid, kind, value.get(kind) is not False)
+
+
 def apply_settings(db, uid, now, settings):
     """Every setting goes through its usual setter, with its usual checks and delays (difficulty and
     week start from tomorrow or next week, the clock when the game day allows). One that is refused
@@ -486,6 +584,7 @@ def apply_settings(db, uid, now, settings):
         "week_start": ("week_start", lambda v: game.set_week_start(db, uid, now, v)),
         "day_change_hour": ("day_change", lambda v: accounts.set_clock(db, uid, hour=v)),
         "timezone": ("timezone", lambda v: accounts.set_clock(db, uid, zone=v)),
+        "mood": ("mood_log", lambda v: apply_mood(db, uid, now, v)),   # missing in older files
     }
     messages, planned = [], False
     for name, (label, setter) in setters.items():

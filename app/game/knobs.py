@@ -35,16 +35,38 @@ XP_LEVEL_STEP = 40              # each level needs 40 XP more than the one befor
                                 # was 50 before v0.10: level-ups heal fully, so they must not get too rare
 XP_LEVEL_STEP_UNTIL = 100       # … up to level 100; from there every level needs the same 4,060 XP (≈ 6 weeks at 80 %)
 GOLD_PER_WEIGHT = 4
+BOSS_DAYS = 7                   # a boss stays 7 game days (its first included), then it flees without loot
 BOSS_WIN_XP = 60
 BOSS_WIN_GOLD = 40
 PAUSE_MAX_DAYS_AHEAD = 30       # a planned pause starts at most 30 days ahead …
 PAUSE_RANGE_MAX_DAYS = 30       # … and is at most 30 days long (one range; more ranges are fine)
 PAUSE_SPONTANEOUS_MAX = 3       # pausing today (sick in the morning): at most 3 days …
 PAUSE_SPONTANEOUS_WINDOW = 30   # … in any 30 days. Unused days lapse, nothing can be saved up
+# Schonzeit ("rest") and Schwungzeit ("boost"), started by the player (game/phases.py). Both are a trade:
+# rest = less risk for less pay (bad phases), boost = more pay for more risk (good phases). They act at once,
+# even on tonight's battle, so they are short and rare. They multiply with the difficulty (no cap, decided 2026-12-20).
+PHASES = {
+    "rest":  {"damage": 0.75, "pay": 0.85},
+    "boost": {"damage": 1.15, "pay": 1.15},
+}
+PHASE_DAYS = 7                  # a phase lasts 7 game days, the start day included; it can't be ended early
+PHASE_SPACING = 30              # the same kind again at the earliest 30 days after its last start
+# Mood logbook (game/mood.py): six levels, 1 = very bad … 6 = very good, no middle. Only patterns lead to a
+# suggestion, never a single day, and a suggestion only offers what can be started by hand anyway.
+MOOD_LEVELS = 6
+MOOD_BAD_MAX = 3                # 1-3 = "rather bad or worse", 4-6 = "rather good or better"
+SUGGEST_REST = (9, 14)          # Schonzeit: at least 9 of the last 14 days rather bad or worse
+SUGGEST_BOOST = (6, 7)          # Schwungzeit: at least 6 of the last 7 days rather good or better …
+SUGGEST_BOOST_DONE = 0.9        # … and at least 90 % of the due stars of those 7 days done (the mood counts most)
+SUGGEST_QUIET_DAYS = 7          # after an answer ("start", "not now", "never") no suggestion for 7 days
+MOOD_STATS_WEEKS = 4            # the mood calendar on the statistics page
+MOOD_STATS_DAYS = 90            # done rate per mood and the facts look this far back …
+MOOD_FACTS_MIN = 14             # … and say something only from 14 entries on (else chance is too big)
 LATE_CHECK_MAX_DAYS = 3         # a check-off the Android app queued offline counts for its own day up to 3 days back
 CHECKLIST_MAX_ITEMS = 30        # a quest's checklist: at most 30 items …
 CHECKLIST_TEXT_MAX = 80         # … of at most 80 characters
 TITLE_MAX = 100                 # longest quest title (the form stops typing there too)
+QUICK_ADD_MAX = 50              # "several at once": at most this many quests per call (one per line)
 NOTE_MAX = 2000                 # longest note on a quest (links, details); line breaks count as one character
 REWARD_TITLE_MAX = 60
 REWARD_PRICE_MAX = 100_000

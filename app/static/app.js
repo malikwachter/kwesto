@@ -128,12 +128,18 @@ async function jump(j) {
     // shared text counts as unsaved: closing the form asks before it is lost.
     questForm.title.value = j.title.replace(/\s+/g, " ").trim().slice(0, 100);
     questForm.note.value = j.note.trim().slice(0, 2000);
+    offerMulti(j.title, j.note);   // a shared list: "one quest per line?" (nothing made yet)
   }
 }
 globalThis.addEventListener("hashchange", () => jump(readJump()));
 
 // The button below the quest list and the jump #go=close: ask, settle today, then the battle.
 async function closeDay() {
+  if (S.mood?.on) {   // the logbook asks for the day's mood in the same dialog
+    const answer = await moodDialog("close");
+    if (answer && await run("/api/close-day", { mood: answer.level })) Battle.open();
+    return;
+  }
   if (await ask(t("confirm.close_day"))) {
     await run("/api/close-day");
     Battle.open();
@@ -281,6 +287,8 @@ document.addEventListener("click", async (e) => {
     case "new-task": openQuestForm(null, null, projectOpen); break;
     case "new-work": openQuestForm(null, null, null, byId(S.quests, projectOpen)); break;
     case "close-dialog": dialog.close(); break;
+    case "multi-take": takeMulti(); break;
+    case "multi-skip": $("#multi-offer").hidden = true; break;
     case "check": {
       // An open checklist: ask before ticking everything at once.
       const q = byId(S.quests, id);
@@ -322,8 +330,11 @@ document.addEventListener("click", async (e) => {
     case "app-notifications": tellApp({ type: "app-notifications" }); break;   // the app opens Android's channel screen
     // "App" group in ⚙: the app opens Android's page for that permission, or asks the launcher to place the widget.
     case "settings-group": openSettingsGroup(el.dataset.kind); break;
+    case "help-go": helpGo(el.dataset.kind); break;   // a jump from the help page
     case "app-permission": tellApp({ type: "app-permission", which: el.dataset.kind }); break;
     case "app-widget": tellApp({ type: "app-widget", key: el.dataset.kind }); break;
+    // "folder": the app opens Android's folder picker and backs up at once; "off": it forgets the folder (files stay).
+    case "app-backup": tellApp({ type: "app-backup", do: el.dataset.kind }); break;
     case "legal": openLegal(el.dataset.kind); break;
     case "md": mdTool(questForm.note, el.dataset.md); break;
     case "item-check": await run(`/api/checklist/${id}/check`); drawChecklist(); break;
@@ -459,6 +470,13 @@ document.addEventListener("click", async (e) => {
     case "rail": savePref("rail", !prefs.rail); break;   // fold/unfold the sidebar, remembered in the account
     case "board-sort": boardSort = id; drawStats(); break;
     case "review-period": reviewPeriod = id; drawStats(); break;
+    case "mood-yesterday": await askYesterday(); break;
+    case "suggestion": await run("/api/suggestion", { kind: el.dataset.kind, action: id }); break;
+    case "plan-pause": openTab("settings"); openSettingsGroup("game"); $("#pause-form")?.scrollIntoView(); break;
+    case "phase-info": phaseInfo(); break;
+    case "mood-log": await switchMoodLog(el); break;
+    case "suggest": await run("/api/settings", { suggest: { [el.dataset.kind]: el.checked } }); break;
+    case "mood-delete": await deleteMoods(); break;
     case "leaderboard":   // the checkbox in the settings: show me on the others' leaderboard
       await run("/api/settings", { leaderboard: el.checked });
       break;
