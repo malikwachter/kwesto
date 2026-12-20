@@ -300,6 +300,16 @@ class TestEncounters(Basics):
         self.assertEqual((book["witch"]["found"], book["witch"]["times"]), (TODAY, 1))
         self.assertIsNone(book["robber"]["found"])
 
+    def test_widget_tells_the_app_who_waits(self):
+        self.assertIsNone(game.reminders(self.db, UID, self.now, {})["encounter"])
+        row = self.come("healer")
+        card = game.reminders(self.db, UID, self.now, {})["encounter"]
+        self.assertEqual((card["id"], card["key"], card["kind"]), (row["id"], "healer", "trade"))
+        tomorrow = game.reminders(self.db, UID, self.now, {})["today"]["until"]
+        self.assertEqual(card["until"], tomorrow + 3 * 86400)   # today and 3 more days
+        self.answer("decline")
+        self.assertIsNone(game.reminders(self.db, UID, self.now, {})["encounter"])
+
     def test_dev_summon(self):
         with mock.patch.object(game.dev, "is_test_account", lambda db, uid: True):
             game.dev_tool(self.db, UID, self.now, "encounter", "star")

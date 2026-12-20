@@ -4,11 +4,13 @@
 import json
 from datetime import date, datetime, time, timedelta
 
+from items import ENCOUNTERS
+
 from .knobs import (HABIT_REWARDED_TAPS, HP_MAX, REMIND_AHEAD_HOURS, REMIND_BATTLE_BEFORE,
                     REMIND_EVENING_HOURS, REMIND_HP_LOW, REMIND_LATE_MINUTES, REMIND_MORNING_HOURS,
                     REMIND_OVERDUE_DAYS, REMIND_RESULT_AFTER, REMIND_REVIEW_HOUR,
                     REMIND_WEEK_GOAL_DAYS, REMIND_WEEK_GOAL_HOUR, STICKY_AHEAD_HOURS,
-                    STICKY_HOME_MAX, STICKY_MAX, STICKY_SLOTS, WEEK_GOAL_BONUS)
+                    STICKY_HOME_MAX, STICKY_MAX, STICKY_SLOTS, WEEK_GOAL_BONUS, ENC_STAY_DAYS)
 from .core import (battle_deadline_hour, day_change_hour, day_plus, pay, pet, planned, player,
                    today_of, week_of, week_start, xp_needed)
 from .projects import (check_days, days_until, deadline_day, project_bonus, project_tasks,
@@ -17,6 +19,7 @@ from .badges import badge_news
 from .quests import habit_taps, is_work, scheduled_on, tapped_days, work_ended
 from .shop import goal_view
 from .battle import is_sad, open_battle
+from .encounters import open_encounter
 from .day import day_balance, streak_quests, streak_status, week_goal_missing
 from .views import due_of, open_today, visible_quests
 
@@ -390,7 +393,8 @@ def reminders(db, uid, now, settings, home=False, hero=False):
     "today": always the game day and the seconds to its change, so the app can end the day while offline
     (a tick it queues counts for the day it was made on, game.check_late).
     "goal": always the reward the player saves for (shop.goal_view), None without one: the widget "hero"
-    shows its wait, the notification "enough gold" compares gold and cost."""
+    shows its wait, the notification "enough gold" compares gold and cost.
+    "encounter": always the random encounter waiting for an answer (encounter_card), None without one."""
     r = Reminders(db, uid, now, settings)
     r.battle()
     r.evening_and_dailies()
@@ -405,4 +409,17 @@ def reminders(db, uid, now, settings, home=False, hero=False):
             "home": r.sticky(STICKY_HOME_MAX) if home else None,
             "hero": hero_card(db, uid, now) if hero else None,
             "badges": badge_news(db, uid) if settings.get("remind_badge") else None,
-            "goal": goal_view(db, uid, r.today)}
+            "goal": goal_view(db, uid, r.today),
+            "encounter": encounter_card(db, uid, r)}
+
+
+def encounter_card(db, uid, r):
+    """The waiting random encounter for the app: who (key, kind: its texts are "encounter.<key>") and
+    "until" = seconds to the day change after which it moves on if nobody answers (pause days in
+    between stop its clock, the app asks again anyway). The page answers it: /#go=encounter."""
+    row = open_encounter(db, uid, r.today)
+    if not row:
+        return None
+    leaves = day_plus(r.today, ENC_STAY_DAYS - row["waited"])   # the morning it moves on
+    return {"id": row["id"], "key": row["key"], "kind": ENCOUNTERS[row["key"]]["kind"],
+            "until": r.seconds(r.on(leaves, r.change))}

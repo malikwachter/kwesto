@@ -82,7 +82,7 @@ $("#signup-form").addEventListener("submit", async (e) => {
 // "close" asks "close the day?" (the app's "all done" celebration): nothing happens without a yes.
 // "hero" opens the hero page with the badges (the app's notification "new badge").
 // "shop" opens the shop with the rewards (the app's notification "enough gold for your goal").
-const JUMPS = ["new", "today", "battle", "close", "hero", "shop"];
+const JUMPS = ["new", "today", "battle", "close", "hero", "shop", "encounter"];
 // The Android app asks for this list: a server without it gets no shortcuts there.
 globalThis.kwestoJumps = JUMPS;
 
@@ -119,6 +119,7 @@ async function jump(j) {
   drawQuests();
   openTab("quests");
   if (j.go === "battle") Battle.open();   // no battle waiting: it says so itself
+  if (j.go === "encounter" && S.encounter) openEncounter();   // gone meanwhile: the quest list is enough
   if (j.go === "close" && !S.closed) await closeDay();   // closed already: the list shows it
   if (j.go === "new") {
     openQuestForm(null);
