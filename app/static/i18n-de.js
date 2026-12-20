@@ -183,6 +183,8 @@ STRINGS.de = {
   "boss.say_open_2": "„{n} Quests sind noch offen. Ich freu mich schon.“",
   "boss.say_done_1": "„Hmpf. Heute bekomme ich nichts von dir.“",
   "boss.say_done_2": "„Alles erledigt? Na warte, morgen ist auch ein Tag.“",
+  "boss.say_closed_1": "„Der Tag ist abgerechnet. Morgen komme ich wieder.“",
+  "boss.say_closed_2": "„Das war's für heute. Bis morgen Abend.“",
   "boss.say_free_1": "„Ein freier Tag? Ich schärfe solange meine Krallen.“",
   "boss.say_free_2": "„Heute nichts fällig. Ich ruhe mich aus … vorerst.“",
   "pet.say_sad_1": "„Ich bin noch erschöpft … gib mir etwas Zeit.“",

@@ -13,16 +13,15 @@ function drawQuests() {
   const todos = S.quests.filter((q) => q.kind === "todo" && !q.project_id);   // a project's tasks are in its view
   const habits = S.quests.filter((q) => q.kind === "habit");
   const projects = S.quests.filter((q) => q.kind === "project");
-  // What the boss says: a battle waits / quests still open that would attack tonight / all done / nothing due
+  // What the boss says: a battle waits / the day is closed / quests still open that would attack tonight / all done / nothing due
   // today. The server counts them like the battle does (to-dos due today too), the same number as the app's widget.
   // An answer from an older server (or stored offline by one) has no boss_threat: then count the dailies here as
   // before, so the boss never calls a day with open quests "free".
-  // A closed day has nothing left to attack, as on the server.
-  const oldOpen = S.closed ? 0 : dailies.filter((q) => q.due_today && !q.done).length;
-  const oldDue = S.closed ? 0 : oldOpen + dailies.filter((q) => q.due_today && q.done).length;
-  const threat = S.boss_threat || { open: oldOpen, due: oldDue };
+  const oldOpen = dailies.filter((q) => q.due_today && !q.done).length;
+  const threat = S.boss_threat || { open: oldOpen, due: oldOpen + dailies.filter((q) => q.due_today && q.done).length };
   const openToday = threat.open;
-  const bossSays = S.battle_open ? "battle" : openToday === 1 ? "open_one" : openToday ? "open"
+  // A closed day is settled: nothing open any more, but it was no free day either.
+  const bossSays = S.battle_open ? "battle" : S.closed ? "closed" : openToday === 1 ? "open_one" : openToday ? "open"
     : threat.due ? "done" : "free";
   $("#page-quests").innerHTML = `
     ${S.battle_open ? `<div class="battle-call wide"><strong>${esc(t("quests.battle_waiting"))}</strong>
