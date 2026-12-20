@@ -1,0 +1,112 @@
+"""Writes the old files for tests/fixtures/: plays three weeks on an OLD release's own code and keeps
+its database (as SQL text) and its backup file. Example data only, no real names.
+
+    git archive v0.12.0 | tar -x -C /tmp/kw-v0.12.0      # the release, unpacked somewhere outside the repo
+    python3 tools/old_files.py /tmp/kw-v0.12.0/app tests/fixtures
+
+Run it for every release that changes the tables (a new step in db.UPGRADES) and for every new
+backup FORMAT; tests/test_old_files.py then loads the new files too. Its own data folder is a
+temporary one, the real data/ is never touched. Only the old server's route functions are called,
+so every row is what that version really wrote. Works from v0.1.0 (one player, no accounts) on.
+"""
+import json
+import os
+import sys
+import tempfile
+from datetime import datetime, timedelta
+from pathlib import Path
+
+app, out = Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolve()
+tag = app.parent.name.removeprefix("kw-")   # the folder's name is the version: kw-v0.12.0 -> v0.12.0
+data = Path(tempfile.mkdtemp())
+os.environ.update(KW_DATA=str(data), KW_PASSWORD="test", KW_COOKIE_SECURE="0")
+sys.path.insert(0, str(app))
+os.chdir(app.parent)
+import server  # noqa: E402
+try:
+    import api as routes   # v0.9+: the route functions live in api.py
+except ImportError:
+    routes = server
+
+DB = server.DB
+game = server.game
+accounts = getattr(server, "accounts", None)   # v0.1.0 had one player and no accounts
+GameError = game.GameError
+uid = 1
+start = datetime(2026, 3, 2, 9, 0)   # a Monday
+log = []
+
+
+def call(name, now, data=None, g=()):
+    f = getattr(routes, name, None)
+    if f is None:
+        log.append(f"missing {name}")
+        return {}
+    args = (data or {}, tuple(str(x) for x in g))
+    if accounts is None:
+        game.settle(DB, now)
+        call_it = lambda: f(DB, now, *args)
+    else:
+        accounts.apply_clock(DB, accounts.get(DB, uid))
+        game.settle(DB, uid, now)
+        call_it = lambda: f(DB, uid, now, *args)
+    try:
+        r = call_it() or {}
+        DB.commit()
+        return r
+    except GameError as e:
+        DB.rollback()
+        log.append(f"{name} {data} -> {e.key}")
+        return {}
+
+
+now = start
+call("api_settings", now, {"prefs": {"theme": "forest"}})
+call("api_settings", now, {"language": "en"})
+ids = {}
+for key, q in {
+    "teeth": {"title": "Brush teeth", "kind": "daily", "weight": 1, "rhythm": "* * *",
+              "checklist": ["Top", "Bottom"]},
+    "workout": {"title": "Workout", "kind": "daily", "weight": 3, "rhythm": "* * 1,3,5"},
+    "plants": {"title": "Water the plants", "kind": "daily", "weight": 1, "rhythm": "* * 2,4,6"},
+    "tax": {"title": "Tax return", "kind": "todo", "weight": 3, "due": "2026-03-10"},
+    "shelf": {"title": "Build the shelf", "kind": "todo", "weight": 2},
+    "water": {"title": "Drink water", "kind": "habit", "weight": 1},
+    "snack": {"title": "Late snack", "kind": "habit", "weight": 1, "bad": True},
+    "garden": {"title": "Garden", "kind": "project", "weight": 3, "due": "2026-04-30"},
+}.items():
+    r = call("api_quest_new", now, q)
+    if "id" in r:
+        ids[key] = r["id"]
+call("api_reward_new", now, {"title": "Cinema", "price": 60})
+call("api_pause", now, {"day": "2026-03-14", "on": True})
+call("api_pet_name", now, {"name": "Pip"})
+
+for day in range(21):
+    now = start + timedelta(days=day, hours=1)
+    miss = day % 5 == 4           # a bad day now and then
+    for key in ("teeth", "workout", "plants"):
+        if key in ids and not (miss and key != "teeth"):
+            call("api_check", now, {}, (ids[key],))
+    if "water" in ids:
+        for _ in range(day % 3):
+            call("api_tap", now, {}, (ids["water"],))
+    if "snack" in ids and day % 4 == 0:
+        call("api_tap", now, {}, (ids["snack"],))
+    if day == 5 and "tax" in ids:
+        call("api_check", now, {}, (ids["tax"],))
+    if day == 8 and "shelf" in ids:
+        call("api_edit", now, {"title": "Build the bookshelf", "weight": 2}, (ids["shelf"],))
+    if day == 12:
+        call("api_reward_buy", now, {}, (1,))
+call("api_state", now)
+
+out.mkdir(parents=True, exist_ok=True)
+if hasattr(routes, "api_export"):
+    # With the settings (the "all" kind): that also is what the Android app writes into its folder.
+    text = call("api_export", now, {"settings": True})["text"]
+    (out / f"export-format{json.loads(text)['kwesto']}-{tag}.json").write_text(text)
+DB.commit()
+# As SQL text, not as a database file: readable in a diff, and nothing hidden in free pages.
+(out / f"db-{tag}.sql").write_text("\n".join(DB.iterdump()) + "\n")
+print(tag, "skipped:", json.dumps([x for x in log if "not_due_today" not in x]))

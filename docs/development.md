@@ -50,7 +50,7 @@ from files above it. Lint checks each file alone, so a `let` that another file c
 | `app/game/badges.py`, `shop.py` | achievements; items, shop, rewards | new badges, items in use |
 | `app/game/statistics.py`, `chronicle.py`, `views.py` | read only: statistics and leaderboard, the archive, the state for the page and Home Assistant | new numbers to show |
 | `app/game/widget.py`, `dev.py` | reminders and widgets of the Android app (`GET /api/widget`); dev mode | – |
-| `app/db.py` | database tables (SQLite), upgrades of older databases | new columns/tables |
+| `app/db.py` | database tables (SQLite), upgrades of older databases: one step per version in `UPGRADES` (`to_v0_11` …) | new columns/tables: in `SCHEMA` and in the step of the coming version |
 | `app/accounts.py` | accounts, roles, password hashes, two-factor login, settings | roles, account rules |
 | `app/totp.py` | two-factor codes (TOTP, RFC 6238) and recovery codes: only the math | – |
 | `app/qr.py` | QR codes for the two-factor setup, standard library only (byte mode, level M, versions 1-20) | – |
@@ -87,8 +87,9 @@ from files above it. Lint checks each file alone, so a `let` that another file c
 | `app/static/theme.js` | puts on colors, text size and the own CSS before the page is drawn (no flash) | – |
 | `app/static/custom-css.*` | guides to the page's CSS: AI prompt (`.md`), page for people (`.html`, `.de.html`) | after renaming classes or variables, in all three (`test_custom_css_doc.py` notices) |
 | `app/static/sw.js` | service worker (offline, installable) | bump `VERSION` after changes |
-| `tests/` | automated tests, one file per theme (`game_base.py` = what the game tests share; `test_i18n.py` checks that every language has every text and is known everywhere) | new tests for new rules |
+| `tests/` | automated tests, one file per theme (`game_base.py` = what the game tests share; `test_i18n.py` checks that every language has every text and is known everywhere; `test_old_files.py` opens the databases and backup files of older releases in `tests/fixtures/`) | new tests for new rules |
 | `tools/icons.py` | creates the app icons | change the icon |
+| `tools/old_files.py` | plays three weeks on an old release (unpacked with `git archive`) and writes its database and backup file into `tests/fixtures/` | after a release with a new step in `db.UPGRADES` or a new backup `FORMAT` |
 | `tools/demo.py` | creates a demo account that played for a while (default 90 days), through the game's own functions; server stopped, password from `KW_PASSWORD` | try the page or the app with a full game, screenshots |
 | `tools/changes.py` | writes all version tags' texts into `app/changes.json` (not in git) | run it locally to see the version and the news popup; delete the file to be back on "dev" |
 | `Containerfile`, `deploy/` | container image, Quadlet and compose file | deployment |

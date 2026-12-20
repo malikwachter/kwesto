@@ -325,18 +325,40 @@ def columns(db, table):
     return [row["name"] for row in db.execute(f"PRAGMA table_info({table})")]
 
 
+def add_column(db, table, definition):
+    """ALTER TABLE … ADD COLUMN, but only if the column is missing: every step runs at every start."""
+    if definition.split()[0] not in columns(db, table):
+        db.execute(f"ALTER TABLE {table} ADD COLUMN {definition}")
+
+
 def upgrade(db):
-    """Brings older databases up to date. Add new columns here, for example:
+    """Brings older databases up to date: every step in UPGRADES, then what every start needs.
+    New databases already have everything from SCHEMA, so each step checks first and does nothing then.
 
-        if "color" not in columns(db, "quests"):
-            db.execute("ALTER TABLE quests ADD COLUMN color TEXT")
+    A new column goes into SCHEMA *and* into the step of the version it ships with, for example:
 
-    New databases get the column from SCHEMA, existing ones from here.
+        def to_v0_12(db):
+            add_column(db, "quests", "color TEXT")
+
+    and to_v0_12 at the end of UPGRADES. The steps run in the order of the versions, so a step may
+    rely on everything before it. tests/test_old_files.py opens a database of every older version.
     """
-    # 2026-12: accounts. Old rows get user_id 1 (the first account, created by accounts.py).
+    for step in UPGRADES:
+        step(db)
+    every_start(db)
+    db.commit()
+
+
+def to_v0_1(db):
+    """Before the first release: notes on quests. Empty (NULL) = no note, so old rows need nothing."""
+    add_column(db, "quests", "note TEXT")
+
+
+def to_v0_2(db):
+    """v0.2.0: accounts, settings, editing quests, habits, Home Assistant token, statistics page."""
+    # Accounts. Before there was only one player: old rows get user_id 1, the first account (accounts.py).
     for table in GAINED_USER_ID:
-        if "user_id" not in columns(db, table):
-            db.execute(f"ALTER TABLE {table} ADD COLUMN user_id INTEGER NOT NULL DEFAULT 1")
+        add_column(db, table, "user_id INTEGER NOT NULL DEFAULT 1")
     for table in REBUILT_WITH_USER_ID:
         old = columns(db, table)
         if "user_id" in old:
@@ -348,135 +370,142 @@ def upgrade(db):
         copy = ", ".join(c for c in old if c != "id")   # player/pet had "id = 1", now user_id is the key
         db.execute(f"INSERT INTO {table} (user_id, {copy}) SELECT 1, {copy} FROM old_{table}")
         db.execute(f"DROP TABLE old_{table}")
-    # 2026-12: dev mode, then streaks per quest. All new columns are numbers starting at 0.
-    # 2026-12 (v0.9): spontaneous pause days. Older pauses were all planned ahead, so 0 is right for them.
-    new_columns = {"accounts": ["test_account", "time_offset"], "quests": ["streak", "best_streak"],
-                   "completions": ["bonus_xp", "bonus_gold"], "pauses": ["spontaneous"],
-                   "rewards": ["goal"]}   # 2026-12 (v0.10): no reward was a goal before
-    for table, names in new_columns.items():
-        for column in names:
-            if column not in columns(db, table):
-                db.execute(f"ALTER TABLE {table} ADD COLUMN {column} INTEGER NOT NULL DEFAULT 0")
-    # 2026-12: user management. Every account had one random session key in every cookie.
-    # The column stays (old databases have it), but since the session list it is always empty.
-    if "session_key" not in columns(db, "accounts"):
-        db.execute("ALTER TABLE accounts ADD COLUMN session_key TEXT NOT NULL DEFAULT ''")
-    take_over_session_keys(db)
-    # 2026-12: clock settings. Old accounts keep the 4:00 day change and the server's clock.
-    if "day_change_hour" not in columns(db, "accounts"):
-        db.execute("ALTER TABLE accounts ADD COLUMN day_change_hour INTEGER NOT NULL DEFAULT 4")
-    if "timezone" not in columns(db, "accounts"):
-        db.execute("ALTER TABLE accounts ADD COLUMN timezone TEXT NOT NULL DEFAULT ''")
-    # 2026-12: game settings. Old accounts keep the 12:00 deadline and play on "normal".
-    if "battle_deadline_hour" not in columns(db, "accounts"):
-        db.execute("ALTER TABLE accounts ADD COLUMN battle_deadline_hour INTEGER NOT NULL DEFAULT 12")
-    if "difficulty" not in columns(db, "accounts"):
-        db.execute("ALTER TABLE accounts ADD COLUMN difficulty TEXT NOT NULL DEFAULT 'normal'")
-        db.execute("ALTER TABLE accounts ADD COLUMN difficulty_next TEXT")
-        db.execute("ALTER TABLE accounts ADD COLUMN difficulty_from TEXT")
-    # 2026-12: weeks may start on Sunday. Empty (NULL) = Monday, as before.
-    if "week_starts" not in columns(db, "accounts"):
-        db.execute("ALTER TABLE accounts ADD COLUMN week_starts TEXT")
-    # 2026-12: display settings move from the browser into the account. NULL = the browser's old ones are taken over.
-    if "prefs" not in columns(db, "accounts"):
-        db.execute("ALTER TABLE accounts ADD COLUMN prefs TEXT")
-    # 2026-12: a day change or time zone that would move today's game day waits for the next one. NULL = nothing waits.
-    if "clock_next" not in columns(db, "accounts"):
-        db.execute("ALTER TABLE accounts ADD COLUMN clock_next TEXT")
-    # 2026-12: the player's own CSS. Free text does not fit the fixed choices in prefs, so it has its own column.
-    if "custom_css" not in columns(db, "accounts"):
-        db.execute("ALTER TABLE accounts ADD COLUMN custom_css TEXT")
-    # 2026-12: moving from another server. NULL = never moved, the leaderboard counts everything as before.
-    if "ranked_from" not in columns(db, "accounts"):
-        db.execute("ALTER TABLE accounts ADD COLUMN ranked_from TEXT")
-        db.execute("ALTER TABLE accounts ADD COLUMN ranked_level INTEGER")
-        db.execute("ALTER TABLE accounts ADD COLUMN ranked_best INTEGER NOT NULL DEFAULT 0")
-    # 2026-12 (v0.10): gold per settled day, for the savings rate. NULL = not known (older days).
-    if "gold" not in columns(db, "days"):
-        db.execute("ALTER TABLE days ADD COLUMN gold INTEGER")
-    # 2026-12: editing quests. Empty (NULL) = nothing planned, so old quests need nothing.
-    if "pending" not in columns(db, "quests"):
-        db.execute("ALTER TABLE quests ADD COLUMN pending TEXT")
-    # 2026-12: habits. The old CHECK only allowed 'daily' and 'todo', and SQLite cannot change
-    # a CHECK, so the quests table is built anew from SCHEMA and the rows are copied over.
-    # The same again for projects (2026-12): the rebuild brings the CHECK with 'project' and all newer columns.
+    # Dev mode, then streaks per quest. All new columns are numbers starting at 0.
+    for table, column in (("accounts", "test_account"), ("accounts", "time_offset"), ("quests", "streak"),
+                          ("quests", "best_streak"), ("completions", "bonus_xp"), ("completions", "bonus_gold")):
+        add_column(db, table, f"{column} INTEGER NOT NULL DEFAULT 0")
+    # User management: every account had one random session key in every cookie. The column stays
+    # (old databases have it), but since the session list (v0.5) it is always empty.
+    add_column(db, "accounts", "session_key TEXT NOT NULL DEFAULT ''")
+    # Clock settings. Old accounts keep the 4:00 day change and the server's clock.
+    add_column(db, "accounts", "day_change_hour INTEGER NOT NULL DEFAULT 4")
+    add_column(db, "accounts", "timezone TEXT NOT NULL DEFAULT ''")
+    # Game settings. Old accounts keep the 12:00 deadline and play on "normal".
+    add_column(db, "accounts", "battle_deadline_hour INTEGER NOT NULL DEFAULT 12")
+    add_column(db, "accounts", "difficulty TEXT NOT NULL DEFAULT 'normal'")
+    add_column(db, "accounts", "difficulty_next TEXT")
+    add_column(db, "accounts", "difficulty_from TEXT")
+    # Weeks may start on Sunday. Empty (NULL) = Monday, as before.
+    add_column(db, "accounts", "week_starts TEXT")
+    # Display settings move from the browser into the account. NULL = the browser's old ones are taken over.
+    add_column(db, "accounts", "prefs TEXT")
+    # A day change or time zone that would move today's game day waits for the next one. NULL = nothing waits.
+    add_column(db, "accounts", "clock_next TEXT")
+    # The player's own CSS. Free text does not fit the fixed choices in prefs, so it has its own column.
+    add_column(db, "accounts", "custom_css TEXT")
+    # Moving from another server. NULL = never moved, the leaderboard counts everything as before.
+    add_column(db, "accounts", "ranked_from TEXT")
+    add_column(db, "accounts", "ranked_level INTEGER")
+    add_column(db, "accounts", "ranked_best INTEGER NOT NULL DEFAULT 0")
+    # Editing quests. Empty (NULL) = nothing planned, so old quests need nothing.
+    add_column(db, "quests", "pending TEXT")
+    # Habits (v0.2) and projects (v0.3): the old CHECK only allowed 'daily' and 'todo', and SQLite cannot
+    # change a CHECK, so the quests table is built anew from SCHEMA and the rows are copied over. The
+    # rebuild brings the CHECK with 'project' and every newer column, so the steps after it find them there.
     if "'project'" not in db.execute("SELECT sql FROM sqlite_master WHERE name = 'quests'").fetchone()["sql"]:
         rebuild_quests(db)
-    # 2026-12: project milestones. 1 = only the deadline, so old projects keep their rules.
-    if "milestones" not in columns(db, "quests"):
-        db.execute("ALTER TABLE quests ADD COLUMN milestones INTEGER NOT NULL DEFAULT 1")
-        db.execute("ALTER TABLE quests ADD COLUMN plan_start TEXT")
-    # 2026-12: notes on quests. Empty (NULL) = no note, so old rows need nothing.
-    if "note" not in columns(db, "quests"):
-        db.execute("ALTER TABLE quests ADD COLUMN note TEXT")
-    # 2026-12: a daily can be the plan of a habit. Empty (NULL) = an ordinary daily, so old rows need nothing.
-    if "habit_id" not in columns(db, "quests"):
-        db.execute("ALTER TABLE quests ADD COLUMN habit_id INTEGER REFERENCES quests(id)")
-    # 2026-12: statistics page. Everybody starts visible on the leaderboard (they can hide in the settings).
-    if "on_leaderboard" not in columns(db, "accounts"):
-        db.execute("ALTER TABLE accounts ADD COLUMN on_leaderboard INTEGER NOT NULL DEFAULT 1")
-    # 2026-12: a Home Assistant token per account. Empty (NULL) = no token, so old rows need nothing.
+    # A daily can be the plan of a habit. Empty (NULL) = an ordinary daily, so old rows need nothing.
+    add_column(db, "quests", "habit_id INTEGER REFERENCES quests(id)")
+    # Statistics page. Everybody starts visible on the leaderboard (they can hide in the settings).
+    add_column(db, "accounts", "on_leaderboard INTEGER NOT NULL DEFAULT 1")
+    # A Home Assistant token per account. Empty (NULL) = no token, so old rows need nothing.
     # (SQLite cannot add a UNIQUE column, so old databases get a unique index instead.)
     if "ha_token" not in columns(db, "accounts"):
         db.execute("ALTER TABLE accounts ADD COLUMN ha_token TEXT")
-        db.execute("ALTER TABLE accounts ADD COLUMN ha_token_used TEXT")
         db.execute("CREATE UNIQUE INDEX IF NOT EXISTS accounts_ha_token ON accounts (ha_token)")
-    # 2026-12: weekly goal of a good habit. Empty (NULL) = no goal, so old habits need nothing.
-    if "week_goal" not in columns(db, "quests"):
-        db.execute("ALTER TABLE quests ADD COLUMN week_goal INTEGER")
-        db.execute("ALTER TABLE quests ADD COLUMN goal_week TEXT")
-    # 2026-12: news after an update. Empty (NULL) = never seen any, which shows only the newest version once.
-    if "news_seen" not in columns(db, "accounts"):
-        db.execute("ALTER TABLE accounts ADD COLUMN news_seen TEXT")
-    # 2026-12: "last active" for the admin's account list. Filled once from the sessions there are;
+    add_column(db, "accounts", "ha_token_used TEXT")
+    # Weekly goal of a good habit. Empty (NULL) = no goal, so old habits need nothing.
+    add_column(db, "quests", "week_goal INTEGER")
+    add_column(db, "quests", "goal_week TEXT")
+
+
+def to_v0_3(db):
+    """v0.3.0: project milestones. 1 = only the deadline, so old projects keep their rules.
+    (The quests table with 'project' in its CHECK comes from the rebuild in to_v0_2.)"""
+    add_column(db, "quests", "milestones INTEGER NOT NULL DEFAULT 1")
+    add_column(db, "quests", "plan_start TEXT")
+
+
+def to_v0_4(db):
+    """v0.4.0: news after an update. Empty (NULL) = never seen any, which shows only the newest version once."""
+    add_column(db, "accounts", "news_seen TEXT")
+
+
+def to_v0_5(db):
+    """v0.5.0: the session list."""
+    take_over_session_keys(db)
+    # "Last active" for the admin's account list. Filled once from the sessions there are;
     # accounts without one stay empty (NULL = unknown) until they are used again.
     if "last_active" not in columns(db, "accounts"):
         db.execute("ALTER TABLE accounts ADD COLUMN last_active INTEGER")
         db.execute("""UPDATE accounts SET last_active =
                       (SELECT MAX(last_seen) FROM sessions WHERE sessions.user_id = accounts.id)""")
-    # 2026-12: two-factor login. Empty (NULL) = off, which is how every account starts.
-    if "totp_secret" not in columns(db, "accounts"):
-        for column in ("totp_secret TEXT", "totp_pending TEXT", "totp_step INTEGER", "totp_recovery TEXT"):
-            db.execute(f"ALTER TABLE accounts ADD COLUMN {column}")
-    # 2026-12: erasing an archived quest for good. Empty (NULL) = never erased, so old quests need nothing.
-    if "purged" not in columns(db, "quests"):
-        db.execute("ALTER TABLE quests ADD COLUMN purged TEXT")
-    # 2026-12: reminders per quest (Android app). Empty (NULL) and 0 = off, so old quests stay silent.
-    if "remind_time" not in columns(db, "quests"):
-        db.execute("ALTER TABLE quests ADD COLUMN remind_time TEXT")
-        db.execute("ALTER TABLE quests ADD COLUMN remind_on INTEGER NOT NULL DEFAULT 0")
-        db.execute("ALTER TABLE quests ADD COLUMN remind_before INTEGER")
-    # 2026-12: achievements. Empty (NULL) = an old project: nobody knows if it ever missed a milestone,
-    # so it never counts for the on-time badges. Milestone badges need nothing here: the next day
-    # change finds them in the data there is (game.check_achievements).
-    if "on_time" not in columns(db, "quests"):
-        db.execute("ALTER TABLE quests ADD COLUMN on_time INTEGER")
-    # 2026-12: the secret "bullseye" badge counts gold hits over battles. 0 for old games: they start counting now.
-    if "gold_row" not in columns(db, "player"):
-        db.execute("ALTER TABLE player ADD COLUMN gold_row INTEGER NOT NULL DEFAULT 0")
-    # 2026-12: new badges as toast / notification. Badges from before count as shown: otherwise an
-    # old game would greet the player with a pile of "new" badges right after the update.
+
+
+def to_v0_7(db):
+    """v0.7.0: two-factor login and erasing an archived quest for good. Empty (NULL) = off / never erased,
+    which is how every account and quest starts."""
+    for column in ("totp_secret TEXT", "totp_pending TEXT", "totp_step INTEGER", "totp_recovery TEXT"):
+        add_column(db, "accounts", column)
+    add_column(db, "quests", "purged TEXT")
+
+
+def to_v0_8(db):
+    """v0.8.0: reminders per quest (Android app) and achievements."""
+    # Empty (NULL) and 0 = off, so old quests stay silent.
+    add_column(db, "quests", "remind_time TEXT")
+    add_column(db, "quests", "remind_on INTEGER NOT NULL DEFAULT 0")
+    add_column(db, "quests", "remind_before INTEGER")
+    # Empty (NULL) = an old project: nobody knows if it ever missed a milestone, so it never counts for the
+    # on-time badges. Milestone badges need nothing here: the next day change finds them in the data there
+    # is (game.check_achievements).
+    add_column(db, "quests", "on_time INTEGER")
+    # The secret "bullseye" badge counts gold hits over battles. 0 for old games: they start counting now.
+    add_column(db, "player", "gold_row INTEGER NOT NULL DEFAULT 0")
+
+
+def to_v0_9(db):
+    """v0.9.0: spontaneous pause days and new badges as toast / notification."""
+    # Older pauses were all planned ahead, so 0 is right for them.
+    add_column(db, "pauses", "spontaneous INTEGER NOT NULL DEFAULT 0")
+    # Badges from before count as shown: otherwise an old game would greet the player with a pile
+    # of "new" badges right after the update.
     if "badges_seen" not in columns(db, "player"):
         db.execute("ALTER TABLE player ADD COLUMN badges_seen INTEGER NOT NULL DEFAULT 0")
         db.execute("UPDATE player SET badges_seen = (SELECT count(*) FROM achievements a WHERE a.user_id = player.user_id)")
-    # 2026-12 (v0.11): mood logbook. NULL = off and nothing held back, so old rows need nothing.
-    if "mood_since" not in columns(db, "accounts"):
-        db.execute("ALTER TABLE accounts ADD COLUMN mood_since TEXT")
-        db.execute("ALTER TABLE accounts ADD COLUMN suggest_rest INTEGER NOT NULL DEFAULT 1")
-        db.execute("ALTER TABLE accounts ADD COLUMN suggest_boost INTEGER NOT NULL DEFAULT 1")
-    if "suggest_after" not in columns(db, "player"):
-        db.execute("ALTER TABLE player ADD COLUMN suggest_after TEXT")
-    # 2026-12 (v0.11): an id per game, so the app knows when a reset or an import replaced it. NULL is
-    # filled on first use (game.game_id), old rows need nothing here.
-    if "game_id" not in columns(db, "player"):
-        db.execute("ALTER TABLE player ADD COLUMN game_id TEXT")
+
+
+def to_v0_10(db):
+    """v0.10.0: reward goals and the savings rate."""
+    add_column(db, "rewards", "goal INTEGER NOT NULL DEFAULT 0")   # no reward was a goal before
+    add_column(db, "days", "gold INTEGER")   # gold per settled day. NULL = not known (older days)
+
+
+def to_v0_11(db):
+    """v0.11.0: mood logbook and an id per game."""
+    # NULL = off and nothing held back, so old rows need nothing.
+    add_column(db, "accounts", "mood_since TEXT")
+    add_column(db, "accounts", "suggest_rest INTEGER NOT NULL DEFAULT 1")
+    add_column(db, "accounts", "suggest_boost INTEGER NOT NULL DEFAULT 1")
+    add_column(db, "player", "suggest_after TEXT")
+    # So the app knows when a reset or an import replaced the game. NULL is filled on first use (game.game_id).
+    add_column(db, "player", "game_id TEXT")
+
+
+# In the order of the versions. Versions without a change to the tables have no step.
+UPGRADES = [to_v0_1, to_v0_2, to_v0_3, to_v0_4, to_v0_5, to_v0_7, to_v0_8, to_v0_9, to_v0_10, to_v0_11]
+
+
+def every_start(db):
+    """What is checked at every start, whatever the version."""
+    # Games from before the logbooks (v0.2) get them filled once from what there is.
     if not db.execute("SELECT 1 FROM discoveries LIMIT 1").fetchone():
         backfill_discoveries(db)
-    # 2026-12: the archive goes back to the very first quest. An index lets SQLite jump to one
-    # account's quests of one kind instead of reading the whole table. Here, after any
-    # rebuild_quests() (a rebuilt table loses its indexes), so it is there after every start.
+    # The archive goes back to the very first quest. An index lets SQLite jump to one account's quests
+    # of one kind instead of reading the whole table. Here, after any rebuild_quests() (a rebuilt table
+    # loses its indexes), so it is there after every start.
     db.execute("CREATE INDEX IF NOT EXISTS quests_user_kind ON quests (user_id, kind)")
-    # 2026-12 (v0.10): the same for the tables that grow every day and are asked "this account, this key"
+    # v0.10: the same for the tables that grow every day and are asked "this account, this key"
     # on every page or tick: the chronicle (badges count it), bosses (the active one), encounters and
     # calendar (effects running today), and a quest's checklist. Small tables (rewards, inventory) need none.
     for name, table, cols in (("events_user_key", "events", "user_id, key"),
@@ -485,7 +514,6 @@ def upgrade(db):
                               ("calendar_user_key", "calendar", "user_id, key"),
                               ("checklist_quest", "checklist", "quest_id")):
         db.execute(f"CREATE INDEX IF NOT EXISTS {name} ON {table} ({cols})")
-    db.commit()
 
 
 def take_over_session_keys(db):
