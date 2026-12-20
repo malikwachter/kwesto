@@ -259,6 +259,28 @@ class TestReminders(Basics):
         pet = game.reminders(self.db, UID, self.now, self.ALL_ON, hero=True)["hero"]["pet"]
         self.assertEqual(pet, {"species": "fox", "name": "Fuchsi", "level": 1, "sad": True})
 
+    def test_boss_widget(self):
+        """The widget "boss & encounter": only when asked; nobody before the first boss; open quests threaten,
+        a closed day or a pause day doesn't, and then there is no battle to wait for."""
+        self.assertIsNone(self.answer()["boss"])
+        self.db.execute("DELETE FROM bosses WHERE user_id = ?", (UID,))
+        self.assertIsNone(game.reminders(self.db, UID, self.now, {}, boss=True)["boss"])
+        game.active_boss(self.db, UID, "2026-12-07", self.now)
+        game.add_quest(self.db, UID, self.now, "Sports", "daily", 2)
+        game.add_quest(self.db, UID, self.now, "Read", "daily", 1)
+        boss = game.reminders(self.db, UID, self.now, {}, boss=True)["boss"]
+        b = self.db.execute("SELECT * FROM bosses WHERE user_id = ? AND status = 'active'", (UID,)).fetchone()
+        self.assertEqual(boss, {"key": b["key"], "hp": b["hp"], "hp_max": b["hp_max"], "threatened_hits": 2,
+                                "battle_until": 20 * 3600})   # Monday 8:00, the battle at the day change 4:00
+        game.close_day(self.db, UID, self.now)
+        boss = game.reminders(self.db, UID, self.now, {}, boss=True)["boss"]
+        self.assertEqual((boss["threatened_hits"], boss["battle_until"]), (0, None))
+        self.later(days=1)   # Tuesday: the quests are open again, then paused
+        self.assertEqual(game.reminders(self.db, UID, self.now, {}, boss=True)["boss"]["threatened_hits"], 2)
+        game.set_pause(self.db, UID, self.now, "2026-12-08")
+        boss = game.reminders(self.db, UID, self.now, {}, boss=True)["boss"]
+        self.assertEqual((boss["threatened_hits"], boss["battle_until"]), (0, None))
+
     def test_right_now_overdue_and_milestone(self):
         old = game.add_quest(self.db, UID, self.now, "Old", "todo", 2, due="2026-12-07")
         game.add_quest(self.db, UID, self.now, "Pills", "daily", 2, reminder={"remind_time": "07:00"})
