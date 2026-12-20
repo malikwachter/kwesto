@@ -279,6 +279,8 @@ html[data-theme="arcade"] .hud small { display: block; font-size: .6rem; color: 
 /* Handheld: only four tones, flat surfaces, life as a hatched bar */
 html[data-theme="handheld"] :is(.card, .quest), html[data-theme="handheld"] #more-menu { box-shadow: none; border-width: 2px; }
 html[data-theme="handheld"] :is(.quest, .slot) { background: var(--panel); }   /* --panel-light is the red here: rows stay light */
+html[data-theme="handheld"] .help li { background: var(--panel); }   /* the help's small cards too */
+html[data-theme="handheld"] .help-term { font-weight: 700; }   /* four tones: colour alone doesn't set a word apart */
 /* Rarity as an inner frame instead of a background: a red or dark box would swallow the picture */
 html[data-theme="handheld"] .slot.rare { background: var(--panel); box-shadow: inset 0 0 0 3px var(--red); }
 html[data-theme="handheld"] .slot.epic { background: var(--panel); box-shadow: inset 0 0 0 3px var(--muted); }
