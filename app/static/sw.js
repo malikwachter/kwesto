@@ -6,9 +6,9 @@
 // answer carries the header X-Kwesto-Stored (when it was stored, ms since 1970), so the page knows it
 // is not live. Everything else under /api/ (settings, sessions, admin, Home Assistant, all POSTs)
 // always goes to the network. The page empties API_CACHE on log out and log in; this file on a 401.
-const VERSION = "kw-190";
+const VERSION = "kw-191";
 const API_CACHE = "kw-api";
-const STORED_API = /^\/api\/(state|stats|week|widget|archive(\/\d+)?)$/;
+const STORED_API = /^\/api\/(logged-in|state|stats|week|widget|archive(\/\d+)?)$/;
 const FILES = ["/", "/index.html", "/style.css", "/themes.css", "/theme.js", "/i18n.js", "/i18n-en.js", "/i18n-de.js", "/core.js", "/quests.js", "/quest-form.js", "/hero.js", "/stats.js", "/settings.js", "/about.js", "/app.js", "/battle-fx.js", "/battle.js", "/sprites.js", "/markdown.js",
   "/manifest.webmanifest", "/icons/icon-192.png", "/icons/icon-512.png"];
 
@@ -25,6 +25,8 @@ self.addEventListener("activate", (e) => {
 
 // Network first. A good answer is stored with the time; a 401 (logged out, session expired) throws
 // all stored answers away, so the next person on this device can't read them offline.
+// /api/logged-in, asked first at every start, counts the same: "logged_in": false is not stored
+// (offline it would show the login) but empties the cache like a 401.
 async function apiFetch(request) {
   let response;
   try {
@@ -34,7 +36,9 @@ async function apiFetch(request) {
     if (stored) return stored;
     throw error;
   }
-  if (response.status === 401) await caches.delete(API_CACHE);
+  const loggedOut = response.ok && new URL(request.url).pathname === "/api/logged-in"
+    && !(await response.clone().json().catch(() => ({}))).logged_in;
+  if (response.status === 401 || loggedOut) await caches.delete(API_CACHE);
   else if (response.ok) {
     const headers = new Headers(response.headers);
     headers.set("X-Kwesto-Stored", String(Date.now()));
