@@ -930,6 +930,7 @@ STRINGS.en = {
   "error.bad_timezone": "Unknown time zone.",
   "error.import_bad_file": "This file is not a Kwesto backup or is damaged.",
   "error.import_too_old": "This backup is from a version that is too old.",
+  "error.import_future": "This backup's game runs ahead of today here (a clock that was ahead?) and cannot be imported.",
   "error.import_too_old_backup": "This backup is more than {days} days old and can no longer be imported.",
   "msg.clock_planned": "Counts from tomorrow, so today's game day stays.",
   "msg.imported": "Game imported.",

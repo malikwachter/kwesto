@@ -269,6 +269,30 @@ class TestBackup(unittest.TestCase):
         self.assertEqual(e.exception.key, "error.import_bad_file")
         self.assertFalse(accounts.get(self.db, self.anna)["test_account"])
 
+    def test_a_file_from_the_future_is_refused(self):
+        """A last settled day after today would mean no day change, no boss and no cost until then: a free
+        pause from an edited file, or a locked game from a server whose clock ran ahead."""
+        tomorrow = (game.today_of(self.db, self.anna, self.now) + timedelta(days=1)).isoformat()
+        content = json.loads(self.export())
+        for change in ({"settled_until": tomorrow}, {"died_on": tomorrow}):
+            edited = json.loads(json.dumps(content))
+            edited["tables"]["player"][0].update(change)
+            for check in (lambda t: backup.read(self.db, self.anna, self.now, KEY, t), self.import_):
+                with self.assertRaises(game.GameError) as e:
+                    check(json.dumps(edited))
+                self.assertEqual(e.exception.key, "error.import_future")
+        with self.assertRaises(game.GameError) as e:
+            self.import_(json.dumps(content | {"day": tomorrow}))
+        self.assertEqual(e.exception.key, "error.import_future")
+        # A test account's time travel comes along, and with it its later day.
+        travelled = self.now + timedelta(days=3)   # the server adds the offset to the clock (accounts.now)
+        game.settle(self.db, self.anna, travelled)
+        self.db.execute("UPDATE accounts SET test_account = 1, time_offset = ? WHERE id = ?", (3 * 24 * 60, self.anna))
+        ahead = backup.export(self.db, self.anna, travelled, KEY, False)
+        self.db.execute("UPDATE accounts SET time_offset = 0 WHERE id = ?", (self.anna,))
+        self.import_(ahead)
+        self.assertEqual(accounts.get(self.db, self.anna)["time_offset"], 3 * 24 * 60)
+
     def test_backup_older_than_the_limit_is_refused(self):
         text = self.export()
         self.now += timedelta(days=backup.IMPORT_MAX_AGE_DAYS)

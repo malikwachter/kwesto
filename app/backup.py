@@ -182,6 +182,8 @@ def read(db, uid, now, key, text, others=False):
         raise game.GameError("error.import_bad_file") from None
     if (game.today_of(db, uid, now) - day).days > IMPORT_MAX_AGE_DAYS:
         raise game.GameError("error.import_too_old_backup", days=IMPORT_MAX_AGE_DAYS)
+    if runs_ahead(db, uid, now, content):
+        raise game.GameError("error.import_future")
     sent = content.pop("signature", None)
     where = origin(db, uid, key, content, sent, others)
     facts = {
@@ -194,6 +196,33 @@ def read(db, uid, now, key, text, others=False):
         "unknown": unknown_things(db, content["tables"]),
     }
     return content, facts
+
+
+def runs_ahead(db, uid, now, content):
+    """True if the file's game day, last settled day or last death lies after today. A settled day in
+    the future means no day change, no boss and no cost until then: a free pause from an edited file, or
+    a game locked without a word when the exporting server's clock ran ahead. A test account's time travel
+    comes along with the file (replace_game), so its later days are fine. Values that are no dates are
+    left to the trial run."""
+    account = accounts.get(db, uid)
+    data = content.get("account") if isinstance(content.get("account"), dict) else {}
+    offset = data.get("time_offset")
+    if (account["test_account"] or data.get("test_account")) and type(offset) is int:
+        try:
+            now += timedelta(minutes=offset - account["time_offset"])
+        except OverflowError:
+            return False   # far beyond year 9999: the trial run refuses it
+    today = game.today_of(db, uid, now)
+    rows = content["tables"].get("player")
+    days = [content.get("day")] + [row.get(column) for row in (rows if isinstance(rows, list) else []) if isinstance(row, dict)
+                    for column in ("settled_until", "died_on")]
+    for value in days:
+        try:
+            if date.fromisoformat(value) > today:
+                return True
+        except (TypeError, ValueError):
+            pass
+    return False
 
 
 def unknown_things(db, tables):

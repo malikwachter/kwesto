@@ -919,6 +919,7 @@ STRINGS.de = {
   "error.bad_timezone": "Unbekannte Zeitzone.",
   "error.import_bad_file": "Diese Datei ist keine Kwesto-Sicherung oder beschädigt.",
   "error.import_too_old": "Diese Sicherung stammt aus einer zu alten Version.",
+  "error.import_future": "Das Spiel dieser Sicherung ist schon weiter als heute hier (eine vorgehende Uhr?) und lässt sich nicht einspielen.",
   "error.import_too_old_backup": "Diese Sicherung ist älter als {days} Tage und lässt sich nicht mehr einspielen.",
   "msg.clock_planned": "Gilt ab morgen, damit der heutige Spieltag bleibt.",
   "msg.imported": "Spielstand importiert.",
