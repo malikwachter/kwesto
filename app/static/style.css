@@ -479,6 +479,7 @@ dialog .card { display: grid; gap: .8rem; margin: 0; }
 .slot.equipped, .slot.chosen { border-color: var(--gold); box-shadow: inset 0 0 0 2px var(--gold); }
 /* Badges on the hero page: same slots as the inventory, a bit narrower (the seal is small) */
 .seals { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: .5rem; margin-top: .7rem; }
+.seals .slot { align-content: start; }   /* tiles in a row are as tall as the tallest: the name stays right under its seal */
 .chronicle .seal-mini { display: inline-block; vertical-align: middle; margin-right: .4rem; }
 .slot.broken img { filter: grayscale(1) opacity(.5); }
 .slot.rare { background: var(--rare); }
