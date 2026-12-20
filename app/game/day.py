@@ -8,7 +8,7 @@ from datetime import date, datetime, time, timedelta
 from .knobs import (LATE_CHECK_MAX_DAYS, PAUSE_MAX_DAYS_AHEAD, PAUSE_RANGE_MAX_DAYS, PAUSE_SPONTANEOUS_MAX, PAUSE_SPONTANEOUS_WINDOW,
                     STREAK_MIN_SHARE, TURNS_PERFECT_DAY, WEEK_GOAL_MAX_ATTACKS)
 from .core import (add_gold, battle_deadline_hour, counts_on, create_if_new, day_plus, difficulty_on, event,
-                   GameError, give_xp, is_pause, msg, own_quest, pay, player, read_plan, rng, running_encounter, set_player,
+                   GameError, give_xp, is_pause, msg, own_quest, pay, phase_on, player, read_plan, rng, running_encounter, set_player,
                    today_of, week_of, week_start)
 from .projects import check_days, note_milestones, project_attacks, project_crits, settle_projects
 from .badges import check_achievements
@@ -325,6 +325,7 @@ def prepare_day(db, uid, day, now):
     turns = len(attacks) or math.ceil((len(attacks) + len(hits)) * TURNS_PERFECT_DAY)
     plan = {
         "difficulty": difficulty_on(db, uid, day),   # the battle keeps the difficulty of its own day
+        "phase": phase_on(db, uid, day),             # … and its Schonzeit/Schwungzeit (None without)
         "planned": planned,
         "turns": turns,
         # Daily budget: sum of the weights of all completed quests. It is spread over the turns

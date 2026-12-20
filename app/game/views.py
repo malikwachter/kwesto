@@ -20,6 +20,7 @@ from .shop import goal_view, rewards_view
 from .battle import (active_boss, boss_view, care, fatigue, is_sad, make_hint, max_damage,
                      open_battle)
 from .day import day_balance, pause_quota, streak_quests, streak_status, week_check_day, week_goal_missing
+from .phases import phase_status
 from .dev import dev_view
 from .encounters import encounter_view, open_encounter
 from .calendar import calendar_view
@@ -173,6 +174,7 @@ def state(db, uid, now):
                                                  (uid, today))],
         "pause_quota": pause_quota(db, uid, today),
         "pause_today": is_pause(db, uid, today),
+        "phase": phase_status(db, uid, today),
         **encounter_view(db, uid, today),
         "calendar": calendar_view(db, uid, today),
         "events": [event_view(e) for e in db.execute("SELECT * FROM events WHERE user_id = ? ORDER BY id DESC LIMIT 30", (uid,))],

@@ -41,6 +41,15 @@ PAUSE_MAX_DAYS_AHEAD = 30       # a planned pause starts at most 30 days ahead �
 PAUSE_RANGE_MAX_DAYS = 30       # … and is at most 30 days long (one range; more ranges are fine)
 PAUSE_SPONTANEOUS_MAX = 3       # pausing today (sick in the morning): at most 3 days …
 PAUSE_SPONTANEOUS_WINDOW = 30   # … in any 30 days. Unused days lapse, nothing can be saved up
+# Schonzeit ("rest") and Schwungzeit ("boost"), started by the player (game/phases.py). Both are a trade:
+# rest = less risk for less pay (bad phases), boost = more pay for more risk (good phases). They act at once,
+# even on tonight's battle, so they are short and rare. They multiply with the difficulty (no cap, decided 2026-12-20).
+PHASES = {
+    "rest":  {"damage": 0.75, "pay": 0.85},
+    "boost": {"damage": 1.15, "pay": 1.15},
+}
+PHASE_DAYS = 7                  # a phase lasts 7 game days, the start day included; it can't be ended early
+PHASE_SPACING = 30              # the same kind again at the earliest 30 days after its last start
 LATE_CHECK_MAX_DAYS = 3         # a check-off the Android app queued offline counts for its own day up to 3 days back
 CHECKLIST_MAX_ITEMS = 30        # a quest's checklist: at most 30 items …
 CHECKLIST_TEXT_MAX = 80         # … of at most 80 characters

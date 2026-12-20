@@ -14,7 +14,7 @@ from .knobs import (AUTO_BATTLE_HIT, BOSS_WIN_GOLD, BOSS_WIN_XP, CAL_FULL_MOON_B
                     PET_BITES_PER_BATTLE, SAD_FACTOR, WEAR_SHARE)
 from .core import (base_damage, day_plus, discover, drop, equipped, equipped_joker, event,
                    GameError, give_xp, info, msg, pet, pet_params, player, protection_percent,
-                   read_plan, rng, running_encounter, set_player, today_of, attack_value)
+                   phase_factor, read_plan, rng, running_encounter, set_player, today_of, attack_value)
 from .badges import badge_news, badges_seen, check_achievements, count_events, give_badge
 from .quests import with_parent
 from .shop import use_item
@@ -262,6 +262,7 @@ def boss_turn(db, uid, now, plan, st, boss, messages):
     else:
         damage = HP_MAX * DAMAGE_FULL_MISSED_DAY * attack["share"] * boss["strength"]
         damage *= DIFFICULTIES[plan["difficulty"]]["damage"]
+        damage *= phase_factor(plan.get("phase"), "damage")   # Schonzeit/Schwungzeit of the battle's day (older plans: none)
         damage *= plan.get("boss_factor", 1)   # the cursed cauldron (older plans have none)
         damage *= 1 - protection_percent(db, uid) / 100
         if st["shield"] == "half":
@@ -340,7 +341,7 @@ def wear(db, uid, now, damage, messages):
 
 def boss_defeated(db, uid, now, boss, plan, messages):
     db.execute("UPDATE bosses SET status = 'defeated', hp = 0 WHERE id = ?", (boss["id"],))
-    factor = DIFFICULTIES[plan["difficulty"]]["pay"]
+    factor = DIFFICULTIES[plan["difficulty"]]["pay"] * phase_factor(plan.get("phase"), "pay")
     xp, gold = round(BOSS_WIN_XP * factor), round(BOSS_WIN_GOLD * factor)
     found = [msg("battle.boss_defeated", boss=boss["key"], xp=xp, gold=gold)]
     event(db, uid, now, "event.boss_defeated", boss=boss["key"])

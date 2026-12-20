@@ -10,7 +10,7 @@ from items import DROP_TABLES, ITEMS, START_ITEMS
 
 from .knobs import (XP_LEVEL_STEP, XP_LEVEL_STEP_UNTIL, BATTLE_DEADLINE_HOUR, BATTLE_DEADLINE_HOURS, DAY_CHANGE_HOUR, DIFFICULTIES,
                     CAL_HARVEST, DIFFICULTY_DEFAULT, ENC_BARD, ENC_LIBRARIAN, GOLD_PER_WEIGHT, HP_MAX, ID_MAX, WEEK_STARTS,
-                    XP_PER_WEIGHT)
+                    PHASE_DAYS, PHASES, XP_PER_WEIGHT)
 
 
 rng = random.Random()           # seeded in the tests so everything is repeatable
@@ -94,7 +94,7 @@ def pay(db, uid, day, weight, share=1.0):
     (A pause for today closes the day, see pause_today, so no tick from before it is taken back.)"""
     if is_pause(db, uid, day):
         return 0, 0
-    factor = share * DIFFICULTIES[difficulty_on(db, uid, day)]["pay"]
+    factor = share * DIFFICULTIES[difficulty_on(db, uid, day)]["pay"] * phase_factor(phase_on(db, uid, day), "pay")
     xp_factor, gold_factor = encounter_pay(db, uid, day, weight)
     return round(XP_PER_WEIGHT * weight * factor * xp_factor), round(GOLD_PER_WEIGHT * weight * factor * gold_factor)
 
@@ -126,6 +126,19 @@ def running_boost(db, uid, item, day):
     Stored in the calendar table: from the day it was used (`day`) to `until`, both included."""
     return db.execute("SELECT * FROM calendar WHERE user_id = ? AND key = ? AND day <= ? AND until >= ?"
                       " ORDER BY id DESC LIMIT 1", (uid, item, day, day)).fetchone()
+
+
+def phase_on(db, uid, day):
+    """The kind of Schonzeit/Schwungzeit ("rest", "boost") running on game day `day`, or None (game/phases.py).
+    By day like the difficulty: taking a tick back on the same day takes back what it paid."""
+    row = db.execute("SELECT kind FROM phases WHERE user_id = ? AND start <= ? AND start > ? ORDER BY start DESC LIMIT 1",
+                     (uid, day, day_plus(day, -PHASE_DAYS))).fetchone()
+    return row["kind"] if row else None
+
+
+def phase_factor(kind, what):
+    """What a phase does to "damage" or "pay": 1.0 without one (also for an unknown kind)."""
+    return PHASES[kind][what] if kind in PHASES else 1.0
 
 
 def is_pause(db, uid, day):

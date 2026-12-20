@@ -203,6 +203,11 @@ def api_festival(db, uid, now, data, g):
     return {"messages": game.answer_festival(db, uid, now, data.get("action"))}
 
 
+def api_phase(db, uid, now, data, g):
+    # Start Schonzeit ("rest") or Schwungzeit ("boost"). There is no way to end one: on purpose (game/phases.py).
+    game.start_phase(db, uid, now, data.get("kind"))
+
+
 def api_encounter(db, uid, now, data, g):
     return {"messages": game.answer_encounter(db, uid, now, int(g[0]), data.get("action"),
                                                data.get("item"), data.get("quality"))}
@@ -529,6 +534,7 @@ ROUTES = [
     ("POST", r"/api/rewards/(\d{1,18})/delete", api_reward_delete, "app"),
     ("POST", r"/api/rewards/(\d{1,18})/goal", api_reward_goal, "app"),
     ("POST", r"/api/pauses", api_pause, "app"),
+    ("POST", r"/api/phase", api_phase, "app"),
     ("POST", r"/api/encounters/(\d{1,18})", api_encounter, "app"),
     ("POST", r"/api/festival", api_festival, "app"),
     ("POST", r"/api/pet/name", api_pet_name, "app"),

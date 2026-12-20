@@ -245,6 +245,15 @@ CREATE TABLE IF NOT EXISTS calendar (
     data    TEXT NOT NULL DEFAULT '{}'       -- JSON: gift taken, goods bought, resolution broken/result
 );
 
+-- Schonzeit ("rest") and Schwungzeit ("boost"), game/phases.py: one row per started phase. It runs from
+-- `start` for knobs.PHASE_DAYS days; no end column, so an imported file can't make one last longer.
+CREATE TABLE IF NOT EXISTS phases (
+    id      INTEGER PRIMARY KEY,
+    user_id INTEGER NOT NULL,
+    kind    TEXT NOT NULL,     -- 'rest' or 'boost'
+    start   TEXT NOT NULL      -- first game day
+);
+
 -- Numbers the server must remember for good. "last_account_id": the highest account id ever
 -- given out. SQLite would give a deleted account's id to the next new one, and a backup file is
 -- signed for an id (backup.py): the new account must never pass as the deleted one.
@@ -506,5 +515,5 @@ def delete_game(db, uid):
     completions, checklist and habit_taps first: they point at quests, so they must go before the quests do."""
     for table in ("completions", "checklist", "habit_taps"):
         db.execute(f"DELETE FROM {table} WHERE quest_id IN (SELECT id FROM quests WHERE user_id = ?)", (uid,))
-    for table in GAINED_USER_ID + REBUILT_WITH_USER_ID + ["discoveries", "achievements", "encounters", "calendar"]:
+    for table in GAINED_USER_ID + REBUILT_WITH_USER_ID + ["discoveries", "achievements", "encounters", "calendar", "phases"]:
         db.execute(f"DELETE FROM {table} WHERE user_id = ?", (uid,))

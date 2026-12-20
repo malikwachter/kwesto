@@ -312,6 +312,23 @@ Some days are special by the real date, the same for everyone and known in advan
 - There is no battle on pause days. Streaks stay where they are.
 - **Ticks on pause days pay nothing** (no XP, no gold, no streak bonus, no weekly goal or project bonus): otherwise pausing every day would pay without any risk. Ticking still counts as done (to-dos, project tasks, weekly goals).
 
+## Rest and boost time (Schonzeit, Schwungzeit)
+
+Started by yourself, for 7 game days (the start day included). A trade, so neither one is simply better:
+
+| | Boss damage | XP and gold |
+|---|---|---|
+| **Rest time** (bad phases) | −25 % | −15 % |
+| **Boost time** (good phases) | +15 % | +15 % |
+
+- **Acts at once:** from the start day on, including tonight's battle. Once today is closed (close day, spontaneous pause) it starts tomorrow.
+- **Can't be ended early.** Otherwise you would end a boost right before a bad day and keep its extra pay without its risk.
+- One at a time. The same kind again at the earliest **30 days** after its last start; the other kind right after the running one is over.
+- It multiplies with the difficulty, also with "easy" (rest on easy: 37.5 % damage, about 64 % pay).
+- The days run on during pauses; a phase uses no spontaneous pause day.
+- Pay counts by day like the difficulty: a tick taken back on the same day takes back what it pays now. Ticking again pays the same, so nothing is gained.
+- It is written into the chronicle. The Android app's widgets show it.
+
 ## Chronicle and archive (📜)
 
 - **Chronicle:** the latest 30 events (level up, finds, battles, projects, purchases …), newest first.

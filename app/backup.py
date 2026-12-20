@@ -50,11 +50,11 @@ CLAMPED = {("player", "hp"): (0, game.HP_MAX),
 # Tables with a user_id column. The order matters for the import: quests first, the
 # tables below point at them.
 OWN_TABLES = ["player", "quests", "days", "pauses", "battles", "bosses", "pet", "inventory",
-              "rewards", "discoveries", "achievements", "events", "encounters", "calendar"]   # older files lack the newer ones: fine
+              "rewards", "discoveries", "achievements", "events", "encounters", "calendar", "phases"]   # older files lack the newer ones: fine
 # Tables that belong to a quest (quest_id) instead of an account.
 QUEST_TABLES = ["completions", "checklist", "habit_taps"]
 # Their own id is only a number in this database: on import they get new ones.
-NEW_IDS = ["quests", "checklist", "bosses", "inventory", "rewards", "events", "encounters", "calendar"]
+NEW_IDS = ["quests", "checklist", "bosses", "inventory", "rewards", "events", "encounters", "calendar", "phases"]
 # Texts the player typed: cleaned like in the app (see fit). (table, column) -> (longest, may be empty)
 TEXTS = {("quests", "title"): (game.TITLE_MAX, False),
          ("quests", "note"): (game.NOTE_MAX, True),
@@ -373,6 +373,10 @@ def write_tables(db, uid, tables):
             status, until = ("left", None) if status == "open" else (status, None)
         db.execute("UPDATE encounters SET data = ?, status = ?, until = ? WHERE id = ?",
                    (json.dumps(data), status, until, row["id"]))
+    # Schonzeit/Schwungzeit: a made-up kind or a start that is no date would break pay() and the page.
+    for row in db.execute("SELECT id, kind, start FROM phases WHERE user_id = ?", (uid,)).fetchall():
+        if not game.phase_row_ok(row["kind"], row["start"]):
+            db.execute("DELETE FROM phases WHERE id = ?", (row["id"],))
     for row in db.execute("SELECT id, data FROM calendar WHERE user_id = ?", (uid,)).fetchall():
         try:   # the same for the calendar: a broken entry becomes an empty one
             data = json.loads(row["data"])
