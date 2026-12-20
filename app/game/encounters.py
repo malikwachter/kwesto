@@ -14,7 +14,7 @@ Rare and unpredictable on purpose: a short bonus (the bounty on an overdue to-do
 never a reward for missing, because nobody can call it up.
 """
 import json
-from datetime import date, datetime, time
+from datetime import date
 
 from items import ENCOUNTERS, ITEMS, SKIN_TONES
 
@@ -29,26 +29,8 @@ from .knobs import (DIFFICULTIES, ENC_AVERAGE_DAYS, ENC_BARD, ENC_BUY_RESERVE, E
 from .core import (add_gold, add_item, day_plus, difficulty_on, drop, equipped, event, GameError, give_xp,
                    is_pause, msg, pet, pet_params, player, rng, running_encounter, set_player, today_of,
                    xp_needed)
+from .calendar import is_new_moon, season, SEASON_GOODS
 from .battle import care, is_sad
-
-
-# ---------------------------------------------------------------------------
-# The moon: shooting stars are easier to see in a dark night
-# ---------------------------------------------------------------------------
-NEW_MOON = datetime(2000, 1, 6, 18, 14)   # a known new moon (UTC); a lunar month lasts 29.530588 days
-SYNODIC = 29.530588
-
-
-def moon_age(day):
-    """Days since the last new moon, at noon of `day` (YYYY-MM-DD)."""
-    noon = datetime.combine(date.fromisoformat(day), time(12))
-    return ((noon - NEW_MOON).total_seconds() / 86400) % SYNODIC
-
-
-def is_new_moon(day):
-    """The one day per lunar month closest to new moon."""
-    age = moon_age(day)
-    return age < 0.5 or age > SYNODIC - 0.5
 
 
 # ---------------------------------------------------------------------------
@@ -248,6 +230,8 @@ def arrive(db, uid, day, key, c=None):
         if table:
             item = rng.choice(sorted(table))
             offers[item] = [table[item], 1]
+        good = SEASON_GOODS[season(day)]   # the season's good, at its full price (half at the festival)
+        offers[good] = [ITEMS[good]["season_price"], 1]
         data["offers"] = offers
     elif key == "trainer":
         data["price"] = trainer_price(c["level"])
@@ -443,7 +427,7 @@ def do_dig(db, uid, now, today, data, messages, **_):
     if not pt:
         raise GameError("error.encounter_gone")
     if rng.random() < ENC_DIG[0]:
-        item = rng.choice(sorted(k for k, v in ITEMS.items() if v["rarity"] == "common"))
+        item = rng.choice(sorted(k for k, v in ITEMS.items() if v["rarity"] == "common" and not v.get("season")))
         add_item(db, uid, now, item)
         data["item"] = item
         note(db, uid, now, messages, "event.enc.dig_item", item=item, **pet_params(pt))

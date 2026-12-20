@@ -281,6 +281,15 @@ const SPRITES = {
   enc_goblin: [".....kkkkkk......", "k..kkggggggkk..k.", "kgkggggggggggkgk.", ".kggkykggkykggk..",
     "..kggggGGggggk...", "..kggwkwwkwggk...", "...kkggggggkk....", "....kNNNNNNk.....", "...kgkNNNNkgkkkkk",
     "..kgk.kNNk.kkwwk.", "..kk..kNNk.kwkwk.", "....kNNkkNNkwwkk.", "....kNk..kNkkkkk.", "...kkk....kkk...."],
+  // Calendar (game/calendar.py): seasonal goods, resolution, anniversary cake, festival stall.
+  // The stall's awning is X with its edge Z: calendar.js paints them in the season's colours.
+  spring_herbs: ["....p.....", "...pwp.g..", "..g.p.gGg.", ".gGg.gG.g.", "..gGgGg...", "...gGg....", "...rrr....", "...gGg....", "...gGg....", "....G....."],
+  parasol: ["....YR....", "..YyyrrR..", ".YyyyrrrR.", "YyyyyrrrrR", "Y.Y.YR.R.R", "....N.....", "....N.....", "....N.....", "..N.N.....", "...N......"],
+  harvest_basket: ["..y.r.y...", ".yrrrryy..", "yrrorrryy.", "NNNNNNNNNN", "NnNnNnNnNN", "NNnNnNnNnN", ".NnNnNnNN.", ".NNnNnNnN.", "..NNNNNN.."],
+  hot_water_bottle: ["...AAAA...", "...AaaA...", "..RRRRRR..", ".RrrrrrrR.", "RrrwrrrrrR", "RrrrrrrrrR", "RrRRRRRrrR", "RrrrrrrrrR", "RrRRRRRrrR", "RrrrrrrrrR", ".RrrrrrrR.", "..RRRRRR.."],
+  resolution: [".aaaaaaaa.", "awwwwwwwwa", ".awAAAAwa.", ".awwwwwwa.", ".awAAAwwa.", ".awwwwwwa.", ".awAAArra.", ".awwwrrRa.", "awwwwwrRwa", ".aaaaaaaa."],
+  anniversary: ["....y.....", "....o.....", "....w.....", ".PPPPPPPP.", "PwpwpwpwpP", "PppppppppP", "PPPPPPPPPP", "PwwwwwwwwP", "PppppppppP", "PPPPPPPPPP"],
+  stall: ["y.r.y.r.y.r.y.r.", ".ZZZZZZZZZZZZZZ.", "ZXwXwXwXwXwXwXwZ", "ZXwXwXwXwXwXwXwZ", ".ZZZZZZZZZZZZZZ.", ".Nn..........nN.", ".Nn..........nN.", ".Nn..........nN.", ".Nn..........nN.", "NNNNNNNNNNNNNNNN", "NnnnnnnnnnnnnnnN", "NNNNNNNNNNNNNNNN"],
 };
 
 // ------------------------------------------------------------------ Badges (wax seals)
@@ -459,6 +468,8 @@ const ICONS = {
   flask: ["..aaa..", "..awa..", "..awa..", ".awwwa.", "aggggga", "agwggga", ".aaaaa."],
   trash: ["..aaa..", "aaaaaaa", ".aAaAa.", ".aAaAa.", ".aAaAa.", ".aaaaa."],
   bang: ["y", "y", "y", ".", "y"],   // the blinking "!" on the encounter banner
+  moon_new: ["..aaa..", ".aAAAa.", "aAAAAAa", "aAAAAAa", "aAAAAAa", ".aAAAa.", "..aaa.."],   // calendar chips
+  moon_full: ["..www..", ".wwwww.", "wwwawww", "wwwwwww", "wwwwaww", ".wwwww.", "..www.."],
   warning: ["...Y...", "..YyY..", "..YNY..", ".YyNyY.", ".YyyyY.", "YyyNyyY", "YYYYYYY"],
   robot: ["...r...", "...a...", "aaaaaaa", "awbwbwa", "awwwwwa", "awAAAwa", "aaaaaaa"],
   book: [".RRRRRR", "RrrrrrR", "RrYYYrR", "RrrrrrR", "RrrrrrR", "Rwwwwbw", ".RRRRbR"],

@@ -184,3 +184,12 @@ ENC_RIVAL = (3, 15, 30)         # challenger: 3 hits; losing costs 15 HP, never 
 ENC_GOBLIN = (0.10, 5, 0.45)    # dice goblin: bet 10 % of the gold, at most 5 days of income, 45 % to win
 ENC_STAR_NEW_MOON = 5           # shooting stars are 5 times as likely at new moon
 ENC_TRADER_WEEKEND = 1.5        # the merchant comes more often on weekends
+
+# Calendar (game/calendar.py): moon, festivals, New Year's resolution, seasonal goods.
+CAL_FULL_MOON_BITE = 1.5        # the pet bites 50 % harder in a full moon's battle (not on top of the playmate)
+CAL_FESTIVAL_PRICE = 0.5        # seasonal goods at half price on their festival …
+CAL_FESTIVAL_BUY = 2            # … at most 2
+CAL_RESOLUTION = (30, 20)       # New Year's resolution: keep the streak from 1 to 30 January, at least 20
+                                # of those days not paused → a boss find
+CAL_HARVEST = (0.2, 3)          # harvest basket: +20 % gold for 3 days (the day it is used and 2 more)
+CAL_WARMTH = (5, 7)             # hot water bottle: +5 HP on each of the next 7 mornings

@@ -5,10 +5,10 @@ from datetime import date
 
 from items import ITEMS
 
-from .knobs import (HP_MAX, PET_NAME_MAX, REWARD_PRICE_MAX, REWARD_TITLE_MAX, SAVINGS_DAYS, SAVINGS_MIN_DAYS,
+from .knobs import (CAL_HARVEST, CAL_WARMTH, HP_MAX, PET_NAME_MAX, REWARD_PRICE_MAX, REWARD_TITLE_MAX, SAVINGS_DAYS, SAVINGS_MIN_DAYS,
                     SAVINGS_SURE_DAYS)
 from .core import (add_item, clean_int, clean_text, day_plus, equipped, event, GameError, msg, own_item, pet,
-                   player, set_player)
+                   player, running_boost, set_player, today_of)
 
 
 # ---------------------------------------------------------------------------
@@ -43,6 +43,16 @@ def use_item(db, uid, now, inventory_id, battle_state=None, attacks_left=0):
             raise GameError("error.no_attack_left")
         battle_state["shield"] = effect
         result = msg("msg.shield_on", item=row["item"])
+    elif effect in ("gold", "warmth"):   # seasonal goods that run for days (see game/calendar.py)
+        today = today_of(db, uid, now).isoformat()
+        if running_boost(db, uid, row["item"], today):
+            raise GameError("error.boost_running", item=row["item"])   # one at a time: no stacking
+        # The basket pays more from today on (3 days: today + 2); the bottle warms the next 7 mornings.
+        until = day_plus(today, CAL_HARVEST[1] - 1 if effect == "gold" else CAL_WARMTH[1])
+        db.execute("INSERT INTO calendar (user_id, key, day, until) VALUES (?, ?, ?, ?)",
+                   (uid, row["item"], today, until))
+        event(db, uid, now, "event.cal.boost", item=row["item"], day=until)
+        result = msg("msg.boost_on", item=row["item"], day=until)
     else:
         raise GameError("error.unknown_effect")
     db.execute("DELETE FROM inventory WHERE id = ?", (inventory_id,))

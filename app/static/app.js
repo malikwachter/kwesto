@@ -295,6 +295,8 @@ document.addEventListener("click", async (e) => {
     case "note": openNote(byId(S.quests, Number(id))); break;
     case "close-note": $("#note-dialog").close(); break;
     case "encounter": openEncounter(); break;
+    case "festival": openFestival(); break;
+    case "festival-answer": await answerFestival(id); break;
     case "encounter-answer": await answerEncounter(id, el.dataset.item ? { item: el.dataset.item } : {}); break;
     case "encounter-fight": EncounterFight.start(); break;
     case "encounter-hit": await EncounterFight.hit(); break;

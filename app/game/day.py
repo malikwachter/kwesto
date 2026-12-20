@@ -16,6 +16,7 @@ from .quests import (apply_pending, bad_habit_attacks, check_quest, habit_taps, 
                      streak_bonus, tapped_days, week_taps, with_parent, work_ended)
 from .battle import auto_battles
 from .encounters import encounter_morning
+from .calendar import calendar_morning
 
 
 # ---------------------------------------------------------------------------
@@ -298,6 +299,7 @@ def prepare_day(db, uid, day, now):
         db.execute("INSERT OR REPLACE INTO days (user_id, day, planned, done, pause, gold) VALUES (?, ?, 0, 0, 1, ?)",
                    (uid, day, player(db, uid)["gold"]))
         encounter_morning(db, uid, day, now)
+        calendar_morning(db, uid, day, now)
         return
 
     attacks, hits, planned, done = day_balance(db, uid, day)
@@ -309,6 +311,7 @@ def prepare_day(db, uid, day, now):
     note_milestones(db, uid, day, now)
     check_achievements(db, uid, now, day)   # the day is fixed now: a tick taken back can't earn a badge any more
     encounter_morning(db, uid, day, now)    # the treasure map counts this day; maybe someone comes tomorrow
+    calendar_morning(db, uid, day, now)     # hot water bottle, New Year's resolution, anniversary
     if not attacks and not hits:
         return
 

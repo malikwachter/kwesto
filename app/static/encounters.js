@@ -16,6 +16,7 @@ function encounterPicture(e, size, cssClass = "") {
 function drawEncounterBanner() {
   const e = S.encounter;
   const box = $("#encounter-banner");
+  if (drawFestivalBanner(box)) return;   // a festival's day comes first; the encounter keeps waiting
   box.hidden = !e;
   if (!e) return;
   const fresh = encounterSeen !== e.id;
@@ -122,15 +123,16 @@ const EncounterFight = {
 };
 
 // Effects that run today, as small cards on the quest page: the map with its days, the others until when.
-function encounterEffects() {
-  if (!S.encounter_effects.length) return "";
+// `before`: the calendar's cards (calendar.js), in the same list.
+function encounterEffects(before = []) {
+  if (!S.encounter_effects.length && !before.length) return "";
   const card = (e) => {
     const params = { ...e, day: e.until };
     const progress = e.key === "map"
       ? `<div class="enc-steps">${Array.from({ length: e.need }, (_, i) => `<i class="${i < e.ok ? "on" : ""}"></i>`).join("")}</div>` : "";
     return `<div class="enc-effect">${encounterPicture(e, 2)}<div>${esc(t("encounter.effect." + e.key, params))}${progress}</div></div>`;
   };
-  return `<div class="enc-effects wide">${S.encounter_effects.map(card).join("")}</div>`;
+  return `<div class="enc-effects wide">${before.join("")}${S.encounter_effects.map(card).join("")}</div>`;
 }
 
 // The encounter a chronicle line is about: named in it (moved on, said no) or in its key (event.enc.map_won).

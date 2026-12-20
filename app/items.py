@@ -8,9 +8,12 @@ can show them in every language.
 Fields:
   type        "consumable" (single use), "weapon", "armor", "pet_gear" (worn by the pet) or "decor"
   rarity      "common", "rare" or "epic" (decides the drop chance)
-  effect      consumables only: heal, joker, half, repair, jester, deadline
+  effect      consumables only: heal, joker, half, repair, jester, deadline, gold (more gold for some days),
+              warmth (HP every morning for some days)
   value       strength of the effect (HP when healing, durability when repairing)
   price       if set, the shop sells the item for this much gold
+  season      seasonal goods only: spring, summer, autumn or winter. Never in the shop or a drop: the
+              merchant sells them in their season for season_price, the season's festival at half price
   slot        weapons/armor/pet gear only: weapon, head, body, feet, pet
   attack_percent  bonus damage in percent of the base damage (weapon)
   protection  percent less boss damage (armor, as long as it is not broken)
@@ -29,6 +32,16 @@ ITEMS = {
     "jester": dict(type="consumable", rarity="rare", effect="jester", image="jester"),
     # Used when editing a project: moves its deadline up to 7 days later without penalty (see game/projects.py).
     "hourglass": dict(type="consumable", rarity="rare", effect="deadline", image="hourglass"),
+    # Seasonal goods (game/calendar.py). The parasol works in battle like the half shield;
+    # basket and bottle run for days (CAL_HARVEST, CAL_WARMTH in game/knobs.py).
+    "spring_herbs": dict(type="consumable", rarity="common", effect="heal", value=50, season="spring",
+                         season_price=35, image="spring_herbs"),
+    "parasol": dict(type="consumable", rarity="rare", effect="half", season="summer", season_price=80,
+                    image="parasol"),
+    "harvest_basket": dict(type="consumable", rarity="common", effect="gold", season="autumn", season_price=60,
+                           image="harvest_basket"),
+    "hot_water_bottle": dict(type="consumable", rarity="common", effect="warmth", season="winter",
+                             season_price=50, image="hot_water_bottle"),
 
     # --- Pet gear (the pet wears it) ---
     # With it the pet gives hints which quest attacks next (better hit = clearer hint).
@@ -165,5 +178,12 @@ ENCOUNTERS = {
     "robber": dict(kind="challenge", image="enc_robber", person=True),
     "rival": dict(kind="challenge", image="enc_rival", person=True),
     "goblin": dict(kind="challenge", image="enc_goblin"),
+}
+# The four festivals of the calendar (game/calendar.py): (month, day, season). Texts: "festival.<key>".
+FESTIVALS = {
+    "spring_festival": (3, 20, "spring"),
+    "midsummer": (6, 21, "summer"),
+    "harvest_festival": (9, 22, "autumn"),
+    "night_of_lights": (12, 21, "winter"),
 }
 SKIN_TONES = 5   # the hero's skin palette (sprites.js SKIN_TONES): a visiting person gets one of them by chance
