@@ -150,6 +150,7 @@ def state(db, uid, now):
     b = open_battle(db, uid)
     balance = day_balance(db, uid, today)
     closed = p["settled_until"] >= today
+    phases = phase_status(db, uid, today)   # for "phase" and the mood's suggestion: about six queries, once
     return {
         "today": today,
         "day_change_hour": day_change_hour(db, uid),
@@ -175,8 +176,8 @@ def state(db, uid, now):
                                                  (uid, today))],
         "pause_quota": pause_quota(db, uid, today),
         "pause_today": is_pause(db, uid, today),
-        "phase": phase_status(db, uid, today),
-        "mood": mood_view(db, uid, now),
+        "phase": phases,
+        "mood": mood_view(db, uid, now, phases),
         **encounter_view(db, uid, today),
         "calendar": calendar_view(db, uid, today),
         "events": [event_view(e) for e in db.execute("SELECT * FROM events WHERE user_id = ? ORDER BY id DESC LIMIT 30", (uid,))],

@@ -101,12 +101,14 @@ def set_mood(db, uid, now, day, level):
 
 def note_close(db, uid, now, level):
     """Right after "close day": the level picked in its dialog, or 0 when none was picked (the player
-    saw the question and chose not to answer, so it isn't asked again tomorrow)."""
+    saw the question and chose not to answer, so it isn't asked again tomorrow). No pick keeps a level
+    set earlier that day (the dialog shows it picked; unpicking it means "no change")."""
     if not account(db, uid)["mood_since"]:
         return
+    today = today_of(db, uid, now).isoformat()
     if type(level) is not int or not 1 <= level <= MOOD_LEVELS:
-        level = 0
-    write(db, uid, today_of(db, uid, now).isoformat(), level)
+        level = level_of(db, uid, today) or 0
+    write(db, uid, today, level)
     db.commit()
 
 
@@ -181,9 +183,10 @@ def answer_suggestion(db, uid, now, kind, action):
 # ---------------------------------------------------------------------------
 # For the page
 # ---------------------------------------------------------------------------
-def mood_view(db, uid, now):
+def mood_view(db, uid, now, phases=None):
     """In the state: is the logbook on, today's level, the open "How was yesterday?" (with the minutes
-    until today closes by itself), the settings and the suggestion. Nothing but "on" while it is off."""
+    until today closes by itself), the settings and the suggestion. Nothing but "on" while it is off.
+    phases: phase_status of today if the caller has it already (state() does), so it runs once."""
     a = account(db, uid)
     if not a["mood_since"]:
         return {"on": False, "suggest": {"rest": bool(a["suggest_rest"]), "boost": bool(a["suggest_boost"])}}
@@ -196,7 +199,7 @@ def mood_view(db, uid, now):
         ask = {"day": yesterday, "minutes": max(0, int((ends - now).total_seconds() // 60))}
     return {"on": True, "today": level_of(db, uid, today), "yesterday": ask,
             "suggest": {"rest": bool(a["suggest_rest"]), "boost": bool(a["suggest_boost"])},
-            "suggestion": suggestion(db, uid, today, phase_status(db, uid, today))}
+            "suggestion": suggestion(db, uid, today, phases or phase_status(db, uid, today))}
 
 
 def mood_stats(db, uid, today):

@@ -50,13 +50,15 @@ class TestEntries(Logbook):
     def test_close_day_stores_the_pick_or_zero(self):
         self.on()
         game.close_day(self.db, UID, self.now)
-        game.note_close(self.db, UID, self.now, 5)
-        self.assertEqual(self.level(TODAY), 5)
-        self.assertEqual(self.mood()["today"], 5)
         game.note_close(self.db, UID, self.now, None)   # closed without a pick: asked, not answered
         self.assertEqual(self.level(TODAY), 0)
         game.note_close(self.db, UID, self.now, 9)      # nonsense counts as no pick
         self.assertEqual(self.level(TODAY), 0)
+        game.note_close(self.db, UID, self.now, 5)
+        self.assertEqual(self.level(TODAY), 5)
+        self.assertEqual(self.mood()["today"], 5)
+        game.note_close(self.db, UID, self.now, None)   # no pick keeps a level set before (it was 0 over it)
+        self.assertEqual(self.level(TODAY), 5)
 
     def test_nothing_stored_while_off(self):
         game.close_day(self.db, UID, self.now)

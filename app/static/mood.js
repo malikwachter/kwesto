@@ -27,7 +27,7 @@ function moodTiles(picked = null) {
 function moodDialog(mode) {
   const box = $("#mood");
   const form = box.querySelector("form");
-  let picked = null;
+  let picked = mode === "close" && S.mood?.today > 0 ? S.mood.today : null;   // a level set earlier today
   const title = (key) => `<h2 class="mood-title">${icon("moon", 3)} ${esc(t(key))}</h2>`;
   const drawBox = () => {
     form.innerHTML = mode === "close"
@@ -80,7 +80,7 @@ function drawMoodBanner() {
   let asked = null;
   try { asked = localStorage.getItem(MOOD_ASKED); } catch { /* blocked: then the banner is enough */ return; }
   if (asked === S.today || document.querySelector("dialog[open]") || !$("#battle").hidden) return;
-  localStorage.setItem(MOOD_ASKED, S.today);
+  try { localStorage.setItem(MOOD_ASKED, S.today); } catch { return; }   // full storage: the banner is enough
   askYesterday();
 }
 
