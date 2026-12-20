@@ -18,6 +18,8 @@ from .core import battle_deadline_hour, day_change_hour, difficulty_on, phase_fa
 from .day import pause_quota
 from .mood import mood_settings
 
+__all__ = ["help_view"]   # only the view goes out as game.*, not pct() or the names imported above
+
 
 def pct(share):
     """0.35 → 35: the help shows whole percent."""
