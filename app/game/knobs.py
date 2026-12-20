@@ -23,7 +23,10 @@ HP_MAX = 100
 DAMAGE_FULL_MISSED_DAY = 0.6    # a completely missed day costs 60 % HP
 FATIGUE_MAX = 0.3               # at 0 HP you deal 30 % less damage
 AUTO_BATTLE_HIT = 0.15          # the auto battle only hits with 15 %
-DEATH_ITEM_LOSS_CHANCE = 0.3    # 30 % chance to lose an item when you die
+DEATH_ITEM_LOSS_CHANCE = 0.3    # 30 % chance to lose an item when you die (a random kind, then one piece of it)
+# Gold for selling one piece, by rarity. Never more than half of what the shop or the merchant asks
+# (shop.sell_price), so buying and selling again never pays.
+SELL_PRICE = {"common": 10, "rare": 25, "epic": 60}
 WEAR_SHARE = 0.5                # armor loses half as much durability as you lose HP
 HEAL_GOOD_DAY = 10              # a day without missed quests heals 10 HP
 SAD_FACTOR = 0.2                # a sad pet only deals 20 % damage

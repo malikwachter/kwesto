@@ -17,7 +17,7 @@ from .badges import achievement_list, achievement_tier, badge_news
 from .labels import labels_view
 from .quests import (check_quest, checklist_rows, clean_title, habit_taps, is_done, is_work,
                      item_done, scheduled_on, tapped_days, week_taps, with_parent, work_ended)
-from .shop import goal_view, rewards_view
+from .shop import goal_view, rewards_view, sell_price
 from .battle import (active_boss, boss_view, care, fatigue, is_sad, make_hint, max_damage,
                      open_battle)
 from .day import day_balance, pause_quota, streak_quests, streak_status, week_check_day, week_goal_missing
@@ -126,7 +126,14 @@ def visible_quests(db, uid, today):
 
 
 def inventory_view(rows):
-    return [dict(r) | {"info": ITEMS[r["item"]]} for r in rows]
+    """One line per piece, without the item's details: those come once in the state's "items",
+    else a long inventory repeats them hundreds of times."""
+    return [{k: r[k] for k in ("id", "item", "durability", "equipped")} for r in rows]
+
+
+def items_view():
+    """What every item is (type, rarity, effect …) plus what one piece sells for."""
+    return {k: v | {"sell": sell_price(k)} for k, v in ITEMS.items()}
 
 
 def event_view(e):
@@ -176,7 +183,8 @@ def state(db, uid, now):
         "battle_deadline": b["deadline"] if b else None,
         "quests": visible_quests(db, uid, today),
         "labels": labels_view(db, uid),
-        "inventory": inventory_view(db.execute("SELECT * FROM inventory WHERE user_id = ? ORDER BY item", (uid,))),
+        "inventory": inventory_view(db.execute("SELECT * FROM inventory WHERE user_id = ? ORDER BY item, id", (uid,))),
+        "items": items_view(),
         "shop": [{"key": k, **v} for k, v in ITEMS.items() if "price" in v],
         **dict(zip(("rewards", "savings"), rewards_view(db, uid, today))),
         "pauses": [r["day"] for r in db.execute("SELECT day FROM pauses WHERE user_id = ? AND day > ? ORDER BY day",
@@ -224,9 +232,9 @@ def battle_view(db, uid, now):
         "player": {"hp": p["hp"], "hp_max": HP_MAX, "level": p["level"], "fatigue": round(fatigue(p["hp"]), 2)},
         "boss": {k: v for k, v in boss_view(boss).items() if k in ("key", "image", "hp", "hp_max")},
         "pet": ({"name": pt["name"], "species": pt["species"], "sad": is_sad(pt, b["day"])} if pt else None),
-        "items": [i for i in inventory_view(db.execute("SELECT * FROM inventory WHERE user_id = ?", (uid,)))
-                  if i["info"]["type"] == "consumable"
-                  and i["info"]["effect"] not in ("joker", "deadline", "gold", "warmth")],
+        "items": inventory_view(r for r in db.execute("SELECT * FROM inventory WHERE user_id = ?", (uid,))
+                                if ITEMS[r["item"]]["type"] == "consumable"
+                                and ITEMS[r["item"]]["effect"] not in ("joker", "deadline", "gold", "warmth")),
     }
 
 

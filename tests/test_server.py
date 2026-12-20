@@ -257,6 +257,23 @@ class TestServer(unittest.TestCase):
         state = json.loads(self.request("/api/state")[1])
         self.assertFalse([q for q in state["quests"] if q["labels"]])
 
+    def test_2_sell_items(self):
+        """Spare pieces are sold by item key: one, or all but one with "all": true (only a real true)."""
+        self.log_in()
+        call = lambda path, data: (lambda r: (r[0], json.loads(r[1] or "null")))(self.request(path, data))
+        db = server.DB   # the server's own connection: no item route adds pieces
+        uid = db.execute("SELECT id FROM accounts WHERE name = 'admin'").fetchone()["id"]
+        db.executemany("INSERT INTO inventory (user_id, item) VALUES (?, 'rubber_duck')", [(uid,)] * 4)
+        db.commit()
+        ducks = lambda: db.execute("SELECT COUNT(*) FROM inventory WHERE user_id = ? AND item = 'rubber_duck'", (uid,)).fetchone()[0]
+        status, body = call("/api/items/rubber_duck/sell", {"all": "yes"})
+        self.assertEqual((status, body["messages"][0]["params"]), (200, {"item": "rubber_duck", "n": 1, "gold": 10}))
+        self.assertEqual(call("/api/items/rubber_duck/sell", {"all": True})[0], 200)
+        self.assertEqual(ducks(), 1)
+        self.assertEqual(call("/api/items/nothing/sell", {}), (400, {"error": "error.item_not_found", "params": {}}))
+        state = json.loads(self.request("/api/state")[1])
+        self.assertEqual(state["items"]["rubber_duck"]["sell"], 10)
+
     def test_2_help_numbers(self):
         self.log_in()
         status, body, _ = self.request("/api/help")

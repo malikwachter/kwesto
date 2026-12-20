@@ -123,7 +123,7 @@ class TestAccounts(unittest.TestCase):
         self.assertIsNone(prefs())   # never saved: the browser may hand over its old ones
         accounts.set_prefs(self.db, uid, {"font": "large", "done": "fold"})
         accounts.set_prefs(self.db, uid, {"confirm_delete": False})   # a second change keeps the first
-        self.assertEqual(prefs() | {"lists": None}, {"lists": None, "start": "quests", "font": "large", "calm": False, "vibrate": True, "rail": False,
+        self.assertEqual(prefs() | {"lists": None}, {"lists": None, "start": "quests", "bag": "all", "font": "large", "calm": False, "vibrate": True, "rail": False,
                                    "done": "fold", "confirm_delete": False, "weight": 2, "milestones": 1,
                                    "sort": "weight", "theme": "glut", "bars": "standard", "css": True, "date": "auto", "clock": "24",
                                "remind_battle": True, "remind_result": True, "remind_badge": True, "remind_evening": True, "remind_hour": 21,

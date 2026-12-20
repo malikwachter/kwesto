@@ -2,7 +2,9 @@
 
 function drawHero() {
   const p = S.player, pt = S.pet;
-  const item = byId(S.inventory, selectedItem);
+  const stacks = bagStacks();
+  const shown = stacks.filter((s) => prefs.bag === "all" || bagGroup(s.item) === prefs.bag);
+  const item = stacks.find((s) => s.key === selectedItem);
   $("#page-hero").innerHTML = `
     <div class="card hero-card">
       <!-- The stage: a big hero. Later, worn items and looks can be stacked on top of it here. -->
@@ -32,8 +34,10 @@ function drawHero() {
     ${badgeCard(S.achievements)}
     <div class="card wide">
       <h2>${t("inventory.title")}</h2>
-      <div class="grid">${S.inventory.map(itemSlot).join("")}</div>
-      ${item ? itemInfo(item) : `<p class="muted">${t("inventory.tap")}</p>`}
+      <div class="choice small bag-tabs">${BAG_TABS.map((b) => `<label><input type="radio" name="bag" value="${b}" data-pref="bag"
+        ${prefs.bag === b ? "checked" : ""}><span>${t("inventory." + b)}</span></label>`).join("")}</div>
+      ${shown.length ? `<div class="grid">${shown.map(itemSlot).join("")}</div>` : `<p class="muted">${t("inventory.empty")}</p>`}
+      ${item ? itemInfo(item) : shown.length ? `<p class="muted">${t("inventory.tap")}</p>` : ""}
     </div>`;
 }
 
@@ -57,26 +61,64 @@ function badgeCard(list) {
     </div>`;
 }
 
-function itemSlot(i) {
-  const broken = i.info.type === "armor" && i.durability === 0;
-  return `<div class="slot ${i.info.rarity} ${i.equipped ? "equipped" : ""} ${broken ? "broken" : ""}" data-action="select-item" data-id="${i.id}">
-    ${sprite(i.info.image, 4, broken ? "dim" : "")}<span>${esc(itemName(i.item))}</span>
-    ${i.info.type === "armor" ? `<div class="durability ${i.durability < 30 ? "low" : ""}"><i style="width:${i.durability}%"></i></div>` : ""}
+// The bag's tabs (accounts.PREFS "bag"): all, or one group.
+const BAG_TABS = ["all", "gear", "use", "decor"];
+const BAG_ORDER = { gear: 0, use: 1, decor: 2 };
+
+function bagGroup(key) {
+  const type = itemDef(key).type;
+  return type === "consumable" ? "use" : type === "decor" ? "decor" : "gear";
+}
+
+// The same items as one tile: every worn piece on its own (it has its own durability and
+// its own button to take it off), the rest of a kind together with its count. Worn first, then
+// gear, consumables and decor. Inside a stack the best piece comes first: equipping takes it,
+// selling takes the most worn one (game/shop.py sell).
+function bagStacks() {
+  const worn = [], spare = {};
+  for (const i of S.inventory) {
+    if (i.equipped) worn.push({ key: "w" + i.id, item: i.item, pieces: [i], worn: true });
+    else (spare[i.item] ||= { key: "s" + i.item, item: i.item, pieces: [], worn: false }).pieces.push(i);
+  }
+  const rest = Object.values(spare).sort((a, b) => BAG_ORDER[bagGroup(a.item)] - BAG_ORDER[bagGroup(b.item)]
+    || itemName(a.item).localeCompare(itemName(b.item)));
+  for (const s of rest) s.pieces.sort((a, b) => b.durability - a.durability || a.id - b.id);
+  return [...worn, ...rest];
+}
+
+function itemSlot(s) {
+  const i = s.pieces[0], info = itemDef(i.item);
+  const broken = info.type === "armor" && i.durability === 0;
+  return `<div class="slot ${info.rarity} ${s.worn ? "equipped" : ""} ${broken ? "broken" : ""}" data-action="select-item" data-id="${s.key}">
+    ${s.pieces.length > 1 ? `<span class="stack">×${s.pieces.length}</span>` : ""}
+    ${sprite(info.image, 4, broken ? "dim" : "")}<span>${esc(itemName(i.item))}</span>
+    ${info.type === "armor" ? `<div class="durability ${i.durability < 30 ? "low" : ""}"><i style="width:${i.durability}%"></i></div>` : ""}
   </div>`;
 }
 
-function itemInfo(i) {
-  const type = i.info.type;
-  let button = "";
-  if (["weapon", "armor", "pet_gear"].includes(type) || i.info.effect === "joker") {
-    button = `<button class="btn small" data-action="equip" data-id="${i.id}">${t(i.equipped ? "item.unequip" : "item.equip")}</button>`;
+function itemInfo(s) {
+  const i = s.pieces[0], info = itemDef(i.item), type = info.type;
+  const all = S.inventory.filter((x) => x.item === i.item);
+  const worn = all.filter((x) => x.equipped).length;
+  const buttons = [];
+  if (["weapon", "armor", "pet_gear"].includes(type) || info.effect === "joker") {
+    buttons.push(`<button class="btn small" data-action="equip" data-id="${i.id}">${t(s.worn ? "item.unequip" : "item.equip")}</button>`);
   }
   // These work by themselves, in battle or (the hourglass) in a project's edit form
-  if (type === "consumable" && !["joker", "half", "jester", "deadline"].includes(i.info.effect)) {
-    button = `<button class="btn small" data-action="use" data-id="${i.id}">${t("item.use")}</button>`;
+  if (type === "consumable" && !["joker", "half", "jester", "deadline"].includes(info.effect)) {
+    buttons.push(`<button class="btn small" data-action="use" data-id="${i.id}">${t("item.use")}</button>`);
   }
-  return `<div class="item-info"><strong>${esc(itemName(i.item))}</strong> <span class="muted">${t("rarity." + i.info.rarity)}</span>
-    <p>${esc(itemText(i.item, i.info))}${type === "armor" ? " " + t("item.durability", { durability: i.durability }) : ""}</p>${button}</div>`;
+  if (!s.worn) {   // a worn piece is never sold: take it off first
+    // "All but 1" keeps one for the collection: a worn one, else the best spare. Only shown when it
+    // sells more than "Sell 1" does.
+    const rest = s.pieces.length - (worn ? 0 : 1);
+    buttons.push(`<button class="btn small gold" data-action="sell" data-id="${i.item}">${esc(t("item.sell_one", { gold: info.sell }))}</button>`);
+    if (rest > 1) buttons.push(`<button class="btn small grey" data-action="sell-rest" data-id="${i.item}">${esc(t("item.sell_rest", { gold: info.sell * rest }))}</button>`);
+  }
+  const count = all.length > 1 ? " · " + esc(t(worn ? "inventory.count_worn" : "inventory.count", { n: all.length, worn })) : "";
+  return `<div class="item-info"><strong>${esc(itemName(i.item))}</strong> <span class="muted">${t("rarity." + info.rarity)}${count}</span>
+    <p>${esc(itemText(i.item, info))}${type === "armor" ? " " + t("item.durability", { durability: i.durability }) : ""}</p>
+    <div class="buttons">${buttons.join("")}</div></div>`;
 }
 
 // The wait the server worked out for a reward (game.estimate) as words: "≈ 5 days", "≈ 3 weeks".

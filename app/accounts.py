@@ -42,6 +42,7 @@ HA_TOKEN_PREFIX = "kw_"                   # makes the token recognisable (in HA'
 # but live in the account so a phone and a desktop look the same. Must match PAGES in static/core.js.
 PREFS = {
     "start": ("quests", "hero", "shop", "chronicle", "stats", "settings"),   # page shown after opening the app
+    "bag": ("all", "gear", "use", "decor"),   # tab of the inventory on the hero page
     "font": ("normal", "small", "large"),
     "calm": (False, True),             # fewer animations
     "vibrate": (True, False),          # short vibration patterns (boss hit, critical hit, level-up), phones only

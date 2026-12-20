@@ -211,7 +211,7 @@ With the **x-ray glasses** on your pet, it predicts before **every** boss attack
 ## Death (HP at 0)
 
 - Level −1 (not below 1), XP to 0, half your gold gone (a debt stays whole), streak gone, pet sad.
-- With a 30 % chance a random item in your inventory breaks.
+- With a 30 % chance an item in your inventory breaks: first a random kind (every kind you own equally likely, worn ones included), then one piece of it. So a pile of potions or ducks does not shield your good gear.
 - Afterwards full HP. The rest of the battle is dropped.
 
 ## Streak, levels, finds
@@ -359,6 +359,8 @@ Off by default (⚙ → Rules). Switched on, closing the day also asks "How was 
 ## Shop
 
 - Healing potion (30 gold), repair kit (40 gold). Seasonal goods only from the merchant and at festivals (see Calendar).
+- **Inventory (hero page):** the same items lie as one tile with a count (×5); every worn piece has its own tile. Tabs: all, gear, consumables, decor (remembered in the account). No limit.
+- **Selling:** every piece that is not worn can be sold for gold: common 10, rare 25, epic 60, but never more than half of what the shop or the merchant asks (healing potion 10, repair kit 20). "Sell 1" takes the most worn spare; "All but 1" keeps one for the collection (a worn one, else the best spare). Selling the last piece of a kind asks first. Joker, half shield, jester and hourglass can be sold too. Found items stay in the logbook, so badges never go away. Sales are written into the chronicle.
 - Your own rewards with your own price: "an episode of a series", "pizza" … Buying takes the gold and is written into the chronicle.
 - **How long until I can afford it:** under each reward the game says "≈ 5 days", "≈ 3 weeks" or "≈ 4 months". It measures how your gold really grew over the last 3 weeks (pause days included), so potions, small treats and deaths are in it. With fewer than 14 days known it says "rough", with fewer than 3 nothing; if your gold shrank over those weeks it says "not in sight at your pace". While you type a price, the same appears under the form.
 - **Goal:** the target in front of a reward makes it the one you save for (tap again: no goal). It stands on top with a bar of your gold. The Android app shows it in its widget and tells you when the gold is there.

@@ -380,7 +380,7 @@ document.addEventListener("click", async (e) => {
     }
     case "close-day": await closeDay(); break;
     case "battle": Battle.open(); break;
-    case "select-item": selectedItem = Number(id); drawHero(); break;
+    case "select-item": selectedItem = id; drawHero(); break;   // a stack: "w" + id of a worn piece, "s" + item key
     case "select-badge": selectedBadge = id; drawHero(); break;
     case "share-badge": {   // the app draws the picture itself (its own copy of the seals) and opens Android's share sheet
       const b = S.achievements.earned.find((e) => e.key === selectedBadge);
@@ -389,6 +389,13 @@ document.addEventListener("click", async (e) => {
     }
     case "equip": await run(`/api/items/${id}/equip`); break;
     case "use": selectedItem = null; await run(`/api/items/${id}/use`); break;
+    case "sell": case "sell-rest": {
+      // Selling the last piece of a kind asks first: it is gone then (the logbook keeps the find).
+      const last = el.dataset.action === "sell" && S.inventory.filter((x) => x.item === id).length === 1;
+      if (last && !await ask(t("item.sell_last", { item: id, gold: itemDef(id).sell }), { level: "danger" })) break;
+      await run(`/api/items/${id}/sell`, { all: el.dataset.action === "sell-rest" });
+      break;
+    }
     case "shop-buy": if (await run(`/api/shop/${id}/buy`)) toast(t("shop.bought")); break;
     case "reward-buy": if (await run(`/api/rewards/${id}/buy`)) toast(t("shop.treat")); break;
     case "reward-delete": await run(`/api/rewards/${id}/delete`); break;

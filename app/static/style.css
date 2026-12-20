@@ -525,6 +525,13 @@ dialog .card { display: grid; gap: .8rem; margin: 0; }
 .slot .durability i { display: block; height: 100%; background: var(--green); }
 .slot .durability.low i { background: var(--red); }
 .item-info { margin-top: .8rem; padding: .7rem; background: var(--night); border: 2px solid var(--border); }
+.item-info .buttons { display: flex; flex-wrap: wrap; gap: .5rem; }
+/* How many of a kind lie in the bag (not worn): a small gold tag in the tile's corner */
+.slot .stack {
+  position: absolute; top: 3px; right: 3px; padding: 0 .25rem; font-size: .68rem; font-weight: 700; line-height: 1.2;
+  background: var(--gold); color: var(--ink); border: 2px solid var(--border);
+}
+.bag-tabs { margin-bottom: .7rem; }
 
 .pet { display: grid; grid-template-columns: auto 1fr; gap: .3rem 1rem; align-items: center; }
 .pet .px { grid-row: span 4; }

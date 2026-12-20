@@ -384,7 +384,9 @@ def death(db, uid, now, battle_day, plan, messages):
         lost.append(msg("battle.pet_sad", days=days, **pet_params(pt)))
     items = db.execute("SELECT * FROM inventory WHERE user_id = ?", (uid,)).fetchall()
     if items and rng.random() < DEATH_ITEM_LOSS_CHANCE * DIFFICULTIES[plan["difficulty"]]["item_loss"]:
-        gone = rng.choice(items)
+        # First the kind, then a piece of it: a pile of potions or ducks must not shield the good gear.
+        kind = rng.choice(sorted({r["item"] for r in items}))
+        gone = rng.choice([r for r in items if r["item"] == kind])
         db.execute("DELETE FROM inventory WHERE id = ?", (gone["id"],))
         lost.append(msg("battle.item_lost", item=gone["item"]))
     event(db, uid, now, "event.died", gold=p["gold"] - gold)   # the gold lost: the old veteran gives some back

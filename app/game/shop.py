@@ -1,4 +1,4 @@
-"""Using items, the shop, own rewards, the reward calculator and the pet's name (pause days: day.py).
+"""Using and selling items, the shop, own rewards, the reward calculator and the pet's name (pause days: day.py).
 """
 import json
 import math
@@ -6,9 +6,9 @@ from datetime import date
 
 from items import ITEMS
 
-from .knobs import (CAL_HARVEST, CAL_WARMTH, HP_MAX, PET_NAME_MAX, REWARD_PRICE_MAX, REWARD_TITLE_MAX, SAVINGS_DAYS, SAVINGS_MIN_DAYS,
+from .knobs import (CAL_HARVEST, CAL_WARMTH, HP_MAX, PET_NAME_MAX, REWARD_PRICE_MAX, REWARD_TITLE_MAX, SAVINGS_DAYS, SELL_PRICE, SAVINGS_MIN_DAYS,
                     SAVINGS_SURE_DAYS)
-from .core import (add_item, clean_int, clean_text, day_plus, equipped, event, GameError, msg, own_item, pet,
+from .core import (add_gold, add_item, clean_int, clean_text, day_plus, equipped, event, GameError, msg, own_item, pet,
                    player, running_boost, set_player, today_of)
 
 
@@ -84,6 +84,40 @@ def buy(db, uid, now, item_key):
     set_player(db, uid, gold=p["gold"] - item["price"])
     add_item(db, uid, now, item_key)
     db.commit()
+
+
+def sell_price(key):
+    """Gold for one piece of an item: by rarity, at most half of what it costs to buy."""
+    item = ITEMS[key]
+    cost = item.get("price") or item.get("season_price")
+    return min(SELL_PRICE[item["rarity"]], cost // 2) if cost else SELL_PRICE[item["rarity"]]
+
+
+def sell(db, uid, now, item_key, all_but_one=False):
+    """Sells pieces of one item that are not worn: one (the most worn spare), or all but one,
+    so a piece stays for the collection (a worn one, else the best spare).
+    The logbook keeps the find, so badges never go away by selling."""
+    if not isinstance(item_key, str) or item_key not in ITEMS:
+        raise GameError("error.item_not_found")
+    rows = db.execute("SELECT * FROM inventory WHERE user_id = ? AND item = ? ORDER BY durability DESC, id",
+                      (uid, item_key)).fetchall()
+    spare = [r for r in rows if not r["equipped"]]   # best first, the most worn last
+    if not rows:
+        raise GameError("error.item_not_found")
+    if not spare:
+        raise GameError("error.item_worn", item=item_key)
+    if all_but_one:
+        gone = spare[0 if len(spare) < len(rows) else 1:]
+        if not gone:
+            raise GameError("error.nothing_to_sell", item=item_key)
+    else:
+        gone = spare[-1:]
+    gold = sell_price(item_key) * len(gone)
+    db.executemany("DELETE FROM inventory WHERE id = ?", [(r["id"],) for r in gone])
+    add_gold(db, uid, gold)
+    event(db, uid, now, "event.sold", item=item_key, n=len(gone), gold=gold)
+    db.commit()
+    return msg("msg.sold", item=item_key, n=len(gone), gold=gold)
 
 
 def add_reward(db, uid, title, price):

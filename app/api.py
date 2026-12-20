@@ -230,6 +230,10 @@ def api_item_equip(db, uid, now, data, g):
     game.equip(db, uid, now, int(g[0]))
 
 
+def api_item_sell(db, uid, now, data, g):
+    return {"messages": [game.sell(db, uid, now, g[0], data.get("all") is True)]}
+
+
 def api_shop_buy(db, uid, now, data, g):
     game.buy(db, uid, now, g[0])
 
@@ -607,6 +611,7 @@ ROUTES = [
     ("POST", r"/api/suggestion", api_suggestion, "app"),
     ("POST", r"/api/items/(\d{1,18})/use", api_item_use, "app"),
     ("POST", r"/api/items/(\d{1,18})/equip", api_item_equip, "app"),
+    ("POST", r"/api/items/(\w+)/sell", api_item_sell, "app"),   # by item key: one kind, not one piece
     ("POST", r"/api/shop/(\w+)/buy", api_shop_buy, "app"),
     ("POST", r"/api/labels", api_label_new, "app"),
     ("POST", r"/api/labels/(\d{1,18})", api_label_edit, "app"),
