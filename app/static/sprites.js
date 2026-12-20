@@ -473,7 +473,7 @@ const ICONS = {
   bang: ["y", "y", "y", ".", "y"],   // the blinking "!" on the encounter banner
   moon_new: ["..aaa..", ".aAAAa.", "aAAAAAa", "aAAAAAa", "aAAAAAa", ".aAAAa.", "..aaa.."],   // calendar chips
   moon_full: ["..www..", ".wwwww.", "wwwawww", "wwwwwww", "wwwwaww", ".wwwww.", "..www.."],
-  // Mood logbook (drafts: planung/features/phasen-entwuerfe.html): the moon of "close day" and "how was
+  // Mood logbook (draft P1): the moon of "close day" and "how was
   // yesterday?", and one weather per level, 1 = thunderstorm … 6 = bright sun (no faces: no emojis).
   moon: ["...yyy.", "..yy...", ".yy....", ".yy....", ".yy....", "..yy...", "...yyy."],
   mood_1: [".........", "..ddd....", ".ddddddd.", "ddddddddd", "ddddddddd", ".ddydddd.", "...yy....", "....y....", "...y....."],
