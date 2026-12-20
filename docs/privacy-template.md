@@ -34,7 +34,7 @@ and the page loads nothing from other servers (no fonts, no analytics, no ads).
 A player can delete their own account in ⚙; the game is deleted with it and the database overwrites
 the deleted rows with zeros. Kwesto's own copies of the database still hold it until they are
 replaced: the nightly copies for at most 7 days, a copy made before a version update until three
-newer updates have run. Backups you make of the server yourself keep it as long as you keep them. A player can also export their game as a file (⚙ → Backup).
+newer updates have run. The same holds for mood data a player deletes in ⚙. Backups you make of the server yourself keep it as long as you keep them. A player can also export their game as a file (⚙ → Backup). That file is not encrypted: it holds the whole game, with the mood logbook if it is on, and it is kept wherever the player saves it (the Android app's backup folder too, which another app may sync).
 
 A single archived quest can be **erased for good** (📜 → archive): its title, note and checklist are
 gone, but its numbers stay (done days, streaks, weight, battles), and chronicle entries written
