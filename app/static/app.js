@@ -30,6 +30,7 @@ $("#login-form").addEventListener("submit", async (e) => {
       ...(asking ? { code: form.code.value } : {}) });
     form.reset();
     showCodeStep(false);
+    await forgetStored();   // maybe another account was logged in on this device before
     if (r.recovery_left !== undefined) toast(t("login.recovery_used", { count: r.recovery_left }));
     await load();
   } catch (err) {
@@ -439,6 +440,7 @@ document.addEventListener("click", async (e) => {
       break;
     case "logout":
       if (!(await leaveDrafts(null))) break;
+      await forgetStored();   // first: the POST below may never get an answer
       await api("/api/logout", {});
       showLogin();
       break;
