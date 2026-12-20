@@ -95,6 +95,22 @@ class TestBackup(unittest.TestCase):
         self.assertEqual(json.loads(rows[2]["data"]), {})   # broken data emptied
         self.assertIn("skin", json.loads(rows[0]["data"]))
 
+    def test_encounter_data_the_game_cant_use_is_let_go(self):
+        content = json.loads(self.export(key=b"other server"))
+        enc = content["tables"]["encounters"]
+        enc += [{"key": "trader", "day": "2026-12-08", "data": "{}"},                         # no goods
+                {"key": "healer", "day": "2026-12-08", "data": json.dumps({"price": -500})},  # pays out
+                {"key": "letter", "day": "2026-12-08", "status": "done", "answered": "2026-12-08",
+                 "until": "2026-12-20", "data": "{}"},                                         # no target
+                {"key": "goblin", "day": "2026-12-08", "data": json.dumps({"gold": 40, "skin": 1})}]
+        self.import_(json.dumps(content))
+        rows = self.db.execute("SELECT key, status, until FROM encounters WHERE user_id = ? ORDER BY id",
+                               (self.anna,)).fetchall()
+        self.assertEqual([tuple(r) for r in rows], [("trader", "left", None), ("healer", "left", None),
+                                                    ("letter", "done", None), ("goblin", "open", None)])
+        game.state(self.db, self.anna, self.now)   # the page loads
+        game.settle(self.db, self.anna, self.now + timedelta(days=1))   # the day is settled
+
     def test_badges_travel_and_made_up_ones_are_skipped(self):
         self.db.execute("INSERT INTO achievements (user_id, key, step, day) VALUES (?, 'level', 10, '2026-12-07')",
                         (self.anna,))

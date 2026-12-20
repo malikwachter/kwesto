@@ -52,6 +52,31 @@ def cap_running(db, uid, today):
                        (day_plus(today, n - 1), uid, key, day_plus(today, n - 1)))
 
 
+# What a waiting encounter needs in its data (see arrive), and a running effect (see run_effects).
+NEEDS_OPEN = {"healer": ("price",), "trainer": ("price",), "trader": ("offers",), "robber": ("gold",),
+              "goblin": ("gold",), "apprentice": ("inventory_id", "item", "to", "price")}
+NEEDS_RUNNING = {"letter": ("target",)}
+WHOLE = ("price", "gold", "ok", "target", "inventory_id", "paid", "bought")   # whole numbers, never below 0
+
+
+def data_ok(key, status, until, data):
+    """Whether an encounter's data, from an imported file, is what the game reads. A changed file could
+    otherwise hold a merchant without goods (the page fails to load), a letter without a target (the day
+    can't be settled) or a negative price (paying it gives gold)."""
+    def whole(v):
+        return isinstance(v, int) and not isinstance(v, bool) and v >= 0
+    needs = NEEDS_OPEN.get(key, ()) if status == "open" else NEEDS_RUNNING.get(key, ()) if until else ()
+    if any(n not in data for n in needs) or any(not whole(data[n]) for n in WHOLE if n in data):
+        return False
+    if "skin" in data and not (whole(data["skin"]) and data["skin"] < SKIN_TONES):
+        return False
+    if any(n in data and data[n] not in ITEMS for n in ("item", "to")):   # the apprentice's and the dig's item
+        return False
+    offers = data.get("offers", {})
+    return isinstance(offers, dict) and all(
+        k in ITEMS and isinstance(v, list) and len(v) == 2 and all(whole(x) for x in v) for k, v in offers.items())
+
+
 # ---------------------------------------------------------------------------
 # The situation: what the conditions and weights look at
 # ---------------------------------------------------------------------------
