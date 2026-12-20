@@ -176,6 +176,21 @@
     </form>
   </dialog>
 
+  <!-- Making or changing a label: name, one of 8 colors, a preview (labels.js). Above the quest form. -->
+  <dialog id="label-dialog">
+    <form method="dialog" class="card" id="label-form">
+      <h2 id="label-form-title"></h2>
+      <input name="name" maxlength="20" required data-i18n-placeholder="label.name">
+      <div class="label-colors" id="label-colors"></div>
+      <p id="label-preview"></p>
+      <div class="row">
+        <button class="btn gold" id="label-ok"></button>
+        <button type="button" class="btn grey" data-action="label-cancel" data-i18n="cancel"></button>
+        <button type="button" class="btn red" id="label-delete" data-action="label-delete" data-i18n="label.delete" hidden></button>
+      </div>
+    </form>
+  </dialog>
+
   <!-- Search through the active quests (titles and notes). A hit leads to its quest in the list. -->
   <dialog id="search-dialog">
     <form method="dialog" class="card">
@@ -213,6 +228,11 @@
            else in the form counts for all of them (game.add_quests). -->
       <label class="check-line" id="multi-field"><input type="checkbox" name="multi"> <span data-i18n="multi.switch"></span></label>
       <textarea name="lines" rows="5" data-i18n-placeholder="multi.placeholder" spellcheck="true" hidden></textarea>
+      <!-- The account's labels to tick, at most 3 (labels.js, drawLabelPick). -->
+      <div id="label-fields">
+        <h3 data-i18n="new.labels"></h3>
+        <div class="label-pick" id="label-pick"></div>
+      </div>
       <div id="multi-preview" hidden></div>
       <!-- Hidden when editing (and for a habit's plan): the kind cannot change there. -->
       <div class="choice" id="kind-choice">
@@ -414,6 +434,7 @@
   <script src="/core.js"></script>
   <script src="/quests.js"></script>
   <script src="/quest-form.js"></script>
+  <script src="/labels.js"></script>
   <script src="/hero.js"></script>
   <script src="/encounters.js"></script>
   <script src="/mood.js"></script>

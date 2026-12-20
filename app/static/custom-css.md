@@ -93,6 +93,8 @@ the sidebar appears on the left.
 | `.quest` | one quest row; `.quest.done` (ticked), `.quest.overdue`, `.quest.due-today`, `.quest.not-today` |
 | `.check` | the tick box in a quest row; `.check.linked` (dashed: ticks itself, the "keep working on" daily) |
 | `.quest.project` | a project card (progress bar, opens the project's tasks) |
+| `.quest.compact` | a quest as one line (the list's view "compact"); `.label-dot` is a label's small square there |
+| `.label` | a player's label on a quest (filled tag); its color is `--l`, one of `--label1` … `--label8` (text: `--label-ink`) |
 | `.note-btn` | the 📝 button of a quest with a note |
 | `dialog.sheet` | popups that fill the screen between header and tab bar on a phone (below 720px): quest form, checklist, note |
 | `#note-dialog`, `#note-text` | the note popup and its formatted text (`h1`–`h3`, `ul`, `table`, `pre`, `code`, `blockquote`) |

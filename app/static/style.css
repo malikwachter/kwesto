@@ -33,6 +33,10 @@
   --shadow: 4px 4px 0 var(--border);
   --font: ui-monospace, "JetBrains Mono", "Fira Code", "DejaVu Sans Mono", monospace;
   color-scheme: var(--scheme);
+  /* The 8 label colors (labels.js): the scheme's own colors plus orange and pink, dark text on them.
+     A scheme where they would be hard to read sets its own (themes.css). */
+  --label1: var(--green); --label2: var(--gold); --label3: var(--red); --label4: var(--blue);
+  --label5: var(--purple); --label6: #ff9a3d; --label7: #ff7eb6; --label8: var(--muted); --label-ink: #1c0a0e;
 }
 
 * { box-sizing: border-box; }
@@ -358,7 +362,38 @@ main { padding: 1rem; padding-bottom: 6rem; max-width: 640px; margin: 0 auto; }
 .quest-line .meta { flex: 1; font-size: .85rem; }
 /* inline-block: a piece like "fire icon 2" moves to the next line as a whole instead of being torn apart */
 .quest-line .meta > span { display: inline-block; max-width: 100%; }
-.stars .icon + .icon { margin-left: 2px; }   /* pixel stars: their points would touch otherwise */
+.stars .icon + .icon { margin-left: 2px; }
+/* Labels: filled tags in the color the player chose (style="--l: var(--labelN)"), a pixel border like the buttons */
+.label {
+  display: inline-block; font: 700 .68rem/1.5 var(--font); padding: 0 .3rem; margin: 0 .2rem .1rem 0; white-space: nowrap;
+  background: var(--l); color: var(--label-ink); border: 2px solid var(--border); box-shadow: 1px 1px 0 var(--border);
+}
+.label-dot { display: inline-block; width: 9px; height: 9px; margin-right: 2px; background: var(--l); border: 1px solid var(--border); }
+.label-dots { flex: none; display: flex; }
+.label-pick { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; margin: .2rem 0 .4rem; }
+/* In the form a tag to tick: chosen ones full and framed, the others faded. The check box stays for the keyboard. */
+.label-choice { position: relative; cursor: pointer; opacity: .45; background: none; border: 0; padding: 0; }
+.label-choice.on { opacity: 1; }
+.label-choice.on .label { outline: 2px solid var(--text); outline-offset: 1px; }
+.label-choice input, .label-swatch input { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; }
+.label-choice:has(input:disabled) { opacity: .2; cursor: not-allowed; }
+.label-choice:has(input:focus-visible) .label, .label-swatch input:focus-visible + span { outline: 2px dashed var(--gold); outline-offset: 2px; }
+.label-add { font: 700 .72rem/1.5 var(--font); padding: 0 .45rem; background: none; color: var(--muted); border: 2px dashed var(--muted); cursor: pointer; }
+.label-colors { display: flex; flex-wrap: wrap; gap: .35rem; margin: .6rem 0; }
+.label-swatch { position: relative; cursor: pointer; }
+.label-swatch span { display: block; width: 28px; height: 28px; background: var(--l); border: 2px solid var(--border); }
+.label-swatch input:checked + span { outline: 2px solid var(--text); outline-offset: 2px; }
+/* Compact view (⇅ "compact"): one 40px line per quest, box, title, label dots, stars, small signs */
+.quest.compact { height: 40px; box-sizing: border-box; padding: 0 .4rem; gap: .45rem; margin-bottom: .25rem; cursor: pointer; }
+.quest.compact:hover { border-color: var(--muted); }
+.quest.compact.overdue, .quest.compact.due-today { padding-left: calc(.4rem + 5px); }
+.quest.compact .check { width: 28px; height: 28px; font-size: 1rem; }
+.quest.compact .title { flex: 1; min-width: 0; font-size: .85rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.quest.compact .stars { flex: none; }
+.quest.compact .mini { flex: none; display: grid; place-items: center; min-width: 28px; height: 28px; padding: 0 .2rem; cursor: pointer;
+  font: 700 .65rem/1 var(--font); color: var(--muted); background: var(--night); border: 2px solid var(--border); }
+.quest.compact .progress { flex: none; width: 28px; text-align: center; font-size: .7rem; color: var(--gold); }
+.quest.compact > small { flex: none; }   /* pixel stars: their points would touch otherwise */
 /* Checklist button in a quest row: clipboard, "3/10" and a tiny progress bar */
 .list-btn {
   flex: none; display: grid; justify-items: center; gap: 2px; padding: .25rem .35rem; cursor: pointer;

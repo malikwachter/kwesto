@@ -138,6 +138,18 @@ function meter(value, max, kind, text) {
   return `<div class="icons ${kind}" role="img" aria-label="${esc(text)}" title="${esc(text)}">${row}</div>`;
 }
 const stars = (w) => `<span class="stars">${icon("star").repeat(w)}</span>`;
+
+// Labels (game/labels.py): the player's own colored tags. The color is a number 1-8, each color scheme
+// says what it looks like (--label1 … --label8 in style.css and themes.css), so every scheme keeps them readable.
+const labelOf = (id) => (S.labels || []).find((l) => l.id === id);
+const questLabels = (q) => (q.labels || []).map(labelOf).filter(Boolean);
+const labelTag = (l, extra = "") => `<span class="label${extra}" style="--l: var(--label${l.color})">${esc(l.name)}</span>`;
+const labelTags = (q) => questLabels(q).map((l) => labelTag(l)).join("");
+// Compact rows show only a small square per label; the name is its tooltip.
+const labelDots = (q) => {
+  const dots = questLabels(q).map((l) => `<i class="label-dot" style="--l: var(--label${l.color})" title="${esc(l.name)}"></i>`);
+  return dots.length ? `<span class="label-dots">${dots.join("")}</span>` : "";
+};
 const petName = (p) => p.name || t("pet." + p.species);
 // Finds a quest, item or account by its id. Number() because ids from data-id arrive as text.
 const byId = (list, id) => list.find((x) => x.id === Number(id));

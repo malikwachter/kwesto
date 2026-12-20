@@ -16,7 +16,7 @@ function drawSettings() {
       <h2>${t("settings.language")}</h2>
       <div class="choice">${langButtons}</div>
     </div>`)}
-    ${group("game", drawGameSettings(), drawPause(), drawMoodSettings(), drawClock())}
+    ${group("game", drawGameSettings(), drawLabelSettings(), drawPause(), drawMoodSettings(), drawClock())}
     ${group("notifications", drawReminders())}
     ${drawAppGroup()}
     ${group("account", `<div class="card">

@@ -507,12 +507,15 @@ def api_course_create(db, uid, now, data, g):
         url = lesson.get("url")
         tasks.append((game.clean_title(lesson.get("title")), game.clean_weight(lesson.get("weight", 1)),
                       url if isinstance(url, str) and url.startswith(("http://", "https://")) else None))
+    labels = game.clean_quest_labels(db, uid, data["labels"]) if "labels" in data else None   # the project's own
     # The course page goes into the project's note, unless the player wrote one
     note = data.get("note") or (data.get("url") if isinstance(data.get("url"), str) else None)
     project_id = game.add_quest(db, uid, now, data.get("title"), "project", data.get("weight", 2),
                                 due=data.get("due"), milestones=data.get("milestones"), note=note)
     for title, weight, url in tasks:
         game.add_quest(db, uid, now, title, "todo", weight, project_id=project_id, note=url)
+    if labels:
+        game.set_quest_labels(db, uid, project_id, labels)
     return {"id": project_id, "tasks": len(tasks)}
 
 

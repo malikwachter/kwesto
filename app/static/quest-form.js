@@ -255,6 +255,7 @@ function openQuestForm(q, habit = null, project = null, work = null) {
   remindWish = own?.remind_before ?? null;   // filled into its list by updateForm, which knows the limit
   milestonesWish = Number(f.milestones.value) || 1;
   formItems = q ? q.checklist.map(({ id, text }) => ({ id, text })) : [];
+  drawLabelPick(q && !habit && !work ? q.labels || [] : []);
   $("#checklist-new").value = "";
   clearCourse();
   drawChecklistEdit();
@@ -407,6 +408,7 @@ async function saveQuest() {
     week_goal: f.kind.value === "habit" ? Number(f.week_goal.value) : null,
     milestones: project ? Number(f.milestones.value) : null,
     note: f.note.value,   // "" removes the note
+    labels: pickedLabels(),
     // The time stands on its own (shown on the card); the notification needs one
     remind_time: daily ? f.remind_time.value || null : null,
     remind_on: daily && !!f.remind_time.value && f.remind_on.checked,

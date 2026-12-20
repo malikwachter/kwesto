@@ -264,6 +264,10 @@ document.addEventListener("click", async (e) => {
   const id = el.dataset.id;
   switch (el.dataset.action) {
     case "new": openQuestForm(null); break;
+    case "label-new": openLabelBox(null, !!el.closest("#quest-form")); break;
+    case "label-edit": openLabelBox(labelOf(Number(id))); break;
+    case "label-cancel": $("#label-dialog").close(); break;
+    case "label-delete": await deleteLabel(); break;
     case "export": await exportFile(id === "all"); break;
     case "save-css": await saveOwnCss(); break;
     case "css-guides":   // popup: guide for people (in German too) / prompt for an AI
@@ -346,7 +350,7 @@ document.addEventListener("click", async (e) => {
       setListView(listMenu.name, { ...v, sort: el.dataset.sort, rev: el.dataset.sort === v.sort && !v.rev });
       break;
     }
-    case "list-reset": setListView(listMenu.name, { ...listView(listMenu.name), stars: [1, 2, 3], today: false, only: [] }); break;
+    case "list-reset": setListView(listMenu.name, { ...listView(listMenu.name), stars: [1, 2, 3], today: false, only: [], labels: [] }); break;
     case "course-load": await loadCourse(); break;
     case "course-paste": pasteCourse(); break;
     case "course-clear": clearCourse(); break;
