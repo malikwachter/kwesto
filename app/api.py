@@ -4,6 +4,7 @@ who may call them. server.py checks the login and calls these functions; they ca
 import logging
 import threading
 from datetime import datetime
+from urllib.parse import urlsplit
 
 import accounts
 import backup
@@ -136,8 +137,15 @@ def reminder_of(data):
 def api_rhythm(db, uid, now, data, g):
     """Preview for the form: is the expression valid, when are the next dates?"""
     start = data.get("start") or game.today_of(db, uid, now).isoformat()
+    expression = data.get("expression", "")
+    if not isinstance(expression, str) or not isinstance(start, str):
+        raise game.GameError("error.invalid_input")
     try:
-        dates = rhythm.upcoming(data.get("expression", ""), datetime.fromisoformat(start).date())
+        first = datetime.fromisoformat(start).date()
+    except ValueError:
+        raise game.GameError("error.invalid_input") from None
+    try:
+        dates = rhythm.upcoming(expression, first)
     except rhythm.RhythmError as e:
         return {"valid": False, "error": e.key, "params": e.params}
     return {"valid": True, "parts": rhythm.describe(data["expression"]),
@@ -265,7 +273,10 @@ def api_settings(db, uid, now, data, g):
         game.set_difficulty(db, uid, now, data["difficulty"])
     if "mood_log" in data:
         game.set_mood_log(db, uid, now, data["mood_log"])
-    for kind, on in (data.get("suggest") or {}).items():   # {"rest": false}: switch one kind's suggestions
+    suggest = data.get("suggest") or {}
+    if not isinstance(suggest, dict):
+        raise game.GameError("error.invalid_input")
+    for kind, on in suggest.items():   # {"rest": false}: switch one kind's suggestions
         game.set_suggest(db, uid, kind, on)
     if "week_start" in data:
         game.set_week_start(db, uid, now, data["week_start"])
@@ -448,8 +459,9 @@ def api_course_preview(db, uid, now, data, g):
         found = courses.preview(data.get("url"))
         for lesson in found["lessons"]:
             lesson["weight"] = courses.weight_for(lesson["minutes"])
+        # Only the host: the full address says as much about the player as a quest title, and may hold a token
         log.info("course preview by %r: %s lessons from %r (%s)", name, len(found["lessons"]),
-                 found["url"], found["method"])
+                 urlsplit(found["url"]).hostname, found["method"])
         return found
     return {"_after_lock": fetch_outside_lock}
 

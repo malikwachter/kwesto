@@ -29,6 +29,19 @@ server.LOGIN_DELAY_SECONDS = 0           # no wait after a wrong password: keeps
 ADMIN = {"admin_password": "test"}       # an admin's changes to accounts ask for the admin's password
 
 
+class TestSessionKey(unittest.TestCase):
+    def test_an_empty_key_file_stops_the_start(self):
+        """A start cut off right after creating the file (or a full disk) leaves it empty: cookies and
+        backup signatures would then be signed with an empty key."""
+        path = Path(FOLDER) / "key-test"
+        for short in ("", "  \n", "a" * (config.KEY_MIN - 1)):
+            path.write_text(short)
+            with self.assertRaises(SystemExit):
+                config.read_key(path)
+        path.write_text("a" * 64 + "\n")
+        self.assertEqual(config.read_key(path), b"a" * 64)
+
+
 class TestServer(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -212,6 +225,12 @@ class TestServer(unittest.TestCase):
         self.assertEqual(json.loads(body)["error"], "error.title_missing")
         body = json.loads(self.request("/api/rhythm", {"expression": "* *"})[1])
         self.assertEqual((body["valid"], body["error"]), (False, "rhythm.three_fields"))
+        # Values of the wrong type are invalid input, not an internal error with a traceback in the log
+        for path, data in (("/api/rhythm", {"expression": 5}), ("/api/rhythm", {"expression": "* * *", "start": 5}),
+                           ("/api/rhythm", {"expression": "* * *", "start": "soon"}),
+                           ("/api/settings", {"suggest": ["rest"]}), ("/api/settings", {"suggest": "rest"})):
+            status, body, _ = self.request(path, data)
+            self.assertEqual((status, json.loads(body)["error"]), (400, "error.invalid_input"), (path, data))
         # GET values after "?" reach the game: a page of the archive, a wrong filter, too many values
         status, body, _ = self.request("/api/archive?show=todo&q=%C3%84pfel")
         self.assertEqual((status, json.loads(body)["entries"]), (200, []))
