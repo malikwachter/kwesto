@@ -36,6 +36,8 @@ XP_LEVEL_STEP = 40              # each level needs 40 XP more than the one befor
 XP_LEVEL_STEP_UNTIL = 100       # … up to level 100; from there every level needs the same 4,060 XP (≈ 6 weeks at 80 %)
 GOLD_PER_WEIGHT = 4
 BOSS_DAYS = 7                   # a boss stays 7 game days (its first included), then it flees without loot
+BOSS_SIZE_DAYS = 14             # a new boss is at least as big as what you really hit on average in the last 14 battles …
+BOSS_SIZE_MIN_DAYS = 7          # … once there are at least 7 of them (fewer: the dailies alone decide)
 BOSS_WIN_XP = 60
 BOSS_WIN_GOLD = 40
 PAUSE_MAX_DAYS_AHEAD = 30       # a planned pause starts at most 30 days ahead …
@@ -123,6 +125,8 @@ PROJECT_MILESTONES_MAX = 12     # the time until the deadline in 1 to 12 equal p
 PROJECT_DELETED_DAYS = 7        # a deleted task still counts for the goal of its section, but at most 7 days long
 PROJECT_BONUS = 0.5             # finishing a project pays half of what all its tasks paid once more
 PROJECT_EARLY_MAX = 0.5         # early boost: + the share of the time that was left, at most +50 %
+PROJECT_EARLY_PACE = 1.0        # … in full only with at least 1 star of tasks per day up to the first deadline; a looser deadline
+                                # gets that share of it (20 stars in 60 days: a third), else the loosest deadline paid best
 PROJECT_LATE_PER_DAY = 5        # delay penalty: every overdue day -5 % on bonus and critical hit …
 PROJECT_EXTEND = ((30, 5), (7, 10), (None, 25))   # … and moving the deadline later: more than 30 days left -5 %,
                                                   # more than 7 days -10 %, otherwise -25 % plus one attack
@@ -198,6 +202,7 @@ ENC_LIBRARIAN = (0.10, 7, 2)    # +10 % XP for 7 days, on quests of weight 2 and
 ENC_CAULDRON_DAYS = 3           # cursed cauldron: 3 days of double boss damage for double gold
 ENC_MAP = (3, 0.75, 40)         # treasure map: 3 days with at least 75 % done → a boss find + 40 gold
 ENC_LETTER = (90, 7, 0.3)       # letter from your past self: after 90 days, once; beat your 4-week rate
+ENC_LETTER_TARGET_MAX = 95      # … but at most this rate, else a perfect past (100 %) could never be beaten
                                 # within 7 days → 30 % of a level's XP
 ENC_BOUNTY = 1.0                # bounty: the overdue to-do pays once more (double) on the day you take it
 ENC_HIT = 0.6                   # robber and rival: a slider hit from 0.6 (the edge of the zone) counts

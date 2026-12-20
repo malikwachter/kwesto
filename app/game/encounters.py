@@ -19,7 +19,7 @@ from datetime import date
 from items import ENCOUNTERS, ITEMS, SKIN_TONES
 
 from .knobs import (CAL_HARVEST, CAL_RESOLUTION, CAL_WARMTH, DIFFICULTIES, ENC_AVERAGE_DAYS, ENC_BARD, ENC_BUY_RESERVE, ENC_CAULDRON_DAYS, ENC_CHANCE,
-                    ENC_DIFFICULTY, ENC_DIG, ENC_FAIRY_HP, ENC_HEALER_PRICE, ENC_HIT, ENC_GOBLIN, ENC_LETTER,
+                    ENC_DIFFICULTY, ENC_DIG, ENC_FAIRY_HP, ENC_HEALER_PRICE, ENC_HIT, ENC_GOBLIN, ENC_LETTER, ENC_LETTER_TARGET_MAX,
                     ENC_LEVEL_DAYS, ENC_LIBRARIAN, ENC_MAP, ENC_MAX_PER_WEEK, ENC_MIN_GAP, ENC_NEED_CHANCE,
                     ENC_NEED_HP, ENC_PLAYMATE, ENC_REPLACE_AFTER, ENC_RIVAL, ENC_ROBBER, ENC_SPRING_HP,
                     ENC_STAR_NEW_MOON, ENC_START_DAYS, ENC_STAY_DAYS, ENC_TRADER_CHANCE, ENC_TRADER_EPIC,
@@ -337,12 +337,13 @@ def run_effects(db, uid, day, now):
         row = db.execute("SELECT SUM(done) AS done, SUM(planned) AS planned FROM days WHERE user_id = ?"
                          " AND day >= ? AND day <= ? AND planned > 0", (uid, letter["answered"], day)).fetchone()
         rate = row["done"] / row["planned"] if row["planned"] else 0
-        if rate > data["target"] / 100:
+        target = min(ENC_LETTER_TARGET_MAX, data["target"])   # letters from before the cap was there
+        if rate > target / 100:
             xp = round(xp_needed(player(db, uid)["level"]) * ENC_LETTER[2])
             give_xp(db, uid, now, xp, [])
             event(db, uid, now, "event.enc.letter_won", xp=xp, percent=round(rate * 100))
         else:
-            event(db, uid, now, "event.enc.letter_missed", percent=round(rate * 100), target=data["target"])
+            event(db, uid, now, "event.enc.letter_missed", percent=round(rate * 100), target=target)
 
 
 def end_effect(db, row, day, data):
@@ -552,7 +553,7 @@ def do_star(db, uid, now, today, data, messages, **_):
 def do_letter(db, uid, now, today, data, messages, **_):
     row = db.execute("SELECT SUM(done) AS done, SUM(planned) AS planned FROM days WHERE user_id = ? AND day < ?"
                      " AND day >= ? AND planned > 0", (uid, today, day_plus(today, -28))).fetchone()
-    data["target"] = round(100 * row["done"] / row["planned"]) if row["planned"] else 60
+    data["target"] = min(ENC_LETTER_TARGET_MAX, round(100 * row["done"] / row["planned"])) if row["planned"] else 60
     note(db, uid, now, messages, "event.enc.letter", target=data["target"], days=ENC_LETTER[1])
     return day_plus(today, ENC_LETTER[1] - 1)
 

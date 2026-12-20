@@ -280,7 +280,7 @@ def api_settings(db, uid, now, data, g):
         game.set_suggest(db, uid, kind, on)
     if "week_start" in data:
         game.set_week_start(db, uid, now, data["week_start"])
-    if "day_change" in data or "timezone" in data:   # waits for the next game day if it would move today's
+    if "day_change" in data or "timezone" in data:   # waits for the next game day
         if accounts.set_clock(db, uid, data.get("day_change"), data.get("timezone")):
             return {"messages": [game.msg("msg.clock_planned")]}
 

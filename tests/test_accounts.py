@@ -60,7 +60,7 @@ class TestAccounts(unittest.TestCase):
             account = accounts.apply_clock(self.db, accounts.get(self.db, uid))   # the next request takes it
             self.assertEqual(account["timezone"], "Asia/Tokyo")
             self.assertEqual(accounts.now(account), day["Asia/Tokyo"])
-            self.assertFalse(accounts.set_clock(self.db, uid, zone=""))   # empty = back to the server's clock
+            self.assertTrue(accounts.set_clock(self.db, uid, zone=""))   # empty = back to the server's clock, from tomorrow
 
     def test_log_in(self):
         uid = accounts.create(self.db, "Anna", "secret123")

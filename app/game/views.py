@@ -88,7 +88,7 @@ def visible_quests(db, uid, today):
             d["has_work"] = any(is_work(r) for r in rows if r["project_id"] == q["id"])
             d["deadline"] = deadline_day(db, uid, q["due"]) if q["due"] else None   # moved past pause days
             d["milestones"] = milestones_of(q)   # an older project may hold more than fit
-            d["factor"] = round(deadline_factor(q, today), 2)   # early boost and delay penalty, as of today
+            d["factor"] = round(deadline_factor(db, q, today), 2)   # early boost and delay penalty, as of today
             d["crit"] = crit_factor(db, q) if q["done_day"] else None
             check = next_check(db, q, today) if not q["done_day"] else None
             # The next milestone (not the deadline itself, that one is shown anyway) with its goal as of today.

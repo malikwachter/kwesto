@@ -499,12 +499,17 @@ class TestProjects(Basics):
         self.assertEqual(self.plan("2026-12-07")["crits"], [])
 
     def test_early_boost_grows_with_the_time_left(self):
-        pid, (a, b) = self.project(due="2026-12-17")   # 10 days
+        pid, (a, b) = self.project(due="2026-12-11")   # 4 days for 2 tasks of 2 stars: 1 star a day
         p = self.row(pid)
-        self.assertEqual(game.deadline_factor(p, "2026-12-15"), 1.2)   # 2 of 10 days left
-        self.assertEqual(game.deadline_factor(p, "2026-12-07"), 1.5)   # capped at +50 %
+        self.assertEqual(game.deadline_factor(self.db, p, "2026-12-10"), 1.25)   # 1 of 4 days left
+        self.assertEqual(game.deadline_factor(self.db, p, "2026-12-07"), 1.5)    # capped at +50 %
         self.check(a)
         self.assertIn(game.msg("msg.project_done", title="Move", xp=30, gold=12), self.check(b))
+
+    def test_a_loose_deadline_does_not_pay_the_full_boost(self):
+        """L17: 4 stars of tasks with 40 days to go asks 0.1 stars a day: a tenth of the boost."""
+        pid, _ = self.project(due="2027-01-16")   # 40 days
+        self.assertEqual(game.deadline_factor(self.db, self.row(pid), "2026-12-08"), 1.05)   # 0.5 × 0.1
 
     def test_extending_costs_more_the_closer_the_deadline(self):
         pid, _ = self.project(due="2026-12-27")   # 20 days left
@@ -517,7 +522,7 @@ class TestProjects(Basics):
         self.assertEqual((self.row(pid)["late"], self.row(pid)["extended_day"]), (35, "2026-12-07"))
         game.close_day(self.db, UID, self.now)
         self.assertEqual(self.project_attacks("2026-12-07"), 1)
-        self.assertEqual(game.deadline_factor(self.row(pid), "2026-12-08"), 0.65)   # no deadline: no boost
+        self.assertEqual(game.deadline_factor(self.db, self.row(pid), "2026-12-08"), 0.65)   # no deadline: no boost
 
     def attacks_on(self, pid, day):
         return game.project_attacks(self.db, self.row(pid), day)

@@ -512,7 +512,7 @@ def view(account):
             "battle_deadline_hour": account["battle_deadline_hour"], "prefs": prefs(account),
             "custom_css": account["custom_css"] or "",
             "totp": bool(account["totp_secret"]), "totp_recovery_left": recovery_left(account),
-            "clock_next": json.loads(account["clock_next"]) if account["clock_next"] else None,
+            "clock_next": clock_settings(account) if account["clock_next"] else None,
             "version": changes.CURRENT, "news": changes.unseen(account["news_seen"])}
 
 
@@ -638,9 +638,11 @@ def set_language(db, uid, language):
 def set_clock(db, uid, hour=None, zone=None):
     """Day change (0-6 o'clock) and time zone. Both decide which game day it is, so a change must
     never skip a day (it would be settled at once) or bring a settled one back (fought or ticked twice).
-    If the new clock shows the same game day as the old one, it counts at once. Otherwise it waits in
-    clock_next until both show the same day: from the next game day on. Returns True if it waits.
-    Picking the current values again cancels a waiting change."""
+    It waits in clock_next until the next game day under the old clock has begun and both clocks show
+    the same day. Never at once, even when today would stay today: a zone many hours behind (or a later
+    day change) would stretch the running day on demand, an instant relief without a quota. Planned
+    for tomorrow it is relief in advance, like a pause day. Returns True if it waits (always, unless
+    it changes nothing). Picking the current values again cancels a waiting change."""
     account = get_or_fail(db, uid)
     new = clock_settings(account)
     if hour is not None:
@@ -651,7 +653,12 @@ def set_clock(db, uid, hour=None, zone=None):
         if zone != "" and (not isinstance(zone, str) or zone not in zoneinfo.available_timezones()):
             raise GameError("error.bad_timezone")
         new["timezone"] = zone
-    db.execute("UPDATE accounts SET clock_next = ? WHERE id = ?", (json.dumps(new), uid))
+    if new == {"day_change_hour": account["day_change_hour"], "timezone": account["timezone"]}:
+        db.execute("UPDATE accounts SET clock_next = NULL WHERE id = ?", (uid,))
+        db.commit()
+        return False
+    tomorrow = game.game_day(now(account), account["day_change_hour"]) + timedelta(days=1)
+    db.execute("UPDATE accounts SET clock_next = ? WHERE id = ?", (json.dumps(new | {"from": tomorrow.isoformat()}), uid))
     db.commit()
     return apply_clock(db, get(db, uid))["clock_next"] is not None
 
@@ -659,7 +666,8 @@ def set_clock(db, uid, hour=None, zone=None):
 def clock_settings(account):
     """Day change and time zone as they will be: a waiting change, otherwise the current ones."""
     if account["clock_next"]:
-        return json.loads(account["clock_next"])
+        waiting = json.loads(account["clock_next"])
+        return {"day_change_hour": waiting["day_change_hour"], "timezone": waiting["timezone"]}   # without "from"
     return {"day_change_hour": account["day_change_hour"], "timezone": account["timezone"]}
 
 
@@ -668,9 +676,13 @@ def apply_clock(db, account):
     The server calls this before every request. Returns the account as it is now."""
     if not account["clock_next"]:
         return account
-    new = json.loads(account["clock_next"])
-    if game.game_day(now(account), account["day_change_hour"]) != game.game_day(now(dict(account) | new),
-                                                                               new["day_change_hour"]):
+    new = clock_settings(account)
+    today = game.game_day(now(account), account["day_change_hour"])
+    # "from": the first game day it may count on. Changes from before v0.12 have none: they only wait
+    # for both clocks to show the same day, as they did then.
+    waits_for = json.loads(account["clock_next"]).get("from")
+    if (waits_for and today.isoformat() < waits_for) \
+            or today != game.game_day(now(dict(account) | new), new["day_change_hour"]):
         return account
     db.execute("UPDATE accounts SET day_change_hour = ?, timezone = ?, clock_next = NULL WHERE id = ?",
                (new["day_change_hour"], new["timezone"], account["id"]))

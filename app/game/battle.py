@@ -7,7 +7,7 @@ from datetime import date
 import rhythm
 from items import ACHIEVEMENTS, BOSSES, PETS, STREAK_MILESTONES
 
-from .knobs import (AUTO_BATTLE_HIT, BOSS_DAYS, BOSS_WIN_GOLD, BOSS_WIN_XP, CAL_FULL_MOON_BITE, CLOSE_CALL_HP,
+from .knobs import (AUTO_BATTLE_HIT, BOSS_DAYS, BOSS_SIZE_DAYS, BOSS_SIZE_MIN_DAYS, BOSS_WIN_GOLD, BOSS_WIN_XP, CAL_FULL_MOON_BITE, CLOSE_CALL_HP,
                     DAMAGE_FULL_MISSED_DAY, DEATH_ITEM_LOSS_CHANCE, DIFFICULTIES, ENC_PLAYMATE, FATIGUE_MAX,
                     HEAL_GOOD_DAY, HINT_CANDIDATES, HINT_CARDS, HINT_CARE_MIN, HINT_SAD_FORGET,
                     HINT_STEPS, HIT_TIERS, HP_MAX, PET_BITE_BASE, PET_BITE_PER_LEVEL,
@@ -63,12 +63,25 @@ def boss_hp_for(db, uid, level, day):
     """Boss HP so that it falls within a week at about 75 % completed quests.
     A habit's plan counts with its habit's weight (with_parent): its own stored one goes stale when the habit is
     reweighted. A "keep working on" daily is left out: in battle it only takes the place of a task's hit,
-    so it adds no damage, and tasks are covered by the +1 for to-dos."""
+    so it adds no damage, and tasks are covered by the +1 for to-dos.
+    But to-dos, project tasks and habit taps hit the boss too: with few dailies and many of those, the
+    dailies alone would make a tiny boss that falls every day (with a find each time). So the boss is
+    at least as big as the average real budget of the last battles. Never smaller than by the dailies,
+    so doing less never makes the next boss easier."""
     per_day = sum(with_parent(db, q)["weight"] * rhythm.frequency(q["rhythm"], date.fromisoformat(day))
                   for q in db.execute("SELECT * FROM quests WHERE kind = 'daily' AND project_id IS NULL"
                                       " AND deleted_from IS NULL AND user_id = ?", (uid,)))
-    per_day = max(3, per_day + 1)   # +1 for to-dos
+    per_day = max(3, per_day + 1, average_budget(db, uid, day))   # +1 for to-dos
     return max(60, round(BOSS_DAYS * per_day * (base_damage(level) + 2) * 0.55))
+
+
+def average_budget(db, uid, day):
+    """What was really hit per battle (the plan's budget: every done weight), over the last
+    BOSS_SIZE_DAYS battles before `day`. Pause days have no battle, so they do not pull it down."""
+    budgets = [row["budget"] or 0 for row in db.execute(
+        "SELECT json_extract(plan, '$.budget') AS budget FROM battles WHERE user_id = ? AND day < ?"
+        " ORDER BY day DESC LIMIT ?", (uid, day, BOSS_SIZE_DAYS))]
+    return sum(budgets) / len(budgets) if len(budgets) >= BOSS_SIZE_MIN_DAYS else 0
 
 
 def active_boss(db, uid, day, now):

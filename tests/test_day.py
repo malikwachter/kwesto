@@ -143,14 +143,32 @@ class TestDayChange(Basics):
     def account(self):
         return accounts.get(self.db, UID)
 
+    def later(self, **delta):
+        super().later(**delta)
+        accounts.apply_clock(self.db, self.account())   # like the server before every request
+
     def test_midnight(self):
-        self.assertFalse(accounts.set_clock(self.db, UID, hour=0))   # Monday 8:00: same day under 4:00 and 0:00
-        self.later(hours=15, minutes=59)                 # Monday 23:59: still Monday
-        self.assertEqual(self.p()["settled_until"], "2026-12-06")
-        self.later(minutes=1)                            # Tuesday 0:00: Monday is settled, not at 4:00
-        self.assertEqual(game.today_of(self.db, UID, self.now).isoformat(), TOMORROW)
+        self.assertTrue(accounts.set_clock(self.db, UID, hour=0))   # Monday 8:00: counts from Tuesday
+        self.assertEqual(game.day_change_hour(self.db, UID), 4)
+        self.later(hours=20)                             # Tuesday 4:00: Tuesday under both clocks
+        self.assertEqual(game.day_change_hour(self.db, UID), 0)
+        self.later(hours=19, minutes=59)                 # Tuesday 23:59: still Tuesday
         self.assertEqual(self.p()["settled_until"], "2026-12-07")
+        self.later(minutes=1)                            # Wednesday 0:00: Tuesday is settled, not at 4:00
+        self.assertEqual(game.today_of(self.db, UID, self.now).isoformat(), "2026-12-09")
+        self.assertEqual(self.p()["settled_until"], "2026-12-08")
         self.assertEqual(game.state(self.db, UID, self.now)["day_change_hour"], 0)
+
+    def test_a_later_day_change_never_stretches_today(self):
+        """L18: at 23:00 a day change at 6:00 would give Monday two more hours. It waits for Tuesday."""
+        self.later(hours=15)                             # Monday 23:00
+        self.assertTrue(accounts.set_clock(self.db, UID, hour=6))
+        self.later(hours=5, minutes=30)                  # Tuesday 4:30: Tuesday under 4:00, still Monday under 6:00
+        self.assertEqual(game.day_change_hour(self.db, UID), 4)
+        self.assertEqual(game.today_of(self.db, UID, self.now).isoformat(), TOMORROW)
+        self.later(hours=1, minutes=30)                  # Tuesday 6:00: Tuesday under both
+        self.assertEqual(game.day_change_hour(self.db, UID), 6)
+        self.assertEqual(game.today_of(self.db, UID, self.now).isoformat(), TOMORROW)
 
     def test_waits_for_the_next_game_day(self):
         self.later(hours=18)                             # Tuesday 2:00: game day Monday under 4:00, Tuesday under 0:00
@@ -165,11 +183,13 @@ class TestDayChange(Basics):
         self.assertEqual(game.day_change_hour(self.db, UID), 0)
         self.assertIsNone(self.account()["clock_next"])
 
-    def test_same_day_counts_at_once_and_cancels(self):
+    def test_a_new_choice_replaces_the_waiting_one_and_the_old_values_cancel(self):
         self.later(hours=18)                             # Tuesday 2:00
         accounts.set_clock(self.db, UID, hour=0)         # waits …
-        self.assertFalse(accounts.set_clock(self.db, UID, hour=3))   # … 3:00 keeps Monday: counts at once
-        self.assertEqual(game.day_change_hour(self.db, UID), 3)
+        self.assertTrue(accounts.set_clock(self.db, UID, hour=3))   # … so does 3:00, even though it keeps Monday
+        self.assertEqual(accounts.view(self.account())["clock_next"], {"day_change_hour": 3, "timezone": ""})
+        self.assertFalse(accounts.set_clock(self.db, UID, hour=4))  # the current value: nothing waits any more
+        self.assertEqual(game.day_change_hour(self.db, UID), 4)
         self.assertIsNone(self.account()["clock_next"])
 
     def test_bad_values(self):

@@ -319,3 +319,20 @@ class TestEncounters(Basics):
         with mock.patch.object(game.dev, "is_test_account", lambda db, uid: True):
             game.dev_tool(self.db, UID, self.now, "encounter", "star")
         self.assertEqual(self.waiting()["key"], "star")
+
+    # ----------------------------------------------------------------- letter
+    def test_a_perfect_past_can_still_be_beaten(self):
+        """At 100 % the last 4 weeks, the letter asks for at most 95 %: 100 % again wins it (L13)."""
+        self.history(28)
+        self.come("letter")
+        self.answer()
+        row = self.db.execute("SELECT * FROM encounters WHERE user_id = ? AND key = 'letter'", (UID,)).fetchone()
+        self.assertEqual(json.loads(row["data"])["target"], 95)
+        day = row["answered"]
+        while day <= row["until"]:
+            self.db.execute("INSERT OR REPLACE INTO days (user_id, day, planned, done, pause, gold) VALUES (?, ?, 4, 4, 0, 0)",
+                            (UID, day))
+            day = game.day_plus(day, 1)
+        game.run_effects(self.db, UID, row["until"], self.now)
+        keys = [r["key"] for r in self.db.execute("SELECT key FROM events WHERE user_id = ?", (UID,))]
+        self.assertIn("event.enc.letter_won", keys)

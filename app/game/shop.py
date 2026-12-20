@@ -1,5 +1,6 @@
 """Using items, the shop, own rewards, the reward calculator and the pet's name (pause days: day.py).
 """
+import json
 import math
 from datetime import date
 
@@ -14,6 +15,15 @@ from .core import (add_item, clean_int, clean_text, day_plus, equipped, event, G
 # ---------------------------------------------------------------------------
 # Using items, shop, pause
 # ---------------------------------------------------------------------------
+def battle_started(db, uid):
+    """An open battle in which a turn was already taken or an attack already came."""
+    for row in db.execute("SELECT state FROM battles WHERE user_id = ? AND status = 'open'", (uid,)):
+        st = json.loads(row["state"])
+        if st.get("turn_i") or st.get("attack_i"):
+            return True
+    return False
+
+
 def use_item(db, uid, now, inventory_id, battle_state=None, attacks_left=0):
     """Uses a consumable. Half shield and jester only work in battle, the joker is equipped instead."""
     row = own_item(db, uid, inventory_id)
@@ -21,6 +31,10 @@ def use_item(db, uid, now, inventory_id, battle_state=None, attacks_left=0):
     if item["type"] != "consumable":
         raise GameError("error.cannot_use")
     effect = item["effect"]
+    if battle_state is None and effect in ("heal", "repair") and battle_started(db, uid):
+        # Inside the fight an item costs the turn. Healing in another tab meanwhile would be free
+        # and leave every turn for attacks, so once the fight has begun it only works in there.
+        raise GameError("error.item_in_fight", item=row["item"])
     if effect == "heal":
         hp = min(HP_MAX, player(db, uid)["hp"] + item["value"])
         set_player(db, uid, hp=hp)
