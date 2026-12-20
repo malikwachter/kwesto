@@ -147,7 +147,7 @@ Weekday 1 = Monday … 7 = Sunday (0 works too). If day **and** weekday are both
 
 - A pointer moves back and forth. Tap while it is in the green zone.
 - Golden middle = **100 %**, edge of the zone = 60 %, outside = 15 % graze.
-- After every hit the zone jumps somewhere else, gets narrower and the pointer gets faster.
+- After every turn the zone jumps somewhere else, gets a little narrower (down to 14 % of the bar) and the pointer a little faster (up to 1.3 bar widths per second). Closing and reopening the battle keeps this level.
 - **Daily budget:** all quests completed that day fill a budget (sum of their weights). It is spread evenly over your turns.
   That way a bad day with many turns does not deal more damage to the boss than a good one: a perfect day gives a few very hard hits,
   a bad day many weak ones. Without a completed quest you deal no damage and can only use items.
