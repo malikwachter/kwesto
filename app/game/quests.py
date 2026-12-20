@@ -290,6 +290,10 @@ def check_quest(db, uid, now, quest_id, done=None, day=None):
     messages = []
     if target == was:
         return messages
+    if not target and q["kind"] != "daily" and q["done_day"] < today:
+        # Final from the next day on, like the archive shows it. Unticking later took back that day's pay
+        # (less on a pause day) and let an overdue to-do dodge every battle: ticked at night, unticked at dawn.
+        raise GameError("error.day_over")
     bonus_xp = bonus_gold = 0
     if q["kind"] == "daily":
         if player(db, uid)["settled_until"] >= today:
