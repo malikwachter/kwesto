@@ -413,7 +413,7 @@ class TestDevMode(Basics):
         return game.dev_tool(self.db, UID, self.now, tool, **data)
 
     def keys(self):
-        return [e["key"] for e in self.db.execute("SELECT key FROM events WHERE user_id = ?", (UID,))]
+        return [e["key"] for e in self.db.execute("SELECT key FROM events WHERE user_id = ? ORDER BY id", (UID,))]
 
     def test_tools_only_after_switching_on(self):
         with self.assertRaises(game.GameError) as e:
