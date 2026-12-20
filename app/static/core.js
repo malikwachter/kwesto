@@ -434,6 +434,10 @@ function openTab(page) {
 function draw() {
   // Unsaved drafts (see DRAFTS) survive the redraw: remember them, put them into the new fields below.
   const kept = DRAFTS.map((d) => d.el()).map((el) => ({ el, values: isDirty(el) ? fieldValues(el) : null }));
+  // A chosen file can't be put into a new file field (its value can't be set), and the phone's file
+  // picker hides the page, whose return redraws it. So the import form with a file in it is kept as it is.
+  const importForm = $("#import-form");
+  const keptImport = importForm?.file.files.length ? importForm : null;
   $("#login").hidden = true;
   $("#app").hidden = false;
   drawTabIcons();
@@ -444,6 +448,7 @@ function draw() {
   drawShop();
   drawChronicle();
   drawSettings();
+  if (keptImport) $("#import-form").replaceWith(keptImport);   // an element keeps its file when moved
   DRAFTS.forEach((d, i) => {
     const el = d.el();
     if (!el || el === kept[i].el) return;   // not on the page, or not drawn again (the quest form)
