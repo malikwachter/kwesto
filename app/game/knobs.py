@@ -35,6 +35,7 @@ XP_LEVEL_STEP = 40              # each level needs 40 XP more than the one befor
                                 # was 50 before v0.10: level-ups heal fully, so they must not get too rare
 XP_LEVEL_STEP_UNTIL = 100       # … up to level 100; from there every level needs the same 4,060 XP (≈ 6 weeks at 80 %)
 GOLD_PER_WEIGHT = 4
+BOSS_DAYS = 7                   # a boss stays 7 game days (its first included), then it flees without loot
 BOSS_WIN_XP = 60
 BOSS_WIN_GOLD = 40
 PAUSE_MAX_DAYS_AHEAD = 30       # a planned pause starts at most 30 days ahead …

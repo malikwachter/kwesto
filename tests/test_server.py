@@ -185,6 +185,11 @@ class TestServer(unittest.TestCase):
         status, body, _ = self.request("/api/quests/many", {"kind": "todo", "lines": [{"title": "Fine"}, {"title": ""}]})
         self.assertEqual((status, json.loads(body)["error"]), (400, "error.title_missing"))
 
+    def test_2_help_numbers(self):
+        self.log_in()
+        status, body, _ = self.request("/api/help")
+        self.assertEqual((status, json.loads(body)["streak_share"]), (200, 35))
+
     def test_3_errors_are_keys(self):
         self.log_in()
         status, body, _ = self.request("/api/quests", {"title": "", "kind": "todo"})

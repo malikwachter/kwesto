@@ -54,6 +54,7 @@ from .encounters import *  # noqa: F401,F403
 from .day import *  # noqa: F401,F403
 from .phases import *  # noqa: F401,F403
 from .mood import *  # noqa: F401,F403
+from .help import *  # noqa: F401,F403
 from .dev import *  # noqa: F401,F403
 from .views import *  # noqa: F401,F403
 from .widget import *  # noqa: F401,F403

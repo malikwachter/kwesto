@@ -963,3 +963,16 @@ code { background: var(--night); padding: 0 .25em; color: var(--gold); }
 .multi-list .stars { float: right; margin-left: .6rem; color: var(--muted); }
 .multi-list .stars.own { color: var(--gold); }
 #multi-offer { margin: 0; }
+
+/* The help page (help.js): one card, every topic a <details> that opens below its title. */
+.help details { border-top: 2px solid var(--night); }
+.help details:first-of-type { border-top: 0; }
+.help summary { display: flex; align-items: center; gap: .6rem; padding: .55rem .2rem; cursor: pointer; font-weight: 700; list-style: none; }
+.help summary::-webkit-details-marker { display: none; }
+.help summary::after { content: "›"; margin-left: auto; color: var(--muted); }
+.help details[open] > summary { color: var(--gold); }
+.help details[open] > summary::after { content: "⌄"; }
+.help ul { margin: 0 0 .7rem; padding-left: 1.3rem; line-height: 1.5; }
+.help li { margin-bottom: .35rem; }
+.help li .icon { vertical-align: -2px; }
+#page-help .help { max-width: 46rem; }

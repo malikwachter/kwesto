@@ -7,7 +7,7 @@ from datetime import date
 import rhythm
 from items import ACHIEVEMENTS, BOSSES, PETS, STREAK_MILESTONES
 
-from .knobs import (AUTO_BATTLE_HIT, BOSS_WIN_GOLD, BOSS_WIN_XP, CAL_FULL_MOON_BITE, CLOSE_CALL_HP,
+from .knobs import (AUTO_BATTLE_HIT, BOSS_DAYS, BOSS_WIN_GOLD, BOSS_WIN_XP, CAL_FULL_MOON_BITE, CLOSE_CALL_HP,
                     DAMAGE_FULL_MISSED_DAY, DEATH_ITEM_LOSS_CHANCE, DIFFICULTIES, ENC_PLAYMATE, FATIGUE_MAX,
                     HEAL_GOOD_DAY, HINT_CANDIDATES, HINT_CARDS, HINT_CARE_MIN, HINT_SAD_FORGET,
                     HINT_STEPS, HIT_TIERS, HP_MAX, PET_BITE_BASE, PET_BITE_PER_LEVEL,
@@ -68,7 +68,7 @@ def boss_hp_for(db, uid, level, day):
                   for q in db.execute("SELECT * FROM quests WHERE kind = 'daily' AND project_id IS NULL"
                                       " AND deleted_from IS NULL AND user_id = ?", (uid,)))
     per_day = max(3, per_day + 1)   # +1 for to-dos
-    return max(60, round(7 * per_day * (base_damage(level) + 2) * 0.55))
+    return max(60, round(BOSS_DAYS * per_day * (base_damage(level) + 2) * 0.55))
 
 
 def active_boss(db, uid, day, now):
@@ -85,7 +85,7 @@ def active_boss(db, uid, day, now):
         hp = boss_hp_for(db, uid, player(db, uid)["level"], day)
         db.execute("INSERT INTO bosses (user_id, key, strength, hp_max, hp, start_day, end_day)"
                    " VALUES (?, ?, ?, ?, ?, ?, ?)",
-                   (uid, key, BOSSES[key]["strength"], hp, hp, day, day_plus(day, 6)))
+                   (uid, key, BOSSES[key]["strength"], hp, hp, day, day_plus(day, BOSS_DAYS - 1)))
         discover(db, uid, "boss", key, day)
         b = db.execute("SELECT * FROM bosses WHERE user_id = ? AND status = 'active' ORDER BY id DESC LIMIT 1",
                        (uid,)).fetchone()

@@ -416,7 +416,8 @@ function drawTabIcons() {
 }
 
 function openTab(page) {
-  const tab = document.querySelector(`#tabs button[data-page="${PAGES.includes(page) ? page : "quests"}"]`);
+  // "help" is a page but no start page (not in PAGES, which the settings offer as start pages).
+  const tab = document.querySelector(`#tabs button[data-page="${PAGES.includes(page) || page === "help" ? page : "quests"}"]`);
   document.querySelectorAll("#tabs button").forEach((b) => b.classList.toggle("active", b === tab));
   document.querySelectorAll(".page").forEach((p) => (p.hidden = p.id !== "page-" + tab.dataset.page));
   // A tab tap while a phone popup is open: the popup closes, back on that page it stays closed.
@@ -426,6 +427,7 @@ function openTab(page) {
   window.scrollTo(0, 0);
   try { sessionStorage.setItem(TAB_STORAGE, tab.dataset.page); } catch { /* blocked: the start page after a reload */ }
   if (tab.dataset.page === "stats") loadStats();
+  if (tab.dataset.page === "help") loadHelp();
   if (tab.dataset.page === "chronicle") loadArchive();
   if (tab.dataset.page === "settings") loadSessions();
 }
@@ -449,6 +451,7 @@ function draw() {
   drawShop();
   drawChronicle();
   drawSettings();
+  drawHelp();   // a new language: the open help in it
   if (keptImport) $("#import-form").replaceWith(keptImport);   // an element keeps its file when moved
   DRAFTS.forEach((d, i) => {
     const el = d.el();

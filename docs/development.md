@@ -40,6 +40,7 @@ from files above it. Lint checks each file alone, so a `let` that another file c
 | `app/game/` | **all game rules**, one module per theme (list and import order in `__init__.py`, which hands every name on: `game.add_quest(...)` works as before) | new mechanics: in the module of its theme |
 | `app/game/knobs.py` | every tuning number | difficulty, balance |
 | `app/game/core.py` | errors and messages, game day and week, player, equipment, XP, gold, drops, checking text and numbers | – |
+| `app/game/help.py` | the numbers of the help page: rule values from `knobs.py` and the player's own (day change, difficulty, pause days left) | a number a help text needs |
 | `app/game/quests.py`, `projects.py` | quests, habits, checklists; projects, milestones, deadlines | quest rules |
 | `app/game/day.py`, `battle.py` | the daily settlement and pause days; boss, pet and the battle | battle rules |
 | `app/game/phases.py` | rest and boost time (Schonzeit, Schwungzeit; table `phases`), `core.phase_on` says which runs on a day | how long, how often |
@@ -73,6 +74,7 @@ from files above it. Lint checks each file alone, so a `let` that another file c
 | `app/static/encounters.js` | random encounters: the banner, the card with its offer and the slider of the two fights, running effects on the quest page | how an encounter looks |
 | `app/static/mood.js` | mood logbook and rest/boost time on the page: the weather tiles when closing the day, "How was yesterday?", the suggestion card, the tag in the header, their settings and statistics card | how they look |
 | `app/static/stats.js` | the statistics page | new numbers or charts |
+| `app/static/help.js` | the help page (☰ → Help): a short version of the rules, one topic per `<details>`; lines are `help.<topic>.1 …` in the language files, numbers from `/api/help` | a new rule players need to know (add a line to both languages) |
 | `app/static/settings.js` | the settings page (⚙): game, display, reminders, the Android app, account, devices, two-factor login, backup, Home Assistant, dev mode, admin; from 720 px a menu of the groups with only the open one shown (`openSettingsGroup()`) | new settings |
 | `app/static/about.js` | version and release notes, the Android app (`kwestoApp`, `tellApp()`), vibration, imprint and privacy notice | – |
 | `app/static/app.js` | loaded last: login, jumps (`/#go=…`), what a click, input or form does (`data-action="…"`), the start | new buttons and forms |
