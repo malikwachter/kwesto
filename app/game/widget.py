@@ -385,7 +385,9 @@ def reminders(db, uid, now, settings, home=False, hero=False):
     home = the app has a home screen widget "right now": its own longer list under "home", always (it
     is the player's choice to place it). Its own key, so older apps never see a notification switched off.
     hero = the app has a home screen widget "hero": the hero's values under "hero" (hero_card).
-    "badges": badges not shown yet (badge_news), for the notification "new badge", if switched on."""
+    "badges": badges not shown yet (badge_news), for the notification "new badge", if switched on.
+    "today": always the game day and the seconds to its change, so the app can end the day while offline
+    (a tick it queues counts for the day it was made on, game.check_late)."""
     r = Reminders(db, uid, now, settings)
     r.battle()
     r.evening_and_dailies()
@@ -393,7 +395,8 @@ def reminders(db, uid, now, settings, home=False, hero=False):
     r.overdue()
     r.week()
     r.morning_kinds()
-    return {"reminders": sorted(r.found.values(), key=lambda e: (e["in"], e["kind"])),
+    return {"today": {"day": r.today, "until": r.seconds(r.on(r.tomorrow, r.change))},
+            "reminders": sorted(r.found.values(), key=lambda e: (e["in"], e["kind"])),
             "last_auto_battle": r.last_auto_battle() if settings.get("remind_result") else None,
             "sticky": r.sticky() if settings.get("remind_sticky") else None,
             "home": r.sticky(STICKY_HOME_MAX) if home else None,

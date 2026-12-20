@@ -244,6 +244,10 @@ class TestReminders(Basics):
         self.assertEqual((len(home["items"]), home["more"]), (game.STICKY_HOME_MAX, 25 - game.STICKY_HOME_MAX))
         self.assertEqual([e["title"] for e in home["items"][:game.STICKY_MAX]], [t for t, _ in self.sticky_rows()])
 
+    def test_today_is_always_there(self):
+        today = game.reminders(self.db, UID, self.now, {})["today"]   # every switch off
+        self.assertEqual(today, {"day": "2026-12-07", "until": 20 * 3600})   # Monday 8:00, day change 4:00
+
     def test_hero_widget(self):
         """The widget "hero": only when asked, egg (no pet) first, gold debt stays negative, a sad pet."""
         self.assertIsNone(self.answer()["hero"])
