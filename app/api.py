@@ -444,9 +444,9 @@ def api_course_create(db, uid, now, data, g):
 
 def api_widget(db, uid, now, data, g):
     """For the Android app: its reminders, with ?home=1 the list for its widget "right now",
-    with ?hero=1 the values for its widget "hero"."""
+    with ?hero=1 the values for its widget "hero", with ?boss=1 the boss for its widget "boss & encounter"."""
     return game.reminders(db, uid, now, accounts.prefs_or_default(accounts.get(db, uid)),
-                          home=data.get("home") == "1", hero=data.get("hero") == "1")
+                          home=data.get("home") == "1", hero=data.get("hero") == "1", boss=data.get("boss") == "1")
 
 
 def api_ha_status(db, uid, now, data, g):

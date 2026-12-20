@@ -379,7 +379,7 @@ def hero_card(db, uid, now):
                      "sad": is_sad(pt, today)} if pt else None)}
 
 
-def reminders(db, uid, now, settings, home=False, hero=False):
+def reminders(db, uid, now, settings, home=False, hero=False, boss=False):
     """The reminders of the next REMIND_AHEAD_HOURS for the Android app, which plans them on the phone.
     The server works out every time (day change, battle deadline and pause days per account), so the app
     knows no game rule. settings = the account's prefs: which kinds are on, and the hours.
@@ -390,6 +390,7 @@ def reminders(db, uid, now, settings, home=False, hero=False):
     home = the app has a home screen widget "right now": its own longer list under "home", always (it
     is the player's choice to place it). Its own key, so older apps never see a notification switched off.
     hero = the app has a home screen widget "hero": the hero's values under "hero" (hero_card).
+    boss = the app has a home screen widget "boss & encounter": today's boss under "boss" (boss_card).
     "badges": badges not shown yet (badge_news), for the notification "new badge", if switched on.
     "today": always the game day and the seconds to its change, so the app can end the day while offline
     (a tick it queues counts for the day it was made on, game.check_late).
@@ -413,7 +414,23 @@ def reminders(db, uid, now, settings, home=False, hero=False):
             "badges": badge_news(db, uid) if settings.get("remind_badge") else None,
             "goal": goal_view(db, uid, r.today),
             "encounter": encounter_card(db, uid, r),
-            "calendar": calendar_card(db, uid, r.today)}
+            "calendar": calendar_card(db, uid, r.today),
+            "boss": boss_card(db, uid, r) if boss else None}
+
+
+def boss_card(db, uid, r):
+    """Today's boss for the app's widget "boss & encounter", only to read (no boss is made here: None
+    before the game made the first one). threatened_hits = the quests still open today that would attack
+    in tonight's battle (day_balance), battle_until = seconds to that battle (the day change). On a pause
+    day and once today is closed ("close day") nothing threatens: 0 and None."""
+    b = db.execute("SELECT * FROM bosses WHERE user_id = ? AND status = 'active' ORDER BY id DESC LIMIT 1",
+                   (uid,)).fetchone()
+    if not b:
+        return None
+    quiet = r.closed or r.today not in r.days   # closed, or today is a pause day
+    return {"key": b["key"], "hp": b["hp"], "hp_max": b["hp_max"],
+            "threatened_hits": 0 if quiet else len(day_balance(db, uid, r.today)[0]),
+            "battle_until": None if quiet else r.seconds(r.on(r.tomorrow, r.change))}
 
 
 def calendar_card(db, uid, today):
