@@ -17,6 +17,7 @@ function showLogin() {
   // The login page always stays usable, and the next person on this browser doesn't get your CSS.
   applyOwnCss("", false);
   try { localStorage.removeItem(CSS_STORAGE); } catch { /* blocked: nothing kept anyway */ }
+  try { sessionStorage.removeItem(TAB_STORAGE); } catch { /* the next login opens on its own start page */ }
 }
 
 // With two-factor login the server answers the right password with "error.code_required": then the
