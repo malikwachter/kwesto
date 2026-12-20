@@ -367,6 +367,8 @@ def give_xp(db, uid, now, amount, messages):
     xp, level, hp, best = p["xp"] + amount, p["level"], p["hp"], p["best_level"]
     if amount < 0:
         set_player(db, uid, xp=max(0, xp))   # unchecking a quest: XP is gone, but you never lose a level
+        # The pet gives back the half it got for the tick, the same way (else tick and untick raised it)
+        db.execute("UPDATE pet SET xp = max(0, xp - ?) WHERE user_id = ?", ((-amount) // 2, uid))
         return
     while xp >= xp_needed(level):
         xp -= xp_needed(level)

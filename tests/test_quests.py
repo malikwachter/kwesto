@@ -337,3 +337,15 @@ class TestUntickLater(Basics):
         game.check_quest(self.db, UID, self.now, q2)
         game.check_quest(self.db, UID, self.now, q2)
         self.assertIsNone(self.db.execute("SELECT done_day FROM quests WHERE id = ?", (q2,)).fetchone()[0])
+
+
+class TestPetUntick(Basics):
+    def test_the_pet_gives_back_its_half_on_an_untick(self):
+        """Tick and untick: the hero's XP went back, the pet kept its half. 100 pairs made a level-5 pet."""
+        self.db.execute("INSERT INTO pet (user_id, species) VALUES (?, 'fox')", (UID,))
+        q = game.add_quest(self.db, UID, self.now, "Walk", "daily", 3)
+        for _ in range(100):
+            game.check_quest(self.db, UID, self.now, q)
+            game.check_quest(self.db, UID, self.now, q)
+        pet = self.db.execute("SELECT level, xp FROM pet WHERE user_id = ?", (UID,)).fetchone()
+        self.assertEqual((pet["level"], pet["xp"]), (1, 0))
