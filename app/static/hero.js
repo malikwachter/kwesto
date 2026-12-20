@@ -171,7 +171,7 @@ function drawChronicle() {
     <div class="card">
       <h2>${t("chronicle.title")}</h2>
       <ul class="chronicle">${S.events.map((e) => `<li><time>${fmtDate(e.time)} ${fmtTime(e.time)}</time>${
-        e.params.tier === undefined ? "" : seal(e.params.badge, e.params.tier, 2, "seal-mini")}${esc(tm(e))}</li>`).join("")}</ul>
+        e.params.tier === undefined ? "" : seal(e.params.badge, e.params.tier, 2, "seal-mini")}${encounterOfEvent(e)}${esc(tm(e))}</li>`).join("")}</ul>
     </div>
     <div class="card">
       <h2>${t("archive.title")}</h2>

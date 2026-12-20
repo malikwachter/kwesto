@@ -8,13 +8,14 @@ from datetime import date, datetime, time, timedelta
 from .knobs import (LATE_CHECK_MAX_DAYS, PAUSE_MAX_DAYS_AHEAD, PAUSE_RANGE_MAX_DAYS, PAUSE_SPONTANEOUS_MAX, PAUSE_SPONTANEOUS_WINDOW,
                     STREAK_MIN_SHARE, TURNS_PERFECT_DAY, WEEK_GOAL_MAX_ATTACKS)
 from .core import (add_gold, battle_deadline_hour, counts_on, create_if_new, day_plus, difficulty_on, event,
-                   GameError, give_xp, is_pause, msg, own_quest, pay, player, read_plan, rng, set_player,
+                   GameError, give_xp, is_pause, msg, own_quest, pay, player, read_plan, rng, running_encounter, set_player,
                    today_of, week_of, week_start)
 from .projects import check_days, note_milestones, project_attacks, project_crits, settle_projects
 from .badges import check_achievements
 from .quests import (apply_pending, bad_habit_attacks, check_quest, habit_taps, is_done, is_work, scheduled_on,
                      streak_bonus, tapped_days, week_taps, with_parent, work_ended)
 from .battle import auto_battles
+from .encounters import encounter_morning
 
 
 # ---------------------------------------------------------------------------
@@ -296,6 +297,7 @@ def prepare_day(db, uid, day, now):
         # The gold counts on pause days too: they are real days of waiting for a reward (savings_rate)
         db.execute("INSERT OR REPLACE INTO days (user_id, day, planned, done, pause, gold) VALUES (?, ?, 0, 0, 1, ?)",
                    (uid, day, player(db, uid)["gold"]))
+        encounter_morning(db, uid, day, now)
         return
 
     attacks, hits, planned, done = day_balance(db, uid, day)
@@ -306,6 +308,7 @@ def prepare_day(db, uid, day, now):
     settle_projects(db, uid, day)
     note_milestones(db, uid, day, now)
     check_achievements(db, uid, now, day)   # the day is fixed now: a tick taken back can't earn a badge any more
+    encounter_morning(db, uid, day, now)    # the treasure map counts this day; maybe someone comes tomorrow
     if not attacks and not hits:
         return
 
@@ -334,6 +337,8 @@ def prepare_day(db, uid, day, now):
         "crits": project_crits(db, uid, day) if hits else [],
         "streak": streak_status(streak_quests(attacks), streak_quests(hits)),   # share reached? The profile streak is decided after the battle
     }
+    if running_encounter(db, uid, "cauldron", day):
+        plan["boss_factor"] = 2   # the cursed cauldron: double gold that day, double boss damage now
     state = {"attack_i": 0, "turn_i": 0, "shield": None, "blocked": 0,
              "was_hit": False, "log": [], "result": None}
     deadline = datetime.combine(date.fromisoformat(day) + timedelta(days=1), time(battle_deadline_hour(db, uid)))

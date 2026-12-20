@@ -434,6 +434,7 @@ function draw() {
   $("#app").hidden = false;
   drawTabIcons();
   drawHeader();
+  drawEncounterBanner();
   drawQuests();
   drawHero();
   drawShop();

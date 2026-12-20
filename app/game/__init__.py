@@ -16,6 +16,7 @@ no import cycles (a module half loaded while another one needs it):
     statistics  statistics page and leaderboard
     chronicle   the archive of the chronicle
     battle      boss, pet, the battle
+    encounters  random encounters: who comes in the morning, answers, effects that run for days
     day         the daily settlement, pause days
     dev         dev mode
     views       the state for the page, week preview, Home Assistant
@@ -45,6 +46,7 @@ from .shop import *  # noqa: F401,F403
 from .statistics import *  # noqa: F401,F403
 from .chronicle import *  # noqa: F401,F403
 from .battle import *  # noqa: F401,F403
+from .encounters import *  # noqa: F401,F403
 from .day import *  # noqa: F401,F403
 from .dev import *  # noqa: F401,F403
 from .views import *  # noqa: F401,F403

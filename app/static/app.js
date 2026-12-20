@@ -293,6 +293,12 @@ document.addEventListener("click", async (e) => {
     case "close-checklist": $("#checklist-dialog").close(); break;
     case "note": openNote(byId(S.quests, Number(id))); break;
     case "close-note": $("#note-dialog").close(); break;
+    case "encounter": openEncounter(); break;
+    case "encounter-answer": await answerEncounter(id, el.dataset.item ? { item: el.dataset.item } : {}); break;
+    case "encounter-fight": EncounterFight.start(); break;
+    case "encounter-hit": await EncounterFight.hit(); break;
+    case "close-encounter": EncounterFight.stop(); $("#encounter-dialog").close(); break;
+    case "dev-encounter": await run("/api/dev/encounter", { item: $("#dev-encounter").value }); break;
     case "search": openSearch(); break;
     case "search-go": await goToQuest(id); break;
     case "close-search": $("#search-dialog").close(); break;

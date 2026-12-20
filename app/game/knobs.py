@@ -130,3 +130,57 @@ HINT_SAD_FORGET = 0.7                   # a sad pet forgets the glasses 70 % of 
 # From 0.6 (edge of the zone) it is tier 2, only a perfect 1.0 is tier 3. The boss's tier is
 # the stars of the missed quest (1–3): a heavy quest attacks wildly even if armor catches most of it.
 HIT_TIERS = (0.6, 1.0)
+# ---------------------------------------------------------------------------
+# Random encounters (game/encounters.py). Rolled once every morning for the new day.
+# ---------------------------------------------------------------------------
+ENC_START_DAYS = 7              # nothing in the first week (settled days)
+ENC_CHANCE = (0.03, 0.25)       # chance per day, from fast to slow levelling: the longer the next level-up
+ENC_LEVEL_DAYS = (4, 20)        # takes (days), the more often someone comes, so slow phases get some life
+ENC_NEED_CHANCE = 0.10          # + 10 % when things go really badly (HP below 35 or died in the last 3 days)
+ENC_NEED_HP = 35
+ENC_MAX_PER_WEEK = 2            # at most 2 in 7 days …
+ENC_MIN_GAP = 2                 # … and at least 2 days apart
+ENC_STAY_DAYS = 4               # an unanswered encounter moves on after 4 days (pause days stop the clock) …
+ENC_REPLACE_AFTER = 2           # … or a new one may take its place from its 2nd waiting day on
+ENC_AVERAGE_DAYS = 14           # XP and gold per day: average of the last 14 settled days
+# Difficulty: help comes less often the harder the game (never in hardcore), challenges more often,
+# and what a challenge can cost grows with it. need_chance: the extra chance when things go badly.
+ENC_DIFFICULTY = {
+    "easy":     dict(help=1.5, challenge=0.5, stake=0.75, need_chance=True),
+    "normal":   dict(help=1.0, challenge=1.0, stake=1.0, need_chance=True),
+    "hard":     dict(help=0.6, challenge=1.3, stake=1.25, need_chance=True),
+    "hardcore": dict(help=0.0, challenge=1.5, stake=1.5, need_chance=False),
+}
+ENC_FAIRY_HP = (30, 40, 20)     # fairy: +30 HP, +40 below 20 HP
+ENC_SPRING_HP = 25
+ENC_HEALER_PRICE = (25, 40)     # wandering healer: full HP for 25 gold (hardcore 40)
+ENC_VETERAN_SHARE = 0.3         # gives back 30 % of the gold lost at the last death
+ENC_TRADER_POTION = 20          # potions for 20 (shop 30), up to 3
+ENC_TRADER_POTIONS = 3
+ENC_TRADER_RARE = {"half_shield": 120, "jester": 150, "joker": 180}   # the only way to buy a joker or half shield
+ENC_TRADER_EPIC = {"xray_glasses": 600, "crystal_blade": 900, "mithril_armor": 900, "dragon_helmet": 800,
+                   "wind_boots": 700}
+ENC_TRADER_CHANCE = (0.08, 0.32)   # 8 % an epic offer, else 32 % a rare one
+ENC_TRAINER_PRICE = (60, 3)     # weapons master: a quarter level of XP for 60 + 3 × level gold
+ENC_TRAINER_SHARE = 0.25
+ENC_UPGRADES = {"wooden_sword": ("iron_sword", 200), "iron_sword": ("crystal_blade", 650),
+                "leather_cap": ("iron_helmet", 150), "iron_helmet": ("dragon_helmet", 550),
+                "leather_vest": ("chainmail", 180), "chainmail": ("mithril_armor", 650),
+                "cloth_shoes": ("iron_boots", 120), "iron_boots": ("wind_boots", 500)}
+ENC_BUY_RESERVE = 100           # trainer and apprentice only come when 100 gold stay after paying
+ENC_DIG = (0.3, 15, 40)         # the pet digs: 30 % a common item, else 15–40 gold
+ENC_PLAYMATE = (1.5, 3)         # a happy pet bites 50 % harder for 3 days
+ENC_BARD = (0.15, 3)            # +15 % XP for 3 days
+ENC_LIBRARIAN = (0.10, 7, 2)    # +10 % XP for 7 days, on quests of weight 2 and 3
+ENC_CAULDRON_DAYS = 3           # cursed cauldron: 3 days of double boss damage for double gold
+ENC_MAP = (3, 0.75, 40)         # treasure map: 3 days with at least 75 % done → a boss find + 40 gold
+ENC_LETTER = (90, 7, 0.3)       # letter from your past self: after 90 days, once; beat your 4-week rate
+                                # within 7 days → 30 % of a level's XP
+ENC_BOUNTY = 1.0                # bounty: the overdue to-do pays once more (double) on the day you take it
+ENC_HIT = 0.6                   # robber and rival: a slider hit from 0.6 (the edge of the zone) counts
+ENC_ROBBER = (0.10, 10, 300, 14)   # robber takes 10 % of the gold, at most 10 days of income; comes from
+                                   # max(300, 14 days of income) gold on
+ENC_RIVAL = (3, 15, 30)         # challenger: 3 hits; losing costs 15 HP, never below 30
+ENC_GOBLIN = (0.10, 5, 0.45)    # dice goblin: bet 10 % of the gold, at most 5 days of income, 45 % to win
+ENC_STAR_NEW_MOON = 5           # shooting stars are 5 times as likely at new moon
+ENC_TRADER_WEEKEND = 1.5        # the merchant comes more often on weekends

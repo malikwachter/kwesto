@@ -4,11 +4,12 @@ import math
 from datetime import datetime, time, timedelta
 
 from db import delete_game
-from items import ITEMS
+from items import ENCOUNTERS, ITEMS
 
 from .knobs import DEV_GOLD, HP_MAX
 from .core import (add_item, create_if_new, day_change_hour, event, GameError, give_xp, msg, player,
                    set_player, today_of, xp_needed)
+from .encounters import summon
 
 
 # ---------------------------------------------------------------------------
@@ -77,6 +78,9 @@ def dev_tool(db, uid, now, tool, item=None, step=None):
             raise GameError("error.item_not_found")
         add_item(db, uid, now, item)
         dev_note(db, uid, now, messages, "event.dev_item", item=item)
+    elif tool == "encounter":   # someone turns up right away, whatever the conditions say
+        summon(db, uid, now, item)
+        dev_note(db, uid, now, messages, "event.dev_encounter", encounter=item)
     elif tool == "time":
         minutes = dev_minutes(db, uid, now, step)
         db.execute("UPDATE accounts SET time_offset = time_offset + ? WHERE id = ?", (minutes, uid))
@@ -100,4 +104,5 @@ def dev_view(db, uid, now):
     """What the dev card needs. None for normal accounts, so the app shows no card."""
     if not is_test_account(db, uid):
         return None
-    return {"now": now.isoformat(timespec="minutes"), "time_offset": time_offset(db, uid), "items": list(ITEMS)}
+    return {"now": now.isoformat(timespec="minutes"), "time_offset": time_offset(db, uid), "items": list(ITEMS),
+            "encounters": list(ENCOUNTERS)}

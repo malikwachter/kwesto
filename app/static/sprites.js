@@ -14,7 +14,31 @@ const HERO_COLORS = {
   s: "#f2c29b", S: "#d9a07a", t: "#856b55", u: "#775843", h: "#8a5a3b", H: "#5a3a24", i: "#4c3220", I: "#322014",
   c: "#4a7fb5", C: "#2c4f7c", d: "#294664", D: "#182b44", L: "#5a3a24", l: "#322014", F: "#3b2a22", f: "#201713",
 };
-const SPRITE_COLORS = { hero: HERO_COLORS };
+// The hero's skin palette, [skin, shadow]. Visiting people get one of them by chance
+// (game/encounters.py rolls it for every visit: data.skin); later the hero can pick one too.
+const SKIN_TONES = [["#f2c29b", "#d9a07a"], ["#e0ac69", "#c08850"], ["#c68642", "#9a6330"], ["#8d5524", "#6b3e1a"],
+  ["#5c3a1e", "#432a15"]];
+// A color at 55 %: the edge tone of a body part (the hero's t, u, i … are made the same way).
+function edgeTone(hex) {
+  return "#" + [1, 3, 5].map((i) => Math.round(parseInt(hex.slice(i, i + 2), 16) * 0.55).toString(16).padStart(2, "0")).join("");
+}
+// The colors that give a person skin tone i: skin, shadow and their edges.
+function skinColors(i) {
+  const [s, S] = SKIN_TONES[i] || SKIN_TONES[0];
+  return { s, S, t: edgeTone(s), u: edgeTone(S) };
+}
+// Visiting people (enc_witch …): like the hero, their outline is a darker tone of the part next to it,
+// one letter per part (t, u skin; digits and the rest for hair, clothes, hats). Made from the drafts.
+const ENC_PEOPLE_COLORS = {
+  t: "#856b55", u: "#775843", S: "#d9a07a", L: "#5a3a24", F: "#3b2a22", "0": "#433461", "1": "#876c24",
+  "2": "#322014", "3": "#322014", "4": "#201713", "5": "#555a64", "6": "#4c3220", "7": "#333742", "8": "#808084",
+  "9": "#294664", x: "#7c281a", X: "#1a693e", z: "#114c2c", Z: "#56170e", v: "#182b44", V: "#844c21",
+};
+const SPRITE_COLORS = {
+  hero: HERO_COLORS,
+  ...Object.fromEntries(["enc_witch", "enc_healer", "enc_smith", "enc_veteran", "enc_trader", "enc_trainer", "enc_bard",
+    "enc_librarian", "enc_apprentice", "enc_robber", "enc_rival"].map((k) => [k, ENC_PEOPLE_COLORS])),
+};
 
 const SPRITES = {
   // 20 × 23, built so that later the look (hair, skin) and worn items can change: its letters are
@@ -168,6 +192,95 @@ const SPRITES = {
     "....kkk....", ".kk.kak.kk.", ".kakaaakak.", "..kaaaaak..", "kkaakkkaakk", "kaaak.kaaak",
     "kkaakkkaakk", "..kaaaaak..", ".kakaaakak.", ".kk.kak.kk.", "....kkk....",
   ],
+  // Random encounters (game/encounters.py, ENCOUNTERS in app/items.py). People stand on the hero's body;
+  // their edges are letters too (ENC_PEOPLE_COLORS), so a rolled skin tone recolors face and edge alike.
+  enc_fairy: ["......kkkk......", ".kk..kyyyyk..kk.", "kppkkyyyyyykkppk", "kpwpksksskskpwpk", "kpppkssrrsskpppk",
+    ".kppkksssskkppk.", "..kkkwwwwwwkkk..", "....kwpwwpwk....", "...kswwwwwwsk...", "..ykkwwwwwwkk...",
+    "..n.kwwwwwwwwk..", ".n..kppppppppk..", "....kkkkkkkkkk..", "......ks..sk....", "......kk..kk...."],
+  enc_spring: ["......kk.......", ".....kbbk......", "....kbwbbk.....", "..w..kbbk..w...", ".wbw.kbbk.wbw..",
+    "..w.kkbbkk..w..", ".kkkbbbbbbkkk..", "kaabbwbbbbwbaak", "kaAbbbbwbbbbAak", "kaaAbbbbbbbAaak", "kAaaaaaaaaaaaAk",
+    "kaAaaAaaaAaaAak", ".kAAAAAAAAAAAk.", "..kkkkkkkkkkk.."],
+  enc_witch: ["............00....", ".........00PP0....", ".......0PPPP0.....", ".....0PPPPPPP0....",
+    ".0001yyyyyyyyk000.", "0PPPPPPPPPPPPPPPP0", "000kNNNNNNNNNNk000", "...2NkksssskkN2...", "...tskwsssskwst...",
+    "...uSssssssssSu...", "...tsssskksssst...", "....uSssssssSu....", ".....ukSSSSku.....", "....0kPPPPPPk0....",
+    "...0PPPPPPPPPP0...", "...0PPPPPPPPPP0...", "..0PkPPPPPPPPkP0..", "..0PkPPPPPPPPkP0..", "..0PkPPPPPPPPkP0..",
+    "..tskyyyyyyyykst..", "..tt0PPPPPPPP0tt..", ".....0PPPPPP0.....", ".....3LLkkLL3.....", ".....3LLkkLL3.....",
+    "....4FFFkkFFF4....", "....4444444444...."],
+  enc_smith: ["...tttttttt.....", "..tsssssssst....", ".tsssssssssst...", ".tsnssssssnst...", ".tskksssskkst...",
+    ".tskwsssskwst...", ".uSssssssssSu...", ".2NNNNkkNNNN2...", "..NNNNNNNNNN....", "...NNNNNNNN.5555",
+    "..6kNNNNNNk6kaa5", ".6nnnnnnnnnnkAA7", ".6nNnnnnnnNnkkk6", "6nknnnnnnnnknkn.", "6nkNnnnnnnNknkn.",
+    "6nkNNNNNNNNknkn.", "tskaaaaaaaakskn.", "tt6nnnnnnnn6t6..", "...2NNNNNN2.....", "...3LLkkLL3.....",
+    "...3LLkkLL3.....", "..4FFFkkFFF4....", "..4444444444...."],
+  enc_veteran: ["...55555555...", "..5aaaaaaaa5..", ".5aaaaaaaaaa5.", ".5kkkkkkkkkk5.", ".5akksssskka5.",
+    ".tskksssskwst.", ".uSssssssssSu.", ".8wwwwkkwwww8.", "..wwwwwwwwww..", "...8wwwwww8...", "..5kaaaaaak5..",
+    ".5aaaaaaaaaa5.", ".5aAaaaaaaAa5.", "5akaaaaaaaaka5", "5akAaaaaaaAka5", "5akAAAAAAAAka5", "tskRRRRRRRRkst",
+    "tt5aaaaaaaa5tt", "...7AAAAAA7...", "...7AAkkAA7...", "...7AAkkAA7...", "..4FFFkkFFF4..", "..4444444444.."],
+  enc_kobold: ["....k........", "...krk.......", "..krrrk......", ".krrrrrk.....", "krrrrrrrk....", "kkkkkkkkk....",
+    "ksksssksk....", "ksssosssk....", "kwwwwwwwk....", ".kwwwwwk..kk.", "kgkwwwkgkkyyk", "kggkwkggskyyk",
+    "kgggggggk.kk.", ".kggggggk....", ".kNNkkNNk....", "kkkk..kkkk..."],
+  enc_librarian: ["......22......", ".....2NN2.....", "...22kkkk22...", "..2NNNNNNNN2..", ".2NNNNNNNNNN2.",
+    ".2NNNNNNNNNN2.", ".5akkaaaakka5.", ".tskwsssskwst.", ".uSssssssssSu.", ".tsssskksssst.", "..uSssssssSu..",
+    "...ukSSSSku...", "..0kPPPPPPk0..", ".0PPPPPPPPPP0.", ".0PPPPPPPPPP0.", "0PkPPPPPPPPkP0", "0PkPPPPPPPPkP0",
+    "0PkkkkkkkkkkP0", "tskbwbbbbwbkst", "ttkbbbbbbbbktt", "..9kkkkkkkk9..", "...3LLkkLL3...", "...3LLkkLL3...",
+    "..4FFFkkFFF4..", "..4444444444.."],
+  enc_playmate: ["..kk.....kk.....", ".kwwk...kwwk....", ".kwpk...kwpk....", ".kwpk...kwpk....", ".kwwkkkkkwwk....",
+    "kwwwwwwwwwwwk...", "kwwkwwwwkwwwk...", "kwwwwppwwwwwk..k", "kwwwwwwwwwwwk.kw", ".kwwwwwwwwwwkkwk",
+    ".kwwwwwwwwwwwwk.", ".kwwwkwwwwkwwk..", ".kkkk.kkkk.kkk.."],
+  enc_dig: ["..w..........w..", ".....kkkkk......", "....kyyyyyk.....", "....kyYyyyk.....", "....kyYyyyk..w..",
+    ".....kkkkk......", "................", "......kkkk......", "....kkNNNNkk....", "...kNNnNNnNNk...",
+    "..kNNNNNNNNNNk..", ".kNnNNNNNnNNNNk.", "kNNNNNNnNNNNNNNk", "kkkkkkkkkkkkkkkk"],
+  enc_healer: ["...8888888888....", "..8wwwwwwwwww8...", ".8wwwwwwwwwwww8..", "8wkwawwwwwwawkw8.",
+    "8wkwkksssskkwkw8.", "8wkskwsssskwskw8.", "8wkSssssssssSkw8.", "8wksssskksssskw8.", ".8tuSssssssSu88..",
+    "....ukSSSSku.....", "...8kwwwwwwk8....", "..8wwwwwwwwww8...", "..8wawwwwwwaw8...", ".8wkwwwwwwwwkw8..",
+    ".8wkawwwwwwakw8..", ".8wkaaaaaaaakkkxx", ".tskggggggggkknrx", ".tt8wwwwwwww8knn6", "....5aaaaaa5.6666",
+    "....3LLkkLL3.....", "....3LLkkLL3.....", "...4FFFkkFFF4....", "...4444444444...."],
+  enc_trader: ["....6666666666....", "....6nnnnnnnn6....", "....1yyyyyyyy1....", "kkk6kkkkkkkkkk6kkk",
+    "...6nnnnnnnnnn6...", "...6nNnnnnnnNn6...", "...6nkksssskkn6...", "...tskwsssskwst...", "...uSssssssssSu...",
+    "...tsssskksssst...", "....uSssssssSu....", ".....ukSSSSku.....", "....XkggggggkX....", "...XggggggggggX...",
+    "...XgGggggggGgX...", "..XgkggggggggkgX..", "..XgkGggggggGkgX..", "..XgkGGGGGGGGkgX..", "..tskyyyyyyyykst..",
+    "..ttXggggggggXtt..", ".....zGGGGGGz.....", ".....3LLkkLL3.....", ".....3LLkkLL3.....", "....4FFFkkFFF4....",
+    "....4444444444...."],
+  enc_trainer: ["......xx.......", ".....xrrx......", ".....xrrx......", "..555kkkk555...", ".5aaaaaaaaaa5..",
+    ".7AAAAAAAAAA7..", ".5aAaaaaaaAa5..", ".5akksssskka5..", ".tskwsssskwst..", ".uSssssssssSk8.", ".tsssskksssskw8",
+    "..uSssssssSukw8", "...ukSSSSku.8w8", "..ZkRRRRRRkZkw8", ".ZRRRRRRRRRRkw8", ".ZRRRRRRRRRRkw8", "ZRkRRRRRRRRkkw8",
+    "ZRkRRRRRRRRkkw8", "ZRkRRRRRRRRkky1", "tskyyyyyyyykst.", "ttZRRRRRRRRZtt.", "...ZRRRRRRZ....", "...7AAkkAA7....",
+    "...7AAkkAA7....", "..4FFFkkFFF4...", "..4444444444..."],
+  enc_apprentice: ["..vvvvvvvvv.....", ".vBBBBBBBBkk....", "kkkkkkkkkkkk1...", ".1yYyyyyyyYy1...",
+    ".1ykksssskky1...", ".tskwsssskwst...", ".uSssssssssSu...", ".tsssskksssst...", "..uSssssssSu....",
+    "...ukSSSSku.....", "..VkooooookV....", ".VooooooooooV...", ".VoRooooooRoV...", "VokooooooookoV..",
+    "VokRooooooRkoV..", "VokRRRRRRRRkoV..", "tsknnnnnnnnkkk66", "ttVooooooooknyn6", "...ZRRRRRRk66166",
+    "...3LLkkLL3.....", "...3LLkkLL3.....", "..4FFFkkFFF4....", "..4444444444...."],
+  enc_map: ["kkkkkkkkkkkkkk", "ksssssssssssNk", "ksYYsssssssssk", "kssYssssrsrssk", "ksssYssssrsssk",
+    "kssssYssrsrssk", "ksssssYssssssk", "kssssYsssssssk", "ksssYssssssssk", "kssYsssssgsgsk", "ksYsssssgGgGsk",
+    "ksssssssssssNk", "kkkkkkkkkkkkkk"],
+  enc_bounty: ["kkkkkkkkkkkk", "kssssssssssk", "ksYYYYYYYYsk", "kssssssssssk", "kssskkkksssk", "ksskNNNNkssk",
+    "ksskNkkNkssk", "ksskNNNNkssk", "kssskkkksssk", "kssssssssssk", "kssyyyyyyssk", "kssssssssssk", "kkkkknnkkkkk",
+    "....knnk....", "....knnk....", "...kkkkkk..."],
+  enc_bard: ["............8w8", "...........8ww8", "..00000000.8w8.", ".0PPPPPPPP0....", "0PPPPPPPPPPP0..",
+    ".VooooooooooV..", ".VoRooooooRoV..", ".VokksssskkoV..", ".tskwsssskwst..", ".uSssssssssSu..", ".tsssskksssst..",
+    "..uSssssssSu...", "...ukSSSSku....", "..XkggggggkX...", ".XggggggggggX..", ".XgGggggggGgX..", "XgkggggggggkgX.",
+    "XgkGggggggGkgX.", "XgkGGGGGGGGkgX.", "tskyyyyyyyykst.", "ttXggggggggXtt.", "...zGGGGGGz....", "...3LLkkLL3....",
+    "...3LLkkLL3....", "..4FFFkkFFF4...", "..4444444444..."],
+  enc_star: [".........k...", "........kyk..", "......kkyyykk", "......kyyyyyk", ".......kyyyk.", ".......kykyk.",
+    ".....Y.kk.kk.", "....YY.......", "...Yo........", "..Yo.........", ".Yo..........", "Y............"],
+  enc_letter: ["kkkkkkkkkkkkkk", "kaawwwwwwwwaak", "kwwaawwwwaawwk", "kwwwwakkawwwwk", "kwwwwkrrkwwwwk",
+    "kwwwkrRrrkwwwk", "kwwwwkrrkwwwwk", "kwwwwwkkwwwwwk", "kwwwwwwwwwwwwk", "kAAAAAAAAAAAAk", "kkkkkkkkkkkkkk"],
+  enc_robber: ["...2222222222....", "..2NNNNNNNNNN2...", ".2NNNNNNNNNNNN2..", "2NkNNNNNNNNNNkN2.",
+    "2NkNkksssskkNkN2.", "2NkkkwkkkkkwkkN2.", "2NkSssssssssSkN2.", "2NksssskksssskN2.", ".2tuSssssssSu22..",
+    "....ukSSSSku.....", "...2kNNNNNNk2....", "..2NNNNNNNNNN25..", "..2NNNNNNNNNNka5.", ".2NkNNNNNNNNkka5.",
+    ".2NkNNNNNNNNkka5.", ".2NkNNNNNNNNkkyy1", ".tskkkkkkkkkkst..", ".tt2NNNNNNNN2tt..", "....2NNNNNN2.....",
+    "....2kkkkkk2.....", "....4kkkkkk4.....", "...4FFFkkFFF4....", "...4444444444...."],
+  enc_rival: ["......xxxxxxxx....", ".....xrrrrrrrrx...", "....xrrrrrrrrrrx..", "....xrRrrrrrrRrx..",
+    "....xrkksssskkrx..", "....tskwsssskwst..", "....uSssssssssSk8.", "....tsssskksssskw8", ".....uSssssssSukw8",
+    "......ukSSSSku.8w8", ".....ZkRRRRRRkZkw8", "....ZRRRRRRRRRRkw8", "5555kkRRRRRRRRRkw8", "5aaaakRRRRRRRRkkw8",
+    "5aRRakRRRRRRRRkkw8", "5aRRakRRRRRRRRkky1", "5aaaakyyyyyyyykst.", ".5aa5ZRRRRRRRRZtt.", "..55..ZRRRRRRZ....",
+    "......3LLkkLL3....", "......3LLkkLL3....", ".....4FFFkkFFF4...", ".....4444444444..."],
+  enc_cauldron: ["....p...p.......", ".....p.p..p.....", "...p..p..p......", "..kkkkkkkkkkkk..", ".kAggGggggGggAk.",
+    "kkkkkkkkkkkkkkkk", ".kAAAAAAAAAAAAk.", "kAAaAAAAAAAAAAAk", "kAaAAAAAAAAAAAAk", "kAAAAAAAAAAAAAAk",
+    ".kAAAAAAAAAAAAk.", "..kkkkkkkkkkkk..", "...r.ro..or.r...", "..orrrorrorrro.."],
+  enc_goblin: [".....kkkkkk......", "k..kkggggggkk..k.", "kgkggggggggggkgk.", ".kggkykggkykggk..",
+    "..kggggGGggggk...", "..kggwkwwkwggk...", "...kkggggggkk....", "....kNNNNNNk.....", "...kgkNNNNkgkkkkk",
+    "..kgk.kNNk.kkwwk.", "..kk..kNNk.kwkwk.", "....kNNkkNNkwwkk.", "....kNk..kNkkkkk.", "...kkk....kkk...."],
 };
 
 // ------------------------------------------------------------------ Badges (wax seals)
@@ -345,6 +458,7 @@ const ICONS = {
   search: [".aaa...", "awbba..", "abbba..", "abbba..", ".aaan..", "....nn.", ".....nn"],
   flask: ["..aaa..", "..awa..", "..awa..", ".awwwa.", "aggggga", "agwggga", ".aaaaa."],
   trash: ["..aaa..", "aaaaaaa", ".aAaAa.", ".aAaAa.", ".aAaAa.", ".aaaaa."],
+  bang: ["y", "y", "y", ".", "y"],   // the blinking "!" on the encounter banner
   warning: ["...Y...", "..YyY..", "..YNY..", ".YyNyY.", ".YyyyY.", "YyyNyyY", "YYYYYYY"],
   robot: ["...r...", "...a...", "aaaaaaa", "awbwbwa", "awwwwwa", "awAAAwa", "aaaaaaa"],
   book: [".RRRRRR", "RrrrrrR", "RrYYYrR", "RrrrrrR", "RrrrrrR", "Rwwwwbw", ".RRRRbR"],

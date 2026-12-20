@@ -8,13 +8,13 @@ import rhythm
 from items import ACHIEVEMENTS, BOSSES, PETS, STREAK_MILESTONES
 
 from .knobs import (AUTO_BATTLE_HIT, BOSS_WIN_GOLD, BOSS_WIN_XP, CLOSE_CALL_HP,
-                    DAMAGE_FULL_MISSED_DAY, DEATH_ITEM_LOSS_CHANCE, DIFFICULTIES, FATIGUE_MAX,
+                    DAMAGE_FULL_MISSED_DAY, DEATH_ITEM_LOSS_CHANCE, DIFFICULTIES, ENC_PLAYMATE, FATIGUE_MAX,
                     HEAL_GOOD_DAY, HINT_CANDIDATES, HINT_CARDS, HINT_CARE_MIN, HINT_SAD_FORGET,
                     HINT_STEPS, HIT_TIERS, HP_MAX, PET_BITE_BASE, PET_BITE_PER_LEVEL,
                     PET_BITES_PER_BATTLE, SAD_FACTOR, WEAR_SHARE)
 from .core import (base_damage, day_plus, discover, drop, equipped, equipped_joker, event,
                    GameError, give_xp, info, msg, pet, pet_params, player, protection_percent,
-                   read_plan, rng, set_player, today_of, attack_value)
+                   read_plan, rng, running_encounter, set_player, today_of, attack_value)
 from .badges import badge_news, badges_seen, check_achievements, count_events, give_badge
 from .quests import with_parent
 from .shop import use_item
@@ -112,6 +112,8 @@ def pet_damage(db, uid, day, turns):
     factor = max(0.1, care(db, uid, day))
     if is_sad(p, day):
         factor *= SAD_FACTOR
+    elif running_encounter(db, uid, "playmate", day):   # a friendly animal played with it: bites harder
+        factor *= ENC_PLAYMATE[0]
     bite = (PET_BITE_BASE + PET_BITE_PER_LEVEL * p["level"]) * factor
     return max(1, round(bite * PET_BITES_PER_BATTLE / max(1, turns)))
 
@@ -252,6 +254,7 @@ def boss_turn(db, uid, now, plan, st, boss, messages):
     else:
         damage = HP_MAX * DAMAGE_FULL_MISSED_DAY * attack["share"] * boss["strength"]
         damage *= DIFFICULTIES[plan["difficulty"]]["damage"]
+        damage *= plan.get("boss_factor", 1)   # the cursed cauldron (older plans have none)
         damage *= 1 - protection_percent(db, uid) / 100
         if st["shield"] == "half":
             damage /= 2
@@ -362,7 +365,7 @@ def death(db, uid, now, battle_day, plan, messages):
         gone = rng.choice(items)
         db.execute("DELETE FROM inventory WHERE id = ?", (gone["id"],))
         lost.append(msg("battle.item_lost", item=gone["item"]))
-    event(db, uid, now, "event.died")
+    event(db, uid, now, "event.died", gold=p["gold"] - gold)   # the gold lost: the old veteran gives some back
     messages.extend({"who": "info", "damage": 0, **m} for m in lost)
 
 

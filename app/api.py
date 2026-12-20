@@ -199,6 +199,11 @@ def api_reward_goal(db, uid, now, data, g):
     game.set_goal(db, uid, int(g[0]))
 
 
+def api_encounter(db, uid, now, data, g):
+    return {"messages": game.answer_encounter(db, uid, now, int(g[0]), data.get("action"),
+                                               data.get("item"), data.get("quality"))}
+
+
 def api_pause(db, uid, now, data, g):
     # A range ("from", "to") or one day ("day", as older apps send it).
     first = str(data.get("from") or data.get("day") or "")
@@ -520,6 +525,7 @@ ROUTES = [
     ("POST", r"/api/rewards/(\d{1,18})/delete", api_reward_delete, "app"),
     ("POST", r"/api/rewards/(\d{1,18})/goal", api_reward_goal, "app"),
     ("POST", r"/api/pauses", api_pause, "app"),
+    ("POST", r"/api/encounters/(\d{1,18})", api_encounter, "app"),
     ("POST", r"/api/pet/name", api_pet_name, "app"),
     ("GET", r"/api/ha/status", api_ha_status, "ha"),
     ("POST", r"/api/ha/quest", api_ha_quest, "ha"),

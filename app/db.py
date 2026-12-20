@@ -219,6 +219,20 @@ CREATE TABLE IF NOT EXISTS events (
     params  TEXT NOT NULL DEFAULT '{}'       -- JSON
 );
 
+-- Random encounters (game/encounters.py): who turned up, how it ended, effects that run for days.
+-- (Older databases get this table from here too: CREATE TABLE IF NOT EXISTS runs on every start.)
+CREATE TABLE IF NOT EXISTS encounters (
+    id       INTEGER PRIMARY KEY,
+    user_id  INTEGER NOT NULL,
+    key      TEXT NOT NULL,                  -- key from ENCOUNTERS in items.py
+    day      TEXT NOT NULL,                  -- game day it turned up
+    waited   INTEGER NOT NULL DEFAULT 0,     -- days it waited unanswered (pause days don't count)
+    status   TEXT NOT NULL DEFAULT 'open',   -- 'open', 'done', 'declined', 'left', 'replaced'
+    answered TEXT,                           -- game day it was answered
+    until    TEXT,                           -- last game day its effect runs (bard, map, …), empty = none
+    data     TEXT NOT NULL DEFAULT '{}'      -- JSON: skin tone, offers, progress
+);
+
 -- Numbers the server must remember for good. "last_account_id": the highest account id ever
 -- given out. SQLite would give a deleted account's id to the next new one, and a backup file is
 -- signed for an id (backup.py): the new account must never pass as the deleted one.
@@ -471,5 +485,5 @@ def delete_game(db, uid):
     completions, checklist and habit_taps first: they point at quests, so they must go before the quests do."""
     for table in ("completions", "checklist", "habit_taps"):
         db.execute(f"DELETE FROM {table} WHERE quest_id IN (SELECT id FROM quests WHERE user_id = ?)", (uid,))
-    for table in GAINED_USER_ID + REBUILT_WITH_USER_ID + ["discoveries", "achievements"]:
+    for table in GAINED_USER_ID + REBUILT_WITH_USER_ID + ["discoveries", "achievements", "encounters"]:
         db.execute(f"DELETE FROM {table} WHERE user_id = ?", (uid,))
