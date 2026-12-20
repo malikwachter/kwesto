@@ -441,6 +441,15 @@ def upgrade(db):
     # account's quests of one kind instead of reading the whole table. Here, after any
     # rebuild_quests() (a rebuilt table loses its indexes), so it is there after every start.
     db.execute("CREATE INDEX IF NOT EXISTS quests_user_kind ON quests (user_id, kind)")
+    # 2026-12 (v0.10): the same for the tables that grow every day and are asked "this account, this key"
+    # on every page or tick: the chronicle (badges count it), bosses (the active one), encounters and
+    # calendar (effects running today), and a quest's checklist. Small tables (rewards, inventory) need none.
+    for name, table, cols in (("events_user_key", "events", "user_id, key"),
+                              ("bosses_user_status", "bosses", "user_id, status"),
+                              ("encounters_user_key", "encounters", "user_id, key"),
+                              ("calendar_user_key", "calendar", "user_id, key"),
+                              ("checklist_quest", "checklist", "quest_id")):
+        db.execute(f"CREATE INDEX IF NOT EXISTS {name} ON {table} ({cols})")
     db.commit()
 
 
