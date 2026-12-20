@@ -16,6 +16,7 @@ Settings via environment variables: see config.py.
 Errors are sent as {"error": key, "params": {...}}. The app translates the key
 (see static/i18n.js and i18n-<language>.js), so the server itself stays free of any language.
 """
+import gzip
 import hashlib
 import hmac
 import ipaddress
@@ -267,6 +268,11 @@ class Handler(BaseHTTPRequestHandler):
             body = json.dumps(body, ensure_ascii=False).encode()
         if content_type.startswith("application/json"):   # game data: never keep a copy in a cache
             headers = {"Cache-Control": "no-store"} | (headers or {})
+        if self.packable(body, content_type):
+            # Text shrinks to about a tenth (the quest page's data: 60 KB -> 5 KB after two years of
+            # play), which a phone on a weak signal feels. "Vary" tells caches the answer depends on it.
+            body = gzip.compress(body, compresslevel=6)
+            headers = (headers or {}) | {"Content-Encoding": "gzip", "Vary": "Accept-Encoding"}
         self.send_response(status)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(body)))
@@ -274,6 +280,14 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header(k, v)
         self.end_headers()
         self.wfile.write(body)
+
+    def packable(self, body, content_type):
+        """Pack with gzip? Only text (images are packed already), only from 1 KB on (below that the
+        packing costs more than it saves) and only if the browser says it can unpack it."""
+        text = content_type.startswith(("text/", "application/json", "application/javascript",
+                                        "application/manifest+json", "image/svg+xml"))
+        accepted = "gzip" in (self.headers.get("Accept-Encoding") or "").lower()
+        return text and accepted and len(body) >= 1024
 
     def error(self, status, key, **params):
         self.respond(status, {"error": key, "params": params})

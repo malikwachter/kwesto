@@ -1,6 +1,7 @@
 """Tests for the web server: starts it in the background and talks to it like a browser.
 Run with:  python3 -m unittest discover tests
 """
+import gzip
 import json
 import logging
 import os
@@ -102,6 +103,20 @@ class TestServer(unittest.TestCase):
             headers = self.request(path)[2]
             self.assertIn("frame-ancestors 'none'", headers["Content-Security-Policy"])
             self.assertEqual(headers["X-Frame-Options"], "DENY")
+
+    def test_2_gzip_only_when_asked_and_worth_it(self):
+        self.log_in()
+        plain = self.request("/api/state")
+        self.assertNotIn("Content-Encoding", plain[2])   # urllib asks for none: sent as it is
+        packed = self.request("/api/state", headers={"Accept-Encoding": "gzip, deflate"})
+        self.assertEqual(packed[2]["Content-Encoding"], "gzip")
+        self.assertEqual(packed[2]["Vary"], "Accept-Encoding")
+        self.assertEqual(int(packed[2]["Content-Length"]), len(packed[1]))
+        self.assertEqual(json.loads(gzip.decompress(packed[1]))["player"], json.loads(plain[1])["player"])
+        self.assertEqual(self.request("/app.js", headers={"Accept-Encoding": "gzip"})[2]["Content-Encoding"], "gzip")
+        small = self.request("/api/legal", headers={"Accept-Encoding": "gzip"})   # under 1 KB: not worth it
+        self.assertLess(len(small[1]), 1024)
+        self.assertNotIn("Content-Encoding", small[2])
 
     def test_2_flow(self):
         self.log_in()
