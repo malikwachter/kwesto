@@ -287,11 +287,11 @@ async function checkQuest(id) {
   }
 }
 
-// The app's answer once a queued tick was sent: { id, day, ok, error }. Then the page loads again.
+// The app's answer once a queued tick was sent: { id, day, ok, error, params }. Then the page loads again.
 globalThis.kwestoQueueDone = (r) => {
   if (!r || !waitingSync.has(r.id)) return;
   waitingSync.delete(r.id);
-  if (!r.ok && r.error) toast(t(r.error), "error");
+  if (!r.ok && r.error) toast(t(r.error, r.params), "error");
   load().catch(() => drawQuests());   // still no network: at least the mark goes
 };
 
