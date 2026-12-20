@@ -139,7 +139,10 @@ def state(db, uid, now):
     pt = pet(db, uid)
     if pt:
         pt = dict(pt)
-        pt.update(care=round(care(db, uid, today) * 100), sad=is_sad(pt, today))
+        pt.update(care=round(care(db, uid, today) * 100), sad=is_sad(pt, today),
+                  # a friendly animal ended its sadness today (no effect that runs on: that is the cheering-up)
+                  cheered=db.execute("SELECT 1 FROM encounters WHERE user_id = ? AND key = 'playmate' AND status = 'done'"
+                                     " AND answered = ? AND until IS NULL", (uid, today)).fetchone() is not None)
     boss = active_boss(db, uid, today, now)
     db.commit()
     b = open_battle(db, uid)
