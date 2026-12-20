@@ -333,6 +333,8 @@ def replace_game(db, uid, now, content, facts, account):
     # Time travel only for test accounts: otherwise a changed file could set the clock ahead.
     offset = offset if test and type(offset) is int else 0
     db.execute("UPDATE accounts SET test_account = ?, time_offset = ? WHERE id = ?", (int(test), offset, uid))
+    travelled = now + timedelta(minutes=offset - account["time_offset"])   # a test file's own clock
+    game.drop_odd_phases(db, uid, game.today_of(db, uid, travelled).isoformat())
     if moved:
         game.start_ranking(db, uid, game.today_of(db, uid, now))
         game.cap_running(db, uid, game.today_of(db, uid, now).isoformat())

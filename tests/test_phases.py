@@ -124,6 +124,23 @@ class TestOutside(Basics):
         for kind, start in [("nap", TODAY), ("rest", "2026-13-01"), ("rest", 5), ("boost", "2026-12-7")]:
             self.assertFalse(game.phase_row_ok(kind, start), (kind, start))
 
+    def test_imported_rows_keep_the_rules(self):
+        """A file can hold any phase rows: one far ahead, two of a kind 10 days apart, a rest inside a boost.
+        Only what start_phase could have made stays; the first of each clash wins."""
+        rows = [("rest", "2026-11-01"), ("rest", "2026-11-11"), ("boost", "2026-11-20"), ("rest", "2026-11-23"),
+                ("rest", TODAY), ("boost", "2026-12-08"), ("boost", "2027-03-01")]
+        self.db.executemany("INSERT INTO phases (user_id, kind, start) VALUES (?, ?, ?)", [(UID, k, s) for k, s in rows])
+        game.drop_odd_phases(self.db, UID, TODAY)
+        kept = self.db.execute("SELECT kind, start FROM phases WHERE user_id = ? ORDER BY start", (UID,)).fetchall()
+        self.assertEqual([tuple(r) for r in kept], [("rest", "2026-11-01"), ("boost", "2026-11-20"), ("rest", TODAY)])
+
+    def test_status_shows_the_running_row(self):
+        """last_start took the newest row of a kind, so a row ahead of the running one gave a wrong start."""
+        self.db.executemany("INSERT INTO phases (user_id, kind, start) VALUES (?, ?, ?)",
+                            [(UID, "rest", "2026-12-05"), (UID, "rest", "2027-02-01")])
+        self.assertEqual(game.phase_status(self.db, UID, TODAY)["running"],
+                         {"kind": "rest", "start": "2026-12-05", "until": "2026-12-11"})
+
     def test_delete_game(self):
         game.start_phase(self.db, UID, self.now, "rest")
         import db as database

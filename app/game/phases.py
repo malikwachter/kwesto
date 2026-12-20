@@ -17,7 +17,7 @@ from datetime import date
 from .knobs import PHASE_DAYS, PHASE_SPACING, PHASES
 from .core import GameError, day_plus, event, phase_on, player, today_of
 
-__all__ = ["phase_row_ok", "phase_status", "start_phase"]
+__all__ = ["drop_odd_phases", "phase_row_ok", "phase_status", "start_phase"]
 
 
 def phase_row_ok(kind, start):
@@ -30,9 +30,31 @@ def phase_row_ok(kind, start):
         return False
 
 
+def drop_odd_phases(db, uid, today):
+    """After an import (backup.py): only rows start_phase could have made stay. A file could hold a phase
+    far ahead, the same kind twice within PHASE_SPACING, or two phases at once, and so skip the spacing
+    rule. Walked by start, the first of each clash wins. Rows must pass phase_row_ok first."""
+    latest = first_day(db, uid, today)
+    kept, last_of = [], {}
+    for row in db.execute("SELECT id, kind, start FROM phases WHERE user_id = ? ORDER BY start, id", (uid,)).fetchall():
+        start = row["start"]
+        if start > latest or (kept and start <= day_plus(kept[-1], PHASE_DAYS - 1)) \
+                or (row["kind"] in last_of and start < day_plus(last_of[row["kind"]], PHASE_SPACING)):
+            db.execute("DELETE FROM phases WHERE id = ?", (row["id"],))
+            continue
+        kept.append(start)
+        last_of[row["kind"]] = start
+
+
 def last_start(db, uid, kind):
     row = db.execute("SELECT max(start) AS start FROM phases WHERE user_id = ? AND kind = ?", (uid, kind)).fetchone()
     return row["start"]
+
+
+def running_row(db, uid, day):
+    """The phase row running on `day` (same choice as core.phase_on), or None."""
+    return db.execute("SELECT kind, start FROM phases WHERE user_id = ? AND start <= ? AND start > ?"
+                      " ORDER BY start DESC LIMIT 1", (uid, day, day_plus(day, -PHASE_DAYS))).fetchone()
 
 
 def first_day(db, uid, today):
@@ -47,10 +69,9 @@ def phase_status(db, uid, today):
     running = None
     first = first_day(db, uid, today)
     for day in (today, first):
-        kind = phase_on(db, uid, day)
-        if kind:
-            start = last_start(db, uid, kind)
-            running = {"kind": kind, "start": start, "until": day_plus(start, PHASE_DAYS - 1)}
+        row = running_row(db, uid, day)
+        if row:   # the running row itself: a newer row of the same kind (from an old import) is not this one
+            running = {"kind": row["kind"], "start": row["start"], "until": day_plus(row["start"], PHASE_DAYS - 1)}
             break
     free = {}
     for kind in PHASES:
