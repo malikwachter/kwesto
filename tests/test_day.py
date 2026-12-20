@@ -15,6 +15,20 @@ class TestDailyRoutine(Basics):
         self.assertEqual(game.game_day(datetime(2026, 12, 8, 3, 59)).isoformat(), "2026-12-07")
         self.assertEqual(game.game_day(datetime(2026, 12, 8, 4, 0)).isoformat(), "2026-12-08")
 
+    def test_clock_change_nights_never_go_back_a_day(self):
+        # The game reads the wall clock of the account's zone (accounts.clock). On the night the
+        # clocks go back, 2:00-3:00 comes twice: for every allowed day change hour the game day
+        # must still only ever move forward, so nothing is settled twice or skipped.
+        from zoneinfo import ZoneInfo
+        from datetime import timezone
+        zone = ZoneInfo("Europe/Berlin")
+        for start in (datetime(2026, 3, 28, 21, tzinfo=timezone.utc), datetime(2026, 10, 24, 21, tzinfo=timezone.utc)):
+            for hour in game.DAY_CHANGE_HOURS:
+                days = [game.game_day((start + timedelta(minutes=m)).astimezone(zone).replace(tzinfo=None), hour)
+                        for m in range(0, 9 * 60, 5)]
+                self.assertEqual(days, sorted(days), (start, hour))
+                self.assertEqual(len(set(days)), 2, (start, hour))   # exactly one day change in the night
+
     def test_check_gives_xp_and_gold(self):
         q = game.add_quest(self.db, UID, self.now, "Brush teeth", "daily", 2)
         game.check_quest(self.db, UID, self.now, q)

@@ -2,6 +2,7 @@
 
     env KW_PASSWORD=test python3 tools/demo.py                    # account "demo", 90 days, English titles
     env KW_PASSWORD=test python3 tools/demo.py --lang de --days 60 --name demo2
+    env KW_PASSWORD=test KW_DATA=/tmp/long python3 tools/demo.py --days 730   # long-term test, own database
 
 Stop the server first: the script writes the database itself (KW_DATA, default data/kwesto.db).
 The password comes from KW_PASSWORD like the first admin's. An existing account is never touched:
@@ -175,10 +176,12 @@ class Player:
                 hid = self.act(now, game.add_quest, self.text(title), "habit", weight, bad=bad, week_goal=goal)
                 if hid and title == HABITS[0][0]:
                     self.act(now, game.add_quest, "", "daily", 2, READ_PLAN, habit_id=hid)
+        # The to-dos come in rounds of about 90 days (one round for a short demo), each round spread
+        # evenly, so a long game keeps getting new ones like a real list. The last come shortly before today.
+        rounds = max(1, self.days // 90)
+        span = (self.days - 4) / rounds
         for i, (title, until, weight, steps) in enumerate(TODOS):
-            # Spread over the whole time, each to-do once; the last few come shortly before today.
-            when = round(i * (self.days - 4) / len(TODOS))
-            if when == d:
+            if any(round(r * span + i * span / len(TODOS)) == d for r in range(rounds)):
                 due = (day + timedelta(days=until)).isoformat() if until is not None else None
                 checklist = [{"text": t} for t in self.text(steps)] if steps else None
                 reminder = {"remind_before": 24} if until else None
@@ -204,8 +207,9 @@ class Player:
     def fight(self, now):
         """Yesterday's battle in the morning, with a good but not perfect hand. Sometimes not at all:
         then the auto battle runs after the deadline, like for a real player."""
-        if self.dice.random() < 0.15:
+        if self.dice.random() < 0.15 or now > self.real_now:
             return
+        game.settle(self.db, self.uid, now)   # the night's battle is only there once the day is settled
         for _ in range(60):   # a battle has a few turns, this is only a safety stop
             b = game.open_battle(self.db, self.uid)
             if not b or now.isoformat() >= b["deadline"]:
@@ -257,6 +261,13 @@ class Player:
         p = game.player(self.db, self.uid)
         if p["hp"] < game.HP_MAX * 0.5 and p["gold"] >= 60:
             self.act(now, game.buy, "healing_potion")
+        # ... and drinks it (or one it found) while hurt: a real list doesn't keep hundreds of potions
+        while game.player(self.db, self.uid)["hp"] < game.HP_MAX * 0.5:
+            potion = self.db.execute("SELECT id FROM inventory WHERE user_id = ? AND item = 'healing_potion' LIMIT 1",
+                                     (self.uid,)).fetchone()
+            if not potion or self.act(now, game.use_item, potion["id"]) is None and \
+                    self.db.execute("SELECT 1 FROM inventory WHERE id = ?", (potion["id"],)).fetchone():
+                break
         rewards = self.db.execute("SELECT * FROM rewards WHERE user_id = ?", (self.uid,)).fetchall()
         # the fuller the purse, the likelier a treat: the gold stays at a few hundred
         if rewards and p["gold"] > 150 and self.dice.random() < min(0.6, p["gold"] / 1500):
@@ -293,8 +304,8 @@ def main(argv=None):
     password = os.environ.get("KW_PASSWORD")
     if not password:
         sys.exit("Set the password for the new account in KW_PASSWORD.")
-    if not 7 <= args.days <= 365:
-        sys.exit("--days must be between 7 and 365.")
+    if not 7 <= args.days <= 730:
+        sys.exit("--days must be between 7 and 730.")   # up to two years: the long-term test
     Path(args.data).mkdir(parents=True, exist_ok=True)
     db = database.connect(Path(args.data) / "kwesto.db")
     if accounts.find(db, args.name):
