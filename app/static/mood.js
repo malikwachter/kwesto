@@ -178,13 +178,20 @@ function drawMoodStats(m) {
     f.load && t("mood.fact_load", f.load),
     f.weekdays && t("mood.fact_weekdays", { worst: longWeekday(f.weekdays.worst), best: longWeekday(f.weekdays.best) }),
   ].filter(Boolean);
-  return `<div class="card mood-stats">
+  // Across the whole width: calendar on the left, rates and facts on the right; one below the other on a phone.
+  return `<div class="card mood-stats wide">
       <h2>${t("mood.stats_title")}</h2>
-      <div class="muted">${t("mood.stats_weeks")}</div>
-      <div class="mood-cal">${days}${cells}</div>
-      <div class="mood-legend">${legend}</div>
-      ${rates ? `<h3>${t("mood.stats_rates")}</h3><div class="mood-rates">${rates}</div>` : ""}
-      ${facts.length ? `<div class="facts">${facts.map(esc).join("<br>")}</div>` : ""}
-      ${m.entries < m.facts_min ? `<p class="muted">${esc(t("mood.facts_later", { n: m.facts_min - m.entries }))}</p>` : ""}
+      <div class="mood-cols">
+        <div>
+          <div class="muted">${t("mood.stats_weeks")}</div>
+          <div class="mood-cal">${days}${cells}</div>
+          <div class="mood-legend">${legend}</div>
+        </div>
+        <div>
+          ${rates ? `<h3>${t("mood.stats_rates")}</h3><div class="mood-rates">${rates}</div>` : ""}
+          ${facts.length ? `<div class="facts">${facts.map(esc).join("<br>")}</div>` : ""}
+          ${m.entries < m.facts_min ? `<p class="muted">${esc(t("mood.facts_later", { n: m.facts_min - m.entries }))}</p>` : ""}
+        </div>
+      </div>
     </div>`;
 }

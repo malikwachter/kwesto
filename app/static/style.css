@@ -939,7 +939,9 @@ code { background: var(--night); padding: 0 .25em; color: var(--gold); }
 .badge.phase { display: inline-flex; gap: .25rem; align-items: center; border: 0; font: inherit; font-size: inherit;
   background: var(--phase); color: var(--ink); cursor: pointer; }
 /* Statistics: one column per weekday, a bar per mood, the facts in a box. */
-.mood-cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; max-width: 22rem; margin: .4rem 0; }
+.mood-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: 1rem 2rem; align-items: start; }
+.mood-cols h3:first-child { margin-top: 0; }
+.mood-cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; max-width: 18rem; margin: .4rem 0; }
 .mood-cal .wd { font-size: .7rem; color: var(--muted); text-align: center; }
 .mood-cal .cell { aspect-ratio: 1; background: var(--mood); }
 .mood-cal .cell.l0 { box-shadow: inset 0 0 0 1px var(--border); }
