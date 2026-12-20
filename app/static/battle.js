@@ -16,9 +16,11 @@ const Battle = {
       const r = await api("/api/battle");
       if (!r.battle) { toast(t("error.no_battle")); return load(); }
       this.data = r.battle;
-      this.hitNo = 0;
+      // Count the hits from the server's turns: closing and opening the battle again must not
+      // reset the zone to the easy first one.
+      this.hitNo = this.data.turns - this.data.turns_left;
       this.lastHint = null;   // opening the battle again shows the ray again
-      this.newZone(0);
+      this.newZone(this.hitNo);
       $("#battle").hidden = false;
       this.draw();
       this.start();
@@ -37,11 +39,12 @@ const Battle = {
     load();
   },
 
-  // A new zone after every hit: different place, a bit narrower, pointer a bit faster.
+  // A new zone after every hit: different place, a bit narrower, pointer a bit faster. Gently, and only
+  // down to a width of 0.14 and up to a speed of 1.3: long fights must stay hittable for everyone.
   newZone(hitNo) {
-    const width = Math.max(0.08, 0.24 - 0.025 * hitNo);
+    const width = Math.max(0.14, 0.24 - 0.012 * hitNo);
     this.zone = { middle: width / 2 + 0.05 + Math.random() * (0.9 - width), width };
-    this.speed = Math.min(1.8, 0.9 + 0.1 * hitNo);
+    this.speed = Math.min(1.3, 0.9 + 0.05 * hitNo);
   },
 
   // How good was the hit? 1.0 in the middle, 0.6 at the edge of the zone, 0.15 outside.
@@ -138,8 +141,8 @@ const Battle = {
       await this.play(r.messages);
       if (r.over) return this.end(r);
       const fresh = await api("/api/battle");
-      if (action === "attack") this.hitNo += 1;
       this.data = fresh.battle;
+      this.hitNo = this.data.turns - this.data.turns_left;
       this.newZone(this.hitNo);
       this.draw();
     } catch (e) {
