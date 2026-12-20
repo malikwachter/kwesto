@@ -278,7 +278,9 @@ class TestReminders(Basics):
         self.assertEqual((boss["threatened_hits"], boss["battle_until"], boss["paused"]), (0, None, False))
         self.later(days=1)   # Tuesday: the quests are open again, then paused
         self.assertEqual(game.reminders(self.db, UID, self.now, {}, boss=True)["boss"]["threatened_hits"], 2)
+        self.assertFalse(game.reminders(self.db, UID, self.now, {})["paused"])
         game.set_pause(self.db, UID, self.now, "2026-12-08")
+        self.assertTrue(game.reminders(self.db, UID, self.now, {})["paused"])   # also without the boss widget
         boss = game.reminders(self.db, UID, self.now, {}, boss=True)["boss"]
         self.assertEqual((boss["threatened_hits"], boss["battle_until"], boss["paused"]), (0, None, True))
 
