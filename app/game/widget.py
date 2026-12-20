@@ -425,13 +425,15 @@ def boss_card(db, uid, r):
     """Today's boss for the app's widget "boss & encounter", only to read (no boss is made here: None
     before the game made the first one). threatened_hits = the quests still open today that would attack
     in tonight's battle (day_balance), battle_until = seconds to that battle (the day change). On a pause
-    day and once today is closed ("close day") nothing threatens: 0 and None."""
+    day and once today is closed ("close day") nothing threatens: 0 and None. paused = today is a pause day,
+    so the widget can say so (a closed day looks the same otherwise)."""
     b = db.execute("SELECT * FROM bosses WHERE user_id = ? AND status = 'active' ORDER BY id DESC LIMIT 1",
                    (uid,)).fetchone()
     if not b:
         return None
-    quiet = r.closed or r.today not in r.days   # closed, or today is a pause day
-    return {"key": b["key"], "hp": b["hp"], "hp_max": b["hp_max"],
+    paused = r.today not in r.days
+    quiet = r.closed or paused
+    return {"key": b["key"], "hp": b["hp"], "hp_max": b["hp_max"], "paused": paused,
             "threatened_hits": 0 if quiet else len(day_balance(db, uid, r.today)[0]),
             "battle_until": None if quiet else r.seconds(r.on(r.tomorrow, r.change))}
 
