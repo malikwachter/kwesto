@@ -134,6 +134,11 @@ globalThis.addEventListener("hashchange", () => jump(readJump()));
 
 // The button below the quest list and the jump #go=close: ask, settle today, then the battle.
 async function closeDay() {
+  if (S.mood?.on) {   // the logbook asks for the day's mood in the same dialog
+    const answer = await moodDialog("close");
+    if (answer && await run("/api/close-day", { mood: answer.level })) Battle.open();
+    return;
+  }
   if (await ask(t("confirm.close_day"))) {
     await run("/api/close-day");
     Battle.open();
@@ -461,6 +466,14 @@ document.addEventListener("click", async (e) => {
     case "rail": savePref("rail", !prefs.rail); break;   // fold/unfold the sidebar, remembered in the account
     case "board-sort": boardSort = id; drawStats(); break;
     case "review-period": reviewPeriod = id; drawStats(); break;
+    case "mood-yesterday": await askYesterday(); break;
+    case "suggestion": await run("/api/suggestion", { kind: el.dataset.kind, action: id }); break;
+    case "plan-pause": openTab("settings"); openSettingsGroup("game"); $("#pause-form")?.scrollIntoView(); break;
+    case "phase-info": phaseInfo(); break;
+    case "phase-start": await startPhase(el.dataset.kind); break;
+    case "mood-log": await switchMoodLog(el); break;
+    case "suggest": await run("/api/settings", { suggest: { [el.dataset.kind]: el.checked } }); break;
+    case "mood-delete": await deleteMoods(); break;
     case "leaderboard":   // the checkbox in the settings: show me on the others' leaderboard
       await run("/api/settings", { leaderboard: el.checked });
       break;

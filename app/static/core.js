@@ -443,6 +443,7 @@ function draw() {
   drawTabIcons();
   drawHeader();
   drawEncounterBanner();
+  drawMoodBanner();
   drawQuests();
   drawHero();
   drawShop();
@@ -483,8 +484,9 @@ function drawHeader() {
 // Small signs at the end of the stats row: ADMIN (red) and TEST (gold), side by side if both apply.
 function badges() {
   const list = [S.account.role === "admin" && "admin", S.account.test_account && "test"].filter(Boolean);
-  if (!list.length) return "";
-  return `<div class="badges">${list.map((b) => `<span class="badge ${b}">${t("badge." + b)}</span>`).join("")}</div>`;
+  const phase = phaseTag();   // a running Schonzeit/Schwungzeit comes first (mood.js)
+  if (!list.length && !phase) return "";
+  return `<div class="badges">${phase}${list.map((b) => `<span class="badge ${b}">${t("badge." + b)}</span>`).join("")}</div>`;
 }
 
 // The flame: the streak, plus how far today is (done/needed), a tick once it counts, a card if a joker is ready.

@@ -328,6 +328,19 @@ Started by yourself, for 7 game days (the start day included). A trade, so neith
 - The days run on during pauses; a phase uses no spontaneous pause day.
 - Pay counts by day like the difficulty: a tick taken back on the same day takes back what it pays now. Ticking again pays the same, so nothing is gained.
 - It is written into the chronicle. The Android app's widgets show it.
+- Started in ⚙ → Rules, or from a suggestion of the mood logbook. While one runs, the header shows a shield (rest) or a bolt (boost) with the days left; a tap names its effect and end.
+
+## Mood logbook
+
+Off by default (⚙ → Rules). Switched on, closing the day also asks "How was your day?" with six weather pictures, from thunderstorm (very bad) to bright sun (very good). Picking one is optional and pays nothing: no reward for any answer, so there is no reason to answer anything but the truth.
+
+- **A day closed by itself** (at the day change) gets asked about the next time you open the app: "How was yesterday?", once per device and day, and as a banner until it is answered. Answering, or "leave yesterday out", works until today is closed. A day closed by hand without a pick is not asked again.
+- **Suggestions** on the quest page, only from the logbook's own entries:
+  - **Rest time** when at least 9 of the last 14 days were "rather bad" or worse. Alternatively plan pause days.
+  - **Boost time** when at least 6 of the last 7 days were "rather good" or better **and** you did at least 90 % of the due stars in those days.
+  - Only when that kind may start (none running, 30 days since its last start). "Not now" waits 7 days, then it comes back if it still holds. "Don't suggest again" switches that kind off; both switches are in ⚙ → Rules.
+- **Statistics card:** the last 4 weeks as a calendar, the share of due stars done per mood (last 90 days, pause days left out) and, from 14 entries on, two observations: how often heavy days (more due stars than usual) were bad ones, and the worst and best weekday. They show what went together, not what caused what.
+- **Private:** only you see it. Never in Home Assistant, the Android widget, the leaderboard or the account list. Switching it off keeps the entries; "Delete all mood data" removes them. A backup carries them.
 
 ## Chronicle and archive (📜)
 

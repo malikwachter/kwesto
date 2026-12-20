@@ -56,7 +56,8 @@ def phase_status(db, uid, today):
         last = last_start(db, uid, kind)
         again = day_plus(last, PHASE_SPACING) if last else None
         free[kind] = again if again and again > first else None
-    return {"running": running, "free": free, "days": PHASE_DAYS, "spacing": PHASE_SPACING}
+    return {"running": running, "free": free, "days": PHASE_DAYS, "spacing": PHASE_SPACING,
+            "effect": PHASES}   # the page names the percentages
 
 
 def start_phase(db, uid, now, kind):

@@ -169,6 +169,7 @@ def api_delete(db, uid, now, data, g):
 
 def api_close_day(db, uid, now, data, g):
     game.close_day(db, uid, now)
+    game.note_close(db, uid, now, data.get("mood"))   # the mood picked in its dialog (logbook on)
 
 
 def api_item_use(db, uid, now, data, g):
@@ -208,6 +209,20 @@ def api_phase(db, uid, now, data, g):
     game.start_phase(db, uid, now, data.get("kind"))
 
 
+def api_mood(db, uid, now, data, g):
+    # "How was yesterday?" (or changing today's answer): level 1-6, 0 = leave the day out.
+    game.set_mood(db, uid, now, data.get("day"), data.get("level"))
+
+
+def api_mood_delete(db, uid, now, data, g):
+    game.delete_moods(db, uid)
+
+
+def api_suggestion(db, uid, now, data, g):
+    # The answer to a Schonzeit/Schwungzeit suggestion: "start", "later" or "never".
+    game.answer_suggestion(db, uid, now, data.get("kind"), data.get("action"))
+
+
 def api_encounter(db, uid, now, data, g):
     return {"messages": game.answer_encounter(db, uid, now, int(g[0]), data.get("action"),
                                                data.get("item"), data.get("quality"))}
@@ -239,6 +254,10 @@ def api_settings(db, uid, now, data, g):
         game.set_battle_deadline(db, uid, data["battle_deadline"])
     if "difficulty" in data:
         game.set_difficulty(db, uid, now, data["difficulty"])
+    if "mood_log" in data:
+        game.set_mood_log(db, uid, now, data["mood_log"])
+    for kind, on in (data.get("suggest") or {}).items():   # {"rest": false}: switch one kind's suggestions
+        game.set_suggest(db, uid, kind, on)
     if "week_start" in data:
         game.set_week_start(db, uid, now, data["week_start"])
     if "day_change" in data or "timezone" in data:   # waits for the next game day if it would move today's
@@ -526,6 +545,9 @@ ROUTES = [
     ("POST", r"/api/quests/(\d{1,18})/delete", api_delete, "app"),
     ("POST", r"/api/checklist/(\d{1,18})/check", api_check_item, "app"),
     ("POST", r"/api/close-day", api_close_day, "app"),
+    ("POST", r"/api/mood", api_mood, "app"),
+    ("POST", r"/api/mood/delete", api_mood_delete, "app"),
+    ("POST", r"/api/suggestion", api_suggestion, "app"),
     ("POST", r"/api/items/(\d{1,18})/use", api_item_use, "app"),
     ("POST", r"/api/items/(\d{1,18})/equip", api_item_equip, "app"),
     ("POST", r"/api/shop/(\w+)/buy", api_shop_buy, "app"),

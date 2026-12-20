@@ -29,6 +29,7 @@ function drawQuests() {
     ${S.battle_open ? `<div class="battle-call wide"><strong>${esc(t("quests.battle_waiting"))}</strong>
         <div class="muted" style="color:inherit">${t("quests.battle_deadline", { date: fmtDate(S.battle_deadline), time: fmtTime(S.battle_deadline) })}</div>
         <button class="btn" data-action="battle">${t("quests.to_battle")}</button></div>` : ""}
+    ${suggestionCard()}
     ${encounterEffects(calendarCards())}
     <div class="boss-side wide">
       <div class="card boss-card">

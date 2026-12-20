@@ -43,6 +43,7 @@ from files above it. Lint checks each file alone, so a `let` that another file c
 | `app/game/quests.py`, `projects.py` | quests, habits, checklists; projects, milestones, deadlines | quest rules |
 | `app/game/day.py`, `battle.py` | the daily settlement and pause days; boss, pet and the battle | battle rules |
 | `app/game/phases.py` | rest and boost time (Schonzeit, Schwungzeit; table `phases`), `core.phase_on` says which runs on a day | how long, how often |
+| `app/game/mood.py` | the mood logbook (table `moods`, off by default), the rest/boost suggestions it leads to, its statistics card. Private: never in the widget, Home Assistant, leaderboard or admin views | when it suggests what |
 | `app/game/encounters.py` | random encounters: who may come (`RULES`), the morning roll, the answers and their effects (table `encounters`) | new travellers, their chances |
 | `app/game/calendar.py` | the calendar: moon, seasons, festivals, New Year's resolution, anniversary, seasonal goods that run for days (table `calendar`) | special days |
 | `app/game/badges.py`, `shop.py` | achievements; items, shop, rewards | new badges, items in use |
@@ -70,6 +71,7 @@ from files above it. Lint checks each file alone, so a `let` that another file c
 | `app/static/hero.js` | hero (inventory, badges), shop, chronicle and archive | those pages |
 | `app/static/calendar.js` | the calendar's cards on the quest page, the festival banner and card, chronicle pictures | how special days look |
 | `app/static/encounters.js` | random encounters: the banner, the card with its offer and the slider of the two fights, running effects on the quest page | how an encounter looks |
+| `app/static/mood.js` | mood logbook and rest/boost time on the page: the weather tiles when closing the day, "How was yesterday?", the suggestion card, the tag in the header, their settings and statistics card | how they look |
 | `app/static/stats.js` | the statistics page | new numbers or charts |
 | `app/static/settings.js` | the settings page (⚙): game, display, reminders, the Android app, account, devices, two-factor login, backup, Home Assistant, dev mode, admin; from 720 px a menu of the groups with only the open one shown (`openSettingsGroup()`) | new settings |
 | `app/static/about.js` | version and release notes, the Android app (`kwestoApp`, `tellApp()`), vibration, imprint and privacy notice | – |

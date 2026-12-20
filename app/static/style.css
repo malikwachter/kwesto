@@ -911,3 +911,42 @@ code { background: var(--night); padding: 0 .25em; color: var(--gold); }
    together instead of wrapping (min-width: 0 lets a flex item get smaller than its picture, height: auto keeps it square). */
 .icons { display: flex; gap: 2px; padding: 2px 0; }
 .icons img { flex: 0 1 auto; min-width: 0; height: auto; }
+
+/* Mood logbook and Schonzeit/Schwungzeit (mood.js). Six fixed mood colors from deep red to green: the same
+   in every scheme, so the calendar reads the same everywhere. */
+.l1 { --mood: #c0301f; } .l2 { --mood: #e2622f; } .l3 { --mood: #eda23d; }
+.l4 { --mood: #b9c955; } .l5 { --mood: #6cc35a; } .l6 { --mood: #2bbd76; } .l0 { --mood: var(--night); }
+.mood-title { display: flex; gap: .5rem; align-items: center; color: var(--gold); }
+.mood-ask { font-weight: 700; margin: .6rem 0 .4rem; }
+/* The tiles: a dark field with the mood's color as its bottom edge; the picked one is filled, with a gold outline. */
+.mood-tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: .4rem; }
+.mood-tile {
+  display: grid; justify-items: center; gap: .3rem; padding: .5rem .2rem .6rem; font: inherit; font-size: .75rem;
+  background: var(--night); color: var(--text); border: 0; box-shadow: inset 0 -5px 0 var(--mood); cursor: pointer;
+}
+.mood-tile.on { background: var(--mood); color: var(--ink); outline: var(--pixel) solid var(--gold); font-weight: 700; }
+.mood-box .row { margin-top: .8rem; }
+.mood-box .row .btn { flex: 1; }
+.enc-banner small { display: block; color: var(--muted); font-size: .75rem; }
+/* The suggestion: a stripe on top in the phase's color, jade for rest and gold for boost. */
+.card.suggest { box-shadow: inset 0 3px 0 var(--phase), var(--shadow); }
+.card.suggest h2 { display: flex; gap: .5rem; align-items: center; }
+.card.suggest .row { flex-wrap: wrap; }
+.card.suggest .row .btn { flex: 1; }
+.card.suggest .links { justify-content: space-between; margin-top: .4rem; font-size: .8rem; }
+.rest { --phase: var(--green); } .boost { --phase: var(--gold); }
+.suggest h2 .icon { color: var(--phase); }
+.badge.phase { display: inline-flex; gap: .25rem; align-items: center; border: 0; font: inherit; font-size: inherit;
+  background: var(--phase); color: var(--ink); cursor: pointer; }
+/* Statistics: one column per weekday, a bar per mood, the facts in a box. */
+.mood-cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; max-width: 22rem; margin: .4rem 0; }
+.mood-cal .wd { font-size: .7rem; color: var(--muted); text-align: center; }
+.mood-cal .cell { aspect-ratio: 1; background: var(--mood); }
+.mood-cal .cell.l0 { box-shadow: inset 0 0 0 1px var(--border); }
+.mood-legend { display: flex; flex-wrap: wrap; gap: .2rem .7rem; font-size: .7rem; color: var(--muted); }
+.mood-legend i { display: inline-block; width: .7rem; height: .7rem; margin-right: .25rem; vertical-align: -.1em; background: var(--mood); }
+.mood-legend .l0 i { box-shadow: inset 0 0 0 1px var(--border); }
+.mood-rates { display: grid; grid-template-columns: auto 1fr auto; gap: .25rem .5rem; align-items: center; font-size: .8rem; }
+.mood-rates .bar { height: .6rem; background: var(--night); }
+.mood-rates .bar i { display: block; height: 100%; background: var(--mood); }
+.mood-stats .facts { margin-top: .6rem; padding: .5rem .7rem; background: var(--night); font-size: .8rem; }

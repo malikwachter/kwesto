@@ -53,6 +53,7 @@ function drawStats() {
     </div>
     ${drawReview(ST.reviews[reviewPeriod], kpi)}
     ${drawRhythm(ST.weeks, ST.weekdays)}
+    ${drawMoodStats(ST.mood)}
     ${drawLogbook("boss", ST.bosses.logbook)}
     ${drawLogbook("item", ST.items.logbook)}
     ${drawLogbook("encounter", ST.encounters.logbook)}

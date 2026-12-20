@@ -50,7 +50,7 @@ CLAMPED = {("player", "hp"): (0, game.HP_MAX),
 # Tables with a user_id column. The order matters for the import: quests first, the
 # tables below point at them.
 OWN_TABLES = ["player", "quests", "days", "pauses", "battles", "bosses", "pet", "inventory",
-              "rewards", "discoveries", "achievements", "events", "encounters", "calendar", "phases"]   # older files lack the newer ones: fine
+              "rewards", "discoveries", "achievements", "events", "encounters", "calendar", "phases", "moods"]   # older files lack the newer ones: fine
 # Tables that belong to a quest (quest_id) instead of an account.
 QUEST_TABLES = ["completions", "checklist", "habit_taps"]
 # Their own id is only a number in this database: on import they get new ones.
@@ -154,6 +154,7 @@ def settings_of(db, account):
         "difficulty": account["difficulty_next"] or account["difficulty"],
         "week_start": game.week_eras(db, uid)[-1][1],
         **accounts.clock_settings(account),   # day_change_hour, timezone
+        "mood": game.mood_settings(db, uid),   # logbook on, which suggestions
     }
 
 
@@ -377,6 +378,10 @@ def write_tables(db, uid, tables):
     for row in db.execute("SELECT id, kind, start FROM phases WHERE user_id = ?", (uid,)).fetchall():
         if not game.phase_row_ok(row["kind"], row["start"]):
             db.execute("DELETE FROM phases WHERE id = ?", (row["id"],))
+    # Moods: a level outside 0-6 or a day that is no date would break the statistics.
+    for row in db.execute("SELECT day, level FROM moods WHERE user_id = ?", (uid,)).fetchall():
+        if not game.mood_row_ok(row["day"], row["level"]):
+            db.execute("DELETE FROM moods WHERE user_id = ? AND day = ?", (uid, row["day"]))
     for row in db.execute("SELECT id, data FROM calendar WHERE user_id = ?", (uid,)).fetchall():
         try:   # the same for the calendar: a broken entry becomes an empty one
             data = json.loads(row["data"])
@@ -475,6 +480,15 @@ def fit(value, table, column):
     return text
 
 
+def apply_mood(db, uid, now, value):
+    """The mood logbook's settings from a file: {"on", "rest", "boost"}."""
+    if not isinstance(value, dict):
+        raise game.GameError("error.invalid_input")
+    game.set_mood_log(db, uid, now, bool(value.get("on")))
+    for kind in ("rest", "boost"):
+        game.set_suggest(db, uid, kind, value.get(kind) is not False)
+
+
 def apply_settings(db, uid, now, settings):
     """Every setting goes through its usual setter, with its usual checks and delays (difficulty and
     week start from tomorrow or next week, the clock when the game day allows). One that is refused
@@ -490,6 +504,7 @@ def apply_settings(db, uid, now, settings):
         "week_start": ("week_start", lambda v: game.set_week_start(db, uid, now, v)),
         "day_change_hour": ("day_change", lambda v: accounts.set_clock(db, uid, hour=v)),
         "timezone": ("timezone", lambda v: accounts.set_clock(db, uid, zone=v)),
+        "mood": ("mood_log", lambda v: apply_mood(db, uid, now, v)),   # missing in older files
     }
     messages, planned = [], False
     for name, (label, setter) in setters.items():

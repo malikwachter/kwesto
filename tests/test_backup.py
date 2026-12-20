@@ -95,6 +95,23 @@ class TestBackup(unittest.TestCase):
         self.assertEqual(json.loads(rows[2]["data"]), {})   # broken data emptied
         self.assertIn("skin", json.loads(rows[0]["data"]))
 
+    def test_moods_and_their_settings_move_along(self):
+        """moods has no id column: its rows go back as they are, broken ones are dropped."""
+        game.set_mood_log(self.db, self.anna, self.now, True)
+        game.set_suggest(self.db, self.anna, "boost", False)
+        game.set_mood(self.db, self.anna, self.now, "2026-12-07", 2)
+        self.db.commit()
+        content = json.loads(self.export(settings=True, key=b"other server"))   # edited: unsigned
+        content["tables"]["moods"].append({"day": "2026-12-01", "level": 9})   # a level that doesn't exist
+        text = json.dumps(content)
+        game.delete_moods(self.db, self.anna)
+        game.set_mood_log(self.db, self.anna, self.now, False)
+        self.import_(text)
+        rows = self.db.execute("SELECT day, level FROM moods WHERE user_id = ?", (self.anna,)).fetchall()
+        self.assertEqual([tuple(r) for r in rows], [("2026-12-07", 2)])
+        self.assertEqual(game.mood_settings(self.db, self.anna), {"on": True, "rest": True, "boost": False})
+
+
     def test_encounter_data_the_game_cant_use_is_let_go(self):
         content = json.loads(self.export(key=b"other server"))
         enc = content["tables"]["encounters"]
