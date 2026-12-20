@@ -139,6 +139,7 @@ async function closeDay() {
 // The archive's search field emptied (also with its ✕): the whole archive again, without Enter.
 document.addEventListener("input", (e) => {
   if (e.target.id === "archive-q" && !e.target.value && AR.words) archiveFilter(AR.show, "");
+  if (e.target.form?.id === "reward-form" && e.target.name === "price") drawPriceWait();
 });
 
 document.addEventListener("submit", async (e) => {
@@ -357,6 +358,7 @@ document.addEventListener("click", async (e) => {
     case "shop-buy": if (await run(`/api/shop/${id}/buy`)) toast(t("shop.bought")); break;
     case "reward-buy": if (await run(`/api/rewards/${id}/buy`)) toast(t("shop.treat")); break;
     case "reward-delete": await run(`/api/rewards/${id}/delete`); break;
+    case "reward-goal": await run(`/api/rewards/${id}/goal`); break;
     case "pause-remove": {
       const [from, to] = id.split("/");
       await run("/api/pauses", { from, to, on: false });

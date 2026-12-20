@@ -293,12 +293,14 @@ def settle_habit_streaks(db, uid, day):
 def prepare_day(db, uid, day, now):
     """Looks at what was done and missed on `day` and sets up the battle from it."""
     if is_pause(db, uid, day):
-        db.execute("INSERT OR REPLACE INTO days (user_id, day, planned, done, pause) VALUES (?, ?, 0, 0, 1)", (uid, day))
+        # The gold counts on pause days too: they are real days of waiting for a reward (savings_rate)
+        db.execute("INSERT OR REPLACE INTO days (user_id, day, planned, done, pause, gold) VALUES (?, ?, 0, 0, 1, ?)",
+                   (uid, day, player(db, uid)["gold"]))
         return
 
     attacks, hits, planned, done = day_balance(db, uid, day)
-    db.execute("INSERT OR REPLACE INTO days (user_id, day, planned, done, pause) VALUES (?, ?, ?, ?, 0)",
-               (uid, day, planned, done))
+    db.execute("INSERT OR REPLACE INTO days (user_id, day, planned, done, pause, gold) VALUES (?, ?, ?, ?, 0, ?)",
+               (uid, day, planned, done, player(db, uid)["gold"]))
     settle_habit_streaks(db, uid, day)   # before the early return: a clean day without a battle counts too
     settle_week_goals(db, uid, day)
     settle_projects(db, uid, day)

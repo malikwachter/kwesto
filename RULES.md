@@ -295,6 +295,8 @@ Most badges have **6 steps**: bronze, silver, gold, ruby, sapphire, amethyst. Th
 
 - Healing potion (30 gold), repair kit (40 gold).
 - Your own rewards with your own price: "an episode of a series", "pizza" … Buying takes the gold and is written into the chronicle.
+- **How long until I can afford it:** under each reward the game says "≈ 5 days", "≈ 3 weeks" or "≈ 4 months". It measures how your gold really grew over the last 3 weeks (pause days included), so potions, small treats and deaths are in it. With fewer than 14 days known it says "rough", with fewer than 3 nothing; if your gold shrank over those weeks it says "not in sight at your pace". While you type a price, the same appears under the form.
+- **Goal:** the target in front of a reward makes it the one you save for (tap again: no goal). It stands on top with a bar of your gold. The Android app shows it in its widget and tells you when the gold is there.
 - **Debt:** taking back a check also takes back its gold, even if you spent it already. Gold can then go below 0, and the shop waits until you are out of debt. Otherwise check, spend, take back, check again would pay twice. A death halves your gold, but never a debt.
 
 ## Accounts

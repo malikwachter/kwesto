@@ -76,11 +76,50 @@ function itemInfo(i) {
     <p>${esc(itemText(i.item, i.info))}${type === "armor" ? " " + t("item.durability", { durability: i.durability }) : ""}</p>${button}</div>`;
 }
 
+// The wait the server worked out for a reward (game.estimate) as words: "≈ 5 days", "≈ 3 weeks".
+// Empty when the gold is there already or too few days are known yet.
+function waitText(w) {
+  if (w.never) return t("shop.wait_never");
+  if (!w.days) return "";
+  const d = w.days;
+  const text = d <= 1 ? t("shop.wait_day")
+    : d < 14 ? t("shop.wait_days", { n: d })
+    : d < 60 ? t("shop.wait_weeks", { n: Math.round(d / 7) })
+    : t("shop.wait_months", { n: Math.round(d / 30) });
+  return w.rough ? t("shop.wait_rough", { wait: text }) : text;
+}
+
+// The same for a price still being typed, from the savings rate: "≈ 5 days of saving" under the form.
+function drawPriceWait() {
+  const f = $("#reward-form"), out = $("#reward-wait");
+  const price = Number(f.price.value), { rate, rough } = S.savings;
+  let text = "";
+  if (price > S.player.gold && rate !== null) {
+    text = waitText(rate > 0 ? { days: Math.ceil((price - S.player.gold) / rate), rough } : { never: true });
+  }
+  out.textContent = text && t("shop.saving", { wait: text });
+}
+
+function drawGoal() {
+  const g = S.rewards.find((r) => r.goal);
+  if (!g) return "";
+  const wait = waitText(g.wait);
+  return `<div class="goal-card">${icon("target", 3)}
+      <div><strong>${esc(g.title)}</strong><small class="muted">${t("shop.goal")}${wait ? " · " + esc(wait) : ""}</small></div>
+      <div class="bar gold"><i style="width:${Math.max(0, Math.min(100, S.player.gold / g.price * 100))}%"></i></div>
+      <small class="muted">${S.player.gold} / ${g.price}</small>
+      <small class="muted">${S.savings.rate > 0 ? t("shop.goal_rate", { n: Math.round(S.savings.rate) }) : ""}</small>
+    </div>`;
+}
+
 function drawShop() {
   $("#page-shop").innerHTML = `
     <div class="card">
       <h2>${t("shop.rewards")}</h2>
-      ${S.rewards.map((r) => `<div class="shop-row"><span class="title">${esc(r.title)}</span>
+      ${drawGoal()}
+      ${S.rewards.map((r) => `<div class="shop-row">
+          <button class="x goal-btn ${r.goal ? "on" : ""}" data-action="reward-goal" data-id="${r.id}" title="${plain(t("shop.goal_set"))}">${icon("target")}</button>
+          <span class="title">${esc(r.title)}${waitText(r.wait) ? `<small class="muted">${esc(waitText(r.wait))}</small>` : ""}</span>
           <button class="btn small gold" data-action="reward-buy" data-id="${r.id}" ${S.player.gold < r.price ? "disabled" : ""}>${icon("coin")} ${r.price}</button>
           <button class="x" data-action="reward-delete" data-id="${r.id}">${icon("cross")}</button></div>`).join("")
         || `<p class="muted">${t("shop.rewards_empty")}</p>`}
@@ -89,6 +128,7 @@ function drawShop() {
         <input name="price" type="number" min="1" max="100000" placeholder="${t("shop.gold_placeholder")}" required style="flex:1">
         <button class="btn small">+</button>
       </form>
+      <small class="muted" id="reward-wait"></small>
     </div>
     <div class="card">
       <h2>${t("shop.merchant")}</h2>

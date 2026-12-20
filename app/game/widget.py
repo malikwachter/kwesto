@@ -15,6 +15,7 @@ from .projects import (check_days, days_until, deadline_day, project_bonus, proj
                        remind_before_max, shortfall)
 from .badges import badge_news
 from .quests import habit_taps, is_work, scheduled_on, tapped_days, work_ended
+from .shop import goal_view
 from .battle import is_sad, open_battle
 from .day import day_balance, streak_quests, streak_status, week_goal_missing
 from .views import due_of, open_today, visible_quests
@@ -387,7 +388,9 @@ def reminders(db, uid, now, settings, home=False, hero=False):
     hero = the app has a home screen widget "hero": the hero's values under "hero" (hero_card).
     "badges": badges not shown yet (badge_news), for the notification "new badge", if switched on.
     "today": always the game day and the seconds to its change, so the app can end the day while offline
-    (a tick it queues counts for the day it was made on, game.check_late)."""
+    (a tick it queues counts for the day it was made on, game.check_late).
+    "goal": always the reward the player saves for (shop.goal_view), None without one: the widget "hero"
+    shows its wait, the notification "enough gold" compares gold and cost."""
     r = Reminders(db, uid, now, settings)
     r.battle()
     r.evening_and_dailies()
@@ -401,4 +404,5 @@ def reminders(db, uid, now, settings, home=False, hero=False):
             "sticky": r.sticky() if settings.get("remind_sticky") else None,
             "home": r.sticky(STICKY_HOME_MAX) if home else None,
             "hero": hero_card(db, uid, now) if hero else None,
-            "badges": badge_news(db, uid) if settings.get("remind_badge") else None}
+            "badges": badge_news(db, uid) if settings.get("remind_badge") else None,
+            "goal": goal_view(db, uid, r.today)}

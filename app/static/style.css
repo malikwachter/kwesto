@@ -463,6 +463,17 @@ dialog .card { display: grid; gap: .8rem; margin: 0; }
 /* Shop */
 .shop-row { display: flex; align-items: center; gap: .8rem; padding: .5rem 0; border-bottom: 2px dashed var(--panel-light); }
 .shop-row .title { flex: 1; }
+.shop-row .title small { display: block; }                 /* a reward's wait ("≈ 5 days") under its title */
+.goal-btn { opacity: .35; } .goal-btn.on { opacity: 1; }    /* the target in front: pale = not the goal */
+/* The reward the player saves for, above the list: target, title and wait, then a bar of gold ÷ price */
+.goal-card { display: grid; grid-template-columns: auto 1fr auto; gap: .3rem .7rem; align-items: center;
+  padding-bottom: .7rem; border-bottom: 2px dashed var(--panel-light); }
+.goal-card small { display: block; }
+.goal-card .bar { grid-column: 1 / -1; margin: 0; }
+.goal-card > small:last-child { text-align: right; grid-column: 2 / -1; }
+.bar.gold > i { background: var(--gold); }
+#reward-wait { display: block; margin-top: .4rem; }
+#reward-wait:empty { display: none; }
 .shop-row select { flex: 0 0 7rem; width: 7rem; }   /* account list: same width in every row */
 .shop-row.session small { display: block; }          /* logged-in devices, admin's accounts: "last active" below the name */
 /* Quest form: title on the left, the quest's id for Home Assistant small on the right */

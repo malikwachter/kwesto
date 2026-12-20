@@ -131,6 +131,7 @@ CREATE TABLE IF NOT EXISTS days (
     planned REAL NOT NULL,   -- sum of the weights that were due that day
     done    REAL NOT NULL,   -- how much of that was completed
     pause   INTEGER NOT NULL DEFAULT 0,
+    gold    INTEGER,          -- the hero's gold when the day was settled (savings rate); NULL = before v0.10
     PRIMARY KEY (user_id, day)
 );
 
@@ -186,7 +187,8 @@ CREATE TABLE IF NOT EXISTS rewards (
     id      INTEGER PRIMARY KEY,
     user_id INTEGER NOT NULL DEFAULT 1,
     title   TEXT NOT NULL,
-    price   INTEGER NOT NULL
+    price   INTEGER NOT NULL,
+    goal    INTEGER NOT NULL DEFAULT 0   -- 1 = the reward the player saves for (at most one, game.set_goal)
 );
 
 -- The logbooks on the statistics page: the first time an item was found or a boss was met.
@@ -299,7 +301,8 @@ def upgrade(db):
     # 2026-12: dev mode, then streaks per quest. All new columns are numbers starting at 0.
     # 2026-12 (v0.9): spontaneous pause days. Older pauses were all planned ahead, so 0 is right for them.
     new_columns = {"accounts": ["test_account", "time_offset"], "quests": ["streak", "best_streak"],
-                   "completions": ["bonus_xp", "bonus_gold"], "pauses": ["spontaneous"]}
+                   "completions": ["bonus_xp", "bonus_gold"], "pauses": ["spontaneous"],
+                   "rewards": ["goal"]}   # 2026-12 (v0.10): no reward was a goal before
     for table, names in new_columns.items():
         for column in names:
             if column not in columns(db, table):
@@ -338,6 +341,9 @@ def upgrade(db):
         db.execute("ALTER TABLE accounts ADD COLUMN ranked_from TEXT")
         db.execute("ALTER TABLE accounts ADD COLUMN ranked_level INTEGER")
         db.execute("ALTER TABLE accounts ADD COLUMN ranked_best INTEGER NOT NULL DEFAULT 0")
+    # 2026-12 (v0.10): gold per settled day, for the savings rate. NULL = not known (older days).
+    if "gold" not in columns(db, "days"):
+        db.execute("ALTER TABLE days ADD COLUMN gold INTEGER")
     # 2026-12: editing quests. Empty (NULL) = nothing planned, so old quests need nothing.
     if "pending" not in columns(db, "quests"):
         db.execute("ALTER TABLE quests ADD COLUMN pending TEXT")
