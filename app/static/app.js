@@ -474,7 +474,6 @@ document.addEventListener("click", async (e) => {
     case "suggestion": await run("/api/suggestion", { kind: el.dataset.kind, action: id }); break;
     case "plan-pause": openTab("settings"); openSettingsGroup("game"); $("#pause-form")?.scrollIntoView(); break;
     case "phase-info": phaseInfo(); break;
-    case "phase-start": await startPhase(el.dataset.kind); break;
     case "mood-log": await switchMoodLog(el); break;
     case "suggest": await run("/api/settings", { suggest: { [el.dataset.kind]: el.checked } }); break;
     case "mood-delete": await deleteMoods(); break;

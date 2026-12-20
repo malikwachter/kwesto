@@ -164,6 +164,13 @@ def answer_suggestion(db, uid, now, kind, action):
     if kind not in PHASES or action not in ("start", "later", "never"):
         raise GameError("error.invalid_input")
     if action == "start":
+        # Only what is suggested right now: a phase starts from a suggestion, never at will (decided
+        # 2026-12-20), so without the logbook there is none. A page from before the suggestion went away
+        # (a phase started elsewhere, the pattern no longer holds) gets an error instead of a free start.
+        today = today_of(db, uid, now).isoformat()
+        offer = suggestion(db, uid, today, phase_status(db, uid, today))
+        if not offer or offer["kind"] != kind:
+            raise GameError("error.phase_not_suggested")
         start_phase(db, uid, now, kind)   # its own checks and errors; commits
     elif action == "never":
         set_suggest(db, uid, kind, False)

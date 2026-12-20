@@ -173,6 +173,17 @@ class TestSuggestions(Logbook):
         self.assertEqual(game.phase_on(self.db, UID, TODAY), "rest")
         self.assertIsNone(self.suggestion())
 
+    def test_start_only_what_is_suggested(self):
+        self.on()
+        self.past([1] * 14)   # rest is suggested, boost is not
+        self.assertEqual(self.error(lambda: game.answer_suggestion(self.db, UID, self.now, "boost", "start")),
+                         "error.phase_not_suggested")
+        self.assertIsNone(game.phase_on(self.db, UID, TODAY))
+
+    def test_no_start_without_the_logbook(self):
+        self.assertEqual(self.error(lambda: game.answer_suggestion(self.db, UID, self.now, "rest", "start")),
+                         "error.phase_not_suggested")
+
     def test_bad_answers(self):
         for kind, action in [("nap", "start"), ("rest", "maybe")]:
             self.assertEqual(self.error(lambda: game.answer_suggestion(self.db, UID, self.now, kind, action)),

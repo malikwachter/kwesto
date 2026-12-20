@@ -1,4 +1,5 @@
-"""Schonzeit ("rest") and Schwungzeit ("boost"): a phase the player starts for themself.
+"""Schonzeit ("rest") and Schwungzeit ("boost"): a phase the player starts from a suggestion of the
+mood logbook (game/mood.py, answer_suggestion). There is no free start: the logbook decides when one fits.
 
 Rest: the boss hits 25 % softer, quests pay 15 % less: for bad phases. Boost: 15 % more pay, 15 % harder
 hits: for good ones. Each is a trade, so neither is simply the smart choice (numbers in knobs.PHASES).

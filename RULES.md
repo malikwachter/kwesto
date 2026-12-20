@@ -315,7 +315,7 @@ Some days are special by the real date, the same for everyone and known in advan
 
 ## Rest and boost time (Schonzeit, Schwungzeit)
 
-Started by yourself, for 7 game days (the start day included). A trade, so neither one is simply better:
+Only from a suggestion of the mood logbook (see below), for 7 game days (the start day included). There is no free start, so without the logbook there is no rest or boost time. A trade, so neither one is simply better:
 
 | | Boss damage | XP and gold |
 |---|---|---|
@@ -329,7 +329,7 @@ Started by yourself, for 7 game days (the start day included). A trade, so neith
 - The days run on during pauses; a phase uses no spontaneous pause day.
 - Pay counts by day like the difficulty: a tick taken back on the same day takes back what it pays now. Ticking again pays the same, so nothing is gained.
 - It is written into the chronicle. The Android app's widgets show it.
-- Started in ⚙ → Rules, or from a suggestion of the mood logbook. While one runs, the header shows a shield (rest) or a bolt (boost) with the days left; a tap names its effect and end.
+- Started from the suggestion card on the quest page. While one runs, the header shows a shield (rest) or a bolt (boost) with the days left; a tap names its effect and end.
 
 ## Mood logbook
 

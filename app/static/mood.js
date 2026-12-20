@@ -118,22 +118,6 @@ function phaseInfo() {
 }
 
 // ------------------------------------------------------------------ Settings (⚙ → game)
-function drawPhaseCard() {
-  const ph = S.phase;
-  const line = (k) => {
-    const name = `<span class="${k}">${icon("phase_" + k)}</span> ${esc(t("phase." + k))}`;
-    if (ph.running?.kind === k) return `<div class="shop-row"><span class="title">${esc(t("phase.running_until", { phase: t("phase." + k), day: fmtDate(ph.running.until) }))}</span></div>`;
-    const right = ph.running ? "" : ph.free[k] ? `<span class="muted">${esc(t("phase.again_from", { day: fmtDate(ph.free[k]) }))}</span>`
-      : `<button class="btn small${k === "boost" ? " gold" : ""}" data-action="phase-start" data-kind="${k}">${t("phase.start")}</button>`;
-    return `<div class="shop-row"><span class="title">${name}</span>${right}</div>`;
-  };
-  return `<div class="card">
-      <h2>${t("phase.title")}</h2>
-      ${line("rest")}${line("boost")}
-      <p class="muted">${esc(t("phase.rules", { days: ph.days, spacing: ph.spacing }))}</p>
-    </div>`;
-}
-
 function drawMoodSettings() {
   const m = S.mood;
   const check = (action, on, label, kind = "") =>
@@ -145,13 +129,6 @@ function drawMoodSettings() {
       ${m.on ? `<h3>${t("mood.suggestions")}</h3>${check("suggest", m.suggest.rest, "mood.suggest_rest", "rest")}${check("suggest", m.suggest.boost, "mood.suggest_boost", "boost")}` : ""}
       <button class="btn red small" data-action="mood-delete">${t("mood.delete")}</button>
     </div>`;
-}
-
-async function startPhase(kind) {
-  const e = phaseEffect(kind);
-  if (await ask(`${t(`phase.${kind}_effect`, e)} ${t("phase.start_confirm")}`, { level: "info" })) {
-    await run("/api/phase", { kind });
-  }
 }
 
 async function switchMoodLog(el) {
