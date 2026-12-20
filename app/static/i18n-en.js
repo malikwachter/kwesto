@@ -184,6 +184,8 @@ STRINGS.en = {
   "boss.say_open_2": "“{n} quests still open. I'm looking forward to it.”",
   "boss.say_done_1": "“Hmph. Nothing for me today.”",
   "boss.say_done_2": "“All done? Just wait, tomorrow is another day.”",
+  "boss.say_closed_1": "“Today is settled. Tomorrow I'll come again.”",
+  "boss.say_closed_2": "“That's it for today. See you tomorrow evening.”",
   "boss.say_free_1": "“A day off? I'll sharpen my claws meanwhile.”",
   "boss.say_free_2": "“Nothing due today. I'll rest … for now.”",
   "pet.say_sad_1": "“I'm still worn out … give me some time.”",
