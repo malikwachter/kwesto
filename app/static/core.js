@@ -20,13 +20,23 @@ async function api(path, data) {
   };
   const response = await fetch(path, options);
   const json = await response.json().catch(() => ({}));
-  if (response.status === 401 && !path.startsWith("/api/login")) { showLogin(); throw new Error(t("error.login_required")); }
+  if (response.status === 401 && !path.startsWith("/api/login")) {
+    forgetStored();
+    showLogin();
+    throw new Error(t("error.login_required"));
+  }
   if (!response.ok) {
     const error = new Error(json.error ? t(json.error, json.params) : t("error.http", { status: response.status }));
     error.key = json.error;   // for the few places that react to one error in particular
     throw error;
   }
   return json;
+}
+
+// The service worker (sw.js) keeps the last answers of the game pages for offline starts. They
+// belong to one account: thrown away on log out, log in and 401. caches exists only on https or localhost.
+function forgetStored() {
+  return globalThis.caches?.delete("kw-api").catch(() => {});
 }
 
 // Runs an action, shows the messages and reloads afterwards.
