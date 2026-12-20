@@ -474,6 +474,23 @@ class TestProjects(Basics):
         self.later(days=1)
         self.assertEqual(projects(), 0)
 
+    def test_a_late_check_off_keeps_the_critical_hit(self):
+        """The plan's crits are taken once (crit_used). Resettling the day after a late tick asked again and
+        got nothing, so the hit was gone for good."""
+        pid, tasks = self.project(tasks=3)
+        daily = game.add_quest(self.db, UID, self.now, "Walk", "daily", 1)
+        for i, task in enumerate(tasks):
+            self.check(task)
+            if i < 2:
+                game.check_quest(self.db, UID, self.now, daily)
+                game.close_day(self.db, UID, self.now)
+                self.later(days=1)
+        self.later(days=1)   # Thursday morning: Wednesday's battle waits, untouched, Walk attacks
+        crits = [{"title": "Move", "factor": 1.47}]
+        self.assertEqual(self.plan("2026-12-09")["crits"], crits)
+        game.check_late(self.db, UID, self.now, daily, "2026-12-09")
+        self.assertEqual(self.plan("2026-12-09")["crits"], crits)
+
     def test_no_critical_hit_for_a_project_of_one_day(self):
         _, tasks = self.project(tasks=3)
         for task in tasks:

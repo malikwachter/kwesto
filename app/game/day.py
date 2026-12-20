@@ -132,7 +132,8 @@ def resettle_day(db, uid, day, quest_id):
     plan["attacks"] = [dict(a, share=a["weight"] / planned) for a in plan["attacks"] if a.get("quest_id") != quest_id]
     plan.update(planned=planned, budget=sum(q["weight"] for q in hits), done=[q["title"] for q in hits],
                 turns=len(plan["attacks"]) or math.ceil(len(hits) * TURNS_PERFECT_DAY),
-                crits=project_crits(db, uid, day) if hits else [],
+                # The stored crits stay: project_crits hands each out once (crit_used), asking again gave none
+                crits=plan.get("crits") or (project_crits(db, uid, day) if hits else []),
                 streak=streak_status(streak_quests(attacks), streak_quests(hits)))
     st["hint"] = None   # the pet's prediction may have named the attack that is gone now
     db.execute("UPDATE battles SET plan = ?, state = ? WHERE user_id = ? AND day = ?",
