@@ -43,6 +43,8 @@ def achievement_counts(db, uid, day):
         "unbreakable": days_without_death(db, uid, p, day),
         "companion": pt["level"] if pt else 0,   # a pet can't be lost and its level never sinks
         "collector": len(found_items(db, uid)),
+        "travellers": db.execute("SELECT count(DISTINCT key) FROM encounters WHERE user_id = ? AND day <= ?",
+                                 (uid, day)).fetchone()[0],
         "monsters": min(db.execute("SELECT count(*) FROM bosses WHERE user_id = ? AND key = ? AND status = 'defeated'",
                                    (uid, key)).fetchone()[0] for key in BOSSES),
         "big_project": max((big_project_tasks(db, p) for p in finished), default=0),
@@ -54,6 +56,9 @@ def achievement_counts(db, uid, day):
         "fully_equipped": 1 if set(FULL_GEAR) <= equipped_slots(db, uid) else 0,
         "saver": p["gold"],
         "comeback": p["streak"] if last_death(db, uid, p) else 0,   # death sets the streak to 0: all of it is after
+        "wheel_of_year": db.execute("SELECT count(DISTINCT json_extract(params, '$.festival')) FROM events"
+                                    " WHERE user_id = ? AND key = 'event.cal.festival'", (uid,)).fetchone()[0],
+        "good_intentions": count_events(db, uid, "event.cal.resolution_won"),
         "identity_crisis": count_events(db, uid, "event.pet_renamed", "json_extract(params, '$.old') IS NOT NULL"),
         "regular": most_bought_reward(db, uid),
         "back_from_holiday": holiday_return(db, uid, day),

@@ -13,14 +13,23 @@ function drawQuests() {
   const todos = S.quests.filter((q) => q.kind === "todo" && !q.project_id);   // a project's tasks are in its view
   const habits = S.quests.filter((q) => q.kind === "habit");
   const projects = S.quests.filter((q) => q.kind === "project");
-  // What the boss says: a battle waits / dailies still open today / all done / nothing due today
-  const openToday = dailies.filter((q) => q.due_today && !q.done).length;
-  const bossSays = S.battle_open ? "battle" : openToday === 1 ? "open_one" : openToday ? "open"
-    : dailies.some((q) => q.due_today) ? "done" : "free";
+  // What the boss says: a battle waits / the day is closed / quests still open that would attack tonight / all done / nothing due
+  // today. The server counts them like the battle does (to-dos due today too), the same number as the app's widget.
+  // An answer from an older server (or stored offline by one) has no boss_threat: then count the dailies here as
+  // before, so the boss never calls a day with open quests "free".
+  // Dailies due today and to-dos due today or overdue (project tasks too), like the battle.
+  const dueNow = S.quests.filter((q) => q.kind === "daily" ? q.due_today : q.kind === "todo" && q.due && q.due <= S.today);
+  const oldOpen = dueNow.filter((q) => !q.done).length;
+  const threat = S.boss_threat || { open: oldOpen, due: dueNow.length };
+  const openToday = threat.open;
+  // A closed day is settled: nothing open any more, but it was no free day either.
+  const bossSays = S.battle_open ? "battle" : S.closed ? "closed" : openToday === 1 ? "open_one" : openToday ? "open"
+    : threat.due ? "done" : "free";
   $("#page-quests").innerHTML = `
     ${S.battle_open ? `<div class="battle-call wide"><strong>${esc(t("quests.battle_waiting"))}</strong>
         <div class="muted" style="color:inherit">${t("quests.battle_deadline", { date: fmtDate(S.battle_deadline), time: fmtTime(S.battle_deadline) })}</div>
         <button class="btn" data-action="battle">${t("quests.to_battle")}</button></div>` : ""}
+    ${encounterEffects(calendarCards())}
     <div class="boss-side wide">
       <div class="card boss-card">
         ${sprite(b.image, 4)}
@@ -263,6 +272,49 @@ $("#list-menu").addEventListener("change", (e) => {
 // The tilted "DONE" stamp of the Siegel scheme. Always in the page, the CSS shows it only there.
 const stamp = (q) => q.done ? `<span class="stamp">${t("quest.stamp")}</span>` : "";
 
+// Ticks the Android app keeps while there is no network (quest id -> its game day). It sends them later and
+// they count for that day (game.check_late); until the app reports them sent they show "waiting for sync".
+const waitingSync = new Map();
+
+// Ticking a quest. Inside an app that can queue (kwestoApp.offline_queue) a tick that finds no network goes
+// to the app instead of failing. Taking a tick back needs network: it shows the normal error.
+async function checkQuest(id) {
+  const q = byId(S.quests, id);
+  if (q.done || APP?.offline_queue !== true) return run(`/api/quests/${id}/check`);
+  if (waitingSync.has(q.id)) return;
+  try {
+    const r = await api(`/api/quests/${id}/check`, {});
+    (r.messages || []).forEach((m) => toast(tm(m)));
+    if ((r.messages || []).some((m) => m.key === "msg.level_up")) buzz("level_up");
+    await load();
+  } catch (e) {
+    // fetch throws a TypeError only when no answer came at all; an answer with an error is a real refusal.
+    if (!(e instanceof TypeError)) return toast(e.message, "error");
+    waitingSync.set(q.id, S.today);
+    tellApp({ type: "queue-check", id: q.id, day: S.today });
+    drawQuests();
+  }
+}
+
+// The app's answer once a queued tick was sent: { id, day, ok, error, params }. Then the page loads again.
+globalThis.kwestoQueueDone = (r) => {
+  if (!r || !waitingSync.has(r.id)) return;
+  waitingSync.delete(r.id);
+  if (!r.ok && r.error) toast(t(r.error, r.params), "error");
+  load().catch(() => drawQuests());   // still no network: at least the mark goes
+};
+
+// After each page load the app hands over the ticks it still keeps: [{id, day}, …]. waitingSync lives only
+// in this page, so without this the marks would be gone after a reload while the ticks still wait.
+// Calling it again with the same list changes nothing; before the first state the next draw shows them.
+globalThis.kwestoQueueWaiting = (list) => {
+  if (!Array.isArray(list)) return;
+  list.forEach((w) => {
+    if (Number.isInteger(w?.id) && typeof w.day === "string") waitingSync.set(w.id, w.day);
+  });
+  if (S) drawQuests();
+};
+
 function questRow(q) {
   const classes = ["quest", q.done && "done", !q.due_today && "not-today", q.overdue && "overdue", q.due_is_today && "due-today"].filter(Boolean).join(" ");
   // The info as separate pieces: each one stays together, a line only breaks between them (CSS .meta > span).
@@ -279,12 +331,14 @@ function questRow(q) {
   if (isWork(q)) parts.push(t("work.of"));   // ticks itself with the project's tasks
   if (q.kind === "daily" && q.streak > 0) parts.push(t("quest.streak", { days: q.streak }));
   if (q.pending) parts.push(t("quest.pending", { changes: pendingText(q.pending) }));
+  const waiting = waitingSync.has(q.id);
+  if (waiting) parts.push(t("quest.waiting_sync"));
   const meta = stars(q.weight) + " " + parts.map((p) => `<span>${esc(p)}</span>`).join(" · ");
   const locked = !q.due_today || (q.kind === "daily" && S.closed);
   // A "keep working on" daily ticks itself with the project's tasks: its box leads to the project instead.
   const box = isWork(q)
     ? `<button class="check linked" data-action="open-project" data-id="${q.project_id}" title="${t("work.open")}">${q.done ? icon("tick") : ""}</button>`
-    : `<button class="check" data-action="check" data-id="${q.id}" ${locked ? "disabled" : ""}>${q.done ? icon("tick") : ""}</button>`;
+    : `<button class="check${waiting ? " waiting" : ""}" data-action="check" data-id="${q.id}" ${locked ? "disabled" : ""}>${q.done || waiting ? icon("tick") : ""}</button>`;
   // Title on its own line across the full width, so long titles don't get squeezed by the buttons.
   // A click anywhere on the card opens the edit form; check box and clipboard have their own
   // data-action and win, because the click handler looks for the closest one (see below).

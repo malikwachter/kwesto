@@ -131,6 +131,7 @@ CREATE TABLE IF NOT EXISTS days (
     planned REAL NOT NULL,   -- sum of the weights that were due that day
     done    REAL NOT NULL,   -- how much of that was completed
     pause   INTEGER NOT NULL DEFAULT 0,
+    gold    INTEGER,          -- the hero's gold when the day was settled (savings rate); NULL = before v0.10
     PRIMARY KEY (user_id, day)
 );
 
@@ -186,7 +187,8 @@ CREATE TABLE IF NOT EXISTS rewards (
     id      INTEGER PRIMARY KEY,
     user_id INTEGER NOT NULL DEFAULT 1,
     title   TEXT NOT NULL,
-    price   INTEGER NOT NULL
+    price   INTEGER NOT NULL,
+    goal    INTEGER NOT NULL DEFAULT 0   -- 1 = the reward the player saves for (at most one, game.set_goal)
 );
 
 -- The logbooks on the statistics page: the first time an item was found or a boss was met.
@@ -215,6 +217,32 @@ CREATE TABLE IF NOT EXISTS events (
     time    TEXT NOT NULL,
     key     TEXT NOT NULL,
     params  TEXT NOT NULL DEFAULT '{}'       -- JSON
+);
+
+-- Random encounters (game/encounters.py): who turned up, how it ended, effects that run for days.
+-- (Older databases get this table from here too: CREATE TABLE IF NOT EXISTS runs on every start.)
+CREATE TABLE IF NOT EXISTS encounters (
+    id       INTEGER PRIMARY KEY,
+    user_id  INTEGER NOT NULL,
+    key      TEXT NOT NULL,                  -- key from ENCOUNTERS in items.py
+    day      TEXT NOT NULL,                  -- game day it turned up
+    waited   INTEGER NOT NULL DEFAULT 0,     -- days it waited unanswered (pause days don't count)
+    status   TEXT NOT NULL DEFAULT 'open',   -- 'open', 'done', 'declined', 'left', 'replaced'
+    answered TEXT,                           -- game day it was answered
+    until    TEXT,                           -- last game day its effect runs (bard, map, …), empty = none
+    data     TEXT NOT NULL DEFAULT '{}'      -- JSON: skin tone, offers, progress
+);
+
+-- Calendar (game/calendar.py): one row per thing that happened on a calendar day. key = a festival
+-- (visited: gift taken, goods bought), "resolution" (New Year's resolution, day 1 January, until 30
+-- January), "anniversary", or a seasonal good that runs for days (harvest_basket, hot_water_bottle).
+CREATE TABLE IF NOT EXISTS calendar (
+    id      INTEGER PRIMARY KEY,
+    user_id INTEGER NOT NULL,
+    key     TEXT NOT NULL,
+    day     TEXT NOT NULL,                   -- game day it started
+    until   TEXT,                            -- last game day it runs, empty = that day only
+    data    TEXT NOT NULL DEFAULT '{}'       -- JSON: gift taken, goods bought, resolution broken/result
 );
 
 -- Numbers the server must remember for good. "last_account_id": the highest account id ever
@@ -299,7 +327,8 @@ def upgrade(db):
     # 2026-12: dev mode, then streaks per quest. All new columns are numbers starting at 0.
     # 2026-12 (v0.9): spontaneous pause days. Older pauses were all planned ahead, so 0 is right for them.
     new_columns = {"accounts": ["test_account", "time_offset"], "quests": ["streak", "best_streak"],
-                   "completions": ["bonus_xp", "bonus_gold"], "pauses": ["spontaneous"]}
+                   "completions": ["bonus_xp", "bonus_gold"], "pauses": ["spontaneous"],
+                   "rewards": ["goal"]}   # 2026-12 (v0.10): no reward was a goal before
     for table, names in new_columns.items():
         for column in names:
             if column not in columns(db, table):
@@ -338,6 +367,9 @@ def upgrade(db):
         db.execute("ALTER TABLE accounts ADD COLUMN ranked_from TEXT")
         db.execute("ALTER TABLE accounts ADD COLUMN ranked_level INTEGER")
         db.execute("ALTER TABLE accounts ADD COLUMN ranked_best INTEGER NOT NULL DEFAULT 0")
+    # 2026-12 (v0.10): gold per settled day, for the savings rate. NULL = not known (older days).
+    if "gold" not in columns(db, "days"):
+        db.execute("ALTER TABLE days ADD COLUMN gold INTEGER")
     # 2026-12: editing quests. Empty (NULL) = nothing planned, so old quests need nothing.
     if "pending" not in columns(db, "quests"):
         db.execute("ALTER TABLE quests ADD COLUMN pending TEXT")
@@ -409,6 +441,15 @@ def upgrade(db):
     # account's quests of one kind instead of reading the whole table. Here, after any
     # rebuild_quests() (a rebuilt table loses its indexes), so it is there after every start.
     db.execute("CREATE INDEX IF NOT EXISTS quests_user_kind ON quests (user_id, kind)")
+    # 2026-12 (v0.10): the same for the tables that grow every day and are asked "this account, this key"
+    # on every page or tick: the chronicle (badges count it), bosses (the active one), encounters and
+    # calendar (effects running today), and a quest's checklist. Small tables (rewards, inventory) need none.
+    for name, table, cols in (("events_user_key", "events", "user_id, key"),
+                              ("bosses_user_status", "bosses", "user_id, status"),
+                              ("encounters_user_key", "encounters", "user_id, key"),
+                              ("calendar_user_key", "calendar", "user_id, key"),
+                              ("checklist_quest", "checklist", "quest_id")):
+        db.execute(f"CREATE INDEX IF NOT EXISTS {name} ON {table} ({cols})")
     db.commit()
 
 
@@ -465,5 +506,5 @@ def delete_game(db, uid):
     completions, checklist and habit_taps first: they point at quests, so they must go before the quests do."""
     for table in ("completions", "checklist", "habit_taps"):
         db.execute(f"DELETE FROM {table} WHERE quest_id IN (SELECT id FROM quests WHERE user_id = ?)", (uid,))
-    for table in GAINED_USER_ID + REBUILT_WITH_USER_ID + ["discoveries", "achievements"]:
+    for table in GAINED_USER_ID + REBUILT_WITH_USER_ID + ["discoveries", "achievements", "encounters", "calendar"]:
         db.execute(f"DELETE FROM {table} WHERE user_id = ?", (uid,))

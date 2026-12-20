@@ -35,11 +35,13 @@ function setLanguage(lang) {
 }
 
 // Looks up a text and fills in the {blanks}. Some values are keys themselves
-// and get translated first: item, boss, species, rarity, field, result, day (a date), hour (a number).
+// and get translated first: item, boss, encounter, festival, species, rarity, field, result, day (a date), hour (a number).
 function t(key, params = {}) {
   const p = { ...params };
   if (p.item) p.item = itemName(p.item);
   if (p.boss) p.boss = t("boss." + p.boss);
+  if (p.encounter) p.encounter = t("encounter." + p.encounter);
+  if (p.festival) p.festival = t("festival." + p.festival);
   if (p.badge) p.badge = t("badge." + p.badge, { step: p.step });   // "badge.level" + 25 → "Level 25"
   if (p.species) {
     p.species = t("pet." + p.species);

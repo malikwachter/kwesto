@@ -262,6 +262,46 @@ main { padding: 1rem; padding-bottom: 6rem; max-width: 640px; margin: 0 auto; }
 .battle-call .btn { margin-top: .6rem; background: var(--gold); }
 @keyframes pulse { 50% { transform: scale(1.02); } }
 
+/* Random encounters (encounters.js). The banner under the header on every page: a gold edge on the left,
+   and until the card was opened a blinking "!" and a picture that hops (two steps, no smooth motion). */
+.enc-banner {
+  display: flex; gap: .6rem; align-items: center; width: 100%; padding: .35rem 1rem .35rem 1.2rem; font: inherit; font-size: .85rem;
+  background: var(--panel); color: var(--text); border: 0; border-bottom: var(--pixel) solid var(--border);
+  box-shadow: inset 5px 0 0 var(--gold); cursor: pointer; text-align: left;
+}
+.enc-banner .pic, .enc-banner .bang { line-height: 0; }
+.enc-banner.fresh .pic { animation: hop 1.2s steps(1) infinite; }
+.enc-banner .bang { animation: blink 1.2s steps(1) infinite; }
+.enc-banner .go { margin-left: auto; color: var(--green); font-weight: 700; white-space: nowrap; }
+@keyframes hop { 0%, 60% { transform: translateY(0); } 70%, 90% { transform: translateY(-3px); } }
+@keyframes blink { 0%, 50% { opacity: 1; } 51%, 100% { opacity: .25; } }
+/* The card: picture on top, a speech bubble, the offer, how long they stay. */
+.enc-card { text-align: center; box-shadow: inset 0 3px 0 var(--gold), var(--shadow); }
+#encounter-body { display: grid; gap: .6rem; justify-items: center; margin-bottom: .6rem; }
+#encounter-body h2 { margin: 0; color: var(--gold); }
+#encounter-body .row { flex-wrap: wrap; justify-content: center; width: 100%; }
+#encounter-fight { width: 100%; }
+#encounter-fight:empty { display: none; }
+#encounter-fight .btn { width: 100%; }
+.bubble {
+  position: relative; margin-top: 6px; padding: .45rem .7rem; font-size: .85rem; text-align: left;
+  background: var(--light); color: var(--ink); border: var(--pixel) solid var(--border);
+}
+.bubble::before {   /* the tip points up at the one speaking */
+  content: ""; position: absolute; top: -9px; left: 50%; margin-left: -6px;
+  border: 6px solid transparent; border-bottom-color: var(--border); border-top: 0;
+}
+/* Running effects on the quest page: a small card each, the map with its days. */
+.enc-effects { display: grid; gap: .4rem; margin-bottom: 1rem; }
+.enc-effect {
+  display: flex; gap: .6rem; align-items: center; padding: .4rem .6rem; font-size: .8rem;
+  background: var(--panel); border: 2px solid var(--border); box-shadow: inset 3px 0 0 var(--gold);
+}
+.enc-steps { display: flex; gap: 2px; margin-top: .3rem; max-width: 8rem; }
+.enc-steps i { flex: 1; height: 6px; background: var(--border); }
+.enc-steps i.on { background: var(--green); }
+.chronicle .chron-pic { display: inline-block; vertical-align: middle; margin-right: .4rem; }
+
 /* Quests */
 .quest {
   display: flex; align-items: center; gap: .7rem; padding: .6rem; margin-bottom: .5rem;
@@ -285,6 +325,7 @@ main { padding: 1rem; padding-bottom: 6rem; max-width: 640px; margin: 0 auto; }
 .quest.done .check { background: var(--green); color: var(--ink); }
 /* "Keep working on" daily: not off, but filled by the project's tasks. Dashed = fed from elsewhere. */
 .check.linked { border-style: dashed; }
+.check.waiting { border-style: dashed; color: var(--muted); }   /* ticked offline, the app sends it later */
 @keyframes sway { 0%, 100% { transform: translateX(-3px); } 50% { transform: translateX(3px); } }
 /* Habits: tapped good habit green, tapped bad habit red; the small ↶ button stays plain */
 .quest.tapped .check:not(.undo) { background: var(--green); color: var(--ink); }
@@ -436,8 +477,10 @@ dialog .card { display: grid; gap: .8rem; margin: 0; }
   font-size: .72rem; display: grid; justify-items: center; gap: .3rem; cursor: pointer; position: relative;
 }
 .slot.equipped, .slot.chosen { border-color: var(--gold); box-shadow: inset 0 0 0 2px var(--gold); }
-/* Badges on the hero page: same slots as the inventory, a bit narrower (the seal is small) */
-.seals { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: .5rem; margin-top: .7rem; }
+/* Badges on the hero page: same slots as the inventory, wide enough for an 11-letter word */
+.seals { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: .5rem; margin-top: .7rem; }
+.seals .slot { align-content: start; }   /* tiles in a row are as tall as the tallest: the name stays right under its seal */
+.seals .slot span { overflow-wrap: anywhere; max-width: 100%; }   /* long words break at their soft hyphen (\u00ad in i18n), the rest as a last resort */
 .chronicle .seal-mini { display: inline-block; vertical-align: middle; margin-right: .4rem; }
 .slot.broken img { filter: grayscale(1) opacity(.5); }
 .slot.rare { background: var(--rare); }
@@ -455,13 +498,24 @@ dialog .card { display: grid; gap: .8rem; margin: 0; }
   position: relative;   /* so later item layers can lie exactly on top of the hero */
   background: var(--night); border: var(--pixel) solid var(--border); box-shadow: var(--shadow); padding: 12px;
 }
-.hero-stage .px { width: 96px; height: auto; }
-@media (min-width: 1000px) { .hero-stage .px { width: 128px; } }
+.hero-stage .px { width: 120px; height: auto; }   /* 20 pixels wide: 6 screen pixels each */
+@media (min-width: 1000px) { .hero-stage .px { width: 160px; } }
 .sad { color: var(--purple); }
 
 /* Shop */
 .shop-row { display: flex; align-items: center; gap: .8rem; padding: .5rem 0; border-bottom: 2px dashed var(--panel-light); }
 .shop-row .title { flex: 1; }
+.shop-row .title small { display: block; }                 /* a reward's wait ("≈ 5 days") under its title */
+.goal-btn { opacity: .35; } .goal-btn.on { opacity: 1; }    /* the target in front: pale = not the goal */
+/* The reward the player saves for, above the list: target, title and wait, then a bar of gold ÷ price */
+.goal-card { display: grid; grid-template-columns: auto 1fr auto; gap: .3rem .7rem; align-items: center;
+  padding-bottom: .7rem; border-bottom: 2px dashed var(--panel-light); }
+.goal-card small { display: block; }
+.goal-card .bar { grid-column: 1 / -1; margin: 0; }
+.goal-card > small:last-child { text-align: right; grid-column: 2 / -1; }
+.bar.gold > i { background: var(--gold); }
+#reward-wait { display: block; margin-top: .4rem; }
+#reward-wait:empty { display: none; }
 .shop-row select { flex: 0 0 7rem; width: 7rem; }   /* account list: same width in every row */
 .shop-row.session small { display: block; }          /* logged-in devices, admin's accounts: "last active" below the name */
 /* Quest form: title on the left, the quest's id for Home Assistant small on the right */

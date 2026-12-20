@@ -78,6 +78,39 @@ class TestBackup(unittest.TestCase):
         last = self.db.execute("SELECT key FROM events WHERE user_id = ? ORDER BY id DESC", (self.anna,)).fetchone()
         self.assertEqual(last["key"], "event.imported")
 
+    def test_encounters_travel_and_the_bounty_keeps_its_todo(self):
+        old_boxes = self.quests(self.anna)["todo", "Boxes"]["id"]
+        game.arrive(self.db, self.anna, "2026-12-08", "witch")
+        self.db.execute("INSERT INTO encounters (user_id, key, day, status, answered, until, data)"
+                        " VALUES (?, 'bounty', '2026-12-08', 'done', '2026-12-08', '2026-12-08', ?)",
+                        (self.anna, json.dumps({"quest_id": old_boxes, "title": "Boxes"})))
+        content = json.loads(self.export(key=b"other server"))
+        content["tables"]["encounters"].append({"key": "dragon_rider", "day": "2026-12-08", "data": "{}"})
+        content["tables"]["encounters"].append({"key": "fairy", "day": "2026-12-08", "status": "left", "data": "[oops"})
+        self.import_(json.dumps(content))
+        rows = self.db.execute("SELECT * FROM encounters WHERE user_id = ? ORDER BY id", (self.anna,)).fetchall()
+        self.assertEqual([r["key"] for r in rows], ["witch", "bounty", "fairy"])   # the unknown one is skipped
+        boxes = self.quests(self.anna)["todo", "Boxes"]["id"]
+        self.assertEqual(json.loads(rows[1]["data"])["quest_id"], boxes)
+        self.assertEqual(json.loads(rows[2]["data"]), {})   # broken data emptied
+        self.assertIn("skin", json.loads(rows[0]["data"]))
+
+    def test_encounter_data_the_game_cant_use_is_let_go(self):
+        content = json.loads(self.export(key=b"other server"))
+        enc = content["tables"]["encounters"]
+        enc += [{"key": "trader", "day": "2026-12-08", "data": "{}"},                         # no goods
+                {"key": "healer", "day": "2026-12-08", "data": json.dumps({"price": -500})},  # pays out
+                {"key": "letter", "day": "2026-12-08", "status": "done", "answered": "2026-12-08",
+                 "until": "2026-12-20", "data": "{}"},                                         # no target
+                {"key": "goblin", "day": "2026-12-08", "data": json.dumps({"gold": 40, "skin": 1})}]
+        self.import_(json.dumps(content))
+        rows = self.db.execute("SELECT key, status, until FROM encounters WHERE user_id = ? ORDER BY id",
+                               (self.anna,)).fetchall()
+        self.assertEqual([tuple(r) for r in rows], [("trader", "left", None), ("healer", "left", None),
+                                                    ("letter", "done", None), ("goblin", "open", None)])
+        game.state(self.db, self.anna, self.now)   # the page loads
+        game.settle(self.db, self.anna, self.now + timedelta(days=1))   # the day is settled
+
     def test_badges_travel_and_made_up_ones_are_skipped(self):
         self.db.execute("INSERT INTO achievements (user_id, key, step, day) VALUES (?, 'level', 10, '2026-12-07')",
                         (self.anna,))
@@ -105,6 +138,22 @@ class TestBackup(unittest.TestCase):
         self.import_(json.dumps(content))
         rows = self.db.execute("SELECT day, spontaneous FROM pauses WHERE user_id = ? ORDER BY day", (self.anna,))
         self.assertEqual([tuple(r) for r in rows], [("2026-12-05", 0), ("2026-12-20", 0)])
+
+    def test_a_file_from_elsewhere_keeps_running_effects_short(self):
+        """A changed file from another server can't make a harvest basket or a bard last for years: on import
+        every running effect is cut to its normal length from today (2026-12-08). The own server's file keeps them."""
+        today = game.today_of(self.db, self.anna, self.now).isoformat()
+        self.db.execute("INSERT INTO calendar (user_id, key, day, until) VALUES (?, 'harvest_basket', ?, '2099-01-01')",
+                        (self.anna, today))
+        self.db.execute("INSERT INTO encounters (user_id, key, day, status, answered, until) VALUES"
+                        " (?, 'bard', ?, 'done', ?, '2099-01-01')", (self.anna, today, today))
+        self.import_(self.export())
+        self.assertEqual(self.db.execute("SELECT until FROM calendar WHERE user_id = ?", (self.anna,)).fetchone()[0],
+                         "2099-01-01")   # signed here: trusted as it is
+        self.import_(self.export(key=b"other server"))
+        until = lambda table: self.db.execute(f"SELECT until FROM {table} WHERE user_id = ?", (self.anna,)).fetchone()[0]
+        self.assertEqual(until("calendar"), game.day_plus(today, game.CAL_HARVEST[1] - 1))
+        self.assertEqual(until("encounters"), game.day_plus(today, game.ENC_BARD[1] - 1))
 
     def test_another_account_gets_new_ids_and_a_fresh_leaderboard(self):
         """Anna's file in Ben's account: the quest ids are Anna's, so Ben's copies get new ones,
@@ -278,11 +327,15 @@ class TestBackup(unittest.TestCase):
     def test_impossible_numbers_are_refused(self):
         """xp = 1e300 once made give_xp loop forever (1e300 - 100 == 1e300) and stopped the server for
         everyone. Numbers are capped, INTEGER columns take whole numbers only, the hero must be possible."""
-        for change in ({"xp": 1e300}, {"xp": 10**10}, {"xp": 2.5}, {"xp": 100}, {"xp": -1},
+        for change in ({"xp": 1e300}, {"xp": 10**10}, {"xp": 2.5}, {"xp": 100}, {"xp": -1}, {"level": 3, "xp": 200},
                        {"level": 0}, {"level": None}):
             content = json.loads(self.export())
             content["tables"]["player"][0].update(change)
             self.refused(content)
+        content = json.loads(self.export())
+        content["tables"]["player"][0].update(level=3, xp=190)   # fine before v0.10 (+50 per level: 200), above today's 180
+        self.import_(json.dumps(content))
+        self.assertEqual(game.player(self.db, self.anna)["xp"], 190)
         content = json.loads(self.export())
         content["tables"]["player"][0]["gold"] = -5   # a debt (FORMAT 4, game.add_gold): a real game can have one
         self.import_(json.dumps(content))

@@ -14,6 +14,7 @@ class TestReminders(Basics):
 
     ALL_ON = {key: True for key in ("remind_battle", "remind_result", "remind_evening", "remind_daily", "remind_due",
                                     "remind_week_goal", "remind_hp", "remind_overdue", "remind_morning",
+                                    "remind_encounter", "remind_goal",
                                     "remind_review", "remind_sticky")} | {"remind_hour": 21, "remind_morning_hour": 8}
 
     def answer(self, **settings):
@@ -244,6 +245,10 @@ class TestReminders(Basics):
         self.assertEqual((len(home["items"]), home["more"]), (game.STICKY_HOME_MAX, 25 - game.STICKY_HOME_MAX))
         self.assertEqual([e["title"] for e in home["items"][:game.STICKY_MAX]], [t for t, _ in self.sticky_rows()])
 
+    def test_today_is_always_there(self):
+        today = game.reminders(self.db, UID, self.now, {})["today"]   # every switch off
+        self.assertEqual(today, {"day": "2026-12-07", "until": 20 * 3600})   # Monday 8:00, day change 4:00
+
     def test_hero_widget(self):
         """The widget "hero": only when asked, egg (no pet) first, gold debt stays negative, a sad pet."""
         self.assertIsNone(self.answer()["hero"])
@@ -254,6 +259,53 @@ class TestReminders(Basics):
         self.db.execute("INSERT INTO pet (user_id, species, name, sad_until) VALUES (?, 'fox', 'Fuchsi', '2099-01-01')", (UID,))
         pet = game.reminders(self.db, UID, self.now, self.ALL_ON, hero=True)["hero"]["pet"]
         self.assertEqual(pet, {"species": "fox", "name": "Fuchsi", "level": 1, "sad": True})
+
+    def test_boss_widget(self):
+        """The widget "boss & encounter": only when asked; nobody before the first boss; open quests threaten,
+        a closed day or a pause day doesn't, and then there is no battle to wait for."""
+        self.assertIsNone(self.answer()["boss"])
+        self.db.execute("DELETE FROM bosses WHERE user_id = ?", (UID,))
+        self.assertIsNone(game.reminders(self.db, UID, self.now, {}, boss=True)["boss"])
+        game.active_boss(self.db, UID, "2026-12-07", self.now)
+        game.add_quest(self.db, UID, self.now, "Sports", "daily", 2)
+        game.add_quest(self.db, UID, self.now, "Read", "daily", 1)
+        boss = game.reminders(self.db, UID, self.now, {}, boss=True)["boss"]
+        b = self.db.execute("SELECT * FROM bosses WHERE user_id = ? AND status = 'active'", (UID,)).fetchone()
+        self.assertEqual(boss, {"key": b["key"], "hp": b["hp"], "hp_max": b["hp_max"], "threatened_hits": 2,
+                                "battle_until": 20 * 3600, "paused": False})   # Monday 8:00, the battle at the day change 4:00
+        game.close_day(self.db, UID, self.now)
+        boss = game.reminders(self.db, UID, self.now, {}, boss=True)["boss"]
+        self.assertEqual((boss["threatened_hits"], boss["battle_until"], boss["paused"]), (0, None, False))
+        self.later(days=1)   # Tuesday: the quests are open again, then paused
+        self.assertEqual(game.reminders(self.db, UID, self.now, {}, boss=True)["boss"]["threatened_hits"], 2)
+        self.assertFalse(game.reminders(self.db, UID, self.now, {})["paused"])
+        game.set_pause(self.db, UID, self.now, "2026-12-08")
+        self.assertTrue(game.reminders(self.db, UID, self.now, {})["paused"])   # also without the boss widget
+        boss = game.reminders(self.db, UID, self.now, {}, boss=True)["boss"]
+        self.assertEqual((boss["threatened_hits"], boss["battle_until"], boss["paused"]), (0, None, True))
+
+    def test_boss_speech_counts_like_the_widget(self):
+        """The quest page's boss speech and the app's boss widget count the same: a to-do due today attacks too."""
+        game.add_quest(self.db, UID, self.now, "Sports", "daily", 2)
+        game.add_quest(self.db, UID, self.now, "Taxes", "todo", 2, due="2026-12-07")
+        threat = game.state(self.db, UID, self.now)["boss_threat"]
+        widget = game.reminders(self.db, UID, self.now, {}, boss=True)["boss"]
+        self.assertEqual(threat, {"open": 2, "due": 2})
+        self.assertEqual(widget["threatened_hits"], 2)
+        game.close_day(self.db, UID, self.now)
+        self.assertEqual(game.state(self.db, UID, self.now)["boss_threat"], {"open": 0, "due": 0})
+
+    def test_home_assistant_sees_encounter_calendar_and_goal(self):
+        """Home Assistant gets the same three things as the app: the waiting traveller, today's calendar, the goal."""
+        ha = game.ha_status(self.db, UID, self.now)
+        self.assertEqual((ha["encounter"], ha["goal"]), (None, None))
+        self.assertEqual(ha["calendar"], {"moon": None, "events": [], "season": "winter"})   # a Monday in December
+        game.summon(self.db, UID, self.now, "bard")
+        game.add_reward(self.db, UID, "Cake", 50)
+        game.set_goal(self.db, UID, 1)
+        ha = game.ha_status(self.db, UID, self.now)
+        self.assertEqual(ha["encounter"], "bard")
+        self.assertEqual((ha["goal"]["title"], ha["goal"]["cost"]), ("Cake", 50))
 
     def test_right_now_overdue_and_milestone(self):
         old = game.add_quest(self.db, UID, self.now, "Old", "todo", 2, due="2026-12-07")

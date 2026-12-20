@@ -5,15 +5,18 @@ import json
 import math
 from datetime import date, datetime, time, timedelta
 
-from .knobs import (PAUSE_MAX_DAYS_AHEAD, PAUSE_RANGE_MAX_DAYS, PAUSE_SPONTANEOUS_MAX, PAUSE_SPONTANEOUS_WINDOW,
+from .knobs import (LATE_CHECK_MAX_DAYS, PAUSE_MAX_DAYS_AHEAD, PAUSE_RANGE_MAX_DAYS, PAUSE_SPONTANEOUS_MAX, PAUSE_SPONTANEOUS_WINDOW,
                     STREAK_MIN_SHARE, TURNS_PERFECT_DAY, WEEK_GOAL_MAX_ATTACKS)
-from .core import (battle_deadline_hour, counts_on, create_if_new, day_plus, difficulty_on, event,
-                   GameError, is_pause, player, rng, set_player, today_of, week_of, week_start)
+from .core import (add_gold, battle_deadline_hour, counts_on, create_if_new, day_plus, difficulty_on, event,
+                   GameError, give_xp, is_pause, msg, own_quest, pay, player, read_plan, rng, running_encounter, set_player,
+                   today_of, week_of, week_start)
 from .projects import check_days, note_milestones, project_attacks, project_crits, settle_projects
 from .badges import check_achievements
-from .quests import (apply_pending, bad_habit_attacks, habit_taps, is_done, is_work, scheduled_on,
-                     tapped_days, week_taps, with_parent, work_ended)
+from .quests import (apply_pending, bad_habit_attacks, check_quest, habit_taps, is_done, is_work, scheduled_on,
+                     streak_bonus, tapped_days, week_taps, with_parent, work_ended)
 from .battle import auto_battles
+from .encounters import encounter_morning
+from .calendar import calendar_morning
 
 
 # ---------------------------------------------------------------------------
@@ -45,6 +48,92 @@ def close_day(db, uid, now):
     prepare_day(db, uid, today, now)
     set_player(db, uid, settled_until=today)
     db.commit()
+
+
+def check_late(db, uid, now, quest_id, day):
+    """A check-off the Android app queued while offline. It reaches the server after the day change, but
+    counts for the game day it was made on (`day`): XP, gold, streak bonus and that day's statistics, the
+    daily's streak comes back as if it had been kept. The app ends the day offline too, so it only queues
+    clicks made before the day change. If that day's battle was not touched yet, the boss loses the
+    quest's attack and the budget grows, exactly as if the tick had come on time. A battle already
+    fought stays as it was. Today (or a broken day) goes the normal way."""
+    today = today_of(db, uid, now).isoformat()
+    if day >= today:
+        return check_quest(db, uid, now, quest_id, True, day)   # today as usual, a future day is refused there
+    date.fromisoformat(day)   # a broken date is refused here
+    if day < day_plus(today, -LATE_CHECK_MAX_DAYS):
+        raise GameError("error.late_too_old", days=LATE_CHECK_MAX_DAYS)
+    q = own_quest(db, uid, quest_id)
+    # Plain dailies and to-dos only: a habit's plan, a project's task or its "keep working on" daily
+    # change projects, milestones and habit weeks too, which are settled for that day already.
+    if q["kind"] not in ("daily", "todo") or q["habit_id"] or q["project_id"]:
+        raise GameError("error.late_kind")
+    if is_pause(db, uid, day):
+        raise GameError("error.day_paused")
+    if not counts_on(q, day) or (q["kind"] == "daily" and not scheduled_on(q, day)):
+        raise GameError("error.late_not_due")
+    if is_done(db, q, day) or (q["kind"] == "todo" and q["done_day"] is not None):
+        return []   # sent twice (the app retries): nothing more
+    battle = db.execute("SELECT * FROM battles WHERE user_id = ? AND day = ?", (uid, day)).fetchone()
+    attack = next((a for a in read_plan(battle)["attacks"] if a.get("quest_id") == q["id"]), None) if battle else None
+    bonus_xp = bonus_gold = old = 0
+    if q["kind"] == "daily":
+        old = attack.get("streak", 0) if attack else 0   # the streak before that day's settlement reset it
+        bonus_xp, bonus_gold = streak_bonus(db, uid, day, dict(q, streak=old))
+        db.execute("INSERT INTO completions (quest_id, day, bonus_xp, bonus_gold) VALUES (?, ?, ?, ?)",
+                   (q["id"], day, bonus_xp, bonus_gold))
+        db.execute("UPDATE checklist SET done_day = ? WHERE quest_id = ?", (day, q["id"]))
+        # Kept since then (q["streak"]) + that day + the streak it had before.
+        days = q["streak"] + 1 + old
+        db.execute("UPDATE quests SET streak = ?, best_streak = MAX(best_streak, ?) WHERE id = ?", (days, days, q["id"]))
+    else:
+        db.execute("UPDATE quests SET done_day = ? WHERE id = ?", (day, q["id"]))
+        db.execute("UPDATE checklist SET done_day = ? WHERE quest_id = ? AND done_day IS NULL", (day, q["id"]))
+    spared = False
+    # Every settled day from then on: its statistics, and its battle if nobody touched it yet. A to-do
+    # attacked every day it was overdue, so later days can change too.
+    for d in range(-LATE_CHECK_MAX_DAYS, 0):
+        x = day_plus(today, d)
+        if x >= day and not is_pause(db, uid, x):
+            spared = resettle_day(db, uid, x, q["id"]) or spared
+    xp, gold = pay(db, uid, day, q["weight"])
+    late = "late_spared" if spared else "late_counted"
+    messages = [msg(f"msg.{late}", day=day), msg("msg.quest_done", xp=xp, gold=gold)]
+    if bonus_xp or bonus_gold:
+        messages.append(msg("msg.streak_bonus", xp=bonus_xp, gold=bonus_gold, days=old))
+    add_gold(db, uid, gold + bonus_gold)
+    give_xp(db, uid, now, xp + bonus_xp, messages)
+    event(db, uid, now, f"event.{late}", title=q["title"], day=day)
+    db.commit()
+    return messages
+
+
+def resettle_day(db, uid, day, quest_id):
+    """After a late check-off: that day's balance again. The statistics always follow; the battle only
+    while untouched (no turn yet), so a fight never changes under the player's hands. Returns True if
+    the quest's attack left the battle."""
+    attacks, hits, planned, done = day_balance(db, uid, day)
+    db.execute("UPDATE days SET planned = ?, done = ? WHERE user_id = ? AND day = ?", (planned, done, uid, day))
+    b = db.execute("SELECT * FROM battles WHERE user_id = ? AND day = ? AND status = 'open'", (uid, day)).fetchone()
+    if not b:
+        return False
+    plan, st = read_plan(b), json.loads(b["state"])
+    if st["turn_i"] or st["attack_i"] or not any(a.get("quest_id") == quest_id for a in plan["attacks"]):
+        return False
+    if not attacks and not hits:   # nothing left to fight about: as if the day had had no battle
+        db.execute("DELETE FROM battles WHERE user_id = ? AND day = ?", (uid, day))
+        return True
+    # The stored attacks keep their order and the streaks from before the reset (for the jester),
+    # minus the quest's. Their shares follow the new planned weight.
+    plan["attacks"] = [dict(a, share=a["weight"] / planned) for a in plan["attacks"] if a.get("quest_id") != quest_id]
+    plan.update(planned=planned, budget=sum(q["weight"] for q in hits), done=[q["title"] for q in hits],
+                turns=len(plan["attacks"]) or math.ceil(len(hits) * TURNS_PERFECT_DAY),
+                crits=project_crits(db, uid, day) if hits else [],
+                streak=streak_status(streak_quests(attacks), streak_quests(hits)))
+    st["hint"] = None   # the pet's prediction may have named the attack that is gone now
+    db.execute("UPDATE battles SET plan = ?, state = ? WHERE user_id = ? AND day = ?",
+               (json.dumps(plan), json.dumps(st), uid, day))
+    return True
 
 
 def day_balance(db, uid, day):
@@ -206,17 +295,23 @@ def settle_habit_streaks(db, uid, day):
 def prepare_day(db, uid, day, now):
     """Looks at what was done and missed on `day` and sets up the battle from it."""
     if is_pause(db, uid, day):
-        db.execute("INSERT OR REPLACE INTO days (user_id, day, planned, done, pause) VALUES (?, ?, 0, 0, 1)", (uid, day))
+        # The gold counts on pause days too: they are real days of waiting for a reward (savings_rate)
+        db.execute("INSERT OR REPLACE INTO days (user_id, day, planned, done, pause, gold) VALUES (?, ?, 0, 0, 1, ?)",
+                   (uid, day, player(db, uid)["gold"]))
+        encounter_morning(db, uid, day, now)
+        calendar_morning(db, uid, day, now)
         return
 
     attacks, hits, planned, done = day_balance(db, uid, day)
-    db.execute("INSERT OR REPLACE INTO days (user_id, day, planned, done, pause) VALUES (?, ?, ?, ?, 0)",
-               (uid, day, planned, done))
+    db.execute("INSERT OR REPLACE INTO days (user_id, day, planned, done, pause, gold) VALUES (?, ?, ?, ?, 0, ?)",
+               (uid, day, planned, done, player(db, uid)["gold"]))
     settle_habit_streaks(db, uid, day)   # before the early return: a clean day without a battle counts too
     settle_week_goals(db, uid, day)
     settle_projects(db, uid, day)
     note_milestones(db, uid, day, now)
     check_achievements(db, uid, now, day)   # the day is fixed now: a tick taken back can't earn a badge any more
+    encounter_morning(db, uid, day, now)    # the treasure map counts this day; maybe someone comes tomorrow
+    calendar_morning(db, uid, day, now)     # hot water bottle, New Year's resolution, anniversary
     if not attacks and not hits:
         return
 
@@ -245,6 +340,8 @@ def prepare_day(db, uid, day, now):
         "crits": project_crits(db, uid, day) if hits else [],
         "streak": streak_status(streak_quests(attacks), streak_quests(hits)),   # share reached? The profile streak is decided after the battle
     }
+    if running_encounter(db, uid, "cauldron", day):
+        plan["boss_factor"] = 2   # the cursed cauldron: double gold that day, double boss damage now
     state = {"attack_i": 0, "turn_i": 0, "shield": None, "blocked": 0,
              "was_hit": False, "log": [], "result": None}
     deadline = datetime.combine(date.fromisoformat(day) + timedelta(days=1), time(battle_deadline_hour(db, uid)))

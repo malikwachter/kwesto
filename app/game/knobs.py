@@ -31,6 +31,9 @@ PET_BITE_BASE = 5               # one full pet bite = (5 + 2.5 × pet level) × 
 PET_BITE_PER_LEVEL = 2.5
 PET_BITES_PER_BATTLE = 3        # the pet's budget: 3 full bites per battle, spread over the turns
 XP_PER_WEIGHT = 10
+XP_LEVEL_STEP = 40              # each level needs 40 XP more than the one before (100, 140, 180 …);
+                                # was 50 before v0.10: level-ups heal fully, so they must not get too rare
+XP_LEVEL_STEP_UNTIL = 100       # … up to level 100; from there every level needs the same 4,060 XP (≈ 6 weeks at 80 %)
 GOLD_PER_WEIGHT = 4
 BOSS_WIN_XP = 60
 BOSS_WIN_GOLD = 40
@@ -38,12 +41,16 @@ PAUSE_MAX_DAYS_AHEAD = 30       # a planned pause starts at most 30 days ahead �
 PAUSE_RANGE_MAX_DAYS = 30       # … and is at most 30 days long (one range; more ranges are fine)
 PAUSE_SPONTANEOUS_MAX = 3       # pausing today (sick in the morning): at most 3 days …
 PAUSE_SPONTANEOUS_WINDOW = 30   # … in any 30 days. Unused days lapse, nothing can be saved up
+LATE_CHECK_MAX_DAYS = 3         # a check-off the Android app queued offline counts for its own day up to 3 days back
 CHECKLIST_MAX_ITEMS = 30        # a quest's checklist: at most 30 items …
 CHECKLIST_TEXT_MAX = 80         # … of at most 80 characters
 TITLE_MAX = 100                 # longest quest title (the form stops typing there too)
 NOTE_MAX = 2000                 # longest note on a quest (links, details); line breaks count as one character
 REWARD_TITLE_MAX = 60
 REWARD_PRICE_MAX = 100_000
+SAVINGS_DAYS = 21               # reward calculator: the savings rate is the gold gained over the last 21 days …
+SAVINGS_SURE_DAYS = 14          # … with fewer than 14 days known, the estimate is marked "rough" …
+SAVINGS_MIN_DAYS = 3            # … and with fewer than 3 there is none
 PET_NAME_MAX = 30
 RHYTHM_MAX = 100                # a rhythm expression is short ("1-5 * *"); more is never needed
 HEATMAP_WEEKS = 53              # statistics: the activity map shows the last 53 weeks (one year)
@@ -77,6 +84,7 @@ STATS_WEEKS = 52                # statistics: one bar per week for the last 52 w
 STATS_WEEKDAY_MIN_DAYS = 3      # best weekday: only weekdays with at least 3 settled days take part
 ID_MAX = 2**63 - 1              # biggest number SQLite can store; a bigger "id" cannot exist
 DEV_GOLD = 100                  # dev mode: gold per click
+DEV_JUMP_MAX_DAYS = 400         # dev mode: the time jump reaches at most this far ahead (a year and a bit: Jan 1, Feb 29)
 TURNS_PERFECT_DAY = 0.1         # perfect day: 10 % of the quests as turns, rounded up
 STREAK_MIN_SHARE = 0.35         # streak: a day counts with 35 % of the due quests done (by count, rounded up, at least 1)
 QUEST_STREAK_BONUS = 0.05       # a daily's own streak: +5 % XP and gold per day …
@@ -123,3 +131,66 @@ HINT_SAD_FORGET = 0.7                   # a sad pet forgets the glasses 70 % of 
 # From 0.6 (edge of the zone) it is tier 2, only a perfect 1.0 is tier 3. The boss's tier is
 # the stars of the missed quest (1–3): a heavy quest attacks wildly even if armor catches most of it.
 HIT_TIERS = (0.6, 1.0)
+# ---------------------------------------------------------------------------
+# Random encounters (game/encounters.py). Rolled once every morning for the new day.
+# ---------------------------------------------------------------------------
+ENC_START_DAYS = 7              # nothing in the first week (settled days)
+ENC_CHANCE = (0.03, 0.25)       # chance per day, from fast to slow levelling: the longer the next level-up
+ENC_LEVEL_DAYS = (4, 20)        # takes (days), the more often someone comes, so slow phases get some life
+ENC_NEED_CHANCE = 0.10          # + 10 % when things go really badly (HP below 35 or died in the last 3 days)
+ENC_NEED_HP = 35
+ENC_MAX_PER_WEEK = 2            # at most 2 in 7 days …
+ENC_MIN_GAP = 2                 # … and at least 2 days apart
+ENC_STAY_DAYS = 4               # an unanswered encounter moves on after 4 days (pause days stop the clock) …
+ENC_REPLACE_AFTER = 2           # … or a new one may take its place from its 2nd waiting day on
+ENC_AVERAGE_DAYS = 14           # XP and gold per day: average of the last 14 settled days
+# Difficulty: help comes less often the harder the game (never in hardcore), challenges more often,
+# and what a challenge can cost grows with it. need_chance: the extra chance when things go badly.
+ENC_DIFFICULTY = {
+    "easy":     dict(help=1.5, challenge=0.5, stake=0.75, need_chance=True),
+    "normal":   dict(help=1.0, challenge=1.0, stake=1.0, need_chance=True),
+    "hard":     dict(help=0.6, challenge=1.3, stake=1.25, need_chance=True),
+    "hardcore": dict(help=0.0, challenge=1.5, stake=1.5, need_chance=False),
+}
+ENC_FAIRY_HP = (30, 40, 20)     # fairy: +30 HP, +40 below 20 HP
+ENC_SPRING_HP = 25
+ENC_HEALER_PRICE = (25, 40)     # wandering healer: full HP for 25 gold (hardcore 40)
+ENC_VETERAN_SHARE = 0.3         # gives back 30 % of the gold lost at the last death
+ENC_TRADER_POTION = 20          # potions for 20 (shop 30), up to 3
+ENC_TRADER_POTIONS = 3
+ENC_TRADER_RARE = {"half_shield": 120, "jester": 150, "joker": 180}   # the only way to buy a joker or half shield
+ENC_TRADER_EPIC = {"xray_glasses": 600, "crystal_blade": 900, "mithril_armor": 900, "dragon_helmet": 800,
+                   "wind_boots": 700}
+ENC_TRADER_CHANCE = (0.08, 0.32)   # 8 % an epic offer, else 32 % a rare one
+ENC_TRAINER_PRICE = (60, 3)     # weapons master: a quarter level of XP for 60 + 3 × level gold
+ENC_TRAINER_SHARE = 0.25
+ENC_UPGRADES = {"wooden_sword": ("iron_sword", 200), "iron_sword": ("crystal_blade", 650),
+                "leather_cap": ("iron_helmet", 150), "iron_helmet": ("dragon_helmet", 550),
+                "leather_vest": ("chainmail", 180), "chainmail": ("mithril_armor", 650),
+                "cloth_shoes": ("iron_boots", 120), "iron_boots": ("wind_boots", 500)}
+ENC_BUY_RESERVE = 100           # trainer and apprentice only come when 100 gold stay after paying
+ENC_DIG = (0.3, 15, 40)         # the pet digs: 30 % a common item, else 15–40 gold
+ENC_PLAYMATE = (1.5, 3)         # a happy pet bites 50 % harder for 3 days
+ENC_BARD = (0.15, 3)            # +15 % XP for 3 days
+ENC_LIBRARIAN = (0.10, 7, 2)    # +10 % XP for 7 days, on quests of weight 2 and 3
+ENC_CAULDRON_DAYS = 3           # cursed cauldron: 3 days of double boss damage for double gold
+ENC_MAP = (3, 0.75, 40)         # treasure map: 3 days with at least 75 % done → a boss find + 40 gold
+ENC_LETTER = (90, 7, 0.3)       # letter from your past self: after 90 days, once; beat your 4-week rate
+                                # within 7 days → 30 % of a level's XP
+ENC_BOUNTY = 1.0                # bounty: the overdue to-do pays once more (double) on the day you take it
+ENC_HIT = 0.6                   # robber and rival: a slider hit from 0.6 (the edge of the zone) counts
+ENC_ROBBER = (0.10, 10, 300, 14)   # robber takes 10 % of the gold, at most 10 days of income; comes from
+                                   # max(300, 14 days of income) gold on
+ENC_RIVAL = (3, 15, 30)         # challenger: 3 hits; losing costs 15 HP, never below 30
+ENC_GOBLIN = (0.10, 5, 0.45)    # dice goblin: bet 10 % of the gold, at most 5 days of income, 45 % to win
+ENC_STAR_NEW_MOON = 5           # shooting stars are 5 times as likely at new moon
+ENC_TRADER_WEEKEND = 1.5        # the merchant comes more often on weekends
+
+# Calendar (game/calendar.py): moon, festivals, New Year's resolution, seasonal goods.
+CAL_FULL_MOON_BITE = 1.5        # the pet bites 50 % harder in a full moon's battle (not on top of the playmate)
+CAL_FESTIVAL_PRICE = 0.5        # seasonal goods at half price on their festival …
+CAL_FESTIVAL_BUY = 2            # … at most 2
+CAL_RESOLUTION = (30, 20)       # New Year's resolution: keep the streak from 1 to 30 January, at least 20
+                                # of those days not paused → a boss find
+CAL_HARVEST = (0.2, 3)          # harvest basket: +20 % gold for 3 days (the day it is used and 2 more)
+CAL_WARMTH = (5, 7)             # hot water bottle: +5 HP on each of the next 7 mornings

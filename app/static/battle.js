@@ -4,6 +4,16 @@
 // Slider: a pointer moves back and forth. Tap while it is in the green zone
 // and you hit well; in the golden middle with 100 %. Outside you only graze.
 
+// How good was the hit? 1.0 in the middle, 0.6 at the edge of the zone, 0.15 outside.
+// Also for the fights with travellers (encounters.js).
+function hitQuality(pos, zone) {
+  const distance = Math.abs(pos - zone.middle);
+  const half = zone.width / 2;
+  if (distance > half) return 0.15;
+  if (distance <= half * 0.2) return 1.0;
+  return 1 - 0.4 * ((distance - half * 0.2) / (half * 0.8));
+}
+
 const Battle = {
   data: null,
   pos: 0, direction: 1, speed: 0.9,   // pointer position 0..1, speed in widths per second
@@ -16,9 +26,11 @@ const Battle = {
       const r = await api("/api/battle");
       if (!r.battle) { toast(t("error.no_battle")); return load(); }
       this.data = r.battle;
-      this.hitNo = 0;
+      // Count the hits from the server's turns: closing and opening the battle again must not
+      // reset the zone to the easy first one.
+      this.hitNo = this.data.turns - this.data.turns_left;
       this.lastHint = null;   // opening the battle again shows the ray again
-      this.newZone(0);
+      this.newZone(this.hitNo);
       $("#battle").hidden = false;
       this.draw();
       this.start();
@@ -37,21 +49,15 @@ const Battle = {
     load();
   },
 
-  // A new zone after every hit: different place, a bit narrower, pointer a bit faster.
+  // A new zone after every hit: different place, a bit narrower, pointer a bit faster. Gently, and only
+  // down to a width of 0.14 and up to a speed of 1.3: long fights must stay hittable for everyone.
   newZone(hitNo) {
-    const width = Math.max(0.08, 0.24 - 0.025 * hitNo);
+    const width = Math.max(0.14, 0.24 - 0.012 * hitNo);
     this.zone = { middle: width / 2 + 0.05 + Math.random() * (0.9 - width), width };
-    this.speed = Math.min(1.8, 0.9 + 0.1 * hitNo);
+    this.speed = Math.min(1.3, 0.9 + 0.05 * hitNo);
   },
 
-  // How good was the hit? 1.0 in the middle, 0.6 at the edge of the zone, 0.15 outside.
-  quality() {
-    const distance = Math.abs(this.pos - this.zone.middle);
-    const half = this.zone.width / 2;
-    if (distance > half) return 0.15;
-    if (distance <= half * 0.2) return 1.0;
-    return 1 - 0.4 * ((distance - half * 0.2) / (half * 0.8));
-  },
+  quality() { return hitQuality(this.pos, this.zone); },
 
   start() {
     if (this.running) return;   // already running
@@ -77,8 +83,11 @@ const Battle = {
     const b = this.data;
     const z = this.zone;
     const hasTurns = b.turns_left > 0;
-    const items = b.items.map((i) => `<button class="btn small grey" data-battle="item" data-id="${i.id}">
-        ${sprite(i.info.image, 2)}${esc(itemName(i.item))}</button>`).join("");
+    // One button per kind of item with a count (two healing potions = one button "×2"); it uses the first one.
+    const kinds = {};
+    for (const i of b.items) (kinds[i.item] ||= { first: i, n: 0 }).n++;
+    const items = Object.values(kinds).map(({ first: i, n }) => `<button class="btn small grey" data-battle="item" data-id="${i.id}">
+        ${sprite(i.info.image, 2)}${esc(itemName(i.item))}${n > 1 ? ` ×${n}` : ""}</button>`).join("");
     const shieldItem = { joker: "joker", half: "half_shield", jester: "jester" }[b.shield];
     // Hint from the pet with x-ray glasses, as a speech bubble above it:
     // possible attackers plus facts (cards) about the real one.
@@ -138,8 +147,8 @@ const Battle = {
       await this.play(r.messages);
       if (r.over) return this.end(r);
       const fresh = await api("/api/battle");
-      if (action === "attack") this.hitNo += 1;
       this.data = fresh.battle;
+      this.hitNo = this.data.turns - this.data.turns_left;
       this.newZone(this.hitNo);
       this.draw();
     } catch (e) {

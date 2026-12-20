@@ -7,8 +7,8 @@ import rhythm
 from items import ACHIEVEMENTS, ITEMS, achievement_step_ok
 
 from .knobs import HINT_FIRST_QUALITY, HP_MAX, PREVIEW_DAYS
-from .core import (base_damage, day_change_hour, day_plus, difficulty_on, equipped_joker, GameError,
-                   is_pause, pet, planned, player, protection_percent, read_plan, today_of, weapon_bonus,
+from .core import (day_change_hour, day_plus, difficulty_on, equipped_joker, GameError,
+                   is_pause, pet, planned, player, protection_percent, read_plan, today_of, attack_value,
                    week_start_view, xp_needed)
 from .projects import (check_days, crit_factor, days_until, deadline_day, deadline_factor,
                        milestone_goal, milestones_of, next_check, overdue, project_tasks, raid_hp,
@@ -16,10 +16,13 @@ from .projects import (check_days, crit_factor, days_until, deadline_day, deadli
 from .badges import achievement_list, achievement_tier, badge_news
 from .quests import (check_quest, checklist_rows, clean_title, habit_taps, is_done, is_work,
                      item_done, scheduled_on, tapped_days, week_taps, with_parent, work_ended)
+from .shop import goal_view, rewards_view
 from .battle import (active_boss, boss_view, care, fatigue, is_sad, make_hint, max_damage,
                      open_battle)
 from .day import day_balance, pause_quota, streak_quests, streak_status, week_check_day, week_goal_missing
 from .dev import dev_view
+from .encounters import encounter_view, open_encounter
+from .calendar import calendar_view
 
 
 # ---------------------------------------------------------------------------
@@ -132,22 +135,31 @@ def state(db, uid, now):
     today = today_of(db, uid, now).isoformat()
     p = dict(player(db, uid))
     p.update(hp_max=HP_MAX, xp_needed=xp_needed(p["level"]),
-             attack=base_damage(p["level"]) + weapon_bonus(db, uid), protection=protection_percent(db, uid))
+             attack=round(attack_value(db, uid, p["level"])), protection=protection_percent(db, uid))
     pt = pet(db, uid)
     if pt:
         pt = dict(pt)
-        pt.update(care=round(care(db, uid, today) * 100), sad=is_sad(pt, today))
+        pt.update(care=round(care(db, uid, today) * 100), sad=is_sad(pt, today),
+                  # a friendly animal ended its sadness today (no effect that runs on: that is the cheering-up)
+                  cheered=db.execute("SELECT 1 FROM encounters WHERE user_id = ? AND key = 'playmate' AND status = 'done'"
+                                     " AND answered = ? AND until IS NULL", (uid, today)).fetchone() is not None)
     boss = active_boss(db, uid, today, now)
     db.commit()
     b = open_battle(db, uid)
+    balance = day_balance(db, uid, today)
+    closed = p["settled_until"] >= today
     return {
         "today": today,
         "day_change_hour": day_change_hour(db, uid),
         "difficulty": difficulty_on(db, uid, today),
         "difficulty_tomorrow": difficulty_on(db, uid, day_plus(today, 1)),   # differs = a change is planned
         **week_start_view(db, uid, today),
-        "streak_today": streak_status(*map(streak_quests, day_balance(db, uid, today)[:2])) | {"joker": equipped_joker(db, uid) is not None},
-        "closed": p["settled_until"] >= today,
+        "streak_today": streak_status(*map(streak_quests, balance[:2])) | {"joker": equipped_joker(db, uid) is not None},
+        "closed": closed,
+        # What the boss says on the quest page, counted like tonight's battle (and the app's boss widget):
+        # open = quests that would attack, due = everything due today (done or not). Nothing on a closed or pause day.
+        "boss_threat": ({"open": 0, "due": 0} if closed or is_pause(db, uid, today)
+                        else {"open": len(balance[0]), "due": len(balance[0]) + len(balance[1])}),
         "player": p,
         "pet": pt,
         "boss": boss_view(boss),
@@ -156,11 +168,13 @@ def state(db, uid, now):
         "quests": visible_quests(db, uid, today),
         "inventory": inventory_view(db.execute("SELECT * FROM inventory WHERE user_id = ? ORDER BY item", (uid,))),
         "shop": [{"key": k, **v} for k, v in ITEMS.items() if "price" in v],
-        "rewards": [dict(r) for r in db.execute("SELECT * FROM rewards WHERE user_id = ? ORDER BY price", (uid,))],
+        **dict(zip(("rewards", "savings"), rewards_view(db, uid, today))),
         "pauses": [r["day"] for r in db.execute("SELECT day FROM pauses WHERE user_id = ? AND day > ? ORDER BY day",
                                                  (uid, today))],
         "pause_quota": pause_quota(db, uid, today),
         "pause_today": is_pause(db, uid, today),
+        **encounter_view(db, uid, today),
+        "calendar": calendar_view(db, uid, today),
         "events": [event_view(e) for e in db.execute("SELECT * FROM events WHERE user_id = ? ORDER BY id DESC LIMIT 30", (uid,))],
         "achievements": achievement_list(db, uid),
         "badge_news": badge_news(db, uid),
@@ -198,7 +212,8 @@ def battle_view(db, uid, now):
         "boss": {k: v for k, v in boss_view(boss).items() if k in ("key", "image", "hp", "hp_max")},
         "pet": ({"name": pt["name"], "species": pt["species"], "sad": is_sad(pt, b["day"])} if pt else None),
         "items": [i for i in inventory_view(db.execute("SELECT * FROM inventory WHERE user_id = ?", (uid,)))
-                  if i["info"]["type"] == "consumable" and i["info"]["effect"] not in ("joker", "deadline")],
+                  if i["info"]["type"] == "consumable"
+                  and i["info"]["effect"] not in ("joker", "deadline", "gold", "warmth")],
     }
 
 
@@ -264,6 +279,11 @@ def ha_status(db, uid, now):
         # visible_quests has no deleted (and so no purged) projects: they are only in the archive.
         "projects": [ha_project(db, q, today) for q in quests if q["kind"] == "project"],
         "badges": ha_badges(db, uid),
+        # v0.10: the traveller waiting for an answer (its key; the text is in the page's language files), what the
+        # calendar says about today (as the app's widget gets it) and the reward the player saves for.
+        "encounter": (lambda e: e["key"] if e else None)(open_encounter(db, uid, today)),
+        "calendar": {k: v for k, v in calendar_view(db, uid, today).items() if k in ("moon", "events", "season")},
+        "goal": goal_view(db, uid, today),
     }
 
 

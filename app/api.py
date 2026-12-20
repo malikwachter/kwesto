@@ -132,10 +132,14 @@ def api_rhythm(db, uid, now, data, g):
 
 def api_check(db, uid, now, data, g):
     """Without data it toggles (the page). The app's notification sends {"done": true, "day": "…"}:
-    only ever checks off, and only on the notification's game day."""
+    only ever checks off, and only on the notification's game day. With "queued": true (a click the app
+    kept while offline) a past day counts too."""
     done, day = data.get("done"), data.get("day")
     if (done is not None and not isinstance(done, bool)) or (day is not None and not isinstance(day, str)):
         raise game.GameError("error.invalid_input")
+    if data.get("queued") and done is True and day:
+        # Queued offline by the app: counts for its own day, also after the day change (game.check_late).
+        return {"messages": game.check_late(db, uid, now, int(g[0]), day)}
     return {"messages": game.check_quest(db, uid, now, int(g[0]), done, day)}
 
 
@@ -189,6 +193,19 @@ def api_reward_buy(db, uid, now, data, g):
 
 def api_reward_delete(db, uid, now, data, g):
     game.delete_reward(db, uid, int(g[0]))
+
+
+def api_reward_goal(db, uid, now, data, g):
+    game.set_goal(db, uid, int(g[0]))
+
+
+def api_festival(db, uid, now, data, g):
+    return {"messages": game.answer_festival(db, uid, now, data.get("action"))}
+
+
+def api_encounter(db, uid, now, data, g):
+    return {"messages": game.answer_encounter(db, uid, now, int(g[0]), data.get("action"),
+                                               data.get("item"), data.get("quality"))}
 
 
 def api_pause(db, uid, now, data, g):
@@ -427,9 +444,9 @@ def api_course_create(db, uid, now, data, g):
 
 def api_widget(db, uid, now, data, g):
     """For the Android app: its reminders, with ?home=1 the list for its widget "right now",
-    with ?hero=1 the values for its widget "hero"."""
+    with ?hero=1 the values for its widget "hero", with ?boss=1 the boss for its widget "boss & encounter"."""
     return game.reminders(db, uid, now, accounts.prefs_or_default(accounts.get(db, uid)),
-                          home=data.get("home") == "1", hero=data.get("hero") == "1")
+                          home=data.get("home") == "1", hero=data.get("hero") == "1", boss=data.get("boss") == "1")
 
 
 def api_ha_status(db, uid, now, data, g):
@@ -510,7 +527,10 @@ ROUTES = [
     ("POST", r"/api/rewards", api_reward_new, "app"),
     ("POST", r"/api/rewards/(\d{1,18})/buy", api_reward_buy, "app"),
     ("POST", r"/api/rewards/(\d{1,18})/delete", api_reward_delete, "app"),
+    ("POST", r"/api/rewards/(\d{1,18})/goal", api_reward_goal, "app"),
     ("POST", r"/api/pauses", api_pause, "app"),
+    ("POST", r"/api/encounters/(\d{1,18})", api_encounter, "app"),
+    ("POST", r"/api/festival", api_festival, "app"),
     ("POST", r"/api/pet/name", api_pet_name, "app"),
     ("GET", r"/api/ha/status", api_ha_status, "ha"),
     ("POST", r"/api/ha/quest", api_ha_quest, "ha"),

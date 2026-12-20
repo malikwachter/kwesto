@@ -17,6 +17,7 @@ function showLogin() {
   // The login page always stays usable, and the next person on this browser doesn't get your CSS.
   applyOwnCss("", false);
   try { localStorage.removeItem(CSS_STORAGE); } catch { /* blocked: nothing kept anyway */ }
+  try { sessionStorage.removeItem(TAB_STORAGE); } catch { /* the next login opens on its own start page */ }
 }
 
 // With two-factor login the server answers the right password with "error.code_required": then the
@@ -30,6 +31,7 @@ $("#login-form").addEventListener("submit", async (e) => {
       ...(asking ? { code: form.code.value } : {}) });
     form.reset();
     showCodeStep(false);
+    await forgetStored();   // maybe another account was logged in on this device before
     if (r.recovery_left !== undefined) toast(t("login.recovery_used", { count: r.recovery_left }));
     await load();
   } catch (err) {
@@ -80,9 +82,21 @@ $("#signup-form").addEventListener("submit", async (e) => {
 // "new" only fills in the quest form: the player still taps "Create" (nothing is made by itself).
 // "close" asks "close the day?" (the app's "all done" celebration): nothing happens without a yes.
 // "hero" opens the hero page with the badges (the app's notification "new badge").
-const JUMPS = ["new", "today", "battle", "close", "hero"];
+// "shop" opens the shop with the rewards (the app's notification "enough gold for your goal").
+const JUMPS = ["new", "today", "battle", "close", "hero", "shop", "encounter"];
 // The Android app asks for this list: a server without it gets no shortcuts there.
 globalThis.kwestoJumps = JUMPS;
+
+// Android's back gesture: the app asks the page first. Closes the topmost open thing (a dialog, the ☰ menu,
+// the battle) and returns true; false when nothing was open, then the app goes back itself.
+globalThis.kwestoBack = () => {
+  const dialogs = document.querySelectorAll("dialog[open]");
+  if (dialogs.length) { dialogs[dialogs.length - 1].close(); return true; }
+  const popover = document.querySelector(":popover-open");
+  if (popover) { popover.hidePopover(); return true; }
+  if (!$("#battle").hidden) { Battle.close(); return true; }
+  return false;
+};
 let pendingJump = null;   // came before the login: done after the first draw()
 
 function readJump() {
@@ -97,8 +111,8 @@ function readJump() {
 async function jump(j) {
   if (!j) return;
   if (!S) { pendingJump = j; return; }   // still on the login page
-  if (j.go === "hero") {
-    if (await leaveDrafts("hero")) openTab("hero");
+  if (j.go === "hero" || j.go === "shop") {
+    if (await leaveDrafts(j.go)) openTab(j.go);
     return;
   }
   if (!(await leaveDrafts("quests"))) return;   // typed text elsewhere: ask first, like a tab tap
@@ -106,6 +120,7 @@ async function jump(j) {
   drawQuests();
   openTab("quests");
   if (j.go === "battle") Battle.open();   // no battle waiting: it says so itself
+  if (j.go === "encounter" && S.encounter) openEncounter();   // gone meanwhile: the quest list is enough
   if (j.go === "close" && !S.closed) await closeDay();   // closed already: the list shows it
   if (j.go === "new") {
     openQuestForm(null);
@@ -128,6 +143,7 @@ async function closeDay() {
 // The archive's search field emptied (also with its ✕): the whole archive again, without Enter.
 document.addEventListener("input", (e) => {
   if (e.target.id === "archive-q" && !e.target.value && AR.words) archiveFilter(AR.show, "");
+  if (e.target.form?.id === "reward-form" && e.target.name === "price") drawPriceWait();
 });
 
 document.addEventListener("submit", async (e) => {
@@ -270,7 +286,7 @@ document.addEventListener("click", async (e) => {
       const q = byId(S.quests, id);
       const done = listDone(q), total = q.checklist.length;
       if (!q.done && done < total && !(await ask(t("confirm.check_all", { done, total }), { level: "info" }))) break;
-      await run(`/api/quests/${id}/check`);
+      await checkQuest(id);
       break;
     }
     case "tap": await run(`/api/quests/${id}/tap`); break;
@@ -279,6 +295,14 @@ document.addEventListener("click", async (e) => {
     case "close-checklist": $("#checklist-dialog").close(); break;
     case "note": openNote(byId(S.quests, Number(id))); break;
     case "close-note": $("#note-dialog").close(); break;
+    case "encounter": openEncounter(); break;
+    case "festival": openFestival(); break;
+    case "festival-answer": await answerFestival(id); break;
+    case "encounter-answer": await answerEncounter(id, el.dataset.item ? { item: el.dataset.item } : {}); break;
+    case "encounter-fight": EncounterFight.start(); break;
+    case "encounter-hit": await EncounterFight.hit(); break;
+    case "close-encounter": EncounterFight.stop(); $("#encounter-dialog").close(); break;
+    case "dev-encounter": await run("/api/dev/encounter", { item: $("#dev-encounter").value }); break;
     case "search": openSearch(); break;
     case "search-go": await goToQuest(id); break;
     case "close-search": $("#search-dialog").close(); break;
@@ -346,6 +370,7 @@ document.addEventListener("click", async (e) => {
     case "shop-buy": if (await run(`/api/shop/${id}/buy`)) toast(t("shop.bought")); break;
     case "reward-buy": if (await run(`/api/rewards/${id}/buy`)) toast(t("shop.treat")); break;
     case "reward-delete": await run(`/api/rewards/${id}/delete`); break;
+    case "reward-goal": await run(`/api/rewards/${id}/goal`); break;
     case "pause-remove": {
       const [from, to] = id.split("/");
       await run("/api/pauses", { from, to, on: false });
@@ -361,6 +386,7 @@ document.addEventListener("click", async (e) => {
       if (await ask(t("confirm.dev_enable"), { level: "danger" })) await run("/api/dev/enable");
       break;
     case "dev": await run(`/api/dev/${id}`, { step: el.dataset.step, item: $("#dev-item").value }); break;
+    case "dev-jump": await run("/api/dev/time", { step: "at:" + $("#dev-jump").value }); break;
     case "account-password": {
       const name = byId(S.accounts, id).name;
       const password = await ask(t("prompt.new_password", { name }), { level: "info", value: "", maxLength: 256 });
@@ -426,6 +452,7 @@ document.addEventListener("click", async (e) => {
       break;
     case "logout":
       if (!(await leaveDrafts(null))) break;
+      await forgetStored();   // first: the POST below may never get an answer
       await api("/api/logout", {});
       showLogin();
       break;
@@ -450,7 +477,18 @@ document.addEventListener("click", async (e) => {
 applyPrefs();
 translatePage();
 buildRhythmButtons();
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js");
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("/sw.js");
+  // A new service worker took over (first visit, or after an update, whose activate empties the stored
+  // answers on purpose): the page's start calls ran before it, so nothing is stored for an offline start.
+  // Ask the two answers a cold start needs once more, through the new worker, which stores them.
+  // Nothing is drawn. The state only when logged in (logged out, the worker empties the store anyway).
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    fetch("/api/logged-in").then((r) => r.json())
+      .then((r) => r.logged_in && fetch("/api/state"))
+      .catch(() => { /* offline: stored on the next start */ });
+  });
+}
 // "toggle" doesn't bubble up, so it is caught on the way down (true = capture).
 document.addEventListener("toggle", (e) => { if (e.target.classList?.contains("done-fold")) doneOpen = e.target.open; }, true);
 document.addEventListener("visibilitychange", () => { if (!document.hidden && S) load().catch(() => {}); });

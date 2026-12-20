@@ -223,8 +223,8 @@ async function importFile(form) {
 // app sends. "Advanced" (sound, importance …) is Android's own channel screen: only an app that can open it.
 const REMIND_GROUPS = {
   day: ["remind_evening", "remind_hour", "remind_daily", "remind_morning", "remind_morning_hour"],
-  battle: ["remind_battle", "remind_result", "remind_hp", "remind_badge"],
-  deadlines: ["remind_due", "remind_overdue", "remind_week_goal"],
+  battle: ["remind_battle", "remind_result", "remind_hp", "remind_badge", "remind_encounter"],
+  deadlines: ["remind_due", "remind_overdue", "remind_week_goal", "remind_goal"],
   review: ["remind_review", "remind_sticky", "remind_promote"],
 };
 // Shown only if the app says it can do it (kwestoApp.promote: Android 16's highlighted notifications).
@@ -251,7 +251,7 @@ function drawReminders() {
 // The "App" group: only inside the Android app, once it told the page what it can (appCaps, about.js).
 // Every permission line has "Change", also when it is on: taking a permission back should be as easy as
 // giving it. A placed widget has no button, since only the home screen itself can remove it.
-const APP_WIDGETS = ["right_now", "hero"];   // an unknown key (a newer app) has no name here and is left out
+const APP_WIDGETS = ["right_now", "hero", "boss"];   // an unknown key (a newer app) has no name here and is left out
 
 // A tiny picture of each widget, drawn from the page's own parts so it follows the color scheme.
 const APP_WIDGET_PREVIEW = {
@@ -259,6 +259,8 @@ const APP_WIDGET_PREVIEW = {
     <span>${icon("checkbox")}<i class="stroke"></i></span><span>${icon("checkbox")}<i class="stroke"></i></span>`,
   hero: () => `<span>${sprite("hero", 2)}<span class="widget-bars"><span class="bar xp"><i style="width:60%"></i></span>
     <span class="bar hp"><i style="width:80%"></i></span></span></span>`,
+  boss: () => `<span>${sprite("slime", 3)}<span class="widget-bars"><span class="bar boss"><i style="width:55%"></i></span>
+    <span>${icon("swords")}<i class="stroke"></i></span></span></span>`,
 };
 
 function drawAppGroup() {
@@ -472,7 +474,11 @@ function drawDev() {
       <p>${t("settings.dev_time", { date: fmtDate(S.dev.now), time: fmtTime(S.dev.now) })}</p>
       <div class="dev-tools">${tool("level", "dev.level")}${tool("gold", "dev.gold")}${tool("heal", "dev.heal")}</div>
       <div class="dev-tools"><select id="dev-item">${items}</select>${tool("item", "dev.item")}</div>
+      <div class="dev-tools"><select id="dev-encounter">${S.dev.encounters.map((k) => `<option value="${k}">${esc(t("encounter." + k))}</option>`).join("")}</select>
+        <button class="btn small" data-action="dev-encounter">${t("dev.encounter")}</button></div>
       <div class="dev-tools">${tool("time", "dev.hour", "hour")}${tool("time", "dev.day", "day")}${tool("time", "dev.day_change", "day_change")}</div>
+      <div class="dev-tools"><input type="datetime-local" id="dev-jump" value="${S.dev.now.slice(0, 16)}" aria-label="${t("dev.jump")}">
+        <button class="btn small" data-action="dev-jump">${t("dev.jump")}</button></div>
       <p class="muted">${t("dev.time_hint")}</p>
       <button class="btn red" data-action="dev-reset">${t("dev.reset")}</button>
     </div>`;

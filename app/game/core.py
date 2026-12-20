@@ -8,8 +8,9 @@ from datetime import date, timedelta
 
 from items import DROP_TABLES, ITEMS, START_ITEMS
 
-from .knobs import (BATTLE_DEADLINE_HOUR, BATTLE_DEADLINE_HOURS, DAY_CHANGE_HOUR, DIFFICULTIES,
-                    DIFFICULTY_DEFAULT, GOLD_PER_WEIGHT, HP_MAX, ID_MAX, WEEK_STARTS, XP_PER_WEIGHT)
+from .knobs import (XP_LEVEL_STEP, XP_LEVEL_STEP_UNTIL, BATTLE_DEADLINE_HOUR, BATTLE_DEADLINE_HOURS, DAY_CHANGE_HOUR, DIFFICULTIES,
+                    CAL_HARVEST, DIFFICULTY_DEFAULT, ENC_BARD, ENC_LIBRARIAN, GOLD_PER_WEIGHT, HP_MAX, ID_MAX, WEEK_STARTS,
+                    XP_PER_WEIGHT)
 
 
 rng = random.Random()           # seeded in the tests so everything is repeatable
@@ -94,7 +95,37 @@ def pay(db, uid, day, weight, share=1.0):
     if is_pause(db, uid, day):
         return 0, 0
     factor = share * DIFFICULTIES[difficulty_on(db, uid, day)]["pay"]
-    return round(XP_PER_WEIGHT * weight * factor), round(GOLD_PER_WEIGHT * weight * factor)
+    xp_factor, gold_factor = encounter_pay(db, uid, day, weight)
+    return round(XP_PER_WEIGHT * weight * factor * xp_factor), round(GOLD_PER_WEIGHT * weight * factor * gold_factor)
+
+
+def running_encounter(db, uid, key, day):
+    """The encounter `key` whose effect runs on `day` (bard, map, …), or None. Its effect runs from the
+    day it was answered to its `until`, both included."""
+    return db.execute("SELECT * FROM encounters WHERE user_id = ? AND key = ? AND status = 'done'"
+                      " AND answered <= ? AND until >= ? ORDER BY id DESC LIMIT 1", (uid, key, day, day)).fetchone()
+
+
+def encounter_pay(db, uid, day, weight):
+    """Factors on XP and gold from running encounters. By day, like the difficulty: taking a tick
+    back on the same day takes back exactly what it gave."""
+    xp, gold = 1.0, 1.0
+    if running_encounter(db, uid, "bard", day):
+        xp += ENC_BARD[0]
+    if weight >= ENC_LIBRARIAN[2] and running_encounter(db, uid, "librarian", day):
+        xp += ENC_LIBRARIAN[0]
+    if running_encounter(db, uid, "cauldron", day):
+        gold *= 2   # the price of the curse: the boss hits twice as hard on these days (prepare_day)
+    if running_boost(db, uid, "harvest_basket", day):
+        gold += CAL_HARVEST[0]
+    return xp, gold
+
+
+def running_boost(db, uid, item, day):
+    """The seasonal good `item` (harvest basket, hot water bottle) whose effect runs on `day`, or None.
+    Stored in the calendar table: from the day it was used (`day`) to `until`, both included."""
+    return db.execute("SELECT * FROM calendar WHERE user_id = ? AND key = ? AND day <= ? AND until >= ?"
+                      " ORDER BY id DESC LIMIT 1", (uid, item, day, day)).fetchone()
 
 
 def is_pause(db, uid, day):
@@ -179,7 +210,7 @@ def week_start_view(db, uid, today):
 
 def xp_needed(level):
     """How much XP you need to get from this level to the next."""
-    return 100 + 50 * (level - 1)
+    return 100 + XP_LEVEL_STEP * (min(level, XP_LEVEL_STEP_UNTIL) - 1)
 
 
 def base_damage(level):
@@ -252,8 +283,15 @@ def equipped(db, uid, item_type):
     return [r for r in rows if ITEMS[r["item"]]["type"] == item_type]
 
 
-def weapon_bonus(db, uid):
-    return sum(ITEMS[r["item"]].get("attack", 0) for r in equipped(db, uid, "weapon"))
+def weapon_percent(db, uid):
+    """The equipped weapon's bonus in percent of the base damage. In percent, not a fixed number,
+    so a weapon still matters at a high level, where the base damage has grown a lot."""
+    return sum(ITEMS[r["item"]].get("attack_percent", 0) for r in equipped(db, uid, "weapon"))
+
+
+def attack_value(db, uid, level):
+    """Base damage of this level with the weapon's bonus: the hero's attack."""
+    return base_damage(level) * (1 + weapon_percent(db, uid) / 100)
 
 
 def protection_percent(db, uid):
@@ -341,8 +379,8 @@ def drop(db, uid, now, source, messages):
     # (it cannot be sold), taking the place of a joker or half shield.
     deadline = db.execute("SELECT 1 FROM quests WHERE user_id = ? AND kind = 'project' AND due IS NOT NULL"
                           " AND done_day IS NULL AND deleted_from IS NULL LIMIT 1", (uid,)).fetchone()
-    key = rng.choice([k for k, v in ITEMS.items() if v["rarity"] == rarity
-                      and (deadline or v.get("effect") != "deadline")])
+    key = rng.choice([k for k, v in ITEMS.items() if v["rarity"] == rarity and not v.get("season")
+                      and (deadline or v.get("effect") != "deadline")])   # seasonal goods: only bought
     add_item(db, uid, now, key)
     messages.append(msg("msg.found", item=key, rarity=rarity))
     event(db, uid, now, "event.found", item=key)

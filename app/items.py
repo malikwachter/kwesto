@@ -8,11 +8,14 @@ can show them in every language.
 Fields:
   type        "consumable" (single use), "weapon", "armor", "pet_gear" (worn by the pet) or "decor"
   rarity      "common", "rare" or "epic" (decides the drop chance)
-  effect      consumables only: heal, joker, half, repair, jester, deadline
+  effect      consumables only: heal, joker, half, repair, jester, deadline, gold (more gold for some days),
+              warmth (HP every morning for some days)
   value       strength of the effect (HP when healing, durability when repairing)
   price       if set, the shop sells the item for this much gold
+  season      seasonal goods only: spring, summer, autumn or winter. Never in the shop or a drop: the
+              merchant sells them in their season for season_price, the season's festival at half price
   slot        weapons/armor/pet gear only: weapon, head, body, feet, pet
-  attack      bonus damage (weapon)
+  attack_percent  bonus damage in percent of the base damage (weapon)
   protection  percent less boss damage (armor, as long as it is not broken)
   image       name of the pixel image in static/sprites.js
 """
@@ -29,15 +32,25 @@ ITEMS = {
     "jester": dict(type="consumable", rarity="rare", effect="jester", image="jester"),
     # Used when editing a project: moves its deadline up to 7 days later without penalty (see game/projects.py).
     "hourglass": dict(type="consumable", rarity="rare", effect="deadline", image="hourglass"),
+    # Seasonal goods (game/calendar.py). The parasol works in battle like the half shield;
+    # basket and bottle run for days (CAL_HARVEST, CAL_WARMTH in game/knobs.py).
+    "spring_herbs": dict(type="consumable", rarity="common", effect="heal", value=50, season="spring",
+                         season_price=35, image="spring_herbs"),
+    "parasol": dict(type="consumable", rarity="rare", effect="half", season="summer", season_price=80,
+                    image="parasol"),
+    "harvest_basket": dict(type="consumable", rarity="common", effect="gold", season="autumn", season_price=60,
+                           image="harvest_basket"),
+    "hot_water_bottle": dict(type="consumable", rarity="common", effect="warmth", season="winter",
+                             season_price=50, image="hot_water_bottle"),
 
     # --- Pet gear (the pet wears it) ---
     # With it the pet gives hints which quest attacks next (better hit = clearer hint).
     "xray_glasses": dict(type="pet_gear", slot="pet", rarity="epic", image="glasses"),
 
     # --- Weapons ---
-    "wooden_sword": dict(type="weapon", slot="weapon", attack=2, rarity="common", image="sword"),
-    "iron_sword": dict(type="weapon", slot="weapon", attack=5, rarity="rare", image="sword"),
-    "crystal_blade": dict(type="weapon", slot="weapon", attack=9, rarity="epic", image="sword"),
+    "wooden_sword": dict(type="weapon", slot="weapon", attack_percent=5, rarity="common", image="sword"),
+    "iron_sword": dict(type="weapon", slot="weapon", attack_percent=12, rarity="rare", image="sword"),
+    "crystal_blade": dict(type="weapon", slot="weapon", attack_percent=20, rarity="epic", image="sword"),
 
     # --- Armor (wears down when you get hit) ---
     "leather_cap": dict(type="armor", slot="head", protection=3, rarity="common", image="helmet"),
@@ -67,6 +80,69 @@ DROP_TABLES = {
 # A drop at these streak lengths.
 STREAK_MILESTONES = [3, 7, 14, 21, 30, 50, 75, 100, 150, 200, 365]
 
+def achievement_step_ok(key, step):
+    """Is (key, step) a badge this version can give? For restoring a backup. Two keys are open:
+    the anniversary counts on forever, and "all" of the collector and the travellers grows with every new
+    item or encounter, so a backup from a version with fewer keeps its old "all" (any step above the one before)."""
+    if key not in ACHIEVEMENTS or not isinstance(step, int) or isinstance(step, bool):
+        return False
+    steps = ACHIEVEMENTS[key]
+    if steps is None:
+        return 1 <= step <= 1000   # a year count: an upper bound only against made-up numbers
+    return step in steps or (key in ("collector", "travellers") and steps[-2] < step <= steps[-1])
+
+# Starting equipment for new players: (item, equipped?)
+START_ITEMS = [("wooden_sword", True), ("leather_vest", True), ("healing_potion", False)]
+
+# Bosses: key, pixel image, strength (factor on the damage).
+BOSSES = {
+    "shuffle_slime": dict(image="slime", strength=0.9),
+    "laundry_golem": dict(image="golem", strength=1.0),
+    "dust_dragon": dict(image="dragon", strength=1.1),
+    "sock_hydra": dict(image="hydra", strength=1.0),
+    "grumble_ghost": dict(image="ghost", strength=1.15),
+}
+
+# Pets that can hatch from the egg. The key is also the name of the pixel image.
+PETS = ["fox", "owl", "baby_dragon", "blob"]
+
+# Random encounters (game/encounters.py): key -> kind and pixel image. kind decides how often the
+# difficulty lets it come (help rarer the harder, challenge more often) and how the card asks:
+# help, pet, bonus and task are taken, trade is bought or declined, challenge is faced or declined.
+# person: drawn on the hero's body, with a skin tone rolled for every visit (data["skin"]).
+ENCOUNTERS = {
+    "fairy": dict(kind="help", image="enc_fairy"),
+    "witch": dict(kind="help", image="enc_witch", person=True),
+    "spring": dict(kind="help", image="enc_spring"),
+    "smith": dict(kind="help", image="enc_smith", person=True),
+    "veteran": dict(kind="help", image="enc_veteran", person=True),
+    "kobold": dict(kind="help", image="enc_kobold"),
+    "librarian": dict(kind="help", image="enc_librarian", person=True),
+    "playmate": dict(kind="pet", image="enc_playmate"),
+    "dig": dict(kind="pet", image="enc_dig"),
+    "healer": dict(kind="trade", image="enc_healer", person=True),
+    "trader": dict(kind="trade", image="enc_trader", person=True),
+    "trainer": dict(kind="trade", image="enc_trainer", person=True),
+    "apprentice": dict(kind="trade", image="enc_apprentice", person=True),
+    "map": dict(kind="task", image="enc_map"),
+    "bounty": dict(kind="task", image="enc_bounty"),
+    "bard": dict(kind="bonus", image="enc_bard", person=True),
+    "star": dict(kind="bonus", image="enc_star"),
+    "letter": dict(kind="bonus", image="enc_letter"),
+    "cauldron": dict(kind="challenge", image="enc_cauldron"),
+    "robber": dict(kind="challenge", image="enc_robber", person=True),
+    "rival": dict(kind="challenge", image="enc_rival", person=True),
+    "goblin": dict(kind="challenge", image="enc_goblin"),
+}
+# The four festivals of the calendar (game/calendar.py): (month, day, season). Texts: "festival.<key>".
+FESTIVALS = {
+    "spring_festival": (3, 20, "spring"),
+    "midsummer": (6, 21, "summer"),
+    "harvest_festival": (9, 22, "autumn"),
+    "night_of_lights": (12, 21, "winter"),
+}
+
+
 # Achievements (badges): key -> the counts that earn one, lowest first. One count = a single badge,
 # six = bronze, silver, gold, ruby, sapphire, amethyst (the gaps grow: the last steps take years).
 # None = no fixed list: every whole number from 1 up (the anniversary, one badge per year).
@@ -85,6 +161,7 @@ ACHIEVEMENTS = {
     "unbreakable": [30, 100, 200, 365, 730, 1461],    # game days without a death (pause days don't count)
     "companion": [5, 10, 20, 30, 45, 60],             # the pet's level
     "collector": [10, 15, 20, len(ITEMS)],            # different items found as loot (not bought, not the start kit)
+    "travellers": [5, 10, 15, len(ENCOUNTERS)],       # different random encounters met (they turned up, answered or not)
     "monsters": [1, 5, 10, 25, 50, 100],              # every kind of boss defeated at least so often
     "big_project": [20, 40, 75, 125, 200, 300],       # tasks of one finished project (at most 5 count per day)
     "perfect_week": [1, 4, 12, 26, 52, 104],          # game weeks with every due day fully done
@@ -99,6 +176,8 @@ ACHIEVEMENTS = {
     "saver": [1000],                                  # gold saved up at a day change
     "stylish": [1],                                   # own CSS saved and switched on (when saving the settings)
     "comeback": [7],                                  # a streak this long after a death
+    "wheel_of_year": [len(FESTIVALS)],                # the gift taken at every festival (over any years)
+    "good_intentions": [1],                           # a New Year's resolution won
     # Secret badges: for fun, nothing hints at what earns them (the profile hides every badge not earned yet).
     "bullseye": [5],                                  # gold middle hits in a row, across battles
     "undecided": [5],                                 # one quest unchecked and checked again so often on one day
@@ -111,29 +190,4 @@ ACHIEVEMENTS = {
     "pet_birthday": [1],                              # the pet turned one year old
     "archivist": [100],                               # to-dos and projects done
 }
-
-def achievement_step_ok(key, step):
-    """Is (key, step) a badge this version can give? For restoring a backup. Two keys are open:
-    the anniversary counts on forever, and "all items" of the collector grows with every new item,
-    so a backup from a version with fewer items keeps its old "all" (any step above the one before)."""
-    if key not in ACHIEVEMENTS or not isinstance(step, int) or isinstance(step, bool):
-        return False
-    steps = ACHIEVEMENTS[key]
-    if steps is None:
-        return 1 <= step <= 1000   # a year count: an upper bound only against made-up numbers
-    return step in steps or (key == "collector" and steps[-2] < step <= steps[-1])
-
-# Starting equipment for new players: (item, equipped?)
-START_ITEMS = [("wooden_sword", True), ("leather_vest", True), ("healing_potion", False)]
-
-# Bosses: key, pixel image, strength (factor on the damage).
-BOSSES = {
-    "shuffle_slime": dict(image="slime", strength=0.9),
-    "laundry_golem": dict(image="golem", strength=1.0),
-    "dust_dragon": dict(image="dragon", strength=1.1),
-    "sock_hydra": dict(image="hydra", strength=1.0),
-    "grumble_ghost": dict(image="ghost", strength=1.15),
-}
-
-# Pets that can hatch from the egg. The key is also the name of the pixel image.
-PETS = ["fox", "owl", "baby_dragon", "blob"]
+SKIN_TONES = 5   # the hero's skin palette (sprites.js SKIN_TONES): a visiting person gets one of them by chance

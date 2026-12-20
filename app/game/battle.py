@@ -7,18 +7,19 @@ from datetime import date
 import rhythm
 from items import ACHIEVEMENTS, BOSSES, PETS, STREAK_MILESTONES
 
-from .knobs import (AUTO_BATTLE_HIT, BOSS_WIN_GOLD, BOSS_WIN_XP, CLOSE_CALL_HP,
-                    DAMAGE_FULL_MISSED_DAY, DEATH_ITEM_LOSS_CHANCE, DIFFICULTIES, FATIGUE_MAX,
+from .knobs import (AUTO_BATTLE_HIT, BOSS_WIN_GOLD, BOSS_WIN_XP, CAL_FULL_MOON_BITE, CLOSE_CALL_HP,
+                    DAMAGE_FULL_MISSED_DAY, DEATH_ITEM_LOSS_CHANCE, DIFFICULTIES, ENC_PLAYMATE, FATIGUE_MAX,
                     HEAL_GOOD_DAY, HINT_CANDIDATES, HINT_CARDS, HINT_CARE_MIN, HINT_SAD_FORGET,
                     HINT_STEPS, HIT_TIERS, HP_MAX, PET_BITE_BASE, PET_BITE_PER_LEVEL,
                     PET_BITES_PER_BATTLE, SAD_FACTOR, WEAR_SHARE)
 from .core import (base_damage, day_plus, discover, drop, equipped, equipped_joker, event,
                    GameError, give_xp, info, msg, pet, pet_params, player, protection_percent,
-                   read_plan, rng, set_player, today_of, weapon_bonus)
+                   read_plan, rng, running_encounter, set_player, today_of, attack_value)
 from .badges import badge_news, badges_seen, check_achievements, count_events, give_badge
 from .quests import with_parent
 from .shop import use_item
 from .statistics import note_ranked_best
+from .calendar import is_full_moon, note_streak_day
 
 
 def settle_profile_streak(db, uid, now, day, plan, result, messages):
@@ -26,7 +27,10 @@ def settle_profile_streak(db, uid, now, day, plan, result, messages):
     whether you died (streak gone anyway, so the joker stays) or beat the boss
     (counts like a fulfilled day, even below STREAK_MIN_SHARE)."""
     status = plan["streak"]
-    if status is None or result == "death":   # death() already set the streak to 0
+    if status is None:
+        return
+    if result == "death":   # death() already set the streak to 0
+        note_streak_day(db, uid, day, False)
         return
     p = player(db, uid)
     if status["met"] or result == "victory":
@@ -37,7 +41,9 @@ def settle_profile_streak(db, uid, now, day, plan, result, messages):
         if days in STREAK_MILESTONES:
             drop(db, uid, now, "streak", extra)
         messages.extend({"who": "info", "damage": 0, **m} for m in extra)
-    elif status["needed"] and p["streak"] > 0:
+    elif status["needed"] and p["streak"] == 0:
+        note_streak_day(db, uid, day, False)   # nothing to break, but not kept either (New Year's resolution)
+    elif status["needed"]:
         joker = equipped_joker(db, uid)
         if joker:   # an equipped joker saves the streak once, automatically
             db.execute("DELETE FROM inventory WHERE id = ?", (joker["id"],))
@@ -47,6 +53,7 @@ def settle_profile_streak(db, uid, now, day, plan, result, messages):
             set_player(db, uid, streak=0)
             messages.append(info("battle.streak_broken", days=p["streak"]))
             event(db, uid, now, "event.streak_broken", days=p["streak"], day=day)   # day: for the "got up" badge
+            note_streak_day(db, uid, day, False)
 
 
 # ---------------------------------------------------------------------------
@@ -112,6 +119,9 @@ def pet_damage(db, uid, day, turns):
     factor = max(0.1, care(db, uid, day))
     if is_sad(p, day):
         factor *= SAD_FACTOR
+    else:   # a friendly animal played with it, or full moon: bites harder (the stronger one, not both)
+        factor *= max(ENC_PLAYMATE[0] if running_encounter(db, uid, "playmate", day) else 1,
+                      CAL_FULL_MOON_BITE if is_full_moon(day) else 1)
     bite = (PET_BITE_BASE + PET_BITE_PER_LEVEL * p["level"]) * factor
     return max(1, round(bite * PET_BITES_PER_BATTLE / max(1, turns)))
 
@@ -125,7 +135,7 @@ def max_damage(db, uid, level, plan):
     """Highest damage of one turn (slider exactly in the middle, full HP)."""
     if not plan["turns"]:
         return 0
-    return (base_damage(level) + weapon_bonus(db, uid)) * plan["budget"] / plan["turns"]
+    return attack_value(db, uid, level) * plan["budget"] / plan["turns"]
 
 
 def open_battle(db, uid):
@@ -252,6 +262,7 @@ def boss_turn(db, uid, now, plan, st, boss, messages):
     else:
         damage = HP_MAX * DAMAGE_FULL_MISSED_DAY * attack["share"] * boss["strength"]
         damage *= DIFFICULTIES[plan["difficulty"]]["damage"]
+        damage *= plan.get("boss_factor", 1)   # the cursed cauldron (older plans have none)
         damage *= 1 - protection_percent(db, uid) / 100
         if st["shield"] == "half":
             damage /= 2
@@ -362,7 +373,7 @@ def death(db, uid, now, battle_day, plan, messages):
         gone = rng.choice(items)
         db.execute("DELETE FROM inventory WHERE id = ?", (gone["id"],))
         lost.append(msg("battle.item_lost", item=gone["item"]))
-    event(db, uid, now, "event.died")
+    event(db, uid, now, "event.died", gold=p["gold"] - gold)   # the gold lost: the old veteran gives some back
     messages.extend({"who": "info", "damage": 0, **m} for m in lost)
 
 

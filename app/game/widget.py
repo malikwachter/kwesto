@@ -4,18 +4,23 @@
 import json
 from datetime import date, datetime, time, timedelta
 
+from items import ENCOUNTERS
+
 from .knobs import (HABIT_REWARDED_TAPS, HP_MAX, REMIND_AHEAD_HOURS, REMIND_BATTLE_BEFORE,
                     REMIND_EVENING_HOURS, REMIND_HP_LOW, REMIND_LATE_MINUTES, REMIND_MORNING_HOURS,
                     REMIND_OVERDUE_DAYS, REMIND_RESULT_AFTER, REMIND_REVIEW_HOUR,
                     REMIND_WEEK_GOAL_DAYS, REMIND_WEEK_GOAL_HOUR, STICKY_AHEAD_HOURS,
-                    STICKY_HOME_MAX, STICKY_MAX, STICKY_SLOTS, WEEK_GOAL_BONUS)
+                    STICKY_HOME_MAX, STICKY_MAX, STICKY_SLOTS, WEEK_GOAL_BONUS, ENC_STAY_DAYS)
 from .core import (battle_deadline_hour, day_change_hour, day_plus, pay, pet, planned, player,
                    today_of, week_of, week_start, xp_needed)
 from .projects import (check_days, days_until, deadline_day, project_bonus, project_tasks,
                        remind_before_max, shortfall)
 from .badges import badge_news
 from .quests import habit_taps, is_work, scheduled_on, tapped_days, work_ended
+from .shop import goal_view
 from .battle import is_sad, open_battle
+from .encounters import open_encounter
+from .calendar import calendar_view
 from .day import day_balance, streak_quests, streak_status, week_goal_missing
 from .views import due_of, open_today, visible_quests
 
@@ -374,7 +379,7 @@ def hero_card(db, uid, now):
                      "sad": is_sad(pt, today)} if pt else None)}
 
 
-def reminders(db, uid, now, settings, home=False, hero=False):
+def reminders(db, uid, now, settings, home=False, hero=False, boss=False):
     """The reminders of the next REMIND_AHEAD_HOURS for the Android app, which plans them on the phone.
     The server works out every time (day change, battle deadline and pause days per account), so the app
     knows no game rule. settings = the account's prefs: which kinds are on, and the hours.
@@ -385,7 +390,17 @@ def reminders(db, uid, now, settings, home=False, hero=False):
     home = the app has a home screen widget "right now": its own longer list under "home", always (it
     is the player's choice to place it). Its own key, so older apps never see a notification switched off.
     hero = the app has a home screen widget "hero": the hero's values under "hero" (hero_card).
-    "badges": badges not shown yet (badge_news), for the notification "new badge", if switched on."""
+    boss = the app has a home screen widget "boss & encounter": today's boss under "boss" (boss_card).
+    "badges": badges not shown yet (badge_news), for the notification "new badge", if switched on.
+    "today": always the game day and the seconds to its change, so the app can end the day while offline
+    (a tick it queues counts for the day it was made on, game.check_late).
+    "goal": the reward the player saves for (shop.goal_view), None without one or with remind_goal off:
+    the notification "enough gold" compares gold and cost.
+    "encounter": always the random encounter waiting for an answer (encounter_card), None without one:
+    the boss widget shows it whatever the switch says. "encounter_notify" = remind_encounter, whether the
+    app may also notify about it (an older server sends none: the app takes that as on).
+    "calendar": always what the calendar says about today (calendar_card).
+    "paused": always, whether today is a pause day (planned or paused in the game today)."""
     r = Reminders(db, uid, now, settings)
     r.battle()
     r.evening_and_dailies()
@@ -393,9 +408,53 @@ def reminders(db, uid, now, settings, home=False, hero=False):
     r.overdue()
     r.week()
     r.morning_kinds()
-    return {"reminders": sorted(r.found.values(), key=lambda e: (e["in"], e["kind"])),
+    return {"today": {"day": r.today, "until": r.seconds(r.on(r.tomorrow, r.change))},
+            "paused": r.today not in r.days,   # always: the app's "paused today" bar and the hero widget's tag
+            "reminders": sorted(r.found.values(), key=lambda e: (e["in"], e["kind"])),
             "last_auto_battle": r.last_auto_battle() if settings.get("remind_result") else None,
             "sticky": r.sticky() if settings.get("remind_sticky") else None,
             "home": r.sticky(STICKY_HOME_MAX) if home else None,
             "hero": hero_card(db, uid, now) if hero else None,
-            "badges": badge_news(db, uid) if settings.get("remind_badge") else None}
+            "badges": badge_news(db, uid) if settings.get("remind_badge") else None,
+            "goal": goal_view(db, uid, r.today) if settings.get("remind_goal") else None,
+            "encounter": encounter_card(db, uid, r),
+            "encounter_notify": bool(settings.get("remind_encounter")),
+            "calendar": calendar_card(db, uid, r.today),
+            "boss": boss_card(db, uid, r) if boss else None}
+
+
+def boss_card(db, uid, r):
+    """Today's boss for the app's widget "boss & encounter", only to read (no boss is made here: None
+    before the game made the first one). threatened_hits = the quests still open today that would attack
+    in tonight's battle (day_balance), battle_until = seconds to that battle (the day change). On a pause
+    day and once today is closed ("close day") nothing threatens: 0 and None. paused = today is a pause day,
+    so the widget can say so (a closed day looks the same otherwise)."""
+    b = db.execute("SELECT * FROM bosses WHERE user_id = ? AND status = 'active' ORDER BY id DESC LIMIT 1",
+                   (uid,)).fetchone()
+    if not b:
+        return None
+    paused = r.today not in r.days
+    quiet = r.closed or paused
+    return {"key": b["key"], "hp": b["hp"], "hp_max": b["hp_max"], "paused": paused,
+            "threatened_hits": 0 if quiet else len(day_balance(db, uid, r.today)[0]),
+            "battle_until": None if quiet else r.seconds(r.on(r.tomorrow, r.change))}
+
+
+def calendar_card(db, uid, today):
+    """Today's calendar for the app: "moon" only on days it changes the game ("new", "full", else None),
+    "events" = what is special today (a festival's key, "market", "resolution", "anniversary"; texts
+    "festival.<key>" and "cal.<key>"), "season". The server decides what matters, the app only shows it."""
+    c = calendar_view(db, uid, today)
+    return {k: c[k] for k in ("day", "moon", "events", "season")}
+
+
+def encounter_card(db, uid, r):
+    """The waiting random encounter for the app: who (key, kind: its texts are "encounter.<key>") and
+    "until" = seconds to the day change after which it moves on if nobody answers (pause days in
+    between stop its clock, the app asks again anyway). The page answers it: /#go=encounter."""
+    row = open_encounter(db, uid, r.today)
+    if not row:
+        return None
+    leaves = day_plus(r.today, ENC_STAY_DAYS - row["waited"])   # the morning it moves on
+    return {"id": row["id"], "key": row["key"], "kind": ENCOUNTERS[row["key"]]["kind"],
+            "until": r.seconds(r.on(leaves, r.change))}

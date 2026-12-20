@@ -25,7 +25,7 @@ import accounts
 import game
 import rhythm
 from db import columns, delete_game
-from items import BOSSES, ITEMS, PETS, achievement_step_ok
+from items import BOSSES, ENCOUNTERS, ITEMS, PETS, achievement_step_ok
 
 # ---------------------------------------------------------------------------
 # Tuning knobs
@@ -50,11 +50,11 @@ CLAMPED = {("player", "hp"): (0, game.HP_MAX),
 # Tables with a user_id column. The order matters for the import: quests first, the
 # tables below point at them.
 OWN_TABLES = ["player", "quests", "days", "pauses", "battles", "bosses", "pet", "inventory",
-              "rewards", "discoveries", "achievements", "events"]   # older files have no achievements: fine
+              "rewards", "discoveries", "achievements", "events", "encounters", "calendar"]   # older files lack the newer ones: fine
 # Tables that belong to a quest (quest_id) instead of an account.
 QUEST_TABLES = ["completions", "checklist", "habit_taps"]
 # Their own id is only a number in this database: on import they get new ones.
-NEW_IDS = ["quests", "checklist", "bosses", "inventory", "rewards", "events"]
+NEW_IDS = ["quests", "checklist", "bosses", "inventory", "rewards", "events", "encounters", "calendar"]
 # Texts the player typed: cleaned like in the app (see fit). (table, column) -> (longest, may be empty)
 TEXTS = {("quests", "title"): (game.TITLE_MAX, False),
          ("quests", "note"): (game.NOTE_MAX, True),
@@ -118,11 +118,13 @@ def export(db, uid, now, key, with_settings):
     account = accounts.get_or_fail(db, uid)
     tables = {}
     for table in OWN_TABLES:
-        rows = db.execute(f"SELECT * FROM {table} WHERE user_id = ?", (uid,)).fetchall()
+        # In the order they were written (rowid): an index (db.upgrade) would otherwise hand them out sorted
+        # by key, and the import gives new ids in file order, so the chronicle would come back mixed up.
+        rows = db.execute(f"SELECT * FROM {table} WHERE user_id = ? ORDER BY rowid", (uid,)).fetchall()
         tables[table] = [{k: r[k] for k in r.keys() if k != "user_id"} for r in rows]
     for table in QUEST_TABLES:
         rows = db.execute(f"SELECT t.* FROM {table} t JOIN quests q ON q.id = t.quest_id"
-                          " WHERE q.user_id = ?", (uid,)).fetchall()
+                          " WHERE q.user_id = ? ORDER BY t.rowid", (uid,)).fetchall()
         tables[table] = [dict(r) for r in rows]
     content = {
         "kwesto": FORMAT,
@@ -220,6 +222,8 @@ def unknown_key(table, row):
         column, kind, known = check[table]
         value = row.get(column)
         return None if value in known else f"{kind}:{value}"
+    if table == "encounters":
+        return None if row.get("key") in ENCOUNTERS else f"encounter:{row.get('key')}"
     if table == "discoveries":
         known = ITEMS if row.get("kind") == "item" else BOSSES
         return None if row.get("key") in known else f"{row.get('kind')}:{row.get('key')}"
@@ -297,6 +301,7 @@ def replace_game(db, uid, now, content, facts, account):
     db.execute("UPDATE accounts SET test_account = ?, time_offset = ? WHERE id = ?", (int(test), offset, uid))
     if moved:
         game.start_ranking(db, uid, game.today_of(db, uid, now))
+        game.cap_running(db, uid, game.today_of(db, uid, now).isoformat())
     game.event(db, uid, now, "event.imported", day=facts["day"], test=test)
     db.commit()
     return test, moved
@@ -351,6 +356,30 @@ def write_tables(db, uid, tables):
         for attack in plan.get("attacks", []):
             attack["quest_id"] = quest_ids.get(attack.get("quest_id"))
         db.execute("UPDATE battles SET plan = ? WHERE user_id = ? AND day = ?", (json.dumps(plan), uid, day))
+    # An encounter's data is JSON the game reads on every page: a broken one is emptied, so the page still
+    # loads. A bounty notice points at its to-do there. Data the game can't use (game.data_ok): a waiting
+    # encounter moves on, a running effect ends. The row stays, for the chronicle and the badges.
+    for row in db.execute("SELECT id, key, status, until, data FROM encounters WHERE user_id = ?", (uid,)).fetchall():
+        try:
+            data = json.loads(row["data"])
+        except (TypeError, ValueError):
+            data = {}
+        data = data if isinstance(data, dict) else {}
+        if row["key"] == "bounty":
+            old = data.get("quest_id")
+            data["quest_id"] = quest_ids.get(old) if isinstance(old, int) else None
+        status, until = row["status"], row["until"]
+        if not game.data_ok(row["key"], status, until, data):
+            status, until = ("left", None) if status == "open" else (status, None)
+        db.execute("UPDATE encounters SET data = ?, status = ?, until = ? WHERE id = ?",
+                   (json.dumps(data), status, until, row["id"]))
+    for row in db.execute("SELECT id, data FROM calendar WHERE user_id = ?", (uid,)).fetchall():
+        try:   # the same for the calendar: a broken entry becomes an empty one
+            data = json.loads(row["data"])
+        except (TypeError, ValueError):
+            data = {}
+        db.execute("UPDATE calendar SET data = ? WHERE id = ?",
+                   (json.dumps(data if isinstance(data, dict) else {}), row["id"]))
     # A project's finish in the chronicle remembers the project: taking the last task back on the
     # same day deletes the entry by that id (see game.update_project).
     for row in db.execute("SELECT id, params FROM events WHERE user_id = ? AND key = 'event.project_done'",
@@ -389,6 +418,10 @@ def check_levels(table, values):
     since FORMAT 4 (a debt, see game.add_gold): a made-up debt only hurts its maker."""
     level, xp = values.get("level", 1), values.get("xp", 0)
     needed = game.xp_needed(level) if table == "player" else 100 * level   # the pet: see give_xp
+    if table == "player":
+        # Before v0.10 each level needed 50 XP more (now XP_LEVEL_STEP): a file from then may hold
+        # more XP than the new curve allows. Fine: the next XP the hero earns levels them up.
+        needed = max(needed, 100 + 50 * (level - 1))
     if level < 1 or not 0 <= xp < needed:
         raise ValueError(f"impossible {table}")
 

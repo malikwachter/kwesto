@@ -20,13 +20,23 @@ async function api(path, data) {
   };
   const response = await fetch(path, options);
   const json = await response.json().catch(() => ({}));
-  if (response.status === 401 && !path.startsWith("/api/login")) { showLogin(); throw new Error(t("error.login_required")); }
+  if (response.status === 401 && !path.startsWith("/api/login")) {
+    forgetStored();
+    showLogin();
+    throw new Error(t("error.login_required"));
+  }
   if (!response.ok) {
     const error = new Error(json.error ? t(json.error, json.params) : t("error.http", { status: response.status }));
     error.key = json.error;   // for the few places that react to one error in particular
     throw error;
   }
   return json;
+}
+
+// The service worker (sw.js) keeps the last answers of the game pages for offline starts. They
+// belong to one account: thrown away on log out, log in and 401. caches exists only on https or localhost.
+function forgetStored() {
+  return globalThis.caches?.delete("kw-api").catch(() => {});
 }
 
 // Runs an action, shows the messages and reloads afterwards.
@@ -41,6 +51,7 @@ async function run(path, data = {}) {
 }
 
 async function load() {
+  const before = S;
   S = await api("/api/state");
   // The language saved in the account wins over the browser's, so it follows you to every device.
   // The weekday buttons follow both the language and the week start (⚙ Settings).
@@ -50,9 +61,12 @@ async function load() {
   takePrefs(S.account.prefs, S.account.custom_css);
   if (S.account.role === "admin") {
     // Imprint and privacy only change when the admin saves them ("legal-form"): fetched once, not after every click
-    const [list, legal] = await Promise.all([api("/api/accounts"), legalTexts ? null : api("/api/legal")]);
-    S.accounts = list.accounts;
-    S.signup = list.signup;   // open sign-up switched on (only the admin sees it)
+    // Offline these two have no stored answer (the account list is other people's data, it stays off the
+    // device): the page still draws, with the list from the last load, and the texts are fetched next time.
+    const [list, legal] = await Promise.all([api("/api/accounts").catch(() => null),
+      legalTexts ? null : api("/api/legal").catch(() => null)]);
+    S.accounts = list ? list.accounts : before?.accounts;
+    S.signup = list ? list.signup : before?.signup;   // open sign-up switched on (only the admin sees it)
     if (legal) {
       legalTexts = legal.texts;
       legalShown = LEGAL_KINDS.filter((kind) => legalTexts[kind]);   // after saving, the links follow right away
@@ -326,6 +340,9 @@ function showHint(el) {
 // so phone and desktop look the same. This browser keeps a copy in localStorage: the text size
 // is right from the first moment, before the account has answered.
 const PREFS_STORAGE = "kw-prefs";   // key in localStorage
+// The open tab, in sessionStorage: it survives a reload (pull to refresh in the app) but not a new tab
+// or a fresh start of the app, so those still open on the start page.
+const TAB_STORAGE = "kw-tab";
 const PAGES = ["quests", "hero", "shop", "chronicle", "stats", "settings"];
 const DONE_MODES = ["normal", "end", "fold"];
 // What each quest list can be ordered and filtered by (⇅ and ⏷ above it). Same as accounts.LISTS.
@@ -352,7 +369,7 @@ let doneOpen = false;         // the folded done quests stay open while you work
 function loadPrefs() {
   let saved = {};
   try { saved = JSON.parse(localStorage.getItem(PREFS_STORAGE)) || {}; } catch { /* blocked or broken: defaults */ }
-  return { start: "quests", font: "normal", calm: false, vibrate: true, rail: false, done: "fold", confirm_delete: true, weight: 2, milestones: 1, sort: "weight", theme: "glut", bars: "standard", css: true, date: "auto", clock: "24", remind_battle: true, remind_result: true, remind_badge: true, remind_evening: true, remind_hour: 21, remind_daily: true, remind_due: true, remind_week_goal: true, remind_hp: true, remind_overdue: true, remind_morning: false, remind_morning_hour: 8, remind_review: false, remind_sticky: false, remind_promote: false, ...saved };
+  return { start: "quests", font: "normal", calm: false, vibrate: true, rail: false, done: "fold", confirm_delete: true, weight: 2, milestones: 1, sort: "weight", theme: "glut", bars: "standard", css: true, date: "auto", clock: "24", remind_battle: true, remind_result: true, remind_badge: true, remind_evening: true, remind_hour: 21, remind_daily: true, remind_due: true, remind_week_goal: true, remind_hp: true, remind_overdue: true, remind_encounter: true, remind_goal: true, remind_morning: false, remind_morning_hour: 8, remind_review: false, remind_sticky: false, remind_promote: false, ...saved };
 }
 
 function cachePrefs() {
@@ -407,6 +424,7 @@ function openTab(page) {
   const menu = $("#more-menu");   // a tap inside the ☰ menu doesn't close it by itself
   if (menu.matches(":popover-open")) menu.hidePopover();
   window.scrollTo(0, 0);
+  try { sessionStorage.setItem(TAB_STORAGE, tab.dataset.page); } catch { /* blocked: the start page after a reload */ }
   if (tab.dataset.page === "stats") loadStats();
   if (tab.dataset.page === "chronicle") loadArchive();
   if (tab.dataset.page === "settings") loadSessions();
@@ -420,6 +438,7 @@ function draw() {
   $("#app").hidden = false;
   drawTabIcons();
   drawHeader();
+  drawEncounterBanner();
   drawQuests();
   drawHero();
   drawShop();
@@ -433,7 +452,9 @@ function draw() {
   });
   if (!startPageShown) {
     startPageShown = true;
-    openTab(prefs.start);
+    let open = prefs.start;
+    try { open = sessionStorage.getItem(TAB_STORAGE) || open; } catch { /* blocked: start page */ }
+    openTab(open);   // openTab falls back to the quests for a tab that doesn't exist (any more)
     const first = pendingJump;   // opened with /#go=… (see JUMPS)
     pendingJump = null;
     jump(first);
@@ -448,7 +469,7 @@ function drawHeader() {
     <div><small>${t("hud.score")}</small>${p.gold < 0 ? "-" + String(-p.gold).padStart(5, "0") : String(p.gold).padStart(6, "0")}</div>
     <div><small>${t("hud.streak")}</small>x${p.streak}</div></div>`;
   $("#header").innerHTML = `
-    <div class="avatar">${sprite("hero", 3)}</div>
+    <div class="avatar">${sprite("hero", 2)}</div>
     <div class="stats">${hud}<span>LV ${p.level}</span><span class="gold">${icon("coin")} ${p.gold}</span>${streakBadge(p)}${badges()}</div>
     ${meter(p.hp, p.hp_max, "hp", `HP ${p.hp}/${p.hp_max}`)}
     ${meter(p.xp, p.xp_needed, "xp", `XP ${p.xp}/${p.xp_needed}`)}`;
