@@ -6,7 +6,7 @@ from datetime import datetime, time, timedelta
 from db import delete_game
 from items import ENCOUNTERS, ITEMS
 
-from .knobs import DEV_GOLD, HP_MAX
+from .knobs import DEV_GOLD, DEV_JUMP_MAX_DAYS, HP_MAX
 from .core import (add_item, create_if_new, day_change_hour, event, GameError, give_xp, msg, player,
                    set_player, today_of, xp_needed)
 from .encounters import summon
@@ -48,7 +48,20 @@ def dev_note(db, uid, now, messages, key, **params):
 
 
 def dev_minutes(db, uid, now, step):
-    """How far a time travel step goes. Only forward: going back would settle days twice."""
+    """How far a time travel step goes. Only forward: going back would settle days twice.
+    "at:YYYY-MM-DDTHH:MM" jumps to that moment of the account's clock (to the minute, so a test can start
+    just before a reminder or the day change); the days in between are settled like after a server pause."""
+    if isinstance(step, str) and step.startswith("at:"):
+        try:
+            target = datetime.fromisoformat(step[3:])
+        except ValueError:
+            raise GameError("error.bad_dev_tool") from None
+        minutes = math.ceil((target.replace(second=0, microsecond=0, tzinfo=None) - now).total_seconds() / 60)
+        if minutes <= 0:
+            raise GameError("error.dev_jump_past")
+        if minutes > DEV_JUMP_MAX_DAYS * 24 * 60:
+            raise GameError("error.dev_jump_far", days=DEV_JUMP_MAX_DAYS)
+        return minutes
     if step == "day_change":
         next_change = datetime.combine(today_of(db, uid, now) + timedelta(days=1), time(day_change_hour(db, uid)))
         return math.ceil((next_change - now).total_seconds() / 60)

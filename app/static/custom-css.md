@@ -110,6 +110,12 @@ the sidebar appears on the left.
 | `#move-field`, `#hourglass-field` | in the edit form: moving a to-do into a project, using an hourglass on a project |
 | `.bar` | progress bars; `.bar.hp` (red), `.bar.boss` (purple), the fill is `.bar > i` |
 | `.boss-card` | the boss on the quest page |
+| `.enc-banner`, `.enc-banner.fresh` | the banner under the header when a random traveller (or a festival) waits; `.fresh` until its card was opened (the picture hops, the `.bang` blinks) |
+| `#encounter-dialog`, `.enc-card`, `#encounter-body`, `.bubble` | a traveller's or festival's card: picture, speech bubble (`.bubble`) and the offer |
+| `.enc-effects`, `.enc-effect`, `.enc-steps` | on the quest page: running effects of travellers and the calendar (full moon, market, resolution …), one small card each; `.enc-steps` counts days (`i.on` = done) |
+| `.chron-pic` | the small picture in front of a chronicle line about a traveller or the calendar |
+| `.goal-card`, `.goal-btn`, `.goal-btn.on` | in the shop: the reward you save for (its card with a gold bar), the target button of each reward (`.on` = the goal) |
+| `.check.waiting` | in the Android app: a tick made offline that is sent later (dashed) |
 | `.raid`, `.bar.raid` | a project's raid boss in its view (picture and gold HP bar); `.raid.hit` twitches once when HP go down, `.raid.defeated` when all tasks are done |
 | `.fx`, `.arena.crit`, `.number` | battle animations: `.fx` pieces lie over the arena for a moment (colors `--fx-hit`, `--fx-strong`, `--fx-boss`, `--fx-heal`, `--fx-ray`, edge `--fx-edge`, set on `#battle`); `.arena.crit` blinks for a critical hit; `.number.small` / `.number.big` show how strong a hit was |
 | `.say` | the boss's line in its card and the pet's line, as a dialog box with ▼ |

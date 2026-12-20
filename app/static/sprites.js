@@ -321,6 +321,9 @@ const BADGE_SYMBOLS = {
   unbreakable: ["xx.xx", "xxxxx", "xxxxx", ".xxx.", "..x.."],     // heart
   companion: [".x.x.", "x...x", ".xxx.", "xxxxx", ".xxx."],       // paw
   collector: [".xxx.", "x...x", "xx.xx", "x...x", "xxxxx"],       // chest
+  travellers: ["xxxx.", "xxxxx", "xxxx.", "..x..", "..x.."],      // signpost
+  wheel_of_year: [".xxx.", "x.x.x", "xxxxx", "x.x.x", ".xxx."],   // wheel with spokes
+  good_intentions: ["xxxx.", "x..x.", "x.xx.", "x..x.", ".xxxx"], // scroll
   monsters: [".....", ".xxx.", "xx.xx", ".xxx.", "....."],        // eye
   big_project: ["..x..", ".x.x.", ".xxx.", "xxxxx", "xxxxx"],     // mountain
   perfect_week: ["....x", "...xx", "x.xx.", "xxx..", ".x..."],    // tick

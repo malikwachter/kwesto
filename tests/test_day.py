@@ -450,6 +450,15 @@ class TestDevMode(Basics):
         with self.assertRaises(game.GameError):
             self.dev("time", step="back")
 
+    def test_time_jump_to_a_moment(self):
+        """The jump goes to a minute of the account's clock (Monday 8:00 now); only ahead, and not too far."""
+        game.dev_enable(self.db, UID, self.now)
+        self.dev("time", step="at:2026-12-07T21:58")   # two minutes before an evening reminder
+        self.assertEqual(game.time_offset(self.db, UID), 13 * 60 + 58)
+        for bad in ("at:2026-12-07T07:00", "at:2030-01-01T00:00", "at:soon"):
+            with self.assertRaises(game.GameError):
+                self.dev("time", step=bad)
+
     def test_reset_keeps_the_test_badge(self):
         game.dev_enable(self.db, UID, self.now)
         game.add_quest(self.db, UID, self.now, "Brush teeth", "daily", 2)

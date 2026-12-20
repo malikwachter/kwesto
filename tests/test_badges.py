@@ -354,6 +354,18 @@ class TestAchievements(Basics):
         self.db.execute("UPDATE quests SET done_day = '2026-12-07' WHERE id IN (?, ?, ?)", (pid, q, tasks[0]))
         self.assertEqual(self.counts()["archivist"], 2)   # the task is part of the project, not one of its own
 
+    def test_travellers_wheel_of_the_year_and_good_intentions(self):
+        """Different encounters met (the same one twice counts once, a later day not yet), festivals visited for their
+        gift (the same festival in two years counts once), resolutions won."""
+        for key, day in (("bard", "2026-12-01"), ("bard", "2026-12-03"), ("trader", "2026-12-05"), ("fairy", "2026-12-09")):
+            self.db.execute("INSERT INTO encounters (user_id, key, day) VALUES (?, ?, ?)", (UID, key, day))
+        for festival in ("midsummer", "midsummer", "night_of_lights"):
+            game.event(self.db, UID, self.now, "event.cal.festival", festival=festival)
+        game.event(self.db, UID, self.now, "event.cal.resolution_won", days=30)
+        c = self.counts()
+        self.assertEqual((c["travellers"], c["wheel_of_year"], c["good_intentions"]), (2, 2, 1))
+        self.assertTrue(game.achievement_step_ok("travellers", 21))   # "all" from a version with 21 encounters
+
     def test_badge_list_shows_only_earned_badges(self):
         game.give_badge(self.db, UID, self.now, "got_up")
         for step in (10, 25):

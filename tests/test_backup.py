@@ -123,6 +123,22 @@ class TestBackup(unittest.TestCase):
         rows = self.db.execute("SELECT day, spontaneous FROM pauses WHERE user_id = ? ORDER BY day", (self.anna,))
         self.assertEqual([tuple(r) for r in rows], [("2026-12-05", 0), ("2026-12-20", 0)])
 
+    def test_a_file_from_elsewhere_keeps_running_effects_short(self):
+        """A changed file from another server can't make a harvest basket or a bard last for years: on import
+        every running effect is cut to its normal length from today (2026-12-08). The own server's file keeps them."""
+        today = game.today_of(self.db, self.anna, self.now).isoformat()
+        self.db.execute("INSERT INTO calendar (user_id, key, day, until) VALUES (?, 'harvest_basket', ?, '2099-01-01')",
+                        (self.anna, today))
+        self.db.execute("INSERT INTO encounters (user_id, key, day, status, answered, until) VALUES"
+                        " (?, 'bard', ?, 'done', ?, '2099-01-01')", (self.anna, today, today))
+        self.import_(self.export())
+        self.assertEqual(self.db.execute("SELECT until FROM calendar WHERE user_id = ?", (self.anna,)).fetchone()[0],
+                         "2099-01-01")   # signed here: trusted as it is
+        self.import_(self.export(key=b"other server"))
+        until = lambda table: self.db.execute(f"SELECT until FROM {table} WHERE user_id = ?", (self.anna,)).fetchone()[0]
+        self.assertEqual(until("calendar"), game.day_plus(today, game.CAL_HARVEST[1] - 1))
+        self.assertEqual(until("encounters"), game.day_plus(today, game.ENC_BARD[1] - 1))
+
     def test_another_account_gets_new_ids_and_a_fresh_leaderboard(self):
         """Anna's file in Ben's account: the quest ids are Anna's, so Ben's copies get new ones,
         and the battle's attacks point at Ben's quests. The signature is Anna's: Ben's leaderboard

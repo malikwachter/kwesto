@@ -477,6 +477,8 @@ function drawDev() {
       <div class="dev-tools"><select id="dev-encounter">${S.dev.encounters.map((k) => `<option value="${k}">${esc(t("encounter." + k))}</option>`).join("")}</select>
         <button class="btn small" data-action="dev-encounter">${t("dev.encounter")}</button></div>
       <div class="dev-tools">${tool("time", "dev.hour", "hour")}${tool("time", "dev.day", "day")}${tool("time", "dev.day_change", "day_change")}</div>
+      <div class="dev-tools"><input type="datetime-local" id="dev-jump" value="${S.dev.now.slice(0, 16)}" aria-label="${t("dev.jump")}">
+        <button class="btn small" data-action="dev-jump">${t("dev.jump")}</button></div>
       <p class="muted">${t("dev.time_hint")}</p>
       <button class="btn red" data-action="dev-reset">${t("dev.reset")}</button>
     </div>`;

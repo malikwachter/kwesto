@@ -299,6 +299,7 @@ def replace_game(db, uid, now, content, facts, account):
     db.execute("UPDATE accounts SET test_account = ?, time_offset = ? WHERE id = ?", (int(test), offset, uid))
     if moved:
         game.start_ranking(db, uid, game.today_of(db, uid, now))
+        game.cap_running(db, uid, game.today_of(db, uid, now).isoformat())
     game.event(db, uid, now, "event.imported", day=facts["day"], test=test)
     db.commit()
     return test, moved

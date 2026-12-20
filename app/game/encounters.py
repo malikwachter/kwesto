@@ -18,7 +18,7 @@ from datetime import date
 
 from items import ENCOUNTERS, ITEMS, SKIN_TONES
 
-from .knobs import (DIFFICULTIES, ENC_AVERAGE_DAYS, ENC_BARD, ENC_BUY_RESERVE, ENC_CAULDRON_DAYS, ENC_CHANCE,
+from .knobs import (CAL_HARVEST, CAL_RESOLUTION, CAL_WARMTH, DIFFICULTIES, ENC_AVERAGE_DAYS, ENC_BARD, ENC_BUY_RESERVE, ENC_CAULDRON_DAYS, ENC_CHANCE,
                     ENC_DIFFICULTY, ENC_DIG, ENC_FAIRY_HP, ENC_HEALER_PRICE, ENC_HIT, ENC_GOBLIN, ENC_LETTER,
                     ENC_LEVEL_DAYS, ENC_LIBRARIAN, ENC_MAP, ENC_MAX_PER_WEEK, ENC_MIN_GAP, ENC_NEED_CHANCE,
                     ENC_NEED_HP, ENC_PLAYMATE, ENC_REPLACE_AFTER, ENC_RIVAL, ENC_ROBBER, ENC_SPRING_HP,
@@ -31,6 +31,25 @@ from .core import (add_gold, add_item, day_plus, difficulty_on, drop, equipped, 
                    xp_needed)
 from .calendar import is_new_moon, season, SEASON_GOODS
 from .battle import care, is_sad
+
+
+# How many days each running effect lasts at most (counted from the day it starts), for cap_running().
+MAP_DAYS = 30
+RUNNING_DAYS = {
+    "encounters": {"librarian": ENC_LIBRARIAN[1], "playmate": ENC_PLAYMATE[1], "map": MAP_DAYS, "bard": ENC_BARD[1],
+                   "letter": ENC_LETTER[1], "cauldron": ENC_CAULDRON_DAYS},
+    "calendar": {"harvest_basket": CAL_HARVEST[1], "hot_water_bottle": CAL_WARMTH[1] + 1,   # its mornings come after
+                 "resolution": CAL_RESOLUTION[0]},
+}
+
+
+def cap_running(db, uid, today):
+    """After importing a file this server can't check (from another server): a running effect lasts at most
+    its normal length from today on. A changed file could otherwise hold a harvest basket until 2099."""
+    for table, days in RUNNING_DAYS.items():
+        for key, n in days.items():
+            db.execute(f"UPDATE {table} SET until = ? WHERE user_id = ? AND key = ? AND until > ?",
+                       (day_plus(today, n - 1), uid, key, day_plus(today, n - 1)))
 
 
 # ---------------------------------------------------------------------------
@@ -483,7 +502,7 @@ def add_item_seen(db, uid, now, key):
 def do_map(db, uid, now, today, data, messages, **_):
     data["ok"] = 0
     note(db, uid, now, messages, "event.enc.map", days=ENC_MAP[0], percent=round(ENC_MAP[1] * 100))
-    return day_plus(today, 30)   # ends earlier: found or failed. 30 days: so pauses can't keep it forever
+    return day_plus(today, MAP_DAYS - 1)   # ends earlier: found or failed. The limit: so pauses can't keep it forever
 
 
 def do_bounty(db, uid, now, today, data, messages, **_):
