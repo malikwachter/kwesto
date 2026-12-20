@@ -11,7 +11,7 @@ from .knobs import (CHECKLIST_MAX_ITEMS, CHECKLIST_TEXT_MAX, ENC_BOUNTY, HABIT_B
                     HABIT_REWARDED_TAPS, ID_MAX, NOTE_MAX, QUEST_STREAK_BONUS,
                     QUEST_STREAK_BONUS_MAX, QUICK_ADD_MAX, REMIND_BEFORE_HOURS, REMIND_TIME_STEP, RHYTHM_MAX,
                     TITLE_MAX, WEEK_GOAL_BONUS, WEEK_GOAL_MAX, WEEK_LIMIT_MAX)
-from .core import (add_gold, clean_int, clean_text, day_change_hour, GameError, give_xp, msg,
+from .core import (add_gold, clean_int, clean_text, day_change_hour, day_plus, GameError, give_xp, is_pause, msg,
                    next_week_start, own_quest, pay, pending_changes, player, refuse_if_paused_today, running_encounter, today_of,
                    visible_only, week_of, week_start)
 from .projects import clean_milestones, milestones_max, open_project, set_deadline, update_project
@@ -265,6 +265,17 @@ def is_done(db, quest, day):
         return habit_taps(db, quest["habit_id"], day) > 0
     return db.execute("SELECT 1 FROM completions WHERE quest_id = ? AND day = ?",
                       (quest["id"], day)).fetchone() is not None
+
+
+def kept_since(db, uid, quest, day, today):
+    """Was the daily done on every due day after `day` up to yesterday (pause days left out)? Only then
+    does a streak from before `day` still connect to the one it has now."""
+    x = day_plus(day, 1)
+    while x < today:
+        if scheduled_on(quest, x) and not is_pause(db, uid, x) and not is_done(db, quest, x):
+            return False
+        x = day_plus(x, 1)
+    return True
 
 
 def check_quest(db, uid, now, quest_id, done=None, day=None):

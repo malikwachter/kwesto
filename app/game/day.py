@@ -12,7 +12,7 @@ from .core import (add_gold, battle_deadline_hour, counts_on, create_if_new, day
                    today_of, week_of, week_start)
 from .projects import check_days, note_milestones, project_attacks, project_crits, settle_projects
 from .badges import check_achievements
-from .quests import (apply_pending, bad_habit_attacks, check_quest, habit_taps, is_done, is_work, scheduled_on,
+from .quests import (apply_pending, bad_habit_attacks, check_quest, habit_taps, is_done, is_work, kept_since, scheduled_on,
                      streak_bonus, tapped_days, week_taps, with_parent, work_ended)
 from .battle import auto_battles
 from .encounters import encounter_morning
@@ -83,9 +83,13 @@ def check_late(db, uid, now, quest_id, day):
         db.execute("INSERT INTO completions (quest_id, day, bonus_xp, bonus_gold) VALUES (?, ?, ?, ?)",
                    (q["id"], day, bonus_xp, bonus_gold))
         db.execute("UPDATE checklist SET done_day = ? WHERE quest_id = ?", (day, q["id"]))
-        # Kept since then (q["streak"]) + that day + the streak it had before.
-        days = q["streak"] + 1 + old
-        db.execute("UPDATE quests SET streak = ?, best_streak = MAX(best_streak, ?) WHERE id = ?", (days, days, q["id"]))
+        # Kept since then (q["streak"]) + that day + the streak it had before, if nothing was missed in between.
+        # After a later miss the streak it has now started there: that day only lengthens the old run.
+        if kept_since(db, uid, q, day, today):
+            days = q["streak"] + 1 + old
+            db.execute("UPDATE quests SET streak = ?, best_streak = MAX(best_streak, ?) WHERE id = ?", (days, days, q["id"]))
+        else:
+            db.execute("UPDATE quests SET best_streak = MAX(best_streak, ?) WHERE id = ?", (old + 1, q["id"]))
     else:
         db.execute("UPDATE quests SET done_day = ? WHERE id = ?", (day, q["id"]))
         db.execute("UPDATE checklist SET done_day = ? WHERE quest_id = ? AND done_day IS NULL", (day, q["id"]))

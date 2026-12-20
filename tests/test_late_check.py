@@ -41,6 +41,18 @@ class TestLateCheck(Basics):
         self.assertGreater(self.p()["gold"], gold)
         self.assertEqual(game.check_late(self.db, UID, self.now, self.a, MONDAY), [])   # the app retries: no double pay
 
+    def test_the_streak_only_comes_back_without_a_miss_since(self):
+        """Monday and Tuesday missed, Wednesday done, Monday ticked late on Thursday: Tuesday's miss broke
+        the streak anyway, so it stays at Wednesday's 1. Adding up gave 7 (and a best of 7)."""
+        self.db.execute("UPDATE quests SET streak = 5, best_streak = 5 WHERE id = ?", (self.a,))
+        self.later(days=1)                                         # Tuesday: Monday missed
+        self.later(days=1)                                         # Wednesday: Tuesday missed too
+        game.check_quest(self.db, UID, self.now, self.a)
+        self.later(days=1)                                         # Thursday
+        game.check_late(self.db, UID, self.now, self.a, MONDAY)
+        row = self.db.execute("SELECT streak, best_streak FROM quests WHERE id = ?", (self.a,)).fetchone()
+        self.assertEqual((row["streak"], row["best_streak"]), (1, 6))   # Monday still made the old run 6 long
+
     def test_fought_battle_stays_but_the_tick_still_pays(self):
         self.later(days=1)
         self.click_through_battle()
