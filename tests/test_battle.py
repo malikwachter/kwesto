@@ -74,7 +74,7 @@ class TestBattle(Basics):
         self.assertEqual(self.db.execute("SELECT COUNT(*) FROM inventory").fetchone()[0], count)
 
     def test_level_curve_grows_by_the_step(self):
-        self.assertEqual([game.xp_needed(level) for level in (1, 2, 3)], [100, 140, 180])
+        self.assertEqual([game.xp_needed(level) for level in (1, 2, 3, 100, 101, 500)], [100, 140, 180, 4060, 4060, 4060])
         # XP from an old save above the new curve is not lost: the next XP levels up.
         game.set_player(self.db, UID, level=4, xp=240)   # fine on the old curve (+50: 250 to level 5), above 220
         game.give_xp(self.db, UID, self.now, 140, [])     # 380 = 220 for level 5 + 160 towards level 6
