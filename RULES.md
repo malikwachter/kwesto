@@ -244,7 +244,7 @@ Most badges have **6 steps**: bronze, silver, gold, ruby, sapphire, amethyst. Th
 | Week goal hero | 4 / 12 / 26 / 52 / 104 / 208 | weeks in a row a good habit reached its weekly goal; only goals of **3 days or more** (bad habits never count) |
 | Unbreakable | 30 / 100 / 200 / 365 / 730 / 1461 | game days since your last death (or since the start); **pause days don't count**, but don't reset it either |
 | Loyal companion | 5 / 10 / 20 / 30 / 45 / 60 | your pet's level |
-| Collector | 10 / 15 / 20 / all | different items **found as loot**; the start kit, the shop and dev mode don't count |
+| Collector | 10 / 15 / 20 / all | different items **found as loot**; the start kit, the shop and dev mode don't count. "All" means every item that can drop (seasonal goods are only sold) |
 | Travellers | 5 / 10 / 15 / all | different random encounters met (they turned up, answered or not) |
 | Monster expert | 1 / 5 / 10 / 25 / 50 / 100 | **every** kind of boss beaten at least so often (a new kind of boss is needed for the next step) |
 | Big project | 20 / 40 / 75 / 125 / 200 / 300 | done tasks of one finished project; it needs **5 different days** of work, and at most **5 tasks a day** count |

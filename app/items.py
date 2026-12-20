@@ -71,6 +71,9 @@ ITEMS = {
 }
 
 # How likely each rarity is, depending on where the drop comes from (weights, no percentages needed).
+# What a drop can hand out (game.drop): seasonal goods are only ever bought. The collector's "all" counts these.
+LOOT = [k for k, v in ITEMS.items() if not v.get("season")]
+
 DROP_TABLES = {
     "level": {"common": 55, "rare": 35, "epic": 10},
     "streak": {"common": 45, "rare": 40, "epic": 15},
@@ -89,7 +92,9 @@ def achievement_step_ok(key, step):
     steps = ACHIEVEMENTS[key]
     if steps is None:
         return 1 <= step <= 1000   # a year count: an upper bound only against made-up numbers
-    return step in steps or (key in ("collector", "travellers") and steps[-2] < step <= steps[-1])
+    # The collector's "all" once counted the seasonal goods too (they can't drop): that step stays readable.
+    highest = len(ITEMS) if key == "collector" else steps[-1]
+    return step in steps or (key in ("collector", "travellers") and steps[-2] < step <= highest)
 
 # Starting equipment for new players: (item, equipped?)
 START_ITEMS = [("wooden_sword", True), ("leather_vest", True), ("healing_potion", False)]
@@ -160,7 +165,7 @@ ACHIEVEMENTS = {
     "week_goals": [4, 12, 26, 52, 104, 208],          # weeks in a row a good habit's weekly goal (3+ days) was reached
     "unbreakable": [30, 100, 200, 365, 730, 1461],    # game days without a death (pause days don't count)
     "companion": [5, 10, 20, 30, 45, 60],             # the pet's level
-    "collector": [10, 15, 20, len(ITEMS)],            # different items found as loot (not bought, not the start kit)
+    "collector": [10, 15, 20, len(LOOT)],             # different items found as loot (not bought, not the start kit)
     "travellers": [5, 10, 15, len(ENCOUNTERS)],       # different random encounters met (they turned up, answered or not)
     "monsters": [1, 5, 10, 25, 50, 100],              # every kind of boss defeated at least so often
     "big_project": [20, 40, 75, 125, 200, 300],       # tasks of one finished project (at most 5 count per day)
