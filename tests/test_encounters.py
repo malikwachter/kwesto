@@ -305,8 +305,11 @@ class TestEncounters(Basics):
     def test_widget_tells_the_app_who_waits(self):
         self.assertIsNone(game.reminders(self.db, UID, self.now, {})["encounter"])
         row = self.come("healer")
-        card = game.reminders(self.db, UID, self.now, {})["encounter"]
+        answer = game.reminders(self.db, UID, self.now, {})
+        card = answer["encounter"]   # also with its notification off: the boss widget shows it
         self.assertEqual((card["id"], card["key"], card["kind"]), (row["id"], "healer", "trade"))
+        self.assertFalse(answer["encounter_notify"])
+        self.assertTrue(game.reminders(self.db, UID, self.now, {"remind_encounter": True})["encounter_notify"])
         tomorrow = game.reminders(self.db, UID, self.now, {})["today"]["until"]
         self.assertEqual(card["until"], tomorrow + 3 * 86400)   # today and 3 more days
         self.answer("decline")

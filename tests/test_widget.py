@@ -14,6 +14,7 @@ class TestReminders(Basics):
 
     ALL_ON = {key: True for key in ("remind_battle", "remind_result", "remind_evening", "remind_daily", "remind_due",
                                     "remind_week_goal", "remind_hp", "remind_overdue", "remind_morning",
+                                    "remind_encounter", "remind_goal",
                                     "remind_review", "remind_sticky")} | {"remind_hour": 21, "remind_morning_hour": 8}
 
     def answer(self, **settings):

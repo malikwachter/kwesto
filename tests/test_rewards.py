@@ -78,11 +78,13 @@ class TestRewards(Basics):
         game.set_player(self.db, UID, gold=310)
         game.add_reward(self.db, UID, "Game", 1500)
         game.set_goal(self.db, UID, 1)
-        self.assertEqual(game.reminders(self.db, UID, self.now, {})["goal"],
+        on = {"remind_goal": True}
+        self.assertEqual(game.reminders(self.db, UID, self.now, on)["goal"],
                          {"id": 1, "title": "Game", "cost": 1500, "gold": 310, "days_estimate": 119,
                           "rough": False, "never": False})
+        self.assertIsNone(game.reminders(self.db, UID, self.now, {})["goal"])   # its notification switched off
         game.delete_reward(self.db, UID, 1)
-        self.assertIsNone(game.reminders(self.db, UID, self.now, {})["goal"])
+        self.assertIsNone(game.reminders(self.db, UID, self.now, on)["goal"])
 
     def test_old_database_gets_the_columns(self):
         """A database from before v0.10: days without gold (NULL = unknown), rewards without goal (0)."""

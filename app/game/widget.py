@@ -394,9 +394,11 @@ def reminders(db, uid, now, settings, home=False, hero=False, boss=False):
     "badges": badges not shown yet (badge_news), for the notification "new badge", if switched on.
     "today": always the game day and the seconds to its change, so the app can end the day while offline
     (a tick it queues counts for the day it was made on, game.check_late).
-    "goal": always the reward the player saves for (shop.goal_view), None without one: the widget "hero"
-    shows its wait, the notification "enough gold" compares gold and cost.
-    "encounter": always the random encounter waiting for an answer (encounter_card), None without one.
+    "goal": the reward the player saves for (shop.goal_view), None without one or with remind_goal off:
+    the notification "enough gold" compares gold and cost.
+    "encounter": always the random encounter waiting for an answer (encounter_card), None without one:
+    the boss widget shows it whatever the switch says. "encounter_notify" = remind_encounter, whether the
+    app may also notify about it (an older server sends none: the app takes that as on).
     "calendar": always what the calendar says about today (calendar_card)."""
     r = Reminders(db, uid, now, settings)
     r.battle()
@@ -412,8 +414,9 @@ def reminders(db, uid, now, settings, home=False, hero=False, boss=False):
             "home": r.sticky(STICKY_HOME_MAX) if home else None,
             "hero": hero_card(db, uid, now) if hero else None,
             "badges": badge_news(db, uid) if settings.get("remind_badge") else None,
-            "goal": goal_view(db, uid, r.today),
+            "goal": goal_view(db, uid, r.today) if settings.get("remind_goal") else None,
             "encounter": encounter_card(db, uid, r),
+            "encounter_notify": bool(settings.get("remind_encounter")),
             "calendar": calendar_card(db, uid, r.today),
             "boss": boss_card(db, uid, r) if boss else None}
 
