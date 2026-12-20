@@ -73,6 +73,13 @@ class TestBattle(Basics):
         self.assertEqual(self.p()["level"], 3)
         self.assertEqual(self.db.execute("SELECT COUNT(*) FROM inventory").fetchone()[0], count)
 
+    def test_level_curve_grows_by_the_step(self):
+        self.assertEqual([game.xp_needed(level) for level in (1, 2, 3)], [100, 140, 180])
+        # XP from an old save above the new curve is not lost: the next XP levels up.
+        game.set_player(self.db, UID, level=4, xp=240)   # fine on the old curve (+50: 250 to level 5), above 220
+        game.give_xp(self.db, UID, self.now, 140, [])     # 380 = 220 for level 5 + 160 towards level 6
+        self.assertEqual((self.p()["level"], self.p()["xp"]), (5, 160))
+
     def test_battle_log_stores_keys(self):
         game.add_quest(self.db, UID, self.now, "A", "daily", 2)
         game.add_quest(self.db, UID, self.now, "B", "daily", 2)
@@ -132,6 +139,14 @@ class TestJesterAndHints(Basics):
 
     def streak(self, qid):
         return self.db.execute("SELECT streak FROM quests WHERE id = ?", (qid,)).fetchone()["streak"]
+
+    def test_weapon_bonus_is_a_percentage_of_the_base_damage(self):
+        plan = {"turns": 1, "budget": 1}
+        game.set_player(self.db, UID, level=31)          # base damage 10 + 3 × 30 = 100
+        self.assertAlmostEqual(game.max_damage(self.db, UID, 31, plan), 105)   # the wooden sword from the start: +5 %
+        self.give("crystal_blade", equip=True)           # takes its slot: +20 %
+        self.assertAlmostEqual(game.max_damage(self.db, UID, 31, plan), 120)
+        self.assertEqual(game.state(self.db, UID, self.now)["player"]["attack"], 120)
 
     def test_jester_blocks_and_gives_the_streak_back(self):
         self.db.execute("UPDATE quests SET streak = 5")   # all four had a streak of 5 …

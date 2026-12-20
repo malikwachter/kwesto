@@ -389,6 +389,10 @@ def check_levels(table, values):
     since FORMAT 4 (a debt, see game.add_gold): a made-up debt only hurts its maker."""
     level, xp = values.get("level", 1), values.get("xp", 0)
     needed = game.xp_needed(level) if table == "player" else 100 * level   # the pet: see give_xp
+    if table == "player":
+        # Before v0.10 each level needed 50 XP more (now XP_LEVEL_STEP): a file from then may hold
+        # more XP than the new curve allows. Fine: the next XP the hero earns levels them up.
+        needed = max(needed, 100 + 50 * (level - 1))
     if level < 1 or not 0 <= xp < needed:
         raise ValueError(f"impossible {table}")
 

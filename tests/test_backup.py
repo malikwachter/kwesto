@@ -278,11 +278,15 @@ class TestBackup(unittest.TestCase):
     def test_impossible_numbers_are_refused(self):
         """xp = 1e300 once made give_xp loop forever (1e300 - 100 == 1e300) and stopped the server for
         everyone. Numbers are capped, INTEGER columns take whole numbers only, the hero must be possible."""
-        for change in ({"xp": 1e300}, {"xp": 10**10}, {"xp": 2.5}, {"xp": 100}, {"xp": -1},
+        for change in ({"xp": 1e300}, {"xp": 10**10}, {"xp": 2.5}, {"xp": 100}, {"xp": -1}, {"level": 3, "xp": 200},
                        {"level": 0}, {"level": None}):
             content = json.loads(self.export())
             content["tables"]["player"][0].update(change)
             self.refused(content)
+        content = json.loads(self.export())
+        content["tables"]["player"][0].update(level=3, xp=190)   # fine before v0.10 (+50 per level: 200), above today's 180
+        self.import_(json.dumps(content))
+        self.assertEqual(game.player(self.db, self.anna)["xp"], 190)
         content = json.loads(self.export())
         content["tables"]["player"][0]["gold"] = -5   # a debt (FORMAT 4, game.add_gold): a real game can have one
         self.import_(json.dumps(content))
