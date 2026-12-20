@@ -12,6 +12,9 @@ function phaseEffect(kind) {
   return { days: S.phase.days, damage: Math.round(Math.abs(e.damage - 1) * 100), pay: Math.round(Math.abs(e.pay - 1) * 100) };
 }
 
+// 0 = Monday … 6 = Sunday (Python's weekday()), written out: "Mittwoch". 2024-01-01 was a Monday.
+const longWeekday = (wd) => new Date(2024, 0, wd + 1).toLocaleDateString(LANG, { weekday: "long" });
+
 // The six weather tiles; the picked one is filled and gets a tick.
 function moodTiles(picked = null) {
   return `<div class="mood-tiles">${MOOD_LEVELS.map((l) => `<button type="button" class="mood-tile l${l}${l === picked ? " on" : ""}"
@@ -118,7 +121,7 @@ function phaseInfo() {
 function drawPhaseCard() {
   const ph = S.phase;
   const line = (k) => {
-    const name = `${icon("phase_" + k)} ${esc(t("phase." + k))}`;
+    const name = `<span class="${k}">${icon("phase_" + k)}</span> ${esc(t("phase." + k))}`;
     if (ph.running?.kind === k) return `<div class="shop-row"><span class="title">${esc(t("phase.running_until", { phase: t("phase." + k), day: fmtDate(ph.running.until) }))}</span></div>`;
     const right = ph.running ? "" : ph.free[k] ? `<span class="muted">${esc(t("phase.again_from", { day: fmtDate(ph.free[k]) }))}</span>`
       : `<button class="btn small${k === "boost" ? " gold" : ""}" data-action="phase-start" data-kind="${k}">${t("phase.start")}</button>`;
@@ -173,7 +176,7 @@ function drawMoodStats(m) {
   const f = m.facts;
   const facts = [
     f.load && t("mood.fact_load", f.load),
-    f.weekdays && t("mood.fact_weekdays", { worst: weekdayName(f.weekdays.worst + 1), best: weekdayName(f.weekdays.best + 1) }),
+    f.weekdays && t("mood.fact_weekdays", { worst: longWeekday(f.weekdays.worst), best: longWeekday(f.weekdays.best) }),
   ].filter(Boolean);
   return `<div class="card mood-stats">
       <h2>${t("mood.stats_title")}</h2>
