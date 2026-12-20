@@ -81,7 +81,8 @@ $("#signup-form").addEventListener("submit", async (e) => {
 // "new" only fills in the quest form: the player still taps "Create" (nothing is made by itself).
 // "close" asks "close the day?" (the app's "all done" celebration): nothing happens without a yes.
 // "hero" opens the hero page with the badges (the app's notification "new badge").
-const JUMPS = ["new", "today", "battle", "close", "hero"];
+// "shop" opens the shop with the rewards (the app's notification "enough gold for your goal").
+const JUMPS = ["new", "today", "battle", "close", "hero", "shop"];
 // The Android app asks for this list: a server without it gets no shortcuts there.
 globalThis.kwestoJumps = JUMPS;
 
@@ -109,8 +110,8 @@ function readJump() {
 async function jump(j) {
   if (!j) return;
   if (!S) { pendingJump = j; return; }   // still on the login page
-  if (j.go === "hero") {
-    if (await leaveDrafts("hero")) openTab("hero");
+  if (j.go === "hero" || j.go === "shop") {
+    if (await leaveDrafts(j.go)) openTab(j.go);
     return;
   }
   if (!(await leaveDrafts("quests"))) return;   // typed text elsewhere: ask first, like a tab tap
