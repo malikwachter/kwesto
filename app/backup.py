@@ -118,11 +118,13 @@ def export(db, uid, now, key, with_settings):
     account = accounts.get_or_fail(db, uid)
     tables = {}
     for table in OWN_TABLES:
-        rows = db.execute(f"SELECT * FROM {table} WHERE user_id = ?", (uid,)).fetchall()
+        # In the order they were written (rowid): an index (db.upgrade) would otherwise hand them out sorted
+        # by key, and the import gives new ids in file order, so the chronicle would come back mixed up.
+        rows = db.execute(f"SELECT * FROM {table} WHERE user_id = ? ORDER BY rowid", (uid,)).fetchall()
         tables[table] = [{k: r[k] for k in r.keys() if k != "user_id"} for r in rows]
     for table in QUEST_TABLES:
         rows = db.execute(f"SELECT t.* FROM {table} t JOIN quests q ON q.id = t.quest_id"
-                          " WHERE q.user_id = ?", (uid,)).fetchall()
+                          " WHERE q.user_id = ? ORDER BY t.rowid", (uid,)).fetchall()
         tables[table] = [dict(r) for r in rows]
     content = {
         "kwesto": FORMAT,
@@ -355,8 +357,9 @@ def write_tables(db, uid, tables):
             attack["quest_id"] = quest_ids.get(attack.get("quest_id"))
         db.execute("UPDATE battles SET plan = ? WHERE user_id = ? AND day = ?", (json.dumps(plan), uid, day))
     # An encounter's data is JSON the game reads on every page: a broken one is emptied, so the page still
-    # loads. A bounty notice points at its to-do there.
-    for row in db.execute("SELECT id, key, data FROM encounters WHERE user_id = ?", (uid,)).fetchall():
+    # loads. A bounty notice points at its to-do there. Data the game can't use (game.data_ok): a waiting
+    # encounter moves on, a running effect ends. The row stays, for the chronicle and the badges.
+    for row in db.execute("SELECT id, key, status, until, data FROM encounters WHERE user_id = ?", (uid,)).fetchall():
         try:
             data = json.loads(row["data"])
         except (TypeError, ValueError):
@@ -365,7 +368,11 @@ def write_tables(db, uid, tables):
         if row["key"] == "bounty":
             old = data.get("quest_id")
             data["quest_id"] = quest_ids.get(old) if isinstance(old, int) else None
-        db.execute("UPDATE encounters SET data = ? WHERE id = ?", (json.dumps(data), row["id"]))
+        status, until = row["status"], row["until"]
+        if not game.data_ok(row["key"], status, until, data):
+            status, until = ("left", None) if status == "open" else (status, None)
+        db.execute("UPDATE encounters SET data = ?, status = ?, until = ? WHERE id = ?",
+                   (json.dumps(data), status, until, row["id"]))
     for row in db.execute("SELECT id, data FROM calendar WHERE user_id = ?", (uid,)).fetchall():
         try:   # the same for the calendar: a broken entry becomes an empty one
             data = json.loads(row["data"])
