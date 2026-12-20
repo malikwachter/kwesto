@@ -17,8 +17,10 @@ function drawQuests() {
   // today. The server counts them like the battle does (to-dos due today too), the same number as the app's widget.
   // An answer from an older server (or stored offline by one) has no boss_threat: then count the dailies here as
   // before, so the boss never calls a day with open quests "free".
-  const oldOpen = dailies.filter((q) => q.due_today && !q.done).length;
-  const threat = S.boss_threat || { open: oldOpen, due: oldOpen + dailies.filter((q) => q.due_today && q.done).length };
+  // A closed day has nothing left to attack, as on the server.
+  const oldOpen = S.closed ? 0 : dailies.filter((q) => q.due_today && !q.done).length;
+  const oldDue = S.closed ? 0 : oldOpen + dailies.filter((q) => q.due_today && q.done).length;
+  const threat = S.boss_threat || { open: oldOpen, due: oldDue };
   const openToday = threat.open;
   const bossSays = S.battle_open ? "battle" : openToday === 1 ? "open_one" : openToday ? "open"
     : threat.due ? "done" : "free";
