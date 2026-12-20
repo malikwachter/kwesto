@@ -195,3 +195,7 @@ class TestCalendar(Basics):
         self.assertEqual(game.calendar_view(self.db, UID, "2026-12-12")["events"], ["market"])
         self.assertEqual(game.calendar_view(self.db, UID, TODAY)["events"], [])
 
+    def test_widget_tells_the_app_the_calendar(self):
+        self.go_to(datetime(2026, 12, 21, 10))
+        card = game.reminders(self.db, UID, self.now, {})["calendar"]
+        self.assertEqual(card, {"day": "2026-12-21", "moon": None, "events": ["night_of_lights"], "season": "winter"})
