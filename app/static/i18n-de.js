@@ -307,6 +307,8 @@ STRINGS.de = {
   "settings.remind_due": "Fristen (To-dos, Projekte)",
   "settings.remind_overdue": "Projekt überfällig",
   "settings.remind_week_goal": "Wochenziel knapp",
+  "settings.remind_encounter": "Begegnung wartet",
+  "settings.remind_goal": "Sparziel erreicht",
   "settings.remind_review": "Wochenrückblick",
   "settings.remind_sticky": "Dauerhafte Anzeige",
   "settings.remind_promote": "In der Statusleiste hervorheben",

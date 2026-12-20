@@ -308,6 +308,8 @@ STRINGS.en = {
   "settings.remind_due": "Deadlines (to-dos, projects)",
   "settings.remind_overdue": "Project overdue",
   "settings.remind_week_goal": "Weekly goal tight",
+  "settings.remind_encounter": "Encounter waiting",
+  "settings.remind_goal": "Savings goal reached",
   "settings.remind_review": "Week review",
   "settings.remind_sticky": "Lasting display",
   "settings.remind_promote": "Highlight in the status bar",
