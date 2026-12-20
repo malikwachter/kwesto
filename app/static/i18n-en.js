@@ -289,6 +289,8 @@ STRINGS.en = {
   "settings.app_widget_right_now": "Right now",
   "settings.app_widget_hero": "Hero",
   "settings.app_widget_boss": "Boss & encounter",
+  "settings.app_widget_habits": "Habits",
+  "settings.app_widget_habit": "One habit",
   "settings.app_widget_placed": "On the home screen",
   "settings.app_widget_add": "Add",
   "settings.app_widget_howto": "Long-press the home screen to add it.",
