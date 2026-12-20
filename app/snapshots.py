@@ -63,6 +63,10 @@ def prune(folder, pattern, keep, order):
     files = sorted(folder.glob(pattern), key=order, reverse=True)
     for old in files[keep:]:
         old.unlink(missing_ok=True)
+    # A copy cut off halfway leaves its .tmp (see copy_into). A nightly one has another date than the next
+    # copy, so nothing would ever overwrite it. Called right after a finished copy: no .tmp is in the making.
+    for left in folder.glob(pattern + ".tmp"):
+        left.unlink(missing_ok=True)
 
 
 def upgrade_order(file):
@@ -91,7 +95,14 @@ def before_upgrade(path, version=None):
             log.warning("the database was last opened by a newer Kwesto version than %s", version)
         return None
     target = path.parent / f"pre-upgrade-v{version}.db"
-    copy_into(path, target)
+    try:
+        copy_into(path, target)
+    except (OSError, sqlite3.Error) as e:
+        # No copy, no upgrade: the new version may change the tables at once, without a way back.
+        # Logging is not set up yet at this point, so the reason goes out with the exit.
+        raise SystemExit(f"Kwesto {version} did not start: the copy of the database before the upgrade"
+                         f" ({target}) could not be written: {e}. Free space or make the folder writable,"
+                         " then start again.") from None
     prune(path.parent, "pre-upgrade-v*.db", UPGRADE_KEEP, upgrade_order)
     log.info("copy of the database before the upgrade to %s: %s", version, target.name)
     return target

@@ -5,6 +5,7 @@ import tempfile
 import unittest
 from datetime import datetime
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "app"))
 
@@ -118,6 +119,27 @@ class NightlyTest(SnapshotBase):
         names = sorted(f.name for f in (self.folder / "backups").iterdir())
         self.assertEqual(names, [f"kwesto-2026-12-{day:02d}.db" for day in range(3, 10)])
 
+
+    def test_a_cut_off_copy_goes_with_the_next_prune(self):
+        """A .tmp file of a copy that was cut off has another date than the next copy: it stayed for good."""
+        self.make_db()
+        (self.folder / "backups").mkdir()
+        left = self.folder / "backups" / "kwesto-2026-12-01.db.tmp"
+        left.write_text("half")
+        snapshots.nightly(self.path, datetime(2026, 12, 2, 3, 0))
+        self.assertFalse(left.exists())
+
+
+class FailedCopyTest(SnapshotBase):
+    def test_no_copy_no_start_with_one_clear_line(self):
+        """Before an upgrade a copy that can't be written (full disk, read-only folder) stops the start
+        on purpose, but with a message that says why and what to do, not a bare traceback."""
+        self.make_db()
+        with mock.patch.object(snapshots, "copy_into", side_effect=OSError(28, "No space left on device")):
+            with self.assertRaises(SystemExit) as e:
+                snapshots.before_upgrade(self.path, "0.11.0")
+        self.assertIn("No space left on device", str(e.exception.code))
+        self.assertIn("pre-upgrade-v0.11.0.db", str(e.exception.code))
 
 if __name__ == "__main__":
     unittest.main()
