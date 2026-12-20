@@ -272,15 +272,15 @@ class TestReminders(Basics):
         boss = game.reminders(self.db, UID, self.now, {}, boss=True)["boss"]
         b = self.db.execute("SELECT * FROM bosses WHERE user_id = ? AND status = 'active'", (UID,)).fetchone()
         self.assertEqual(boss, {"key": b["key"], "hp": b["hp"], "hp_max": b["hp_max"], "threatened_hits": 2,
-                                "battle_until": 20 * 3600})   # Monday 8:00, the battle at the day change 4:00
+                                "battle_until": 20 * 3600, "paused": False})   # Monday 8:00, the battle at the day change 4:00
         game.close_day(self.db, UID, self.now)
         boss = game.reminders(self.db, UID, self.now, {}, boss=True)["boss"]
-        self.assertEqual((boss["threatened_hits"], boss["battle_until"]), (0, None))
+        self.assertEqual((boss["threatened_hits"], boss["battle_until"], boss["paused"]), (0, None, False))
         self.later(days=1)   # Tuesday: the quests are open again, then paused
         self.assertEqual(game.reminders(self.db, UID, self.now, {}, boss=True)["boss"]["threatened_hits"], 2)
         game.set_pause(self.db, UID, self.now, "2026-12-08")
         boss = game.reminders(self.db, UID, self.now, {}, boss=True)["boss"]
-        self.assertEqual((boss["threatened_hits"], boss["battle_until"]), (0, None))
+        self.assertEqual((boss["threatened_hits"], boss["battle_until"], boss["paused"]), (0, None, True))
 
     def test_boss_speech_counts_like_the_widget(self):
         """The quest page's boss speech and the app's boss widget count the same: a to-do due today attacks too."""
