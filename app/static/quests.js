@@ -304,6 +304,17 @@ globalThis.kwestoQueueDone = (r) => {
   load().catch(() => drawQuests());   // still no network: at least the mark goes
 };
 
+// After each page load the app hands over the ticks it still keeps: [{id, day}, …]. waitingSync lives only
+// in this page, so without this the marks would be gone after a reload while the ticks still wait.
+// Calling it again with the same list changes nothing; before the first state the next draw shows them.
+globalThis.kwestoQueueWaiting = (list) => {
+  if (!Array.isArray(list)) return;
+  list.forEach((w) => {
+    if (Number.isInteger(w?.id) && typeof w.day === "string") waitingSync.set(w.id, w.day);
+  });
+  if (S) drawQuests();
+};
+
 function questRow(q) {
   const classes = ["quest", q.done && "done", !q.due_today && "not-today", q.overdue && "overdue", q.due_is_today && "due-today"].filter(Boolean).join(" ");
   // The info as separate pieces: each one stays together, a line only breaks between them (CSS .meta > span).
