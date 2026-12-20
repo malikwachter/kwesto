@@ -481,12 +481,13 @@ function updateMulti() {
 }
 questForm.lines.addEventListener("input", updateMulti);
 
-// A shared text (#go=new) whose note has several lines: offer one quest per line (the title as the first),
-// with the preview before anything is made. Only the note counts: a browser shares a page's title and its
-// link, two lines that are one quest.
+// A shared text (#go=new) with several lines in title and note together: offer one quest per line (the
+// title as the first), with the preview before anything is made. The app makes a list's first line the
+// title, so "Milk / Bread" arrives as title + one note line. Not offered when the note is just one link:
+// that is a browser sharing a page (its title and address), one quest.
 function offerMulti(title, note) {
-  if (multiLines(note).length < 2 || $("#multi-field").hidden) return;
   const n = multiLines([title, note].join("\n")).length;
+  if (n < 2 || $("#multi-field").hidden || /^\s*\S+:\/\/\S+\s*$/.test(note)) return;
   $("#multi-offer-text").textContent = t("multi.offer", { n });
   $("#multi-offer-yes").textContent = t("multi.take", { n });
   $("#multi-offer").hidden = false;

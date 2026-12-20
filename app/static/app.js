@@ -128,7 +128,7 @@ async function jump(j) {
     // shared text counts as unsaved: closing the form asks before it is lost.
     questForm.title.value = j.title.replace(/\s+/g, " ").trim().slice(0, 100);
     questForm.note.value = j.note.trim().slice(0, 2000);
-    offerMulti(j.title, j.note);   // a list in the note: "one quest per line?" (nothing made yet)
+    offerMulti(j.title, j.note);   // a shared list: "one quest per line?" (nothing made yet)
   }
 }
 globalThis.addEventListener("hashchange", () => jump(readJump()));

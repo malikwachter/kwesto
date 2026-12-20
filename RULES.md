@@ -15,7 +15,7 @@ All numbers are tuning knobs in `app/game/knobs.py` or in `app/items.py`.
 - Weight: easy ★ (1), medium ★★ (2), important ★★★ (3).
 - Checking off: +10 XP and +4 gold per weight level. Unchecking takes both back.
 - **Starts:** when creating a daily you choose today, tomorrow or a date. From then on it counts and punishes when left open.
-- **Several at once:** the switch below the title takes one quest per line (at most 50), `*` to `***` at the end of a line for its stars. Everything else in the form (kind, rhythm, due date, start, reminder) counts for all of them, each made by the same rules as one by one; a bad line makes none. Not for projects (they get their tasks from a course or one by one), and no note or checklist. A text shared to Kwesto whose note has several lines offers this before anything is made.
+- **Several at once:** the switch below the title takes one quest per line (at most 50), `*` to `***` at the end of a line for its stars. Everything else in the form (kind, rhythm, due date, start, reminder) counts for all of them, each made by the same rules as one by one; a bad line makes none. Not for projects (they get their tasks from a course or one by one), and no note or checklist. A shared text with several lines (not a page title with its link) offers this before anything is made.
 
 ### Habits
 
