@@ -22,6 +22,7 @@ from .battle import (active_boss, boss_view, care, fatigue, is_sad, make_hint, m
 from .day import day_balance, pause_quota, streak_quests, streak_status, week_check_day, week_goal_missing
 from .dev import dev_view
 from .encounters import encounter_view
+from .calendar import calendar_view
 
 
 # ---------------------------------------------------------------------------
@@ -164,6 +165,7 @@ def state(db, uid, now):
         "pause_quota": pause_quota(db, uid, today),
         "pause_today": is_pause(db, uid, today),
         **encounter_view(db, uid, today),
+        "calendar": calendar_view(db, uid, today),
         "events": [event_view(e) for e in db.execute("SELECT * FROM events WHERE user_id = ? ORDER BY id DESC LIMIT 30", (uid,))],
         "achievements": achievement_list(db, uid),
         "badge_news": badge_news(db, uid),
@@ -201,7 +203,8 @@ def battle_view(db, uid, now):
         "boss": {k: v for k, v in boss_view(boss).items() if k in ("key", "image", "hp", "hp_max")},
         "pet": ({"name": pt["name"], "species": pt["species"], "sad": is_sad(pt, b["day"])} if pt else None),
         "items": [i for i in inventory_view(db.execute("SELECT * FROM inventory WHERE user_id = ?", (uid,)))
-                  if i["info"]["type"] == "consumable" and i["info"]["effect"] not in ("joker", "deadline")],
+                  if i["info"]["type"] == "consumable"
+                  and i["info"]["effect"] not in ("joker", "deadline", "gold", "warmth")],
     }
 
 

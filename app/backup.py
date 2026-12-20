@@ -50,11 +50,11 @@ CLAMPED = {("player", "hp"): (0, game.HP_MAX),
 # Tables with a user_id column. The order matters for the import: quests first, the
 # tables below point at them.
 OWN_TABLES = ["player", "quests", "days", "pauses", "battles", "bosses", "pet", "inventory",
-              "rewards", "discoveries", "achievements", "events", "encounters"]   # older files lack the newer ones: fine
+              "rewards", "discoveries", "achievements", "events", "encounters", "calendar"]   # older files lack the newer ones: fine
 # Tables that belong to a quest (quest_id) instead of an account.
 QUEST_TABLES = ["completions", "checklist", "habit_taps"]
 # Their own id is only a number in this database: on import they get new ones.
-NEW_IDS = ["quests", "checklist", "bosses", "inventory", "rewards", "events", "encounters"]
+NEW_IDS = ["quests", "checklist", "bosses", "inventory", "rewards", "events", "encounters", "calendar"]
 # Texts the player typed: cleaned like in the app (see fit). (table, column) -> (longest, may be empty)
 TEXTS = {("quests", "title"): (game.TITLE_MAX, False),
          ("quests", "note"): (game.NOTE_MAX, True),
@@ -365,6 +365,13 @@ def write_tables(db, uid, tables):
             old = data.get("quest_id")
             data["quest_id"] = quest_ids.get(old) if isinstance(old, int) else None
         db.execute("UPDATE encounters SET data = ? WHERE id = ?", (json.dumps(data), row["id"]))
+    for row in db.execute("SELECT id, data FROM calendar WHERE user_id = ?", (uid,)).fetchall():
+        try:   # the same for the calendar: a broken entry becomes an empty one
+            data = json.loads(row["data"])
+        except (TypeError, ValueError):
+            data = {}
+        db.execute("UPDATE calendar SET data = ? WHERE id = ?",
+                   (json.dumps(data if isinstance(data, dict) else {}), row["id"]))
     # A project's finish in the chronicle remembers the project: taking the last task back on the
     # same day deletes the entry by that id (see game.update_project).
     for row in db.execute("SELECT id, params FROM events WHERE user_id = ? AND key = 'event.project_done'",

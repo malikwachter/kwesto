@@ -9,7 +9,7 @@ from datetime import date, timedelta
 from items import DROP_TABLES, ITEMS, START_ITEMS
 
 from .knobs import (XP_LEVEL_STEP, XP_LEVEL_STEP_UNTIL, BATTLE_DEADLINE_HOUR, BATTLE_DEADLINE_HOURS, DAY_CHANGE_HOUR, DIFFICULTIES,
-                    DIFFICULTY_DEFAULT, ENC_BARD, ENC_LIBRARIAN, GOLD_PER_WEIGHT, HP_MAX, ID_MAX, WEEK_STARTS,
+                    CAL_HARVEST, DIFFICULTY_DEFAULT, ENC_BARD, ENC_LIBRARIAN, GOLD_PER_WEIGHT, HP_MAX, ID_MAX, WEEK_STARTS,
                     XP_PER_WEIGHT)
 
 
@@ -116,7 +116,16 @@ def encounter_pay(db, uid, day, weight):
         xp += ENC_LIBRARIAN[0]
     if running_encounter(db, uid, "cauldron", day):
         gold *= 2   # the price of the curse: the boss hits twice as hard on these days (prepare_day)
+    if running_boost(db, uid, "harvest_basket", day):
+        gold += CAL_HARVEST[0]
     return xp, gold
+
+
+def running_boost(db, uid, item, day):
+    """The seasonal good `item` (harvest basket, hot water bottle) whose effect runs on `day`, or None.
+    Stored in the calendar table: from the day it was used (`day`) to `until`, both included."""
+    return db.execute("SELECT * FROM calendar WHERE user_id = ? AND key = ? AND day <= ? AND until >= ?"
+                      " ORDER BY id DESC LIMIT 1", (uid, item, day, day)).fetchone()
 
 
 def is_pause(db, uid, day):
@@ -370,8 +379,8 @@ def drop(db, uid, now, source, messages):
     # (it cannot be sold), taking the place of a joker or half shield.
     deadline = db.execute("SELECT 1 FROM quests WHERE user_id = ? AND kind = 'project' AND due IS NOT NULL"
                           " AND done_day IS NULL AND deleted_from IS NULL LIMIT 1", (uid,)).fetchone()
-    key = rng.choice([k for k, v in ITEMS.items() if v["rarity"] == rarity
-                      and (deadline or v.get("effect") != "deadline")])
+    key = rng.choice([k for k, v in ITEMS.items() if v["rarity"] == rarity and not v.get("season")
+                      and (deadline or v.get("effect") != "deadline")])   # seasonal goods: only bought
     add_item(db, uid, now, key)
     messages.append(msg("msg.found", item=key, rarity=rarity))
     event(db, uid, now, "event.found", item=key)

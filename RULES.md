@@ -285,6 +285,19 @@ Now and then a traveller (or a thing) turns up in the morning: rare and never on
 - A hit with the slider counts from the edge of the zone, like a good hit in battle.
 - Everything lands in the chronicle. The statistics have a logbook of everyone you met.
 
+## Calendar
+
+Some days are special by the real date, the same for everyone and known in advance. The quest page shows a small card only on days something changes the game.
+
+- **Full moon** (one day a month): your pet bites 50 % harder in that day's battle. Not on top of the friendly animal: the stronger of the two counts.
+- **New moon:** shooting stars come 5 times as often.
+- **Weekend market:** the travelling merchant comes more often on Saturdays and Sundays. He also always sells the season's good at its full price.
+- **Seasons** (December to February winter, March to May spring, …) each have a good: spring herbs (heal 50 HP, 35 gold), parasol (battle only: halves the next boss attack, 80 gold), harvest basket (+20 % gold for 3 days from the day you use it, 60 gold), hot water bottle (+5 HP on each of the next 7 mornings, 50 gold). Never in the shop and never found: only from the merchant or at a festival. One basket or bottle at a time.
+- **Festivals:** spring festival (20 March), midsummer (21 June), harvest festival (22 September), night of lights (21 December). On that day a banner invites you: take a gift (a find, like at a streak milestone) and buy up to 2 of the season's good at half price. Only that day and not on a pause day; missing it costs nothing. A waiting encounter keeps waiting meanwhile.
+- **New Year's resolution:** from 1 to 30 January keep your streak every day (an equipped joker that saves it counts as kept) and play at least 20 of those days (not paused). Kept: a find like from a boss. One broken day ends it.
+- **Anniversary:** every year on the day your game started, a find like from a boss.
+- None of this counts as a random encounter.
+
 ## Pause (sick, holiday)
 
 - Set in the settings (⚙, group "Game"). Never in hindsight.
@@ -310,7 +323,7 @@ Now and then a traveller (or a thing) turns up in the morning: rare and never on
 
 ## Shop
 
-- Healing potion (30 gold), repair kit (40 gold).
+- Healing potion (30 gold), repair kit (40 gold). Seasonal goods only from the merchant and at festivals (see Calendar).
 - Your own rewards with your own price: "an episode of a series", "pizza" … Buying takes the gold and is written into the chronicle.
 - **How long until I can afford it:** under each reward the game says "≈ 5 days", "≈ 3 weeks" or "≈ 4 months". It measures how your gold really grew over the last 3 weeks (pause days included), so potions, small treats and deaths are in it. With fewer than 14 days known it says "rough", with fewer than 3 nothing; if your gold shrank over those weeks it says "not in sight at your pace". While you type a price, the same appears under the form.
 - **Goal:** the target in front of a reward makes it the one you save for (tap again: no goal). It stands on top with a bar of your gold. The Android app shows it in its widget and tells you when the gold is there.

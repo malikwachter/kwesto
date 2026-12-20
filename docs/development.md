@@ -43,6 +43,7 @@ from files above it. Lint checks each file alone, so a `let` that another file c
 | `app/game/quests.py`, `projects.py` | quests, habits, checklists; projects, milestones, deadlines | quest rules |
 | `app/game/day.py`, `battle.py` | the daily settlement and pause days; boss, pet and the battle | battle rules |
 | `app/game/encounters.py` | random encounters: who may come (`RULES`), the morning roll, the answers and their effects (table `encounters`) | new travellers, their chances |
+| `app/game/calendar.py` | the calendar: moon, seasons, festivals, New Year's resolution, anniversary, seasonal goods that run for days (table `calendar`) | special days |
 | `app/game/badges.py`, `shop.py` | achievements; items, shop, rewards | new badges, items in use |
 | `app/game/statistics.py`, `chronicle.py`, `views.py` | read only: statistics and leaderboard, the archive, the state for the page and Home Assistant | new numbers to show |
 | `app/game/widget.py`, `dev.py` | reminders and widgets of the Android app (`GET /api/widget`); dev mode | – |
@@ -65,6 +66,7 @@ from files above it. Lint checks each file alone, so a `let` that another file c
 | `app/static/quests.js` | the quest list: dailies, to-dos, habits, projects, order and filter, checklist, note, search, week preview | how quests are shown |
 | `app/static/quest-form.js` | the quest form (new and edit, rhythm, reminders, checklist) and the project from a course | new fields of a quest |
 | `app/static/hero.js` | hero (inventory, badges), shop, chronicle and archive | those pages |
+| `app/static/calendar.js` | the calendar's cards on the quest page, the festival banner and card, chronicle pictures | how special days look |
 | `app/static/encounters.js` | random encounters: the banner, the card with its offer and the slider of the two fights, running effects on the quest page | how an encounter looks |
 | `app/static/stats.js` | the statistics page | new numbers or charts |
 | `app/static/settings.js` | the settings page (⚙): game, display, reminders, the Android app, account, devices, two-factor login, backup, Home Assistant, dev mode, admin; from 720 px a menu of the groups with only the open one shown (`openSettingsGroup()`) | new settings |

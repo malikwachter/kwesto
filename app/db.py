@@ -233,6 +233,18 @@ CREATE TABLE IF NOT EXISTS encounters (
     data     TEXT NOT NULL DEFAULT '{}'      -- JSON: skin tone, offers, progress
 );
 
+-- Calendar (game/calendar.py): one row per thing that happened on a calendar day. key = a festival
+-- (visited: gift taken, goods bought), "resolution" (New Year's resolution, day 1 January, until 30
+-- January), "anniversary", or a seasonal good that runs for days (harvest_basket, hot_water_bottle).
+CREATE TABLE IF NOT EXISTS calendar (
+    id      INTEGER PRIMARY KEY,
+    user_id INTEGER NOT NULL,
+    key     TEXT NOT NULL,
+    day     TEXT NOT NULL,                   -- game day it started
+    until   TEXT,                            -- last game day it runs, empty = that day only
+    data    TEXT NOT NULL DEFAULT '{}'       -- JSON: gift taken, goods bought, resolution broken/result
+);
+
 -- Numbers the server must remember for good. "last_account_id": the highest account id ever
 -- given out. SQLite would give a deleted account's id to the next new one, and a backup file is
 -- signed for an id (backup.py): the new account must never pass as the deleted one.
@@ -485,5 +497,5 @@ def delete_game(db, uid):
     completions, checklist and habit_taps first: they point at quests, so they must go before the quests do."""
     for table in ("completions", "checklist", "habit_taps"):
         db.execute(f"DELETE FROM {table} WHERE quest_id IN (SELECT id FROM quests WHERE user_id = ?)", (uid,))
-    for table in GAINED_USER_ID + REBUILT_WITH_USER_ID + ["discoveries", "achievements", "encounters"]:
+    for table in GAINED_USER_ID + REBUILT_WITH_USER_ID + ["discoveries", "achievements", "encounters", "calendar"]:
         db.execute(f"DELETE FROM {table} WHERE user_id = ?", (uid,))
