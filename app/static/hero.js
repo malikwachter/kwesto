@@ -21,7 +21,9 @@ function drawHero() {
           <span class="${pt.sad ? "sad" : "muted"}">${esc(pt.sad ? t("pet.sad_until", { date: fmtDate(pt.sad_until) }) : t("pet.ready"))}</span>
           <button class="btn small grey" data-action="pet-name">${t("pet.rename")}</button>
           ${say(petName(pt), "pet.say_" + (pt.sad ? "sad"
-            : pt.cheered ? "cheered"   // a friendly animal ended its sadness today: no sad-sounding care line that day
+            // a friendly animal ended its sadness today: a cheered-up line that day, weak or strong by care.
+            // (Sad can't be: the friend ended it.)
+            : pt.cheered ? (pt.care < 50 ? "cheered" : "cheered_good")
             : pt.care < 50 ? "care"   // below 50 % care it also sees worse in battle (HINT_CARE_MIN in game/knobs.py)
             : S.quests.some((q) => q.done) ? "good" : "start"))}
         </div>`

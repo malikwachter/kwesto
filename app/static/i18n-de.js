@@ -191,6 +191,8 @@ STRINGS.de = {
   "pet.say_sad_2": "„Mir geht's nicht so gut. Bald bin ich wieder da.“",
   "pet.say_cheered_1": "„Das Spielen hat gutgetan! Noch ein paar Quests, dann beiße ich wieder kräftig zu.“",
   "pet.say_cheered_2": "„Mein neuer Freund hat mich aufgemuntert. Mit deinen Quests werde ich auch wieder stark.“",
+  "pet.say_cheered_good_1": "„Das Spielen hat gutgetan! Jetzt bin ich bereit für den Boss.“",
+  "pet.say_cheered_good_2": "„Mein neuer Freund hat mich aufgemuntert. Heute Abend beiße ich kräftig zu!“",
   "pet.say_care_1": "„Schaffst du deine Quests, werde ich wieder stärker.“",
   "pet.say_care_2": "„Ein paar erledigte Quests, und ich beiße wieder richtig zu.“",
   "pet.say_good_1": "„Heute schon was geschafft, weiter so!“",
