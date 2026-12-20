@@ -132,10 +132,14 @@ def api_rhythm(db, uid, now, data, g):
 
 def api_check(db, uid, now, data, g):
     """Without data it toggles (the page). The app's notification sends {"done": true, "day": "…"}:
-    only ever checks off, and only on the notification's game day."""
+    only ever checks off, and only on the notification's game day. With "queued": true (a click the app
+    kept while offline) a past day counts too."""
     done, day = data.get("done"), data.get("day")
     if (done is not None and not isinstance(done, bool)) or (day is not None and not isinstance(day, str)):
         raise game.GameError("error.invalid_input")
+    if data.get("queued") and done is True and day:
+        # Queued offline by the app: counts for its own day, also after the day change (game.check_late).
+        return {"messages": game.check_late(db, uid, now, int(g[0]), day)}
     return {"messages": game.check_quest(db, uid, now, int(g[0]), done, day)}
 
 
