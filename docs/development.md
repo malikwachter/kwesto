@@ -48,6 +48,7 @@ from files above it. Lint checks each file alone, so a `let` that another file c
 | `app/game/encounters.py` | random encounters: who may come (`RULES`), the morning roll, the answers and their effects (table `encounters`) | new travellers, their chances |
 | `app/game/calendar.py` | the calendar: moon, seasons, festivals, New Year's resolution, anniversary, seasonal goods that run for days (table `calendar`) | special days |
 | `app/game/badges.py`, `shop.py` | achievements; items, shop, rewards | new badges, items in use |
+| `app/game/labels.py` | the player's own labels (tables `labels`, `quest_labels`; `POST /api/labels`, `/api/labels/<id>`, `/api/labels/<id>/delete`; a quest's `labels` (ids) in the quest routes and the state). Order only, no game effect, never in the widget or Home Assistant. The lists' views (`prefs.lists`) have `labels` (filter, 0 = without a label) and `compact` since v0.12; older views get them empty/off | label limits (`LABELS_*` in `knobs.py`) |
 | `app/game/statistics.py`, `chronicle.py`, `views.py` | read only: statistics and leaderboard, the archive, the state for the page and Home Assistant | new numbers to show |
 | `app/game/widget.py`, `dev.py` | reminders and widgets of the Android app (`GET /api/widget`); dev mode | – |
 | `app/db.py` | database tables (SQLite), upgrades of older databases: one step per version in `UPGRADES` (`to_v0_11` …) | new columns/tables: in `SCHEMA` and in the step of the coming version |

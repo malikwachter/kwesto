@@ -229,6 +229,34 @@ class TestServer(unittest.TestCase):
         status, body, _ = self.request("/api/quests/many", {"kind": "todo", "lines": [{"title": "Fine"}, {"title": ""}]})
         self.assertEqual((status, json.loads(body)["error"]), (400, "error.title_missing"))
 
+    def test_2_labels(self):
+        """Labels are made, put on quests (new, several at once, edit with a move) and come back in the state."""
+        self.log_in()
+        call = lambda path, data: (lambda r: (r[0], json.loads(r[1] or "null")))(self.request(path, data))
+        status, body = call("/api/labels", {"name": "Bug", "color": 3})
+        self.assertEqual(status, 200, body)
+        bug = body["id"]
+        self.assertEqual(call("/api/labels", {"name": "bug", "color": 1}), (400, {"error": "error.label_exists",
+                                                                               "params": {"name": "bug"}}))
+        status, body = call("/api/quests", {"title": "Crash", "kind": "todo", "labels": [bug]})
+        todo = body["id"]
+        status, body = call("/api/quests", {"title": "Nope", "kind": "todo", "labels": [999999]})
+        self.assertEqual((status, body["error"]), (400, "error.label_not_found"))
+        status, body = call("/api/quests/many", {"kind": "daily", "labels": [bug], "lines": [{"title": "A"}, {"title": "B"}]})
+        self.assertEqual(status, 200, body)
+        pid = call("/api/quests", {"title": "App", "kind": "project"})[1]["id"]
+        moved = call(f"/api/quests/{todo}/edit", {"title": "Crash", "weight": 2, "labels": [bug], "project_id": pid})[1]["id"]
+        self.assertEqual(call(f"/api/labels/{bug}", {"name": "Bugs", "color": 4})[0], 200)
+        state = json.loads(self.request("/api/state")[1])
+        self.assertIn({"id": bug, "name": "Bugs", "color": 4}, state["labels"])
+        tagged = sorted(q["title"] for q in state["quests"] if bug in q["labels"])
+        self.assertEqual(tagged, ["A", "B", "Crash"])
+        self.assertNotIn("Nope", [q["title"] for q in state["quests"]])   # a wrong label makes no quest
+        self.assertEqual(next(q for q in state["quests"] if q["id"] == moved)["labels"], [bug])
+        self.assertEqual(call(f"/api/labels/{bug}/delete", {})[0], 200)
+        state = json.loads(self.request("/api/state")[1])
+        self.assertFalse([q for q in state["quests"] if q["labels"]])
+
     def test_2_help_numbers(self):
         self.log_in()
         status, body, _ = self.request("/api/help")

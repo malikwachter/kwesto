@@ -159,8 +159,12 @@ class TestAccounts(unittest.TestCase):
         uid = accounts.create(self.db, "Anna", "secret123")
         lists = lambda: accounts.view(accounts.get(self.db, uid))["prefs"]["lists"]
         accounts.set_prefs(self.db, uid, {"sort": "created"})   # saved before lists existed
-        self.assertEqual(lists()["todo"], {"sort": "created", "rev": False, "stars": [1, 2, 3], "today": False, "only": []})
-        daily = {"sort": "streak", "rev": True, "stars": [3], "today": True, "only": ["checklist"]}
+        self.assertEqual(lists()["todo"], {"sort": "created", "rev": False, "stars": [1, 2, 3], "today": False, "only": [],
+                                           "labels": [], "compact": False})
+        daily = {"sort": "streak", "rev": True, "stars": [3], "today": True, "only": ["checklist"]}   # a page before v0.12
+        accounts.set_prefs(self.db, uid, {"lists": {"daily": daily}})
+        self.assertEqual(lists()["daily"], daily | {"labels": [], "compact": False})
+        daily = daily | {"labels": [0, 7], "compact": True}   # 0 = without a label
         accounts.set_prefs(self.db, uid, {"lists": {"daily": daily}})
         self.assertEqual(lists()["daily"], daily)
         self.assertEqual(lists()["habit"]["sort"], "created")   # the others keep the old order
@@ -170,7 +174,9 @@ class TestAccounts(unittest.TestCase):
         for bad in ({"moon": good}, {"daily": good | {"sort": "random"}}, {"habit": good | {"sort": "urgency"}},
                     {"habit": good | {"only": ["checklist"]}}, {"todo": good | {"stars": [4]}},
                     {"todo": good | {"stars": [1, 1]}}, {"todo": good | {"stars": [True]}}, {"todo": good | {"rev": 1}},
-                    {"todo": {"sort": "weight"}}, {"todo": good | {"extra": 1}}, ["daily"]):
+                    {"todo": {"sort": "weight"}}, {"todo": good | {"extra": 1}}, ["daily"],
+                    {"todo": good | {"compact": 1}}, {"todo": good | {"labels": [1, 1]}},
+                    {"todo": good | {"labels": [-1]}}, {"todo": good | {"labels": ["Bug"]}}, {"todo": good | {"labels": [True]}}):
             self.assertEqual(self.error(accounts.set_prefs, uid, {"lists": bad}), "error.invalid_input", bad)
         self.assertEqual(lists()["daily"], daily)
         # Sort by a daily's own time: only dailies have one.

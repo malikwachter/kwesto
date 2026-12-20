@@ -111,20 +111,26 @@ def api_badges_seen(db, uid, now, data, g):
 
 
 def api_quest_new(db, uid, now, data, g, source="app"):
+    labels = game.clean_quest_labels(db, uid, data["labels"]) if "labels" in data else None   # before: all or nothing
     new_id = game.add_quest(db, uid, now, data.get("title"), data.get("kind", "todo"), data.get("weight", 2),
                             data.get("rhythm") or "* * *", data.get("due"), source, data.get("start"),
                             data.get("checklist"), bool(data.get("bad")), data.get("habit_id"),
                             data.get("week_goal"), data.get("project_id"), data.get("milestones"), data.get("work_of"),
                             data.get("note"), reminder_of(data))
+    if labels:
+        game.set_quest_labels(db, uid, new_id, labels)
     return {"id": new_id}
 
 
 def api_quest_many(db, uid, now, data, g):
     """Several quests at once from the form's "one per line" ({lines: [{title, weight}], …the form's fields})."""
+    labels = game.clean_quest_labels(db, uid, data["labels"]) if "labels" in data else None
     ids = game.add_quests(db, uid, now, data.get("lines"), data.get("kind", "todo"),
                           rhythm_expr=data.get("rhythm") or "* * *", due=data.get("due"), start=data.get("start"),
                           bad=bool(data.get("bad")), week_goal=data.get("week_goal"), project_id=data.get("project_id"),
                           habit_id=data.get("habit_id"), work_of=data.get("work_of"), reminder=reminder_of(data))
+    for quest_id in ids if labels else []:
+        game.set_quest_labels(db, uid, quest_id, labels)
     return {"ids": ids}
 
 
@@ -179,12 +185,28 @@ def api_tap(db, uid, now, data, g):
 def api_edit(db, uid, now, data, g):
     if "project_id" in data:   # all or nothing: a move that would fail stops the edit too
         game.check_move(db, uid, now, int(g[0]), data["project_id"])
+    if "labels" in data:       # the same for labels
+        game.clean_quest_labels(db, uid, data["labels"])
     game.edit_quest(db, uid, now, int(g[0]), data.get("title"), data.get("weight", 2),
                     data.get("rhythm"), data.get("due"), data.get("checklist"), data.get("week_goal"),
                     data.get("milestones"), data.get("note"), data.get("hourglass") is True, reminder_of(data))
+    if "labels" in data:       # before a move, so the copy takes them along
+        game.set_quest_labels(db, uid, int(g[0]), data["labels"])
     if "project_id" in data:   # only to-dos and tasks send it: moving into, between or out of projects
         new_id, messages = game.move_quest(db, uid, now, int(g[0]), data["project_id"])
         return {"id": new_id, "messages": messages}
+
+
+def api_label_new(db, uid, now, data, g):
+    return {"id": game.add_label(db, uid, data.get("name"), data.get("color"))}
+
+
+def api_label_edit(db, uid, now, data, g):
+    game.edit_label(db, uid, int(g[0]), data.get("name"), data.get("color"))
+
+
+def api_label_delete(db, uid, now, data, g):
+    game.delete_label(db, uid, int(g[0]))
 
 
 def api_check_item(db, uid, now, data, g):
@@ -583,6 +605,9 @@ ROUTES = [
     ("POST", r"/api/items/(\d{1,18})/use", api_item_use, "app"),
     ("POST", r"/api/items/(\d{1,18})/equip", api_item_equip, "app"),
     ("POST", r"/api/shop/(\w+)/buy", api_shop_buy, "app"),
+    ("POST", r"/api/labels", api_label_new, "app"),
+    ("POST", r"/api/labels/(\d{1,18})", api_label_edit, "app"),
+    ("POST", r"/api/labels/(\d{1,18})/delete", api_label_delete, "app"),
     ("POST", r"/api/rewards", api_reward_new, "app"),
     ("POST", r"/api/rewards/(\d{1,18})/buy", api_reward_buy, "app"),
     ("POST", r"/api/rewards/(\d{1,18})/delete", api_reward_delete, "app"),

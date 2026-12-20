@@ -148,7 +148,7 @@ def archived_copy(db, uid, now, quest_id):
 
 
 def purge_quest(db, uid, now, quest_id):
-    """Erases an archived quest for good: its title, note and checklist. Only what the archive lists,
+    """Erases an archived quest for good: its title, note, checklist and labels. Only what the archive lists,
     so only what is final (done or deleted before today): nothing in today's battle can change.
     The row itself stays with its days, streaks and weight, so statistics, leaderboard, boss HP and
     old battles count exactly as before: erasing can never make a game look better.
@@ -162,4 +162,5 @@ def purge_quest(db, uid, now, quest_id):
     db.execute(f"UPDATE quests SET title = '', note = NULL, purged = ? WHERE id IN ({marks})",
                [today_of(db, uid, now).isoformat(), *ids])
     db.execute(f"DELETE FROM checklist WHERE quest_id IN ({marks})", ids)
+    db.execute(f"DELETE FROM quest_labels WHERE quest_id IN ({marks})", ids)   # a label says what it was about
     db.commit()

@@ -80,10 +80,13 @@ PREFS = {
     "remind_promote": (False, True),   # … highlighted in the status bar (Android 16, only if the app can)
 }
 # Order and filter of each quest list (⇅ and ⏷ above the list), saved as the pref "lists":
-#   {"daily": {"sort": "weight", "rev": false, "stars": [1, 2, 3], "today": false, "only": []}, ...}
+#   {"daily": {"sort": "weight", "rev": false, "stars": [1, 2, 3], "today": false, "only": [],
+#              "labels": [], "compact": false}, ...}
 # sort: what a list can be ordered by (each has its natural direction, "rev" turns it round).
 # only: filters that keep just the quests with a checklist / a note / overdue ones.
 # today: dailies only, also show the ones not due today (hidden by default).
+# labels: only quests with one of these labels (ids; 0 = without any label), empty = no label filter.
+# compact: one line per quest. labels and compact came with v0.12: a view without them gets them empty/off.
 # Must match LIST_SORTS and LIST_ONLY in static/core.js.
 LISTS = {
     "daily": {"sorts": ("weight", "created", "title", "urgency", "streak", "progress", "time"), "only": ("checklist", "note")},
@@ -553,13 +556,26 @@ def list_default(name, old_sort="weight"):
     """A list's view before the player changed it: the order from the old single setting ("sort"),
     all stars, and for dailies the ones not due today hidden."""
     return {"sort": old_sort if old_sort in LISTS[name]["sorts"] else "weight", "rev": False,
-            "stars": [1, 2, 3], "today": False, "only": []}
+            "stars": [1, 2, 3], "today": False, "only": []} | VIEW_LATER
+
+
+VIEW_KEYS = {"sort", "rev", "stars", "today", "only"}   # every view has these …
+VIEW_LATER = {"labels": [], "compact": False}           # … and these since v0.12 (older pages don't send them)
 
 
 def allowed_view(name, view):
-    """One list's view as the browser sends it: every field present, every value known."""
+    """One list's view as the browser sends it: every field present (the newer ones may be missing),
+    every value known. A label id the account no longer has is fine: the page ignores it."""
     rules = LISTS[name]
-    return (isinstance(view, dict) and set(view) == {"sort", "rev", "stars", "today", "only"}
+    if isinstance(view, dict) and VIEW_KEYS <= set(view) <= VIEW_KEYS | set(VIEW_LATER):
+        view = VIEW_LATER | view
+        labels = view["labels"]
+        if not (isinstance(view["compact"], bool) and isinstance(labels, list) and len(labels) <= game.LABELS_MAX + 1
+                and all(type(i) is int and 0 <= i < 10**18 for i in labels) and len(set(labels)) == len(labels)):
+            return False
+    else:
+        return False
+    return (isinstance(view, dict)
             and view["sort"] in rules["sorts"] and isinstance(view["rev"], bool) and isinstance(view["today"], bool)
             and isinstance(view["stars"], list) and all(type(s) is int and s in (1, 2, 3) for s in view["stars"])
             and len(set(view["stars"])) == len(view["stars"])
@@ -578,7 +594,7 @@ def lists_of(saved):
     starts from the old single order setting, so nobody's lists jump around after the update."""
     old_sort = saved.get("sort") if allowed_pref("sort", saved.get("sort")) else "weight"
     stored = saved.get("lists") if isinstance(saved.get("lists"), dict) else {}
-    return {name: stored[name] if allowed_view(name, stored.get(name)) else list_default(name, old_sort)
+    return {name: VIEW_LATER | stored[name] if allowed_view(name, stored.get(name)) else list_default(name, old_sort)
             for name in LISTS}
 
 

@@ -269,6 +269,22 @@ CREATE TABLE IF NOT EXISTS moods (
     PRIMARY KEY (user_id, day)
 );
 
+-- The player's own labels (game/labels.py): order only, no game effect. color 1-8, the scheme draws it.
+CREATE TABLE IF NOT EXISTS labels (
+    id       INTEGER PRIMARY KEY,
+    user_id  INTEGER NOT NULL,
+    name     TEXT NOT NULL,
+    color    INTEGER NOT NULL,
+    position INTEGER NOT NULL DEFAULT 0
+);
+-- Which labels a quest has (at most LABELS_PER_QUEST), in the order chosen.
+CREATE TABLE IF NOT EXISTS quest_labels (
+    quest_id INTEGER NOT NULL REFERENCES quests(id),
+    label_id INTEGER NOT NULL REFERENCES labels(id),
+    position INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (quest_id, label_id)
+);
+
 -- Habit taps the Android app queued offline (game.tap_late), by the id the app gave each one: a tap
 -- sent twice (the app retries when the answer got lost) counts once. Kept only while such a tap could
 -- still count (LATE_CHECK_MAX_DAYS), not in backups: an imported game has no taps waiting.
@@ -503,7 +519,7 @@ def to_v0_11(db):
 
 
 def to_v0_12(db):
-    """v0.12.0: habit taps queued offline. A new table only: SCHEMA makes it in every database
+    """v0.12.0: habit taps queued offline, labels. New tables only: SCHEMA makes them in every database
     (CREATE TABLE IF NOT EXISTS), so there is nothing to change here. The step stays as a marker."""
 
 
@@ -582,8 +598,8 @@ def rebuild_quests(db):
 def delete_game(db, uid):
     """Deletes one account's whole game (dev mode reset, deleting an account). The account itself stays.
     completions, checklist and habit_taps first: they point at quests, so they must go before the quests do."""
-    for table in ("completions", "checklist", "habit_taps"):
+    for table in ("completions", "checklist", "habit_taps", "quest_labels"):
         db.execute(f"DELETE FROM {table} WHERE quest_id IN (SELECT id FROM quests WHERE user_id = ?)", (uid,))
     for table in GAINED_USER_ID + REBUILT_WITH_USER_ID + ["discoveries", "achievements", "encounters", "calendar", "phases", "moods",
-                                                         "queued_taps"]:
+                                                         "queued_taps", "labels"]:
         db.execute(f"DELETE FROM {table} WHERE user_id = ?", (uid,))

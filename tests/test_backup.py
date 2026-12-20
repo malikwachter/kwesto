@@ -218,6 +218,21 @@ class TestBackup(unittest.TestCase):
         self.assertEqual([c["text"] for c in checklist], ["forms"])
         self.assertEqual(len(self.quests(self.anna)), 6)   # Anna's game is untouched
 
+    def test_labels_travel_and_find_their_quests(self):
+        """In another account the labels get new ids, and each quest still has its own."""
+        bug = game.add_label(self.db, self.anna, "Bug", 3)
+        quests = self.quests(self.anna)
+        game.set_quest_labels(self.db, self.anna, quests["daily", "Walk"]["id"], [bug])
+        game.add_label(self.db, self.ben, "Ben's own", 1)   # so Anna's ids are taken in Ben's account
+        game.settle(self.db, self.ben, self.now)
+        self.import_(self.export(), uid=self.ben, password="secret456")
+        [label] = game.labels_view(self.db, self.ben)   # an import replaces the whole game, his own label too
+        self.assertEqual((label["name"], label["color"]), ("Bug", 3))
+        self.assertNotEqual(label["id"], bug)
+        walk = self.quests(self.ben)["daily", "Walk"]["id"]
+        self.assertEqual(game.quest_label_ids(self.db, walk), [label["id"]])
+        self.assertEqual(game.quest_label_ids(self.db, quests["daily", "Walk"]["id"]), [bug])   # Anna's untouched
+
     def with_settled_until(self, value):
         """Anna's file with an edited last settled day (as a broken or crafted file might have it)."""
         content = json.loads(self.export())

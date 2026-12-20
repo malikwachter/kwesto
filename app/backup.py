@@ -45,21 +45,23 @@ NUMBER_MAX = 10**9
 # Numbers the game itself keeps in a range: out of range is moved into it instead of refused, like a
 # too long text is cut (see fit). So a later version may lower a limit and old backups still work.
 CLAMPED = {("player", "hp"): (0, game.HP_MAX),
-           ("quests", "milestones"): (1, game.PROJECT_MILESTONES_MAX)}
+           ("quests", "milestones"): (1, game.PROJECT_MILESTONES_MAX),
+           ("labels", "color"): (1, game.LABEL_COLORS)}
 
 # Tables with a user_id column. The order matters for the import: quests first, the
 # tables below point at them.
 OWN_TABLES = ["player", "quests", "days", "pauses", "battles", "bosses", "pet", "inventory",
-              "rewards", "discoveries", "achievements", "events", "encounters", "calendar", "phases", "moods"]   # older files lack the newer ones: fine
+              "rewards", "discoveries", "achievements", "events", "encounters", "calendar", "phases", "moods", "labels"]   # older files lack the newer ones: fine
 # Tables that belong to a quest (quest_id) instead of an account.
-QUEST_TABLES = ["completions", "checklist", "habit_taps"]
+QUEST_TABLES = ["completions", "checklist", "habit_taps", "quest_labels"]
 # Their own id is only a number in this database: on import they get new ones.
-NEW_IDS = ["quests", "checklist", "bosses", "inventory", "rewards", "events", "encounters", "calendar", "phases"]
+NEW_IDS = ["quests", "checklist", "bosses", "inventory", "rewards", "events", "encounters", "calendar", "phases", "labels"]
 # Texts the player typed: cleaned like in the app (see fit). (table, column) -> (longest, may be empty)
 TEXTS = {("quests", "title"): (game.TITLE_MAX, False),
          ("quests", "note"): (game.NOTE_MAX, True),
          ("checklist", "text"): (game.CHECKLIST_TEXT_MAX, False),
-         ("rewards", "title"): (game.REWARD_TITLE_MAX, False)}
+         ("rewards", "title"): (game.REWARD_TITLE_MAX, False),
+         ("labels", "name"): (game.LABEL_NAME_MAX, False)}
 
 
 def signature(key, uid, content):
@@ -361,6 +363,7 @@ def restore_ranking(db, uid, now, data, account):
 
 def write_tables(db, uid, tables):
     quest_ids = {}   # old id from the file -> new id here
+    label_ids = {}   # the same for labels: a quest's labels point at them
     plans = []
     for table in ["quests"] + [t for t in OWN_TABLES + QUEST_TABLES if t != "quests"]:
         known = set(columns(db, table)) - {"user_id", "game_id"}   # game_id: a new one (game.game_id)
@@ -389,6 +392,8 @@ def write_tables(db, uid, tables):
                 values["pending"] = clean_pending(values.get("pending"), values.get("bad"))
             if table in QUEST_TABLES:
                 values["quest_id"] = quest_ids[values["quest_id"]]   # KeyError: points at no quest
+                if table == "quest_labels":
+                    values["label_id"] = label_ids[values["label_id"]]   # KeyError: points at no label
             else:
                 values["user_id"] = uid
             names = ", ".join(values)   # only names from the database itself, never from the file
@@ -396,6 +401,8 @@ def write_tables(db, uid, tables):
                                 list(values.values()))
             if table == "quests":
                 quest_ids[old_id] = cursor.lastrowid
+            if table == "labels":
+                label_ids[old_id] = cursor.lastrowid
             if table == "battles":
                 plans.append(values["day"])
     # A good habit's plan and a project's tasks point at another quest: now that every quest has its new id.

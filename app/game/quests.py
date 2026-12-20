@@ -16,6 +16,7 @@ from .core import (add_gold, clean_int, clean_text, day_change_hour, day_plus, G
                    visible_only, week_of, week_start)
 from .projects import clean_milestones, milestones_max, open_project, set_deadline, update_project
 from .badges import note_uncheck
+from .labels import copy_labels
 
 
 # ---------------------------------------------------------------------------
@@ -629,6 +630,7 @@ def move_quest(db, uid, now, quest_id, project_id):
     today = today_of(db, uid, now).isoformat()
     db.execute("INSERT INTO checklist (quest_id, text, position, done_day) SELECT ?, text, position,"
                " CASE WHEN done_day < ? THEN done_day END FROM checklist WHERE quest_id = ?", (new_id, today, q["id"]))
+    copy_labels(db, q["id"], new_id)
     messages = delete_quest(db, uid, now, q["id"])
     return new_id, messages
 

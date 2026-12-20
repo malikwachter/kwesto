@@ -14,6 +14,7 @@ from .projects import (check_days, crit_factor, days_until, deadline_day, deadli
                        milestone_goal, milestones_of, next_check, overdue, project_tasks, raid_hp,
                        shortfall)
 from .badges import achievement_list, achievement_tier, badge_news
+from .labels import labels_view
 from .quests import (check_quest, checklist_rows, clean_title, habit_taps, is_done, is_work,
                      item_done, scheduled_on, tapped_days, week_taps, with_parent, work_ended)
 from .shop import goal_view, rewards_view
@@ -73,6 +74,10 @@ def visible_quests(db, uid, today):
                       " ORDER BY kind, weight DESC, id", (uid,)).fetchall()
     # A finished project disappears the next day like a to-do. Until then its done tasks stay in its view.
     shown_projects = {q["id"] for q in rows if q["kind"] == "project" and not (q["done_day"] and q["done_day"] < today)}
+    labels = {}   # quest id -> its label ids in their order, one query for all
+    for r in db.execute("SELECT ql.quest_id, ql.label_id FROM quest_labels ql JOIN quests q ON q.id = ql.quest_id"
+                        " WHERE q.user_id = ? ORDER BY ql.position", (uid,)):
+        labels.setdefault(r[0], []).append(r[1])
     for q in rows:
         if q["kind"] in ("todo", "project") and q["done_day"] and q["done_day"] < today \
                 and q["project_id"] not in shown_projects:
@@ -112,6 +117,7 @@ def visible_quests(db, uid, today):
             and (q["due"] if q["kind"] == "todo" else d["deadline"]) == today
         d["checklist"] = [{"id": r["id"], "text": r["text"], "done": item_done(q, r["done_day"], today)}
                           for r in checklist_rows(db, q["id"])]
+        d["labels"] = labels.get(q["id"], [])
         d["pending"] = json.loads(q["pending"]) if q["pending"] else None   # changes from tomorrow on
         if d["pending"] and "rhythm" in d["pending"]:
             d["pending"]["rhythm_parts"] = rhythm.describe(d["pending"]["rhythm"])
@@ -169,6 +175,7 @@ def state(db, uid, now):
         "battle_open": b is not None,
         "battle_deadline": b["deadline"] if b else None,
         "quests": visible_quests(db, uid, today),
+        "labels": labels_view(db, uid),
         "inventory": inventory_view(db.execute("SELECT * FROM inventory WHERE user_id = ? ORDER BY item", (uid,))),
         "shop": [{"key": k, **v} for k, v in ITEMS.items() if "price" in v],
         **dict(zip(("rewards", "savings"), rewards_view(db, uid, today))),
