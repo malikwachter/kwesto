@@ -936,7 +936,8 @@ code { background: var(--night); padding: 0 .25em; color: var(--gold); }
 .card.suggest .row .btn { flex: 1; }
 .card.suggest .links { justify-content: space-between; margin-top: .4rem; font-size: .8rem; }
 .rest { --phase: var(--green); } .boost { --phase: var(--gold); }
-.suggest h2 .icon, .shop-row .rest .icon, .shop-row .boost .icon { color: var(--phase); }
+.multi-offer { --phase: var(--gold); }   /* "one quest per line?" in the quest form: looks like a suggestion card */
+.suggest h2 .icon { color: var(--phase); }
 .badge.phase { display: inline-flex; gap: .25rem; align-items: center; border: 0; font: inherit; font-size: inherit;
   background: var(--phase); color: var(--ink); cursor: pointer; }
 /* Statistics: one column per weekday, a bar per mood, the facts in a box. */

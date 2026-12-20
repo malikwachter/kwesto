@@ -201,7 +201,7 @@
       <!-- Only for a habit's plan: title, weight and streak come from the habit (game.with_habit). -->
       <p class="muted" id="plan-hint" data-i18n="plan.hint" hidden></p>
       <!-- A shared text with several lines asks first: one quest per line, or one quest with it as its note. -->
-      <div class="card suggest boost" id="multi-offer" hidden>
+      <div class="card suggest multi-offer" id="multi-offer" hidden>
         <p id="multi-offer-text"></p>
         <div class="row">
           <button type="button" class="btn" data-action="multi-take" id="multi-offer-yes"></button>
@@ -359,11 +359,11 @@
        and placed below its button. A tap beside it closes it. -->
   <dialog id="list-menu"><div class="card" id="list-menu-body"></div></dialog>
 
-  <!-- Our own popup instead of the browser's confirm()/prompt(), filled by ask() in core.js.
-       The class on <dialog> (info, warn, danger) sets the color: how serious the question is. -->
   <!-- Closing the day with a mood, and "How was yesterday?" (moodDialog in mood.js draws the inside). -->
   <dialog id="mood"><form method="dialog" class="card mood-box"></form></dialog>
 
+  <!-- Our own popup instead of the browser's confirm()/prompt(), filled by ask() in core.js.
+       The class on <dialog> (info, warn, danger) sets the color: how serious the question is. -->
   <dialog id="ask">
     <form method="dialog" class="card">
       <h2 id="ask-title"></h2>

@@ -451,7 +451,7 @@ function draw() {
   drawShop();
   drawChronicle();
   drawSettings();
-  drawHelp();   // a new language: the open help in it
+  if (!$("#page-help").hidden) drawHelp();   // a new language: the open help in it (opening it loads and draws it)
   if (keptImport) $("#import-form").replaceWith(keptImport);   // an element keeps its file when moved
   DRAFTS.forEach((d, i) => {
     const el = d.el();
