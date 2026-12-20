@@ -146,6 +146,11 @@ class TestServer(unittest.TestCase):
         self.assertEqual(self.request(f"/api/quests/{qid}/check", {})[0], 200)
         state = json.loads(self.request("/api/state")[1])
         self.assertEqual(state["player"]["xp"], 20)
+        hid = json.loads(self.request("/api/quests", {"title": "Walk", "kind": "habit", "weight": 1})[1])["id"]
+        answer = json.loads(self.request(f"/api/quests/{hid}/tap", {})[1])   # the habit widget redraws from it
+        self.assertEqual((answer["habit"]["taps"], answer["habit"]["week"]), (1, 1))
+        self.assertEqual(answer["messages"][0]["key"], "msg.quest_done")
+        self.assertEqual(self.request(f"/api/quests/{hid}/tap", {"undo": True})[0], 200)
         self.assertEqual(self.request("/api/close-day", {})[0], 200)
         battle = json.loads(self.request("/api/battle")[1])["battle"]
         self.assertEqual(battle["turns_left"], 1)

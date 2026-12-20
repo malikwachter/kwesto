@@ -166,8 +166,10 @@ def api_check(db, uid, now, data, g):
 
 
 def api_tap(db, uid, now, data, g):
-    """Habits: +1 tap for today, or with {"undo": true} one tap back."""
-    return {"messages": game.tap_habit(db, uid, now, int(g[0]), bool(data.get("undo")))}
+    """Habits: +1 tap for today, or with {"undo": true} one tap back. "habit" = the habit afterwards
+    (game.habit_item), so the app's habit widget redraws without asking again."""
+    messages = game.tap_habit(db, uid, now, int(g[0]), bool(data.get("undo")))
+    return {"messages": messages, "habit": game.tapped_habit(db, uid, now, int(g[0]))}
 
 
 def api_edit(db, uid, now, data, g):

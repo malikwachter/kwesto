@@ -474,6 +474,11 @@ def habit_item(db, q, day):
             "week": week_taps(db, q, day) if q["bad"] else tapped_days(db, q, day), "goal": q["week_goal"]}
 
 
+def tapped_habit(db, uid, now, quest_id):
+    """habit_item of one own habit today: the answer to a tap."""
+    return habit_item(db, own_quest(db, uid, quest_id, kind="habit"), today_of(db, uid, now).isoformat())
+
+
 def habit_items(db, uid, day):
     """All habits in the game's order (by weight, then age), good ones first."""
     return [habit_item(db, q, day) for q in db.execute(
