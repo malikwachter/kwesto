@@ -285,6 +285,7 @@ main { padding: 1rem; padding-bottom: 6rem; max-width: 640px; margin: 0 auto; }
 .quest.done .check { background: var(--green); color: var(--ink); }
 /* "Keep working on" daily: not off, but filled by the project's tasks. Dashed = fed from elsewhere. */
 .check.linked { border-style: dashed; }
+.check.waiting { border-style: dashed; color: var(--muted); }   /* ticked offline, the app sends it later */
 @keyframes sway { 0%, 100% { transform: translateX(-3px); } 50% { transform: translateX(3px); } }
 /* Habits: tapped good habit green, tapped bad habit red; the small ↶ button stays plain */
 .quest.tapped .check:not(.undo) { background: var(--green); color: var(--ink); }

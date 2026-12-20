@@ -83,6 +83,17 @@ $("#signup-form").addEventListener("submit", async (e) => {
 const JUMPS = ["new", "today", "battle", "close", "hero"];
 // The Android app asks for this list: a server without it gets no shortcuts there.
 globalThis.kwestoJumps = JUMPS;
+
+// Android's back gesture: the app asks the page first. Closes the topmost open thing (a dialog, the ☰ menu,
+// the battle) and returns true; false when nothing was open, then the app goes back itself.
+globalThis.kwestoBack = () => {
+  const dialogs = document.querySelectorAll("dialog[open]");
+  if (dialogs.length) { dialogs[dialogs.length - 1].close(); return true; }
+  const popover = document.querySelector(":popover-open");
+  if (popover) { popover.hidePopover(); return true; }
+  if (!$("#battle").hidden) { Battle.close(); return true; }
+  return false;
+};
 let pendingJump = null;   // came before the login: done after the first draw()
 
 function readJump() {
@@ -270,7 +281,7 @@ document.addEventListener("click", async (e) => {
       const q = byId(S.quests, id);
       const done = listDone(q), total = q.checklist.length;
       if (!q.done && done < total && !(await ask(t("confirm.check_all", { done, total }), { level: "info" }))) break;
-      await run(`/api/quests/${id}/check`);
+      await checkQuest(id);
       break;
     }
     case "tap": await run(`/api/quests/${id}/tap`); break;
