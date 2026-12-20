@@ -340,6 +340,9 @@ function showHint(el) {
 // so phone and desktop look the same. This browser keeps a copy in localStorage: the text size
 // is right from the first moment, before the account has answered.
 const PREFS_STORAGE = "kw-prefs";   // key in localStorage
+// The open tab, in sessionStorage: it survives a reload (pull to refresh in the app) but not a new tab
+// or a fresh start of the app, so those still open on the start page.
+const TAB_STORAGE = "kw-tab";
 const PAGES = ["quests", "hero", "shop", "chronicle", "stats", "settings"];
 const DONE_MODES = ["normal", "end", "fold"];
 // What each quest list can be ordered and filtered by (⇅ and ⏷ above it). Same as accounts.LISTS.
@@ -421,6 +424,7 @@ function openTab(page) {
   const menu = $("#more-menu");   // a tap inside the ☰ menu doesn't close it by itself
   if (menu.matches(":popover-open")) menu.hidePopover();
   window.scrollTo(0, 0);
+  try { sessionStorage.setItem(TAB_STORAGE, tab.dataset.page); } catch { /* blocked: the start page after a reload */ }
   if (tab.dataset.page === "stats") loadStats();
   if (tab.dataset.page === "chronicle") loadArchive();
   if (tab.dataset.page === "settings") loadSessions();
@@ -448,7 +452,9 @@ function draw() {
   });
   if (!startPageShown) {
     startPageShown = true;
-    openTab(prefs.start);
+    let open = prefs.start;
+    try { open = sessionStorage.getItem(TAB_STORAGE) || open; } catch { /* blocked: start page */ }
+    openTab(open);   // openTab falls back to the quests for a tab that doesn't exist (any more)
     const first = pendingJump;   // opened with /#go=… (see JUMPS)
     pendingJump = null;
     jump(first);
