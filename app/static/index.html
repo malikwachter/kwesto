@@ -198,7 +198,20 @@
       <p class="muted" id="edit-hint" data-i18n="edit.hint" hidden></p>
       <!-- Only for a habit's plan: title, weight and streak come from the habit (game.with_habit). -->
       <p class="muted" id="plan-hint" data-i18n="plan.hint" hidden></p>
+      <!-- A shared text with several lines asks first: one quest per line, or one quest with it as its note. -->
+      <div class="card suggest boost" id="multi-offer" hidden>
+        <p id="multi-offer-text"></p>
+        <div class="row">
+          <button type="button" class="btn" data-action="multi-take" id="multi-offer-yes"></button>
+          <button type="button" class="btn grey" data-action="multi-skip" data-i18n="multi.one"></button>
+        </div>
+      </div>
       <input name="title" data-i18n-placeholder="new.what" required maxlength="100">
+      <!-- New quests only: "several at once", one quest per line, *–*** at the end for its stars. Everything
+           else in the form counts for all of them (game.add_quests). -->
+      <label class="check-line" id="multi-field"><input type="checkbox" name="multi"> <span data-i18n="multi.switch"></span></label>
+      <textarea name="lines" rows="5" data-i18n-placeholder="multi.placeholder" spellcheck="true" hidden></textarea>
+      <div id="multi-preview" hidden></div>
       <!-- Hidden when editing (and for a habit's plan): the kind cannot change there. -->
       <div class="choice" id="kind-choice">
         <label><input type="radio" name="kind" value="daily" checked><span data-i18n="kind.daily"></span></label>
@@ -299,6 +312,7 @@
         <span data-i18n="project.hourglass"></span></label>
       <!-- Every quest may carry a note in Markdown (markdown.js). It changes right away and does nothing in the game.
            The buttons write the Markdown into the field (mdTool); the labels show what they do, the tooltips say it. -->
+      <div id="note-fields">
       <h3 data-i18n="new.note"></h3>
       <div class="md-bar">
         <button type="button" data-action="md" data-md="bold" data-i18n-title="md.bold"><b>B</b></button>
@@ -317,6 +331,7 @@
         <button type="button" data-action="md" data-md="rule" data-i18n-title="md.rule">―</button>
       </div>
       <textarea name="note" rows="4" maxlength="2000" spellcheck="true"></textarea>
+      </div>
       <div id="checklist-fields">
         <h3 data-i18n="new.checklist"></h3>
         <!-- The items are drawn by quest-form.js (drawChecklistEdit). -->

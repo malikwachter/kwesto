@@ -1193,4 +1193,14 @@ STRINGS.de = {
   "phase.rules": "Je {days} Tage, nicht vorzeitig beendbar, jede Art einmal in {spacing} Tagen.",
   "error.mood_off": "Das Stimmungs-Logbuch ist aus.",
   "error.mood_too_late": "Dieser Tag lässt sich nicht mehr ändern.",
+  // Several quests at once (quest-form.js)
+  "multi.switch": "Mehrere auf einmal (eine pro Zeile)",
+  "multi.placeholder": "Eine Quest pro Zeile, am Ende * bis *** für die Sterne",
+  "multi.preview": "Vorschau · {n} Quests",
+  "multi.too_many": "Höchstens {max} auf einmal, hier sind es {n}. Der Rest wird nicht angelegt.",
+  "multi.create": "{n} anlegen",
+  "multi.created": "{n} Quests angelegt.",
+  "multi.offer": "Der geteilte Text hat {n} Zeilen.",
+  "multi.take": "{n} Quests, eine pro Zeile",
+  "multi.one": "Eine Quest mit Notiz",
 };

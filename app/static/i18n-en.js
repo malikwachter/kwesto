@@ -1206,4 +1206,14 @@ STRINGS.en = {
   "phase.rules": "{days} days each, can't be ended early, each kind once in {spacing} days.",
   "error.mood_off": "The mood logbook is off.",
   "error.mood_too_late": "This day can't be changed any more.",
+  // Several quests at once (quest-form.js)
+  "multi.switch": "Several at once (one per line)",
+  "multi.placeholder": "One quest per line, * to *** at the end for its stars",
+  "multi.preview": "Preview · {n} quests",
+  "multi.too_many": "At most {max} at once, this is {n}. The rest is not created.",
+  "multi.create": "Create {n}",
+  "multi.created": "{n} quests created.",
+  "multi.offer": "The shared text has {n} lines.",
+  "multi.take": "{n} quests, one per line",
+  "multi.one": "One quest with a note",
 };

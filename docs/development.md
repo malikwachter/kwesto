@@ -67,7 +67,7 @@ from files above it. Lint checks each file alone, so a `let` that another file c
 | `app/static/i18n-en.js`, `i18n-de.js` | **all visible texts**, one file per language (English is the reference) | wording |
 | `app/static/core.js` | interface, what every page needs: talking to the server (`api()`, `run()`, `load()`), helpers (`esc()`, `toast()`, `ask()`, bars), unsaved drafts (`DRAFTS`), display settings (`prefs`), `draw()` and the header | shared helpers, a new draft field, a new display setting |
 | `app/static/quests.js` | the quest list: dailies, to-dos, habits, projects, order and filter, checklist, note, search, week preview | how quests are shown |
-| `app/static/quest-form.js` | the quest form (new and edit, rhythm, reminders, checklist) and the project from a course | new fields of a quest |
+| `app/static/quest-form.js` | the quest form (new and edit, rhythm, reminders, checklist), "several at once" (one quest per line, offered for a shared list) and the project from a course | new fields of a quest |
 | `app/static/hero.js` | hero (inventory, badges), shop, chronicle and archive | those pages |
 | `app/static/calendar.js` | the calendar's cards on the quest page, the festival banner and card, chronicle pictures | how special days look |
 | `app/static/encounters.js` | random encounters: the banner, the card with its offer and the slider of the two fights, running effects on the quest page | how an encounter looks |

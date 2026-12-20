@@ -453,6 +453,7 @@ main { padding: 1rem; padding-bottom: 6rem; max-width: 640px; margin: 0 auto; }
   background: var(--night); cursor: pointer; font-size: .85rem; white-space: nowrap;
 }
 .choice input:checked + span { background: var(--green); color: var(--ink); font-weight: 700; }
+.choice input:disabled:not(:checked) + span { opacity: .35; cursor: default; }   /* e.g. "project" while making several at once */
 .choice.small > label > span { font-size: .75rem; padding: .35rem .1rem; }
 dialog { padding: 0; border: 0; background: none; width: min(420px, 94vw); color: var(--text); }
 /* The color after the comma is a fallback: older Chromium (before 122) passes no variables to
@@ -952,3 +953,13 @@ code { background: var(--night); padding: 0 .25em; color: var(--gold); }
 .mood-rates .bar { height: .6rem; background: var(--night); }
 .mood-rates .bar i { display: block; height: 100%; background: var(--mood); }
 .mood-stats .facts { margin-top: .6rem; padding: .5rem .7rem; background: var(--night); font-size: .8rem; }
+
+/* "Several at once" in the quest form (quest-form.js): the preview of the lines, stars of their own in gold. */
+#quest-form textarea[name=lines] { width: 100%; font: inherit; }
+.multi-list { margin: .2rem 0 0; padding: .3rem .6rem .3rem 1.8rem; background: var(--night); max-height: 14rem; overflow-y: auto; font-size: .85rem; }
+.multi-list li { padding: .15rem 0; border-bottom: 1px dotted var(--line); }
+.multi-list li:last-child { border-bottom: 0; }
+.multi-list li > * { vertical-align: middle; }
+.multi-list .stars { float: right; margin-left: .6rem; color: var(--muted); }
+.multi-list .stars.own { color: var(--gold); }
+#multi-offer { margin: 0; }

@@ -177,6 +177,14 @@ class TestServer(unittest.TestCase):
         status, body, _ = self.request("/api/quests", {"title": "Taxes", "kind": "todo", "remind_before": 5})
         self.assertEqual((status, json.loads(body)["error"]), (400, "error.bad_remind_before"))
 
+    def test_2_several_quests_at_once(self):
+        self.log_in()
+        status, body, _ = self.request("/api/quests/many", {"kind": "todo", "due": "2099-01-01",
+                                                            "lines": [{"title": "Boxes"}, {"title": "Keys", "weight": 3}]})
+        self.assertEqual((status, len(json.loads(body)["ids"])), (200, 2))
+        status, body, _ = self.request("/api/quests/many", {"kind": "todo", "lines": [{"title": "Fine"}, {"title": ""}]})
+        self.assertEqual((status, json.loads(body)["error"]), (400, "error.title_missing"))
+
     def test_3_errors_are_keys(self):
         self.log_in()
         status, body, _ = self.request("/api/quests", {"title": "", "kind": "todo"})

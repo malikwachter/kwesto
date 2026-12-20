@@ -184,6 +184,10 @@ function openQuestForm(q, habit = null, project = null, work = null) {
   setKey($("#edit-hint"), q && q.kind === "project" ? "edit.hint_project" : "edit.hint");
   $("#edit-hint").hidden = !q;
   $("#start-fields").hidden = !!q;
+  $("#multi-field").hidden = !!q || planMode;   // "several at once" only makes new quests
+  f.multi.checked = false;
+  f.lines.value = "";
+  $("#multi-offer").hidden = true;
   $("#quest-delete").hidden = !q;   // deleting only makes sense for an existing quest
   // The id, for checking off from Home Assistant: only if HA can play this game, and only for
   // what HA can check off (not habits, projects, "keep working on").
@@ -288,7 +292,8 @@ function startCopy(q, values = null) {
   if (f.due.value && f.due.value < S.today) f.due.value = "";   // an overdue original: a new quest can't be due in the past
   setKey($("#quest-form-title"), "copy.title");
   setKey($("#quest-form-ok"), "create");
-  for (const id of ["#quest-id", "#edit-hint", "#quest-delete", "#quest-duplicate", "#quest-plan", "#move-field", "#hourglass-field"]) {
+  for (const id of ["#quest-id", "#edit-hint", "#quest-delete", "#quest-duplicate", "#quest-plan", "#move-field", "#hourglass-field",
+    "#multi-field"]) {
     $(id).hidden = true;
   }
   $("#start-fields").hidden = false;
@@ -302,6 +307,7 @@ function startCopy(q, values = null) {
 
 function updateForm() {
   const f = questForm;
+  updateMulti();
   const daily = f.kind.value === "daily", habit = f.kind.value === "habit", project = f.kind.value === "project";
   $("#daily-fields").hidden = !daily;
   const intoProject = !$("#move-field").hidden && !!f.move.value;   // a task has no date of its own
@@ -327,7 +333,7 @@ function updateForm() {
   $("#goal-good").hidden = bad;
   $("#goal-bad").hidden = !bad;
   f.week_goal.max = bad ? "20" : "6";
-  $("#checklist-fields").hidden = habit || planMode || project;   // a habit is a single tap; a project's steps are its tasks
+  $("#checklist-fields").hidden = habit || planMode || project || multiOn();   // a habit is a single tap; a project's steps are its tasks
   const mode = f.rmode.value;
   // Switching to "advanced": take over the rhythm chosen so far as text
   if (mode === "advanced" && lastMode !== "advanced") f.expression.value = expressionFromButtons(lastMode);
@@ -408,6 +414,14 @@ async function saveQuest() {
   };
   if (editId && !$("#move-field").hidden) values.project_id = Number(f.move.value) || null;
   if (editId && project && f.hourglass.checked) values.hourglass = true;
+  if (multiOn()) {   // one quest per line, the rest of the form for all of them (game.add_quests)
+    const lines = multiLines().slice(0, QUICK_ADD_MAX).map(({ title, weight }) => ({ title, weight }));
+    if (!lines.length) { f.lines.focus(); return false; }
+    const r = await run("/api/quests/many", { ...values, lines, kind: f.kind.value, start: daily ? startValue() : null,
+                                              bad: f.bad.value === "1", project_id: taskOf });
+    if (r) { toast(t("multi.created", { n: r.ids.length })); dialog.close(); f.lines.value = ""; f.due.value = ""; }
+    return !!r;
+  }
   const lessons = !editId && project && !$("#course-fields").hidden ? chosenLessons() : [];
   if (lessons.length) {   // a project with one task per lesson, all at once (server.api_course_create)
     const r = await run("/api/course/create", { ...values, url: course.url, lessons });
@@ -420,6 +434,72 @@ async function saveQuest() {
                                  bad: f.bad.value === "1", habit_id: planOf, project_id: taskOf, work_of: workOf });
   if (r) { dialog.close(); f.title.value = ""; f.due.value = ""; }
   return !!r;
+}
+
+// ------------------------------------------------------------------ Several at once
+// The switch below the title turns it into a field for one quest per line. "*" to "***" at the end of a
+// line gives that quest its stars, otherwise the form's stars count. A leading "- ", "• " or "1." (a list
+// copied from a note) is dropped, like in the course import. The server checks it all again.
+const QUICK_ADD_MAX = 50;   // like game.QUICK_ADD_MAX
+const multiOn = () => !$("#multi-field").hidden && questForm.multi.checked;
+
+function multiLines(text = questForm.lines.value) {
+  const stars = Number(questForm.weight.value);
+  return text.split("\n").map((line) => {
+    const own = /\s*(\*{1,3})\s*$/.exec(line);
+    const title = line.slice(0, own ? own.index : undefined).replace(/^\s*(?:[-*•]|\d{1,3}[.):])\s+/, "")
+      .replace(/\s+/g, " ").trim().slice(0, 100);
+    return { title, weight: own ? own[1].length : stars, own: !!own };
+  }).filter((l) => l.title);
+}
+
+// Shows or hides what changes with the switch, and draws the preview with the count on the button.
+function updateMulti() {
+  const f = questForm;
+  const multi = multiOn();
+  f.title.hidden = multi;
+  f.title.required = !multi;
+  f.lines.hidden = !multi;
+  $("#note-fields").hidden = multi;   // one note for many quests would be a copy in each: left out
+  const projectKind = f.querySelector("[name=kind][value=project]");
+  projectKind.disabled = multi || !!editId || planMode;   // projects get their tasks from the course import
+  if (multi && f.kind.value === "project") f.kind.value = "todo";
+  const box = $("#multi-preview");
+  box.hidden = !multi;
+  const ok = $("#quest-form-ok");
+  if (!multi) {
+    if (!editId && ok.dataset.i18n !== "create") setKey(ok, "create");
+    return;
+  }
+  const lines = multiLines();
+  const shown = lines.slice(0, QUICK_ADD_MAX);
+  box.innerHTML = lines.length ? `<h3>${esc(t("multi.preview", { n: shown.length }))}</h3>
+    <ol class="multi-list">${shown.map((l) => `<li><span>${esc(l.title)}</span><span class="stars${l.own ? " own" : ""}">${"★".repeat(l.weight)}</span></li>`).join("")}</ol>
+    ${lines.length > QUICK_ADD_MAX ? `<p class="error">${esc(t("multi.too_many", { max: QUICK_ADD_MAX, n: lines.length }))}</p>` : ""}` : "";
+  delete ok.dataset.i18n;   // the count changes with every line: not a fixed key
+  ok.textContent = t("multi.create", { n: shown.length });
+}
+questForm.lines.addEventListener("input", updateMulti);
+
+// A shared text (#go=new) whose note has several lines: offer one quest per line (the title as the first),
+// with the preview before anything is made. Only the note counts: a browser shares a page's title and its
+// link, two lines that are one quest.
+function offerMulti(title, note) {
+  if (multiLines(note).length < 2 || $("#multi-field").hidden) return;
+  const n = multiLines([title, note].join("\n")).length;
+  $("#multi-offer-text").textContent = t("multi.offer", { n });
+  $("#multi-offer-yes").textContent = t("multi.take", { n });
+  $("#multi-offer").hidden = false;
+}
+
+function takeMulti() {
+  const f = questForm;
+  f.multi.checked = true;
+  f.lines.value = [f.title.value, f.note.value].filter((s) => s.trim()).join("\n");
+  f.title.value = f.note.value = "";
+  $("#multi-offer").hidden = true;
+  updateForm();
+  f.lines.focus();
 }
 
 // ------------------------------------------------------------------ Project from a course

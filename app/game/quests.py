@@ -9,7 +9,7 @@ import rhythm
 
 from .knobs import (CHECKLIST_MAX_ITEMS, CHECKLIST_TEXT_MAX, ENC_BOUNTY, HABIT_BAD_MAX_ATTACKS,
                     HABIT_REWARDED_TAPS, ID_MAX, NOTE_MAX, QUEST_STREAK_BONUS,
-                    QUEST_STREAK_BONUS_MAX, REMIND_BEFORE_HOURS, REMIND_TIME_STEP, RHYTHM_MAX,
+                    QUEST_STREAK_BONUS_MAX, QUICK_ADD_MAX, REMIND_BEFORE_HOURS, REMIND_TIME_STEP, RHYTHM_MAX,
                     TITLE_MAX, WEEK_GOAL_BONUS, WEEK_GOAL_MAX, WEEK_LIMIT_MAX)
 from .core import (add_gold, clean_int, clean_text, day_change_hour, GameError, give_xp, msg,
                    next_week_start, own_quest, pay, player, refuse_if_paused_today, running_encounter, today_of,
@@ -174,6 +174,21 @@ def add_quest(db, uid, now, title, kind, weight=2, rhythm_expr="* * *", due=None
     set_checklist(db, cur.lastrowid, checklist)
     db.commit()
     return cur.lastrowid
+
+
+def add_quests(db, uid, now, lines, kind, **common):
+    """"Several at once": one quest per line, [{title, weight}], all with the same `common` settings
+    (rhythm, due, start, reminder, project …), each by the same rules as add_quest. Every line is checked
+    before the first one is made, so a bad line creates nothing. The first add_quest checks the shared
+    settings; they are the same for all, so if it passes, the others do too. Not for projects (they get
+    their tasks from the course import) and not for a habit's plan or a "keep working on" daily (one each)."""
+    if (not isinstance(lines, list) or not 1 <= len(lines) <= QUICK_ADD_MAX or kind == "project"
+            or common.get("habit_id") is not None or common.get("work_of") is not None):
+        raise GameError("error.invalid_input")
+    if not all(isinstance(line, dict) for line in lines):
+        raise GameError("error.invalid_input")
+    checked = [(clean_title(line.get("title")), clean_weight(line.get("weight", 2))) for line in lines]
+    return [add_quest(db, uid, now, title, kind, weight, **common) for title, weight in checked]
 
 
 def clean_week_goal(goal, bad=False):

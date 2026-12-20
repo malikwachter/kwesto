@@ -113,6 +113,15 @@ def api_quest_new(db, uid, now, data, g, source="app"):
     return {"id": new_id}
 
 
+def api_quest_many(db, uid, now, data, g):
+    """Several quests at once from the form's "one per line" ({lines: [{title, weight}], …the form's fields})."""
+    ids = game.add_quests(db, uid, now, data.get("lines"), data.get("kind", "todo"),
+                          rhythm_expr=data.get("rhythm") or "* * *", due=data.get("due"), start=data.get("start"),
+                          bad=bool(data.get("bad")), week_goal=data.get("week_goal"), project_id=data.get("project_id"),
+                          habit_id=data.get("habit_id"), work_of=data.get("work_of"), reminder=reminder_of(data))
+    return {"ids": ids}
+
+
 def reminder_of(data):
     """The reminder settings the request sends (remind_time, remind_on, remind_before). Only the keys
     it really has: on an edit, a key left out keeps its value (see game.edit_quest)."""
@@ -538,6 +547,7 @@ ROUTES = [
     ("POST", r"/api/battle/turn", api_battle_turn, "app"),
     ("POST", r"/api/badges/seen", api_badges_seen, "app"),
     ("POST", r"/api/quests", api_quest_new, "app"),
+    ("POST", r"/api/quests/many", api_quest_many, "app"),
     ("POST", r"/api/rhythm", api_rhythm, "app"),
     ("POST", r"/api/quests/(\d{1,18})/check", api_check, "app"),
     ("POST", r"/api/quests/(\d{1,18})/tap", api_tap, "app"),

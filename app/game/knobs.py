@@ -65,6 +65,7 @@ LATE_CHECK_MAX_DAYS = 3         # a check-off the Android app queued offline cou
 CHECKLIST_MAX_ITEMS = 30        # a quest's checklist: at most 30 items …
 CHECKLIST_TEXT_MAX = 80         # … of at most 80 characters
 TITLE_MAX = 100                 # longest quest title (the form stops typing there too)
+QUICK_ADD_MAX = 50              # "several at once": at most this many quests per call (one per line)
 NOTE_MAX = 2000                 # longest note on a quest (links, details); line breaks count as one character
 REWARD_TITLE_MAX = 60
 REWARD_PRICE_MAX = 100_000
