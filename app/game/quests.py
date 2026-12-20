@@ -110,8 +110,8 @@ def clean_reminder(kind, project_id, wanted):
 
 def add_quest(db, uid, now, title, kind, weight=2, rhythm_expr="* * *", due=None, source="app", start=None,
               checklist=None, bad=False, habit_id=None, week_goal=None, project_id=None, milestones=None,
-              work_of=None, note=None, reminder=None):
-    """Creates a quest. Every quest can carry a `note` (see clean_note), even a habit's plan. Dailies get a rhythm (see rhythm.py) and a date from which
+              work_of=None, note=None, reminder=None, commit=True):
+    """Creates a quest. commit=False: the caller commits (add_quests, so a failure takes back every line). Every quest can carry a `note` (see clean_note), even a habit's plan. Dailies get a rhythm (see rhythm.py) and a date from which
     they count and cause damage when missed. Habits are good or bad (`bad`) and are tapped, not checked.
     With `habit_id` the daily becomes the firm plan of that habit (see plan_parent).
     With `work_of` it becomes the "keep working on" daily of that project (see work_parent).
@@ -172,7 +172,8 @@ def add_quest(db, uid, now, title, kind, weight=2, rhythm_expr="* * *", due=None
          min(clean_milestones(milestones), milestones_max(today, due)) if kind == "project" else 1, note,
          remind["remind_time"], remind["remind_on"], remind["remind_before"], 1 if kind == "project" else None))
     set_checklist(db, cur.lastrowid, checklist)
-    db.commit()
+    if commit:
+        db.commit()
     return cur.lastrowid
 
 
@@ -188,7 +189,10 @@ def add_quests(db, uid, now, lines, kind, **common):
     if not all(isinstance(line, dict) for line in lines):
         raise GameError("error.invalid_input")
     checked = [(clean_title(line.get("title")), clean_weight(line.get("weight", 2))) for line in lines]
-    return [add_quest(db, uid, now, title, kind, weight, **common) for title, weight in checked]
+    # One commit at the end: if a later line fails after all, the request's rollback takes back every one
+    ids = [add_quest(db, uid, now, title, kind, weight, commit=False, **common) for title, weight in checked]
+    db.commit()
+    return ids
 
 
 def clean_week_goal(goal, bad=False):

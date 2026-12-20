@@ -3,6 +3,7 @@ Run with:  python3 -m unittest discover tests
 """
 from game_base import UID, Basics  # sets the path to app/ first
 import game  # noqa: E402
+from unittest import mock
 
 
 class TestQuickAdd(Basics):
@@ -53,3 +54,18 @@ class TestQuickAdd(Basics):
         habit = game.add_quest(self.db, UID, self.now, "Read", "habit")
         self.assertEqual(self.error([{"title": "P"}], "daily", habit_id=habit), "error.invalid_input")
         self.assertEqual(self.error([{"title": "P"}], "daily", work_of=1), "error.invalid_input")
+
+    def test_a_failure_in_the_middle_leaves_nothing_after_the_rollback(self):
+        """add_quest committed after every quest, so the server's rollback could not take back the first ones."""
+        made = game.add_quest
+        calls = []
+
+        def second_fails(*args, **kwargs):
+            calls.append(1)
+            if len(calls) == 2:
+                raise game.GameError("error.invalid_input")
+            return made(*args, **kwargs)
+        with mock.patch.object(game.quests, "add_quest", second_fails):
+            self.error([{"title": "A"}, {"title": "B"}, {"title": "C"}])
+        self.db.rollback()   # what the server does after an error
+        self.assertEqual(self.quests(), [])
