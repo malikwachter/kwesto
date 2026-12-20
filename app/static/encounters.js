@@ -28,10 +28,10 @@ function drawEncounterBanner() {
 // closing the card is the "not now", they wait until they move on.
 function encounterButtons(e) {
   const yes = (action, params = {}, item = "") =>
-    `<button class="btn" data-action="encounter-answer" data-id="${action}" data-item="${item}">${esc(t(`encounter.${e.key}.yes`, params))}</button>`;
-  const no = `<button class="btn grey" data-action="encounter-answer" data-id="decline">${t("encounter.no")}</button>`;
+    `<button type="button" class="btn" data-action="encounter-answer" data-id="${action}" data-item="${item}">${esc(t(`encounter.${e.key}.yes`, params))}</button>`;
+  const no = `<button type="button" class="btn grey" data-action="encounter-answer" data-id="decline">${t("encounter.no")}</button>`;
   if (e.key === "trader") return e.offers.map((o) => yes("buy", { item: o.item, price: o.price }, o.item)).join("") + no;
-  if (e.key === "robber" || e.key === "rival") return `<button class="btn" data-action="encounter-fight">${esc(t(`encounter.${e.key}.yes`))}</button>`
+  if (e.key === "robber" || e.key === "rival") return `<button type="button" class="btn" data-action="encounter-fight">${esc(t(`encounter.${e.key}.yes`))}</button>`
     + (e.key === "rival" ? no : "");
   if (e.kind === "trade") return yes("buy", e) + no;
   if (e.key === "cauldron" || e.key === "goblin") return yes("accept", e) + no;
@@ -106,7 +106,7 @@ const EncounterFight = {
         <div class="core" style="left:${(z.middle - z.width * 0.1) * 100}%;width:${z.width * 20}%"></div>
         <div class="pointer" style="left:${this.pos * 100}%"></div>
       </div>
-      <button class="btn big" data-action="encounter-hit">${t("battle.strike")}
+      <button type="button" class="btn big" data-action="encounter-hit">${t("battle.strike")}
         ${this.need > 1 ? `<small>${t("encounter.hit_n", { n: this.hits.length + 1, of: this.need })}</small>` : ""}</button>`;
   },
 
@@ -134,7 +134,9 @@ function encounterEffects() {
 }
 
 // The encounter a chronicle line is about: named in it (moved on, said no) or in its key (event.enc.map_won).
+// Dev mode's line keeps only its flask.
 function encounterOfEvent(e) {
+  if (e.key === "event.dev_encounter") return "";
   const key = e.params.encounter || (e.key.match(/^event\.enc\.([a-z]+)/) || [])[1];
   return key ? sprite("enc_" + key, 1, "chron-pic") : "";
 }
