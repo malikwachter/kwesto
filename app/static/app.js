@@ -477,7 +477,18 @@ document.addEventListener("click", async (e) => {
 applyPrefs();
 translatePage();
 buildRhythmButtons();
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js");
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("/sw.js");
+  // A new service worker took over (first visit, or after an update, whose activate empties the stored
+  // answers on purpose): the page's start calls ran before it, so nothing is stored for an offline start.
+  // Ask the two answers a cold start needs once more, through the new worker, which stores them.
+  // Nothing is drawn. The state only when logged in (logged out, the worker empties the store anyway).
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    fetch("/api/logged-in").then((r) => r.json())
+      .then((r) => r.logged_in && fetch("/api/state"))
+      .catch(() => { /* offline: stored on the next start */ });
+  });
+}
 // "toggle" doesn't bubble up, so it is caught on the way down (true = capture).
 document.addEventListener("toggle", (e) => { if (e.target.classList?.contains("done-fold")) doneOpen = e.target.open; }, true);
 document.addEventListener("visibilitychange", () => { if (!document.hidden && S) load().catch(() => {}); });

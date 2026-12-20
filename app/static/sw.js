@@ -6,7 +6,7 @@
 // answer carries the header X-Kwesto-Stored (when it was stored, ms since 1970), so the page knows it
 // is not live. Everything else under /api/ (settings, sessions, admin, Home Assistant, all POSTs)
 // always goes to the network. The page empties API_CACHE on log out and log in; this file on a 401.
-const VERSION = "kw-210";
+const VERSION = "kw-211";
 const API_CACHE = "kw-api";
 const STORED_API = /^\/api\/(logged-in|state|stats|week|widget|archive(\/\d+)?)$/;
 const FILES = ["/", "/index.html", "/style.css", "/themes.css", "/theme.js", "/i18n.js", "/i18n-en.js", "/i18n-de.js", "/core.js", "/quests.js", "/quest-form.js", "/hero.js", "/encounters.js", "/calendar.js", "/stats.js", "/settings.js", "/about.js", "/app.js", "/battle-fx.js", "/battle.js", "/sprites.js", "/markdown.js",
@@ -18,7 +18,8 @@ self.addEventListener("install", (e) => {
 
 self.addEventListener("activate", (e) => {
   e.waitUntil(caches.keys()
-    // The stored game state goes too: new code may expect fields an old answer doesn't have.
+    // The stored game state goes too: new code may expect fields an old answer doesn't have. The page
+    // asks for it again once this worker controls it (controllerchange in app.js).
     .then((names) => Promise.all(names.filter((n) => n !== VERSION).map((n) => caches.delete(n))))
     .then(() => self.clients.claim()));
 });
