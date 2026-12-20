@@ -462,7 +462,7 @@ function drawHeader() {
     <div><small>${t("hud.score")}</small>${p.gold < 0 ? "-" + String(-p.gold).padStart(5, "0") : String(p.gold).padStart(6, "0")}</div>
     <div><small>${t("hud.streak")}</small>x${p.streak}</div></div>`;
   $("#header").innerHTML = `
-    <div class="avatar">${sprite("hero", 3)}</div>
+    <div class="avatar">${sprite("hero", 2)}</div>
     <div class="stats">${hud}<span>LV ${p.level}</span><span class="gold">${icon("coin")} ${p.gold}</span>${streakBadge(p)}${badges()}</div>
     ${meter(p.hp, p.hp_max, "hp", `HP ${p.hp}/${p.hp_max}`)}
     ${meter(p.xp, p.xp_needed, "xp", `XP ${p.xp}/${p.xp_needed}`)}`;

@@ -8,12 +8,24 @@ const COLORS = {
   N: "#5a3a24", p: "#b9a3e3", P: "#7a5fb0", o: "#f08a3c", a: "#9aa3b5", A: "#5d6478",
 };
 
+// The hero's own letters, one per body part: s skin, S skin shadow, h hair, H hair shadow, c clothes,
+// C clothes shadow, L legs, F shoes; their edges t, u, i, I, d, D, l, f. Other pictures don't see these.
+const HERO_COLORS = {
+  s: "#f2c29b", S: "#d9a07a", t: "#856b55", u: "#775843", h: "#8a5a3b", H: "#5a3a24", i: "#4c3220", I: "#322014",
+  c: "#4a7fb5", C: "#2c4f7c", d: "#294664", D: "#182b44", L: "#5a3a24", l: "#322014", F: "#3b2a22", f: "#201713",
+};
+const SPRITE_COLORS = { hero: HERO_COLORS };
+
 const SPRITES = {
+  // 20 × 23, built so that later the look (hair, skin) and worn items can change: its letters are
+  // parts, not colors (HERO_COLORS). The edge is a darker tone of each part instead of black.
   hero: [
-    "......kkkk......", "....kknnnnkk....", "...knnnnnnnnk...", "...knssssssnk...",
-    "...kskssssksk...", "...kssssssssk...", "...kssrrrrssk...", "....kksssskk....",
-    "...kbbbbbbbbk...", "..kbbbbyybbbbk..", "..ksbbbbbbbbsk..", "...kbbbbbbbbk...",
-    "...kNNNkkNNNk...", "...kNNk..kNNk...", "..kkkkk..kkkkk..",
+    "......iiiiiiii......", ".....ihhhhhhhhi.....", "....ihhhhhhhhhhi....", "....ihHhhhhhhHhi....",
+    "....ihkksssskkhi....", "....tskwsssskwst....", "....uSssssssssSu....", "....tsssskksssst....",
+    ".....uSssssssSu.....", "......ukSSSSku......", ".....dkcccccckd.....", "....dccccccccccd....",
+    "....dcCccccccCcd....", "...dckcccccccckcd...", "...dckCccccccCkcd...", "...dckCCCCCCCCkcd...",
+    "...tsknnnnnnnnkst...", "...ttdccccccccdtt...", "......DCCCCCCD......", "......lLLkkLLl......",
+    "......lLLkkLLl......", ".....fFFFkkFFFf.....", ".....ffffffffff.....",
   ],
   slime: [
     "................", "......kkkk......", "....kkggggkk....", "...kggggggggk...",
@@ -272,7 +284,7 @@ function drawSprite(name, size, cssClass, colors) {
   const grid = SPRITES[name] || SPRITES.egg;
   const toneText = getComputedStyle(document.documentElement).getPropertyValue("--px-tones").trim();
   const tones = toneText.split(/\s+/);
-  let palette = colors ? { ...COLORS, ...colors } : COLORS;
+  let palette = { ...COLORS, ...SPRITE_COLORS[name], ...colors };
   // In four tones a "dim" picture is drawn darker instead of grey (style.css drops the filter there)
   const darker = tones.length === 4 && cssClass.split(" ").includes("dim");
   if (tones.length === 4) palette = toTones(palette, tones, darker);

@@ -456,8 +456,8 @@ dialog .card { display: grid; gap: .8rem; margin: 0; }
   position: relative;   /* so later item layers can lie exactly on top of the hero */
   background: var(--night); border: var(--pixel) solid var(--border); box-shadow: var(--shadow); padding: 12px;
 }
-.hero-stage .px { width: 96px; height: auto; }
-@media (min-width: 1000px) { .hero-stage .px { width: 128px; } }
+.hero-stage .px { width: 120px; height: auto; }   /* 20 pixels wide: 6 screen pixels each */
+@media (min-width: 1000px) { .hero-stage .px { width: 160px; } }
 .sad { color: var(--purple); }
 
 /* Shop */
