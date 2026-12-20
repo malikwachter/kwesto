@@ -61,12 +61,13 @@ On the lock screen it shows only numbers. The server stores nothing extra for th
 
 Kwesto writes a log line (to standard output, so it ends up wherever your container or service
 manager keeps logs) for: logins, failed and locked logins, logouts, account changes, sign-ups (if
-open sign-up is on), refused or broken requests and errors. These lines contain the **account name** and the **IP address**.
+open sign-up is on), refused or broken requests and errors. These lines contain the **account name** and a **shortened IP address** (IPv4 without its last part, IPv6 only its /64 network): enough to see that many tries come from one place, not enough to name one device.
 Passwords, tokens, cookies, quest titles and notes are never logged. How long the lines are kept is
 up to your setup (for example the journal's or the container runtime's retention).
 
-With open sign-up switched on, the server also remembers the IP address of each sign-up try for one
-hour, in memory only (not in the database), to limit how many accounts one address can create.
+To limit wrong passwords, the server remembers the full IP address of failed logins for a few minutes,
+in memory only (not in the database, not in the log). With open sign-up switched on, it also remembers the
+address of each sign-up try for one hour, in the same way, to limit how many accounts one address can create.
 
 A reverse proxy in front of Kwesto usually keeps its own access log with IP addresses; mention it too.
 
@@ -84,7 +85,7 @@ it was last active, so you can log it out in the settings. Nothing is passed on 
 (level, streaks, completion rate) on the leaderboard, unless you hide it in the settings.
 
 ## Log files
-For security the server logs logins and errors with your account name and IP address.
+For security the server logs logins and errors with your account name and a shortened IP address.
 These logs are deleted after … days.
 
 ## Cookies

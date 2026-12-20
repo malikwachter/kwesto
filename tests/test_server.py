@@ -402,7 +402,8 @@ class TestServer(unittest.TestCase):
         with self.assertLogs("kwesto", "INFO") as logs:
             status, body, headers = signup("Newbie")
         self.assertEqual((status, body), (200, {"ok": True}))
-        self.assertTrue(any("sign-up: 'Newbie'" in line for line in logs.output))
+        self.assertTrue(any("sign-up: 'Newbie' ip=127.0.0.0/24" in line for line in logs.output))
+        self.assertFalse(any("127.0.0.1" in line for line in logs.output))   # never the full address
         type(self).cookie = headers["Set-Cookie"].split(";")[0]
         state = json.loads(self.request("/api/state")[1])
         self.assertEqual((state["account"]["name"], state["account"]["role"]), ("Newbie", "user"))
@@ -436,6 +437,19 @@ class TestServer(unittest.TestCase):
             account = server.accounts.find(server.DB, name)
             if account:
                 self.request(f"/api/accounts/{account['id']}/delete", ADMIN)
+
+    def test_9_log_shows_shortened_addresses(self):
+        self.assertEqual(server.log_ip("203.0.113.7"), "203.0.113.0/24")
+        self.assertEqual(server.log_ip("2001:db8:1:2:aaaa::1"), "2001:db8:1:2::/64")
+        self.assertEqual(server.log_ip("::ffff:203.0.113.7"), "203.0.113.0/24")
+        self.assertEqual(server.log_ip("not an address"), "?")
+        # A failed login: the line has the short address, the lock still counts the full one (in memory).
+        with self.assertLogs("kwesto", "INFO") as logs:
+            self.request("/api/login", {"name": "admin", "password": "wrong"})
+        self.assertTrue(any("ip=127.0.0.0/24" in line for line in logs.output))
+        self.assertFalse(any("127.0.0.1" in line for line in logs.output))
+        self.assertIn(("admin", "127.0.0.1"), server.FAILED_LOGINS)
+        server.FAILED_LOGINS.clear()
 
     def test_9_client_group_and_signup_window(self):
         self.assertEqual(server.client_group("203.0.113.7"), "203.0.113.7")
@@ -761,7 +775,7 @@ class TestServer(unittest.TestCase):
                 self.request("/api/state", headers={"X-Forwarded-For": "1.2.3.4, 198.51.100.7"})
         finally:
             server.TRUST_PROXY = False
-        self.assertIn("ip=198.51.100.7", logs.output[-1])
+        self.assertIn("ip=198.51.100.0/24", logs.output[-1])
 
     def test_9_stats_and_leaderboard_switch(self):
         self.log_in()

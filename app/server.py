@@ -167,6 +167,20 @@ def client_group(ip):
     return str(address)
 
 
+def log_ip(ip):
+    """An address as the log shows it: IPv4 without its last part (203.0.113.0/24), IPv6 as its /64.
+    Enough to see that many failed logins come from one place, not enough to name one device
+    (privacy: what is not stored cannot leak). The limits themselves count the full address,
+    and only in memory (FAILED_LOGINS, SIGNUPS)."""
+    try:
+        address = ipaddress.ip_address(ip)
+    except ValueError:
+        return "?"
+    if address.version == 6 and address.ipv4_mapped:
+        address = address.ipv4_mapped
+    return str(ipaddress.ip_network(f"{address}/{24 if address.version == 4 else 64}", strict=False))
+
+
 def signup_wait(client, now):
     """Seconds this client (client_group) has to wait before its next sign-up try, 0 = it may.
     Counts the try, for the client and for all together (SIGNUP_MAX_ALL: many addresses at once).
@@ -217,11 +231,11 @@ class Handler(BaseHTTPRequestHandler):
         status = int(code) if str(code).isdigit() or isinstance(code, int) else 0
         if status < 400 and (not path.startswith("/api/") or path == "/api/rhythm"):
             return   # (/api/rhythm: the form preview asks on every click)
-        log.info("%s %r -> %s ip=%s", self.command, path[:200], status or code, self.client_ip())
+        log.info("%s %r -> %s ip=%s", self.command, path[:200], status or code, self.log_ip())
 
     def log_error(self, format, *args):
         """Broken requests that http.server answers itself (bad request line, timeout)."""
-        log.warning("bad request from %s: %r", self.client_ip(), (format % args)[:200])
+        log.warning("bad request from %s: %r", self.log_ip(), (format % args)[:200])
 
     def client_ip(self):
         """Who sent the request. Behind a reverse proxy every request seems to come from the proxy;
@@ -235,6 +249,10 @@ class Handler(BaseHTTPRequestHandler):
             return str(ipaddress.ip_address(candidate))
         except ValueError:
             return self.client_address[0]
+
+    def log_ip(self):
+        """The sender's address shortened for a log line (see log_ip above)."""
+        return log_ip(self.client_ip())
 
     def foreign_origin(self):
         """Browsers send "Origin" with every POST: the page the request comes from. If that is not
@@ -322,7 +340,7 @@ class Handler(BaseHTTPRequestHandler):
             self.error(400, e.key, **e.params)
         except (ValueError, KeyError, TypeError, json.JSONDecodeError) as e:
             # Details into the log, not to the outside (they could show how the server is built).
-            log.warning("invalid input on %s %r: %r ip=%s", method, path[:200], str(e)[:200], self.client_ip())
+            log.warning("invalid input on %s %r: %r ip=%s", method, path[:200], str(e)[:200], self.log_ip())
             self.error(400, "error.invalid_input")
         except Exception:   # unexpected error = a bug: the whole traceback into the log, nothing to the outside
             log.exception("internal error on %s %r", method, path[:200])
@@ -335,7 +353,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.error(415, "error.json_only")   # also protects against foreign forms
         if method == "POST" and self.foreign_origin():
             log.warning("foreign page refused: origin=%r path=%r ip=%s",
-                        self.headers.get("Origin")[:100], path[:200], self.client_ip())
+                        self.headers.get("Origin")[:100], path[:200], self.log_ip())
             return self.error(403, "error.foreign_origin")
         if path == "/api/login" and method == "POST":
             return self.login()
@@ -346,7 +364,7 @@ class Handler(BaseHTTPRequestHandler):
                 session = self.session()
                 if session:   # gone on the server too: a copy of the cookie is worthless now
                     sessions.end(DB, session["user_id"], session["id"])
-                    log.info("logout: %r ip=%s", name_of(DB, session["user_id"]), self.client_ip())
+                    log.info("logout: %r ip=%s", name_of(DB, session["user_id"]), self.log_ip())
             return self.respond(200, {}, headers={"Set-Cookie": self.cookie("", 0)})
         if path == "/api/logged-in":
             # The version goes along for the login page. Anybody may see it: the code is public anyway.
@@ -384,7 +402,7 @@ class Handler(BaseHTTPRequestHandler):
                 if who == "ha":
                     account, problem = self.ha_account()
                     if problem == "error.bad_token":
-                        log.warning("home assistant: wrong or missing token, path=%r ip=%s", path[:200], self.client_ip())
+                        log.warning("home assistant: wrong or missing token, path=%r ip=%s", path[:200], self.log_ip())
                         return self.error(401, problem)
                     if problem:
                         return self.error(400, problem, name=HA_USER)
@@ -396,7 +414,7 @@ class Handler(BaseHTTPRequestHandler):
                     this_request.session = session["id"]
                     if who in ("admin", "tester") and not accounts.may(account, who):
                         log.warning("forbidden: %r (%s) tried %r ip=%s", account["name"], account["role"],
-                                    path[:200], self.client_ip())
+                                    path[:200], self.log_ip())
                         return self.error(403, f"error.{who}_only")
                 account = accounts.apply_clock(DB, account)  # a waiting day change or time zone, once its day has come
                 now = accounts.now(account)                  # with the dev mode's time travel
@@ -430,8 +448,9 @@ class Handler(BaseHTTPRequestHandler):
         guesses sent at once could all slip through before the first one is counted."""
         data = self.read_json()
         name = str(data.get("name") or "").strip().lower()   # "Admin" and "admin" count together
-        ip, shown = self.client_ip(), name[:60]
-        who, now = (name, client_group(ip)), time.time()
+        full_ip, shown = self.client_ip(), name[:60]
+        who, now = (name, client_group(full_ip)), time.time()   # the lock counts the full address (memory only)
+        ip = log_ip(full_ip)   # the log only the shortened one
         with database_turn():   # quick: memory and one read, no scrypt
             fails, locked_until, _ = FAILED_LOGINS.get(who, (0, 0, 0))
             locked = locked_until > now
@@ -483,10 +502,11 @@ class Handler(BaseHTTPRequestHandler):
         right away like after a login. Every try counts against the address (SIGNUP_MAX an hour),
         so nobody can fill the server with accounts or find out many taken names."""
         data = self.read_json()
-        ip = self.client_ip()
+        full_ip = self.client_ip()
+        ip = log_ip(full_ip)   # for the log; the limit counts the full address (memory only)
         with database_turn():   # the answer goes out after the lock: a slow client holds up nobody
             closed = not accounts.signup_open(DB)
-            wait = 0 if closed else signup_wait(client_group(ip), time.time())
+            wait = 0 if closed else signup_wait(client_group(full_ip), time.time())
             if not closed and not wait:
                 uid = accounts.create(DB, data.get("name"), data.get("password"))   # checks name and password
                 account = accounts.get(DB, uid)

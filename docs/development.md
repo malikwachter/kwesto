@@ -124,7 +124,7 @@ The app sends its WebView's User-Agent plus `KwestoAndroid/<version>`, from app 
 - An imported file is checked before it touches the game: numbers within ±10⁹, whole numbers in whole-number columns, a hero and pet that a real game could have. Anything else is refused as a broken file.
 - `data/session_key` (signs the login cookies) is created readable for its owner only.
 - The built-in web server (`ThreadingHTTPServer`) starts one thread per connection without a limit and waits 30 seconds for a slow client. Open to the internet, run it behind a reverse proxy (it buffers slow clients and can limit connections); the app itself is meant for a few players.
-- The log has one line per event: logins, failed and locked logins, account changes, refused requests, API errors with the client address, and a full traceback for internal errors. Passwords, tokens, cookies and quest titles never go into the log.
+- The log has one line per event: logins, failed and locked logins, account changes, refused requests, API errors with the shortened client address (`log_ip`: IPv4 as its /24, IPv6 as its /64; the limits count the full address, in memory only), and a full traceback for internal errors. Passwords, tokens, cookies and quest titles never go into the log.
 
 ## Branches and releases
 
