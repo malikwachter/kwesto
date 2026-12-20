@@ -174,7 +174,7 @@ def state(db, uid, now):
         "closed": closed,
         # What the boss says on the quest page, counted like tonight's battle (and the app's boss widget):
         # open = quests that would attack, due = everything due today (done or not). Nothing on a closed or pause day.
-        "boss_threat": ({"open": 0, "due": 0} if closed or is_pause(db, uid, today)
+        "boss_threat": ({"open": 0, "due": 0} if closed or is_pause(db, uid, today) or p["trial_day"] == today
                         else {"open": len(balance[0]), "due": len(balance[0]) + len(balance[1])}),
         "player": p,
         "pet": pt,
@@ -191,6 +191,7 @@ def state(db, uid, now):
                                                  (uid, today))],
         "pause_quota": pause_quota(db, uid, today),
         "pause_today": is_pause(db, uid, today),
+        "trial_today": p["trial_day"] == today,   # first day of a new game: no battle tonight
         "quick_max": QUICK_ADD_MAX,   # "several at once": the form cuts the preview here, the server checks again
         "phase": phases,
         "mood": mood_view(db, uid, now, phases),

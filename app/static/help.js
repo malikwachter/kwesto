@@ -97,6 +97,8 @@ function drawHelp() {
   const open = new Set([...document.querySelectorAll("#page-help details[open]")].map((d) => d.dataset.topic));
   $("#page-help").innerHTML = `<div class="card help wide">
     <h2>${esc(t("tab.help"))}</h2>
+    <div class="row"><button class="btn small" data-action="tour-again">${t("tour.again")}</button>
+      <button class="btn small" data-action="practice">${t("tour.practice")}</button></div>
     ${HELP_TOPICS.filter(([topic]) => topic !== "mood" || HELP.mood).map(([topic, picture]) => `
       <details data-topic="${topic}" ${open.has(topic) ? "open" : ""}>
         <summary>${icon(picture)} <span>${esc(t("help." + topic))}</span></summary>

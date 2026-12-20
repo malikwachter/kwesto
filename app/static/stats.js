@@ -12,6 +12,7 @@ async function loadStats() {
   try {
     ST = await api("/api/stats");
     drawStats();
+    maybeTour("stats");   // drawn only now: its tour could not start when the tab opened (tour.js)
   } catch (e) { toast(e.message, "error"); }
 }
 
@@ -20,12 +21,12 @@ function drawStats() {
   const l = ST.life, tot = ST.totals, st = ST.streak;
   const kpi = (value, label) => `<div class="kpi"><b>${value}</b><span>${label}</span></div>`;
   $("#page-stats").innerHTML = `
-    <div class="card wide">
+    <div class="card wide" data-tour="activity">
       <h2>${t("stats.activity")}</h2>
       ${drawHeatmap(ST.heatmap)}
       <p class="muted">${esc(t("stats.activity_hint", { days: ST.heatmap.active_days, stars: ST.heatmap.stars }))}</p>
     </div>
-    <div class="card">
+    <div class="card" data-tour="numbers">
       <h2>${t("stats.numbers")}</h2>
       <div class="kpis">
         ${kpi(tot.done, t("stats.done_total"))}

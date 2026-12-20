@@ -64,7 +64,8 @@ CREATE TABLE IF NOT EXISTS player (
     gold_row      INTEGER NOT NULL DEFAULT 0,  -- gold middle hits in a row, across battles ("bullseye" badge)
     badges_seen   INTEGER NOT NULL DEFAULT 0,  -- how many achievements rows the player was shown (game.badge_news)
     suggest_after TEXT,                -- no Schonzeit/Schwungzeit suggestion before this game day (game/mood.py), NULL = any day
-    game_id       TEXT                 -- random, new for each game (game.game_id); never in a backup file, NULL = not made yet
+    game_id       TEXT,                -- random, new for each game (game.game_id); never in a backup file, NULL = not made yet
+    trial_day     TEXT                 -- first game day of a new game: no battle that night (game/day.py); never in a backup file
 );
 
 CREATE TABLE IF NOT EXISTS quests (
@@ -519,8 +520,9 @@ def to_v0_11(db):
 
 
 def to_v0_12(db):
-    """v0.12.0: habit taps queued offline, labels. New tables only: SCHEMA makes them in every database
-    (CREATE TABLE IF NOT EXISTS), so there is nothing to change here. The step stays as a marker."""
+    """v0.12.0: habit taps queued offline and labels (new tables: SCHEMA makes them in every database),
+    and the trial day of a new game."""
+    add_column(db, "player", "trial_day TEXT")   # NULL: a game from before has had its first day long ago
 
 
 # In the order of the versions. Versions without a change to the tables have no step.

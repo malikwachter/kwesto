@@ -155,6 +155,9 @@ class TestServer(unittest.TestCase):
         self.assertEqual(json.loads(self.request(f"/api/quests/{hid}/tap", queued)[1])["habit"]["taps"], 1)
         answer = json.loads(self.request(f"/api/quests/{hid}/tap", queued)[1])
         self.assertEqual((answer["messages"], answer["habit"]["taps"]), ([], 1))
+        self.assertTrue(state["trial_today"])   # a new game's first day: no battle tonight …
+        server.DB.execute("UPDATE player SET trial_day = NULL")   # … but this test wants one
+        server.DB.commit()
         self.assertEqual(self.request("/api/close-day", {})[0], 200)
         battle = json.loads(self.request("/api/battle")[1])["battle"]
         self.assertEqual(battle["turns_left"], 1)

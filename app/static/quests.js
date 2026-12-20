@@ -23,7 +23,7 @@ function drawQuests() {
   const threat = S.boss_threat || { open: oldOpen, due: dueNow.length };
   const openToday = threat.open;
   // A closed day is settled: nothing open any more, but it was no free day either.
-  const bossSays = S.battle_open ? "battle" : S.closed ? "closed" : openToday === 1 ? "open_one" : openToday ? "open"
+  const bossSays = S.battle_open ? "battle" : S.closed ? "closed" : S.trial_today ? "trial" : openToday === 1 ? "open_one" : openToday ? "open"
     : threat.due ? "done" : "free";
   $("#page-quests").innerHTML = `
     ${S.battle_open ? `<div class="battle-call wide"><strong>${esc(t("quests.battle_waiting"))}</strong>
@@ -44,7 +44,7 @@ function drawQuests() {
         <button class="btn" data-action="search">${esc(t("search.open"))}</button>
       </div>
     </div>
-    <div class="card">
+    <div class="card" data-tour="lists">
       ${listHead("daily", t("quests.dailies"))}
       ${questList("daily", dailies, t("quests.no_dailies"))}
     </div>

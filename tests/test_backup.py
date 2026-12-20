@@ -26,6 +26,7 @@ class TestBackup(unittest.TestCase):
         self.ben = accounts.create(self.db, "Ben", "secret456")
         self.now = MONDAY
         game.settle(self.db, self.anna, self.now)
+        self.db.execute("UPDATE player SET trial_day = NULL")   # Monday must have its battle (no trial day)
         # A little game: a good habit with its firm plan, a to-do with a checklist, one day settled.
         self.habit = game.add_quest(self.db, self.anna, self.now, "Read", "habit")
         game.add_quest(self.db, self.anna, self.now, "Read", "daily", habit_id=self.habit)
@@ -88,13 +89,16 @@ class TestBackup(unittest.TestCase):
         self.assertEqual(game.game_id(self.db, self.anna), made)
 
     def test_round_trip_keeps_the_game(self):
+        self.db.execute("UPDATE player SET trial_day = '2026-12-09'")   # a file must not carry a trial day
         text = self.export()
         before = game.player(self.db, self.anna)
         game.add_quest(self.db, self.anna, self.now, "Added after the backup", "todo")
         messages = self.import_(text)
         self.assertEqual(messages, [game.msg("msg.imported")])
-        same = lambda row: {k: v for k, v in dict(row).items() if k != "game_id"}   # an import is a new game: new id
+        # An import is a new game (new id), but no first day (no trial day)
+        same = lambda row: {k: v for k, v in dict(row).items() if k not in ("game_id", "trial_day")}
         self.assertEqual(same(game.player(self.db, self.anna)), same(before))
+        self.assertIsNone(game.player(self.db, self.anna)["trial_day"])
         quests = self.quests(self.anna)
         self.assertNotIn(("todo", "Added after the backup"), quests)
         self.assertEqual(quests["daily", "Read"]["habit_id"], quests["habit", "Read"]["id"])   # the plan still finds its habit

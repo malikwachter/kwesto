@@ -123,8 +123,9 @@ def export(db, uid, now, key, with_settings):
         # In the order they were written (rowid): an index (db.upgrade) would otherwise hand them out sorted
         # by key, and the import gives new ids in file order, so the chronicle would come back mixed up.
         rows = db.execute(f"SELECT * FROM {table} WHERE user_id = ? ORDER BY rowid", (uid,)).fetchall()
-        # game_id stays out: it names this game on this server, an import is a new game (game.game_id)
-        tables[table] = [{k: r[k] for k in r.keys() if k not in ("user_id", "game_id")} for r in rows]
+        # game_id stays out: it names this game on this server, an import is a new game (game.game_id).
+        # trial_day too: an import is no first day, and a file must not be able to skip a battle.
+        tables[table] = [{k: r[k] for k in r.keys() if k not in ("user_id", "game_id", "trial_day")} for r in rows]
     for table in QUEST_TABLES:
         rows = db.execute(f"SELECT t.* FROM {table} t JOIN quests q ON q.id = t.quest_id"
                           " WHERE q.user_id = ? ORDER BY t.rowid", (uid,)).fetchall()
@@ -366,7 +367,7 @@ def write_tables(db, uid, tables):
     label_ids = {}   # the same for labels: a quest's labels point at them
     plans = []
     for table in ["quests"] + [t for t in OWN_TABLES + QUEST_TABLES if t != "quests"]:
-        known = set(columns(db, table)) - {"user_id", "game_id"}   # game_id: a new one (game.game_id)
+        known = set(columns(db, table)) - {"user_id", "game_id", "trial_day"}   # game_id: a new one (game.game_id)
         whole = whole_number_columns(db, table)
         for row in tables.get(table, []):
             if unknown_key(table, row):

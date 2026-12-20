@@ -619,6 +619,28 @@ dialog .card { display: grid; gap: .8rem; margin: 0; }
 .chronicle time { color: var(--muted); margin-right: .5rem; }
 
 /* Toasts */
+/* The tour for new players (tour.js): everything but the marked part dims (the frame's huge shadow),
+   the bubble explains it. Above the page and its bars, below the toasts. */
+#tour { position: fixed; inset: 0; z-index: 40; }
+#tour.plain { background: var(--backdrop); }
+#tour.plain .tour-spot { display: none; }
+.tour-spot { position: fixed; outline: 3px solid var(--gold); outline-offset: 2px; box-shadow: 0 0 0 200vmax var(--backdrop);
+  pointer-events: none; transition: left .2s, top .2s, width .2s, height .2s; }
+.tour-bubble { position: fixed; padding: .7rem .8rem; background: var(--panel); color: var(--text); border: 3px solid var(--gold);
+  box-shadow: var(--shadow); font-size: .9rem; }
+.tour-bubble strong { display: block; margin-right: 3rem; color: var(--gold); }
+.tour-bubble p { margin: .3rem 0 .6rem; }
+.tour-count { float: right; color: var(--muted); font-size: .75rem; }
+.tour-buttons { display: flex; flex-wrap: wrap; gap: .4rem; justify-content: space-between; align-items: center; }
+.tour-buttons span { display: flex; gap: .4rem; margin-left: auto; }
+/* The arrow towards the part: a gold triangle at --arrow from the bubble's left edge */
+.tour-bubble[data-arrow]:not([data-arrow=""])::before { content: ""; position: absolute; border: 9px solid transparent; }
+.tour-bubble[data-arrow="up"]::before { left: var(--arrow); top: -21px; border-bottom-color: var(--gold); }
+.tour-bubble[data-arrow="down"]::before { left: var(--arrow); bottom: -21px; border-top-color: var(--gold); }
+.tour-bubble[data-arrow="left"]::before { left: -21px; top: 1rem; border-right-color: var(--gold); }
+@media (prefers-reduced-motion: reduce) { .tour-spot { transition: none; } }
+.practice-tag { padding: 0 .3rem; background: var(--gold); color: var(--ink); font-size: .7rem; font-weight: 700; border: 2px solid var(--border); }
+
 #toasts { position: fixed; top: 1rem; left: 0; right: 0; display: grid; justify-items: center; gap: .4rem; z-index: 50; pointer-events: none; }
 .toast {
   background: var(--panel); border: var(--pixel) solid var(--border); box-shadow: var(--shadow);

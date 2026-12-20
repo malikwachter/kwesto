@@ -137,6 +137,8 @@ Weekday 1 = Monday … 7 = Sunday (0 works too). If day **and** weekday are both
   - Order: you, pet, boss, you, pet, boss, …
 - You can fight yourself until **12:00 the next day** (each account can pick 8:00 to 23:00, see Settings). After that an **auto battle** runs with weak hits (15 %).
 - Settling happens on the next request from the app or from Home Assistant.
+- **Trial day:** the first game day of a new game (a new account, or after starting over) has no battle: nothing attacks that night. Quests done that day still pay XP and gold, and their streaks count. An imported backup has no trial day.
+- **Practice fight** (offered by the tour, and in Help): three rounds against a training dummy, with your real level, weapon, armor and pet. A pretend missed quest "attacks" after each round, but nothing is stored: no HP lost, no XP, gold, badges or wear.
 
 ### Boss damage
 
@@ -408,6 +410,7 @@ The page only shows, it changes nothing in the game.
 
 ## Settings
 
+- **Tour:** on a new account, the first visit of each page points at its main parts one after another. "Skip the tour" ends it for all pages; Help can show it again. Which pages were seen is saved in the account. Accounts from before the tour don't get it.
 - Language: German or English. At first the app follows the browser language (English if it has no translation). Your choice is saved in your account and follows you to every device. Before logging in, the login page uses the browser language.
 - The language changes only texts, never game values.
 - **Day change:** the new game day starts between 0:00 and 6:00, 4:00 by default. Later is not offered, so there is always enough time to fight before the battle deadline (8:00 at the earliest).

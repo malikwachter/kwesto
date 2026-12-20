@@ -105,6 +105,14 @@ def api_battle_turn(db, uid, now, data, g):
     return game.player_battle_turn(db, uid, now, data.get("action"), data.get("quality", 0), data.get("item"))
 
 
+def api_practice(db, uid, now, data, g):
+    return {"battle": game.practice_view(db, uid, now)}
+
+
+def api_practice_turn(db, uid, now, data, g):
+    return game.practice_turn(db, uid, now, data.get("turn"), data.get("quality"), data.get("hp"))
+
+
 def api_badges_seen(db, uid, now, data, g):
     """The page showed the new badges as toasts, or the app as a notification: no news any more."""
     game.badges_seen(db, uid, data.get("steps"))
@@ -596,6 +604,8 @@ ROUTES = [
     ("POST", r"/api/news/seen", api_news_seen, "app"),
     ("GET", r"/api/battle", api_battle, "app"),
     ("POST", r"/api/battle/turn", api_battle_turn, "app"),
+    ("GET", r"/api/practice", api_practice, "app"),
+    ("POST", r"/api/practice/turn", api_practice_turn, "app"),
     ("POST", r"/api/badges/seen", api_badges_seen, "app"),
     ("POST", r"/api/quests", api_quest_new, "app"),
     ("POST", r"/api/quests/many", api_quest_many, "app"),

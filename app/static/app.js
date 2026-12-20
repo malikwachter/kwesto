@@ -380,6 +380,8 @@ document.addEventListener("click", async (e) => {
     }
     case "close-day": await closeDay(); break;
     case "battle": Battle.open(); break;
+    case "practice": Battle.practice(); break;
+    case "tour-again": savePref("tour", []); openTab("quests"); break;   // every page explains itself again
     case "select-item": selectedItem = id; drawHero(); break;   // a stack: "w" + id of a worn piece, "s" + item key
     case "select-badge": selectedBadge = id; drawHero(); break;
     case "share-badge": {   // the app draws the picture itself (its own copy of the seals) and opens Android's share sheet

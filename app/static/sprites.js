@@ -57,6 +57,12 @@ const SPRITES = {
     ".kgggkrrrrkgggk.", ".kggggggggggggk.", "kGgggggggggggGGk", "kGGGGGGGGGGGGGGk",
     ".kkkkkkkkkkkkkk.",
   ],
+  // The training dummy of the practice fight (battle.js, game/practice.py): a straw sack with a target on a wooden cross.
+  dummy: [
+    "....kkkkkk....", "...kyyyyyyk...", "...kyNyyNyk...", "...kyyyyyyk...", "....kyYYyk....",
+    "kkkkkkkkkkkkkk", "knnnnnnnnnnnnk", "kkkkyyyyyykkkk", "...kyrrrryk...", "...kyrwwryk...", "...kyrwwryk...",
+    "...kyrrrryk...", "...kyyyyyyk...", "....kkNNkk....", "......Nn......", "......Nn......", "....kkNNkk....", "...kNNNNNNk...",
+  ],
   golem: [
     "....kkkkkkkk....", "...kaaaaaaaak...", "...kayaaaayak...", "...kaaaaaaaak...",
     "...kaAkkkkAak...", ".kkkaaaaaaaakkk.", "kaaakaabbaakaaak", "kaaakabbbbakaaak",

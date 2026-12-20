@@ -96,6 +96,10 @@ LISTS = {
     "project": {"sorts": ("weight", "created", "title", "urgency", "progress"), "only": ("note", "overdue")},
     "task": {"sorts": ("weight", "created", "title", "progress"), "only": ("checklist", "note")},
 }
+# The first-visit tour of each page (tour.js), saved as the pref "tour": the pages whose tour was seen,
+# or ["skip"] after "skip the tour". An account from before the tour has none saved: it knows the game, so
+# that reads as ["skip"] (help can start the tour again).
+TOUR = ("quests", "hero", "shop", "chronicle", "stats", "settings", "skip")
 CUSTOM_CSS_MAX = 20_000   # characters of own CSS: room for a whole color scheme, small enough for every answer
 
 
@@ -550,6 +554,8 @@ def allowed_pref(key, value):
     but a 1 sent instead of true is a mistake we don't want to store."""
     if key == "lists":
         return allowed_lists(value)
+    if key == "tour":
+        return isinstance(value, list) and all(type(v) is str and v in TOUR for v in value) and len(set(value)) == len(value)
     return key in PREFS and any(value == v and type(value) is type(v) for v in PREFS[key])
 
 
@@ -606,7 +612,7 @@ def prefs(account):
         return None
     saved = json.loads(account["prefs"])
     return {key: saved[key] if allowed_pref(key, saved.get(key)) else choices[0] for key, choices in PREFS.items()} \
-        | {"lists": lists_of(saved)}
+        | {"lists": lists_of(saved), "tour": saved["tour"] if allowed_pref("tour", saved.get("tour")) else ["skip"]}
 
 
 def prefs_or_default(account):
@@ -621,7 +627,8 @@ def set_prefs(db, uid, changes):
         changes = changes | {"theme": "glut"}
     if not isinstance(changes, dict) or not all(allowed_pref(k, v) for k, v in changes.items()):
         raise GameError("error.invalid_input")
-    saved = prefs(get(db, uid)) or {}
+    # Never saved before: a new account (it gets the tour, see TOUR), unless the change says otherwise
+    saved = prefs(get(db, uid)) or {"tour": []}
     if "lists" in changes:   # one list at a time is enough: the others stay as they were
         changes = changes | {"lists": (saved.get("lists") or lists_of(saved)) | changes["lists"]}
     db.execute("UPDATE accounts SET prefs = ? WHERE id = ?", (json.dumps(saved | changes), uid))

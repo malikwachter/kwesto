@@ -48,6 +48,7 @@ from files above it. Lint checks each file alone, so a `let` that another file c
 | `app/game/encounters.py` | random encounters: who may come (`RULES`), the morning roll, the answers and their effects (table `encounters`) | new travellers, their chances |
 | `app/game/calendar.py` | the calendar: moon, seasons, festivals, New Year's resolution, anniversary, seasonal goods that run for days (table `calendar`) | special days |
 | `app/game/badges.py`, `shop.py` | achievements; items, shop, rewards | new badges, items in use |
+| `app/game/practice.py` | the practice fight against a training dummy (`GET /api/practice`, `POST /api/practice/turn` with `turn`, `quality`, `hp`): real formulas on a pretend day, nothing stored; the browser keeps round and dummy HP | `PRACTICE_*` in `knobs.py` |
 | `app/game/labels.py` | the player's own labels (tables `labels`, `quest_labels`; `POST /api/labels`, `/api/labels/<id>`, `/api/labels/<id>/delete`; a quest's `labels` (ids) in the quest routes and the state). Order only, no game effect, never in the widget or Home Assistant. The lists' views (`prefs.lists`) have `labels` (filter, 0 = without a label) and `compact` since v0.12; older views get them empty/off | label limits (`LABELS_*` in `knobs.py`) |
 | `app/game/statistics.py`, `chronicle.py`, `views.py` | read only: statistics and leaderboard, the archive, the state for the page and Home Assistant | new numbers to show |
 | `app/game/widget.py`, `dev.py` | reminders and widgets of the Android app (`GET /api/widget`); dev mode | – |
@@ -78,6 +79,7 @@ from files above it. Lint checks each file alone, so a `let` that another file c
 | `app/static/stats.js` | the statistics page | new numbers or charts |
 | `app/static/help.js` | the help page (☰ → Help): a short version of the rules, one topic per `<details>`; lines are `help.<topic>.1 …` in the language files, numbers from `/api/help` | a new rule players need to know (add a line to both languages) |
 | `app/static/settings.js` | the settings page (⚙): game, display, reminders, the Android app, account, devices, two-factor login, backup, Home Assistant, dev mode, admin; from 720 px a menu of the groups with only the open one shown (`openSettingsGroup()`) | new settings |
+| `app/static/tour.js` | the tour for new players: on a page's first visit, its parts one after another (dim, gold frame, bubble); seen pages in the pref `tour` | – |
 | `app/static/about.js` | version and release notes, the Android app (`kwestoApp`, `tellApp()`), vibration, imprint and privacy notice | – |
 | `app/static/app.js` | loaded last: login, jumps (`/#go=…`), what a click, input or form does (`data-action="…"`), the start | new buttons and forms |
 | `app/static/markdown.js` | small Markdown reader for quest notes (escapes first, only http(s) links) and the toolbar above the note field | new Markdown features, toolbar buttons |

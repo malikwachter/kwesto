@@ -27,6 +27,12 @@ DEATH_ITEM_LOSS_CHANCE = 0.3    # 30 % chance to lose an item when you die (a ra
 # Gold for selling one piece, by rarity. Never more than half of what the shop or the merchant asks
 # (shop.sell_price), so buying and selling again never pays.
 SELL_PRICE = {"common": 10, "rare": 25, "epic": 60}
+# Practice fight against a training dummy (game/practice.py): a made-up day of PRACTICE_QUESTS dailies
+# of 2 stars, PRACTICE_MISSED of them missed. Missed ones attack, so that is also the number of rounds.
+# The dummy has PRACTICE_DUMMY_HP times the damage of the rounds at full strength: good hits beat it.
+PRACTICE_QUESTS = 6
+PRACTICE_MISSED = 3
+PRACTICE_DUMMY_HP = 0.75
 WEAR_SHARE = 0.5                # armor loses half as much durability as you lose HP
 HEAL_GOOD_DAY = 10              # a day without missed quests heals 10 HP
 SAD_FACTOR = 0.2                # a sad pet only deals 20 % damage

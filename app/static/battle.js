@@ -38,6 +38,21 @@ const Battle = {
     } catch (e) { toast(e.message, "error"); }
   },
 
+  // The practice fight against a training dummy (game/practice.py): the same screen, but the server
+  // stores nothing, so this page keeps the round and the dummy's HP itself.
+  async practice() {
+    try {
+      this.data = (await api("/api/practice")).battle;
+      this.hitNo = 0;
+      this.lastHint = null;
+      this.newZone(0);
+      $("#battle").hidden = false;
+      this.draw();
+      this.start();
+      this.awake();
+    } catch (e) { toast(e.message, "error"); }
+  },
+
   // In the Android app the screen stays on during the battle: the app keeps it on for a while
   // after each of these (tellApp(): about.js; in a browser nothing happens).
   awake(on = true) { tellApp({ type: "keep-awake", on }); },
@@ -108,16 +123,17 @@ const Battle = {
             <div class="team">${sprite("hero", 6)}${b.pet ? sprite(b.pet.species, 4, b.pet.sad ? "sad-image dim" : "") : ""}</div>
             <span class="name">${t("battle.you")} ${b.player.fatigue < 0.9 ? t("battle.tired") : ""}</span>
             ${bar(b.player.hp, b.player.hp_max, "hp", `${b.player.hp}/${b.player.hp_max}`)}
+            ${b.practice ? `<small class="muted">${t("practice.no_loss")}</small>` : ""}
           </div>
           <div class="fighter" id="f-boss">
             ${sprite(b.boss.image, 8)}
-            <span class="name">${esc(t("boss." + b.boss.key))}</span>
+            <span class="name">${esc(t("boss." + b.boss.key))}${b.practice ? ` <span class="practice-tag">${t("practice.tag")}</span>` : ""}</span>
             ${bar(b.boss.hp, b.boss.hp_max, "boss", `${b.boss.hp}/${b.boss.hp_max}`)}
           </div>
         </div>
       </div>
       <div class="battle-log" id="b-log">${b.log.slice(-4).map((m) => `<p>${esc(tm(m))}</p>`).join("")
-        || `<p>${t(b.perfect ? "battle.perfect" : "battle.intro", { turns: b.turns })}${b.budget ? "" : t("battle.no_budget")}</p>`}</div>
+        || `<p>${t(b.practice ? "practice.intro" : b.perfect ? "battle.perfect" : "battle.intro", { turns: b.turns })}${b.budget ? "" : t("battle.no_budget")}</p>`}</div>
       <div class="battle-buttons">
         ${shieldItem ? `<p class="muted">${esc(t("battle.shield", { item: shieldItem }))}</p>` : ""}
         ${hasTurns ? `
@@ -129,7 +145,7 @@ const Battle = {
           <button class="btn big" data-battle="strike">${t("battle.strike")} <small>${t("battle.strike_info", { left: b.turns_left, max: b.max_damage })}</small></button>`
         : `<button class="btn big gold" data-battle="continue">${t("battle.continue")}</button>`}
         ${items ? `<div class="muted">${t("battle.use_item")}</div><div class="battle-items">${items}</div>` : ""}
-        <button class="btn grey small" data-battle="close">${t("battle.later")}</button>
+        <button class="btn grey small" data-battle="close">${t(b.practice ? "practice.stop" : "battle.later")}</button>
       </div>`;
     // A new hint from the pet's x-ray glasses: it looks at the boss (once per hint, not on every redraw).
     const seen = h && b.pet && h.candidates ? JSON.stringify(h) : null;
@@ -142,6 +158,7 @@ const Battle = {
     this.busy = true;
     this.awake();   // a tap: the player is still there
     const quality = action === "attack" ? this.quality() : 0;
+    if (this.data.practice) return this.practiceTurn(quality);
     try {
       const r = await api("/api/battle/turn", { action, quality, ...extra });
       await this.play(r.messages);
@@ -149,6 +166,35 @@ const Battle = {
       const fresh = await api("/api/battle");
       this.data = fresh.battle;
       this.hitNo = this.data.turns - this.data.turns_left;
+      this.newZone(this.hitNo);
+      this.draw();
+    } catch (e) {
+      toast(e.message, "error");
+    } finally {
+      this.busy = false;
+    }
+  },
+
+  // One practice round: the page sends which round and the dummy's HP, the server only answers.
+  async practiceTurn(quality) {
+    const b = this.data;
+    try {
+      const r = await api("/api/practice/turn", { turn: b.turns - b.turns_left + 1, quality, hp: b.boss.hp });
+      await this.play(r.messages);
+      if (r.over) {
+        this.running = false;
+        $("#battle").innerHTML = `<div class="result card">
+            <h1>${t("result.practice")}</h1>
+            ${r.messages.filter((m) => m.who === "info").map((m) => `<p>${esc(tm(m))}</p>`).join("")}
+            <p>${t("practice.summary")}</p>
+            <button class="btn big" data-battle="close">${t("battle.back")}</button>
+          </div>`;
+        return;
+      }
+      b.boss.hp = r.hp;
+      b.turns_left--;
+      b.log = [...b.log, ...r.messages].slice(-30);
+      this.hitNo++;
       this.newZone(this.hitNo);
       this.draw();
     } catch (e) {

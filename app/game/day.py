@@ -400,6 +400,11 @@ def prepare_day(db, uid, day, now):
     calendar_morning(db, uid, day, now)     # hot water bottle, New Year's resolution, anniversary
     if not attacks and not hits:
         return
+    if day == player(db, uid)["trial_day"]:
+        # The first day of a new game: no battle, so nothing attacks. Done quests paid when ticked;
+        # the streaks still count. Only a new game has one, which costs all progress: nothing to gain.
+        settle_quest_streaks(db, attacks, hits)
+        return
 
     rng.shuffle(attacks)
     # The boss opens with the least important quest: lowest streak (0 first), then the lightest.

@@ -14,7 +14,7 @@ function drawHero() {
         <p>${esc(t("hero.stats", { attack: p.attack, protection: p.protection, best: p.best_streak }))}</p>
       </div>
     </div>
-    <div class="card">
+    <div class="card" data-tour="pet">
       <h2>${t("pet.title")}</h2>
       ${pt ? `<div class="pet">
           ${sprite(pt.species, 5)}
@@ -32,7 +32,7 @@ function drawHero() {
       : `<div class="pet">${sprite("egg", 5)}<span class="muted">${t("pet.egg_hint")}</span></div>`}
     </div>
     ${badgeCard(S.achievements)}
-    <div class="card wide">
+    <div class="card wide" data-tour="bag">
       <h2>${t("inventory.title")}</h2>
       <div class="choice small bag-tabs">${BAG_TABS.map((b) => `<label><input type="radio" name="bag" value="${b}" data-pref="bag"
         ${prefs.bag === b ? "checked" : ""}><span>${t("inventory." + b)}</span></label>`).join("")}</div>
@@ -159,7 +159,7 @@ function drawGoal() {
 
 function drawShop() {
   $("#page-shop").innerHTML = `
-    <div class="card">
+    <div class="card" data-tour="rewards">
       <h2>${t("shop.rewards")}</h2>
       ${drawGoal()}
       ${S.rewards.map((r) => `<div class="shop-row">
@@ -175,7 +175,7 @@ function drawShop() {
       </form>
       <small class="muted" id="reward-wait"></small>
     </div>
-    <div class="card">
+    <div class="card" data-tour="merchant">
       <h2>${t("shop.merchant")}</h2>
       ${S.shop.map((w) => `<div class="shop-row">${sprite(w.image, 3)}<span class="title">${esc(itemName(w.key))}<br><span class="muted">${esc(itemText(w.key, w))}</span></span>
           <button class="btn small gold" data-action="shop-buy" data-id="${w.key}" ${S.player.gold < w.price ? "disabled" : ""}>${icon("coin")} ${w.price}</button></div>`).join("")}
@@ -213,12 +213,12 @@ function drawChronicle() {
   const focused = field && document.activeElement === field;
   // Chronicle on the left, the archive on the right (on a phone: one below the other).
   $("#page-chronicle").innerHTML = `
-    <div class="card">
+    <div class="card" data-tour="chronicle">
       <h2>${t("chronicle.title")}</h2>
       <ul class="chronicle">${S.events.map((e) => `<li><time>${fmtDate(e.time)} ${fmtTime(e.time)}</time>${
         e.params.tier === undefined ? "" : seal(e.params.badge, e.params.tier, 2, "seal-mini")}${encounterOfEvent(e)}${calendarOfEvent(e)}${esc(tm(e))}</li>`).join("")}</ul>
     </div>
-    <div class="card">
+    <div class="card" data-tour="archive">
       <h2>${t("archive.title")}</h2>
       <form id="archive-search" class="archive-search" role="search">
         <input id="archive-q" name="q" type="search" maxlength="100" autocomplete="off" placeholder="${t("search.placeholder")}" aria-label="${t("archive.search")}">
