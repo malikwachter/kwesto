@@ -399,7 +399,8 @@ def reminders(db, uid, now, settings, home=False, hero=False, boss=False):
     "encounter": always the random encounter waiting for an answer (encounter_card), None without one:
     the boss widget shows it whatever the switch says. "encounter_notify" = remind_encounter, whether the
     app may also notify about it (an older server sends none: the app takes that as on).
-    "calendar": always what the calendar says about today (calendar_card)."""
+    "calendar": always what the calendar says about today (calendar_card).
+    "paused": always, whether today is a pause day (planned or paused in the game today)."""
     r = Reminders(db, uid, now, settings)
     r.battle()
     r.evening_and_dailies()
@@ -408,6 +409,7 @@ def reminders(db, uid, now, settings, home=False, hero=False, boss=False):
     r.week()
     r.morning_kinds()
     return {"today": {"day": r.today, "until": r.seconds(r.on(r.tomorrow, r.change))},
+            "paused": r.today not in r.days,   # always: the app's "paused today" bar and the hero widget's tag
             "reminders": sorted(r.found.values(), key=lambda e: (e["in"], e["kind"])),
             "last_auto_battle": r.last_auto_battle() if settings.get("remind_result") else None,
             "sticky": r.sticky() if settings.get("remind_sticky") else None,
