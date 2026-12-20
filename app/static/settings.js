@@ -251,7 +251,7 @@ function drawReminders() {
 // The "App" group: only inside the Android app, once it told the page what it can (appCaps, about.js).
 // Every permission line has "Change", also when it is on: taking a permission back should be as easy as
 // giving it. A placed widget has no button, since only the home screen itself can remove it.
-const APP_WIDGETS = ["right_now", "hero"];   // an unknown key (a newer app) has no name here and is left out
+const APP_WIDGETS = ["right_now", "hero", "boss"];   // an unknown key (a newer app) has no name here and is left out
 
 // A tiny picture of each widget, drawn from the page's own parts so it follows the color scheme.
 const APP_WIDGET_PREVIEW = {
@@ -259,6 +259,8 @@ const APP_WIDGET_PREVIEW = {
     <span>${icon("checkbox")}<i class="stroke"></i></span><span>${icon("checkbox")}<i class="stroke"></i></span>`,
   hero: () => `<span>${sprite("hero", 2)}<span class="widget-bars"><span class="bar xp"><i style="width:60%"></i></span>
     <span class="bar hp"><i style="width:80%"></i></span></span></span>`,
+  boss: () => `<span>${sprite("slime", 3)}<span class="widget-bars"><span class="bar boss"><i style="width:55%"></i></span>
+    <span>${icon("swords")}<i class="stroke"></i></span></span></span>`,
 };
 
 function drawAppGroup() {

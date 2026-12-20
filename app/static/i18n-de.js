@@ -281,6 +281,7 @@ STRINGS.de = {
   "settings.app_widgets": "Widgets",
   "settings.app_widget_right_now": "Gerade dran",
   "settings.app_widget_hero": "Held",
+  "settings.app_widget_boss": "Boss & Begegnung",
   "settings.app_widget_placed": "Auf dem Startbildschirm",
   "settings.app_widget_add": "Hinzufügen",
   "settings.app_widget_howto": "Zum Hinzufügen lange auf den Startbildschirm drücken.",
