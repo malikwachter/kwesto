@@ -367,6 +367,29 @@ class TestBackup(unittest.TestCase):
         me = next(r for r in game.leaderboard(self.db, self.anna, later) if r["me"])
         self.assertEqual((me["level"], me["streak"], me["best_streak"]), (2, 5, 5))
 
+    def test_the_leaderboard_mark_cannot_be_washed_off(self):
+        """A made-up level-99 file marks the account as moved. Exporting it then gives a file this server
+        signed; a hand-edited level-1 file in between must not lower the level the leaderboard counts from,
+        or the signed file brings 98 levels "since the import"."""
+        made_up = json.loads(self.export())
+        made_up["tables"]["player"][0].update(level=99, xp=0)
+        self.import_(json.dumps(made_up))
+        signed = self.export()   # trusted from now on: own account, own server
+        low = json.loads(self.export())
+        low["tables"]["player"][0].update(level=1, xp=0)
+        self.import_(json.dumps(low))
+        self.import_(signed)
+        today = game.today_of(self.db, self.anna, self.now)
+        me = next(r for r in game.leaderboard(self.db, self.anna, today) if r["me"])
+        self.assertEqual((me["level"], me["since"]), (0, today.isoformat()))
+        # An own file from before the mark was written into files: a moved account starts over from today.
+        old = json.loads(signed)
+        del old["account"]["ranked"], old["signature"]
+        old["signature"] = backup.signature(KEY, self.anna, old)
+        self.import_(json.dumps(old))
+        me = next(r for r in game.leaderboard(self.db, self.anna, today) if r["me"])
+        self.assertEqual((me["level"], me["since"]), (0, today.isoformat()))
+
     def test_test_account_stays_test(self):
         self.db.execute("UPDATE accounts SET test_account = 1 WHERE id = ?", (self.anna,))
         text = self.export()

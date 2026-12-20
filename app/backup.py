@@ -133,8 +133,11 @@ def export(db, uid, now, key, with_settings):
         "kind": "all" if with_settings else "game",
         "exported": now.isoformat(timespec="minutes"),
         "day": game.today_of(db, uid, now).isoformat(),
-        # Part of the game, so it always travels: a test account stays one.
-        "account": {"test_account": account["test_account"], "time_offset": account["time_offset"]},
+        # Part of the game, so it always travels: a test account stays one, a moved account stays moved
+        # (ranked: where its leaderboard starts, see game.start_ranking; None = never moved).
+        "account": {"test_account": account["test_account"], "time_offset": account["time_offset"],
+                    "ranked": {"from": account["ranked_from"], "level": account["ranked_level"],
+                               "best": account["ranked_best"]} if account["ranked_from"] else None},
         "tables": tables,
     }
     if with_settings:
@@ -333,9 +336,25 @@ def replace_game(db, uid, now, content, facts, account):
     if moved:
         game.start_ranking(db, uid, game.today_of(db, uid, now))
         game.cap_running(db, uid, game.today_of(db, uid, now).isoformat())
+    elif not test:
+        restore_ranking(db, uid, now, data, account)
     game.event(db, uid, now, "event.imported", day=facts["day"], test=test)
     db.commit()
     return test, moved
+
+
+def restore_ranking(db, uid, now, data, account):
+    """A trusted file brings back the leaderboard mark it was exported with. Without this, a signed
+    file of a made-up game washed the mark off: an edited low-level file in between re-based the
+    level, the signed file then counted every level above it as gained here. An own file from before
+    the mark travelled (no "ranked"): a moved account starts over from today, an unmoved one stays."""
+    if "ranked" not in data:
+        if account["ranked_from"]:
+            game.start_ranking(db, uid, game.today_of(db, uid, now))
+        return
+    ranked = data["ranked"] if isinstance(data["ranked"], dict) else {}
+    db.execute("UPDATE accounts SET ranked_from = ?, ranked_level = ?, ranked_best = ? WHERE id = ?",
+               (ranked.get("from"), ranked.get("level"), ranked.get("best") or 0, uid))
 
 
 def write_tables(db, uid, tables):
