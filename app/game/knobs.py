@@ -84,6 +84,7 @@ STATS_WEEKS = 52                # statistics: one bar per week for the last 52 w
 STATS_WEEKDAY_MIN_DAYS = 3      # best weekday: only weekdays with at least 3 settled days take part
 ID_MAX = 2**63 - 1              # biggest number SQLite can store; a bigger "id" cannot exist
 DEV_GOLD = 100                  # dev mode: gold per click
+DEV_JUMP_MAX_DAYS = 400         # dev mode: the time jump reaches at most this far ahead (a year and a bit: Jan 1, Feb 29)
 TURNS_PERFECT_DAY = 0.1         # perfect day: 10 % of the quests as turns, rounded up
 STREAK_MIN_SHARE = 0.35         # streak: a day counts with 35 % of the due quests done (by count, rounded up, at least 1)
 QUEST_STREAK_BONUS = 0.05       # a daily's own streak: +5 % XP and gold per day …

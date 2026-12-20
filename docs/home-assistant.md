@@ -29,6 +29,9 @@ Values of `/api/ha/status`:
 | `limits` | bad habits with a weekly limit: `[{"title", "taps", "limit", "free_left"}]` (taps this week, free taps left) |
 | `projects` | open projects: `[{"id", "title", "hp", "hp_max", "deadline", "deadline_days", "next_check", "overdue_tasks"}]`, see below |
 | `badges` | earned badges only, like the hero page: `{"found", "total", "steps", "last"}`. `found`/`total` = "12/35", `steps` counts every seal (each new badge or step adds 1), `last` = `{"key", "step", "day"}` of the newest or `null`. Not there on servers before v0.8 |
+| `encounter` | the random traveller waiting for an answer, as its key (e.g. `trader`), `null` when nobody waits. Answered in the app. Not there before v0.10 |
+| `calendar` | what is special today: `{"moon", "events", "season"}`. `moon` is `"full"` (the pet bites harder in tonight's battle) or `"new"` (more shooting stars), else `null`; `events` lists a festival (`spring_festival`, `midsummer`, `harvest_festival`, `night_of_lights`), `"market"` (weekend), `"resolution"` (the New Year's resolution runs), `"anniversary"`; `season` is `spring`, `summer`, `autumn` or `winter`. Not there before v0.10 |
+| `goal` | the reward you save for: `{"id", "title", "cost", "gold", "days_estimate", "rough", "never"}`, `days_estimate` 0 = enough gold now, `null` when not known yet; `null` without a goal. Not there before v0.10 |
 
 Fields of a project (only ids, titles, numbers and dates, never notes):
 
@@ -224,6 +227,9 @@ automation:
 | Light for overdue to-dos | living room light briefly red when `overdue` > 0 |
 | Project past its deadline | a project's `overdue_tasks` > 0: daily reminder, it attacks every day |
 | New badge | `badges.steps` goes up (template sensor): light glows gold for a moment |
+| A traveller waits | `encounter` is not `null`: a notification to open the app |
+| Festival or full moon | `calendar.events` has a festival, or `calendar.moon` is `full`: a coloured light in the evening |
+| Enough gold for the goal | `goal.days_estimate` turns 0: a short sound or notification |
 
 Without Home Assistant, the Kwesto Android app can send reminders itself (switches under ⚙ Notifications).
 

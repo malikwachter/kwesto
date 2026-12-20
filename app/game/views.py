@@ -16,12 +16,12 @@ from .projects import (check_days, crit_factor, days_until, deadline_day, deadli
 from .badges import achievement_list, achievement_tier, badge_news
 from .quests import (check_quest, checklist_rows, clean_title, habit_taps, is_done, is_work,
                      item_done, scheduled_on, tapped_days, week_taps, with_parent, work_ended)
-from .shop import rewards_view
+from .shop import goal_view, rewards_view
 from .battle import (active_boss, boss_view, care, fatigue, is_sad, make_hint, max_damage,
                      open_battle)
 from .day import day_balance, pause_quota, streak_quests, streak_status, week_check_day, week_goal_missing
 from .dev import dev_view
-from .encounters import encounter_view
+from .encounters import encounter_view, open_encounter
 from .calendar import calendar_view
 
 
@@ -143,14 +143,20 @@ def state(db, uid, now):
     boss = active_boss(db, uid, today, now)
     db.commit()
     b = open_battle(db, uid)
+    balance = day_balance(db, uid, today)
+    closed = p["settled_until"] >= today
     return {
         "today": today,
         "day_change_hour": day_change_hour(db, uid),
         "difficulty": difficulty_on(db, uid, today),
         "difficulty_tomorrow": difficulty_on(db, uid, day_plus(today, 1)),   # differs = a change is planned
         **week_start_view(db, uid, today),
-        "streak_today": streak_status(*map(streak_quests, day_balance(db, uid, today)[:2])) | {"joker": equipped_joker(db, uid) is not None},
-        "closed": p["settled_until"] >= today,
+        "streak_today": streak_status(*map(streak_quests, balance[:2])) | {"joker": equipped_joker(db, uid) is not None},
+        "closed": closed,
+        # What the boss says on the quest page, counted like tonight's battle (and the app's boss widget):
+        # open = quests that would attack, due = everything due today (done or not). Nothing on a closed or pause day.
+        "boss_threat": ({"open": 0, "due": 0} if closed or is_pause(db, uid, today)
+                        else {"open": len(balance[0]), "due": len(balance[0]) + len(balance[1])}),
         "player": p,
         "pet": pt,
         "boss": boss_view(boss),
@@ -270,6 +276,11 @@ def ha_status(db, uid, now):
         # visible_quests has no deleted (and so no purged) projects: they are only in the archive.
         "projects": [ha_project(db, q, today) for q in quests if q["kind"] == "project"],
         "badges": ha_badges(db, uid),
+        # v0.10: the traveller waiting for an answer (its key; the text is in the page's language files), what the
+        # calendar says about today (as the app's widget gets it) and the reward the player saves for.
+        "encounter": (lambda e: e["key"] if e else None)(open_encounter(db, uid, today)),
+        "calendar": {k: v for k, v in calendar_view(db, uid, today).items() if k in ("moon", "events", "season")},
+        "goal": goal_view(db, uid, today),
     }
 
 

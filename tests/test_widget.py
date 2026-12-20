@@ -281,6 +281,29 @@ class TestReminders(Basics):
         boss = game.reminders(self.db, UID, self.now, {}, boss=True)["boss"]
         self.assertEqual((boss["threatened_hits"], boss["battle_until"]), (0, None))
 
+    def test_boss_speech_counts_like_the_widget(self):
+        """The quest page's boss speech and the app's boss widget count the same: a to-do due today attacks too."""
+        game.add_quest(self.db, UID, self.now, "Sports", "daily", 2)
+        game.add_quest(self.db, UID, self.now, "Taxes", "todo", 2, due="2026-12-07")
+        threat = game.state(self.db, UID, self.now)["boss_threat"]
+        widget = game.reminders(self.db, UID, self.now, {}, boss=True)["boss"]
+        self.assertEqual(threat, {"open": 2, "due": 2})
+        self.assertEqual(widget["threatened_hits"], 2)
+        game.close_day(self.db, UID, self.now)
+        self.assertEqual(game.state(self.db, UID, self.now)["boss_threat"], {"open": 0, "due": 0})
+
+    def test_home_assistant_sees_encounter_calendar_and_goal(self):
+        """Home Assistant gets the same three things as the app: the waiting traveller, today's calendar, the goal."""
+        ha = game.ha_status(self.db, UID, self.now)
+        self.assertEqual((ha["encounter"], ha["goal"]), (None, None))
+        self.assertEqual(ha["calendar"], {"moon": None, "events": [], "season": "winter"})   # a Monday in December
+        game.summon(self.db, UID, self.now, "bard")
+        game.add_reward(self.db, UID, "Cake", 50)
+        game.set_goal(self.db, UID, 1)
+        ha = game.ha_status(self.db, UID, self.now)
+        self.assertEqual(ha["encounter"], "bard")
+        self.assertEqual((ha["goal"]["title"], ha["goal"]["cost"]), ("Cake", 50))
+
     def test_right_now_overdue_and_milestone(self):
         old = game.add_quest(self.db, UID, self.now, "Old", "todo", 2, due="2026-12-07")
         game.add_quest(self.db, UID, self.now, "Pills", "daily", 2, reminder={"remind_time": "07:00"})

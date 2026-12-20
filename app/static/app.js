@@ -385,6 +385,7 @@ document.addEventListener("click", async (e) => {
       if (await ask(t("confirm.dev_enable"), { level: "danger" })) await run("/api/dev/enable");
       break;
     case "dev": await run(`/api/dev/${id}`, { step: el.dataset.step, item: $("#dev-item").value }); break;
+    case "dev-jump": await run("/api/dev/time", { step: "at:" + $("#dev-jump").value }); break;
     case "account-password": {
       const name = byId(S.accounts, id).name;
       const password = await ask(t("prompt.new_password", { name }), { level: "info", value: "", maxLength: 256 });

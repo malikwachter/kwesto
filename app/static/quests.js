@@ -13,10 +13,13 @@ function drawQuests() {
   const todos = S.quests.filter((q) => q.kind === "todo" && !q.project_id);   // a project's tasks are in its view
   const habits = S.quests.filter((q) => q.kind === "habit");
   const projects = S.quests.filter((q) => q.kind === "project");
-  // What the boss says: a battle waits / dailies still open today / all done / nothing due today
-  const openToday = dailies.filter((q) => q.due_today && !q.done).length;
+  // What the boss says: a battle waits / quests still open that would attack tonight / all done / nothing due
+  // today. The server counts them like the battle does (to-dos due today too), the same number as the app's widget.
+  // An answer stored offline by an older version has no boss_threat: then nothing is said about open quests.
+  const threat = S.boss_threat || { open: 0, due: 0 };
+  const openToday = threat.open;
   const bossSays = S.battle_open ? "battle" : openToday === 1 ? "open_one" : openToday ? "open"
-    : dailies.some((q) => q.due_today) ? "done" : "free";
+    : threat.due ? "done" : "free";
   $("#page-quests").innerHTML = `
     ${S.battle_open ? `<div class="battle-call wide"><strong>${esc(t("quests.battle_waiting"))}</strong>
         <div class="muted" style="color:inherit">${t("quests.battle_deadline", { date: fmtDate(S.battle_deadline), time: fmtTime(S.battle_deadline) })}</div>

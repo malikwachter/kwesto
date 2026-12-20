@@ -397,6 +397,7 @@ STRINGS.en = {
   "dev.hour": "+1 hour",
   "dev.day": "+1 day",
   "dev.day_change": "To day change",
+  "dev.jump": "Jump",
   "dev.time_hint": "Time only goes forward. Missed days are settled as usual.",
   "dev.reset": "Reset game",
   "confirm.dev_enable": "Make this account a test account for good? This cannot be undone. If you really play with this account, cancel.",
@@ -788,6 +789,7 @@ STRINGS.en = {
   "badge.unbreakable": "Unbreakable ({step} days)",
   "badge.companion": "Loyal companion (level {step})",
   "badge.collector": "Collector ({step} finds)",
+  "badge.travellers": "Travellers ({step} met)",
   "badge.monsters": "Monster expert ×{step}",
   "badge.big_project": "Big project ({step} tasks)",
   "badge.perfect_week": "Perfect week ×{step}",
@@ -801,6 +803,8 @@ STRINGS.en = {
   "badge.saver": "Penny pincher ({step} gold)",
   "badge.stylish": "Stylish",
   "badge.comeback": "Comeback",
+  "badge.wheel_of_year": "Wheel of the year",
+  "badge.good_intentions": "Good intentions",
   "badge.bullseye": "Bullseye ×{step}",
   "badge.undecided": "Undecided",
   "badge.identity_crisis": "Identity crisis",
@@ -916,6 +920,8 @@ STRINGS.en = {
   "error.tester_only": "Only testers and admins may do that.",
   "error.dev_off": "Switch on the dev mode first.",
   "error.bad_dev_tool": "Unknown dev tool.",
+  "error.dev_jump_past": "That is not in the future.",
+  "error.dev_jump_far": "At most {days} days ahead.",
   "error.ha_user_missing": "Home Assistant: there is no account “{name}” (see KW_HA_USER).",
 
   // Items: name and description. {value}, {attack}, {protection} come from app/items.py.
