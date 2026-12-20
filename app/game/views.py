@@ -6,7 +6,7 @@ import json
 import rhythm
 from items import ACHIEVEMENTS, ITEMS, achievement_step_ok
 
-from .knobs import HINT_FIRST_QUALITY, HP_MAX, PREVIEW_DAYS
+from .knobs import HINT_FIRST_QUALITY, HP_MAX, PREVIEW_DAYS, QUICK_ADD_MAX
 from .core import (day_change_hour, day_plus, difficulty_on, equipped_joker, GameError,
                    is_pause, pet, planned, player, protection_percent, read_plan, today_of, attack_value,
                    week_start_view, xp_needed)
@@ -176,6 +176,7 @@ def state(db, uid, now):
                                                  (uid, today))],
         "pause_quota": pause_quota(db, uid, today),
         "pause_today": is_pause(db, uid, today),
+        "quick_max": QUICK_ADD_MAX,   # "several at once": the form cuts the preview here, the server checks again
         "phase": phases,
         "mood": mood_view(db, uid, now, phases),
         **encounter_view(db, uid, today),

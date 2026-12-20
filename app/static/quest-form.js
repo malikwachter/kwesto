@@ -415,7 +415,7 @@ async function saveQuest() {
   if (editId && !$("#move-field").hidden) values.project_id = Number(f.move.value) || null;
   if (editId && project && f.hourglass.checked) values.hourglass = true;
   if (multiOn()) {   // one quest per line, the rest of the form for all of them (game.add_quests)
-    const lines = multiLines().slice(0, QUICK_ADD_MAX).map(({ title, weight }) => ({ title, weight }));
+    const lines = multiLines().slice(0, quickMax()).map(({ title, weight }) => ({ title, weight }));
     if (!lines.length) { f.lines.focus(); return false; }
     const r = await run("/api/quests/many", { ...values, lines, kind: f.kind.value, start: daily ? startValue() : null,
                                               bad: f.bad.value === "1", project_id: taskOf });
@@ -438,15 +438,15 @@ async function saveQuest() {
 
 // ------------------------------------------------------------------ Several at once
 // The switch below the title turns it into a field for one quest per line. "*" to "***" at the end of a
-// line gives that quest its stars, otherwise the form's stars count. A leading "- ", "• " or "1." (a list
+// line, after a space, gives that quest its stars ("Footnote*" keeps its star in the title), otherwise the form's stars count. A leading "- ", "• " or "1." (a list
 // copied from a note) is dropped, like in the course import. The server checks it all again.
-const QUICK_ADD_MAX = 50;   // like game.QUICK_ADD_MAX
+const quickMax = () => S.quick_max ?? 50;   // the server's limit; 50 for a server that doesn't send it
 const multiOn = () => !$("#multi-field").hidden && questForm.multi.checked;
 
 function multiLines(text = questForm.lines.value) {
   const stars = Number(questForm.weight.value);
   return text.split("\n").map((line) => {
-    const own = /\s*(\*{1,3})\s*$/.exec(line);
+    const own = /(?:^|\s)(\*{1,3})\s*$/.exec(line);
     const title = line.slice(0, own ? own.index : undefined).replace(/^\s*(?:[-*•]|\d{1,3}[.):])\s+/, "")
       .replace(/\s+/g, " ").trim().slice(0, 100);
     return { title, weight: own ? own[1].length : stars, own: !!own };
@@ -472,10 +472,10 @@ function updateMulti() {
     return;
   }
   const lines = multiLines();
-  const shown = lines.slice(0, QUICK_ADD_MAX);
+  const shown = lines.slice(0, quickMax());
   box.innerHTML = lines.length ? `<h3>${esc(t("multi.preview", { n: shown.length }))}</h3>
     <ol class="multi-list">${shown.map((l) => `<li><span>${esc(l.title)}</span><span class="stars${l.own ? " own" : ""}">${"★".repeat(l.weight)}</span></li>`).join("")}</ol>
-    ${lines.length > QUICK_ADD_MAX ? `<p class="error">${esc(t("multi.too_many", { max: QUICK_ADD_MAX, n: lines.length }))}</p>` : ""}` : "";
+    ${lines.length > quickMax() ? `<p class="error">${esc(t("multi.too_many", { max: quickMax(), n: lines.length }))}</p>` : ""}` : "";
   delete ok.dataset.i18n;   // the count changes with every line: not a fixed key
   ok.textContent = t("multi.create", { n: shown.length });
 }

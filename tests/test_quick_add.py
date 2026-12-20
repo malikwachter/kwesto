@@ -23,6 +23,10 @@ class TestQuickAdd(Basics):
         self.assertEqual(self.quests(), [("Fold laundry", "todo", 2), ("Tax", "todo", 3)])
         self.assertEqual({q["due"] for q in self.db.execute("SELECT due FROM quests")}, {"2026-12-10"})
 
+    def test_the_state_sends_the_limit(self):
+        # The form cuts its preview at this number; it must be the server's, not a copy in the page.
+        self.assertEqual(game.state(self.db, UID, self.now)["quick_max"], game.QUICK_ADD_MAX)
+
     def test_dailies_share_the_rhythm(self):
         game.add_quests(self.db, UID, self.now, [{"title": "Stretch"}, {"title": "Water"}], "daily",
                         rhythm_expr="every 2 2026-12-07")
