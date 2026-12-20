@@ -20,6 +20,7 @@ from .quests import habit_taps, is_work, scheduled_on, tapped_days, work_ended
 from .shop import goal_view
 from .battle import is_sad, open_battle
 from .encounters import open_encounter
+from .calendar import calendar_view
 from .day import day_balance, streak_quests, streak_status, week_goal_missing
 from .views import due_of, open_today, visible_quests
 
@@ -394,7 +395,8 @@ def reminders(db, uid, now, settings, home=False, hero=False):
     (a tick it queues counts for the day it was made on, game.check_late).
     "goal": always the reward the player saves for (shop.goal_view), None without one: the widget "hero"
     shows its wait, the notification "enough gold" compares gold and cost.
-    "encounter": always the random encounter waiting for an answer (encounter_card), None without one."""
+    "encounter": always the random encounter waiting for an answer (encounter_card), None without one.
+    "calendar": always what the calendar says about today (calendar_card)."""
     r = Reminders(db, uid, now, settings)
     r.battle()
     r.evening_and_dailies()
@@ -410,7 +412,16 @@ def reminders(db, uid, now, settings, home=False, hero=False):
             "hero": hero_card(db, uid, now) if hero else None,
             "badges": badge_news(db, uid) if settings.get("remind_badge") else None,
             "goal": goal_view(db, uid, r.today),
-            "encounter": encounter_card(db, uid, r)}
+            "encounter": encounter_card(db, uid, r),
+            "calendar": calendar_card(db, uid, r.today)}
+
+
+def calendar_card(db, uid, today):
+    """Today's calendar for the app: "moon" only on days it changes the game ("new", "full", else None),
+    "events" = what is special today (a festival's key, "market", "resolution", "anniversary"; texts
+    "festival.<key>" and "cal.<key>"), "season". The server decides what matters, the app only shows it."""
+    c = calendar_view(db, uid, today)
+    return {k: c[k] for k in ("day", "moon", "events", "season")}
 
 
 def encounter_card(db, uid, r):
