@@ -1,9 +1,13 @@
-"""Using items, the shop, own rewards and the pet's name (pause days: day.py).
+"""Using items, the shop, own rewards, the reward calculator and the pet's name (pause days: day.py).
 """
+import math
+from datetime import date
+
 from items import ITEMS
 
-from .knobs import HP_MAX, PET_NAME_MAX, REWARD_PRICE_MAX, REWARD_TITLE_MAX
-from .core import (add_item, clean_int, clean_text, equipped, event, GameError, msg, own_item, pet,
+from .knobs import (HP_MAX, PET_NAME_MAX, REWARD_PRICE_MAX, REWARD_TITLE_MAX, SAVINGS_DAYS, SAVINGS_MIN_DAYS,
+                    SAVINGS_SURE_DAYS)
+from .core import (add_item, clean_int, clean_text, day_plus, equipped, event, GameError, msg, own_item, pet,
                    player, set_player)
 
 
@@ -80,6 +84,76 @@ def buy_reward(db, uid, now, reward_id):
 def delete_reward(db, uid, reward_id):
     db.execute("DELETE FROM rewards WHERE id = ? AND user_id = ?", (reward_id, uid))
     db.commit()
+
+
+def set_goal(db, uid, reward_id):
+    """Makes a reward the one the player saves for (the app's widget and its "enough gold" notification
+    follow it). The goal again = no goal. At most one: the others lose the mark. Buying the goal keeps it,
+    a reward bought often (a pizza each week) may stay the goal."""
+    r = db.execute("SELECT goal FROM rewards WHERE id = ? AND user_id = ?", (reward_id, uid)).fetchone()
+    if not r:
+        raise GameError("error.reward_not_found")
+    db.execute("UPDATE rewards SET goal = 0 WHERE user_id = ?", (uid,))
+    if not r["goal"]:
+        db.execute("UPDATE rewards SET goal = 1 WHERE id = ?", (reward_id,))
+    db.commit()
+
+
+# ---------------------------------------------------------------------------
+# Reward calculator: how long until the gold is there
+# ---------------------------------------------------------------------------
+def savings_rate(db, uid, today):
+    """Gold gained per day, measured, not computed from the quests: the gold now minus the gold of the
+    oldest settled day of the last SAVINGS_DAYS, divided by the days in between. So everything that costs
+    gold (potions, small rewards, the merchant, a death) is in it by itself, and someone who buys a
+    treat every other day sees a longer wait than the bare income would promise.
+    Returns (rate, days measured), or (None, days) with fewer than SAVINGS_MIN_DAYS days known
+    (a new game, or the first days after the update to v0.10: older days have no gold)."""
+    row = db.execute("SELECT day, gold FROM days WHERE user_id = ? AND day >= ? AND day < ? AND gold IS NOT NULL"
+                     " ORDER BY day LIMIT 1", (uid, day_plus(today, -SAVINGS_DAYS), today)).fetchone()
+    if not row:
+        return None, 0
+    days = (date.fromisoformat(today) - date.fromisoformat(row["day"])).days
+    if days < SAVINGS_MIN_DAYS:
+        return None, days
+    return (player(db, uid)["gold"] - row["gold"]) / days, days
+
+
+def estimate(price, gold, rate, days):
+    """Days until `gold` reaches `price` at `rate` (savings_rate), for one reward.
+    days = 0: there already. None with never = False: not enough known yet; never = True: the gold
+    did not grow over the last weeks, so no wait can be named. rough: fewer than SAVINGS_SURE_DAYS
+    known, the number may still move a lot."""
+    if gold >= price:
+        return {"days": 0, "rough": False, "never": False}
+    if rate is None:
+        return {"days": None, "rough": False, "never": False}
+    if rate <= 0:
+        return {"days": None, "rough": False, "never": True}
+    return {"days": math.ceil((price - gold) / rate), "rough": days < SAVINGS_SURE_DAYS, "never": False}
+
+
+def rewards_view(db, uid, today):
+    """The own rewards with their wait (estimate), cheapest first, and the savings rate for the
+    price field ("≈ 5 days of saving" while typing). rate None = not enough known yet."""
+    rate, days = savings_rate(db, uid, today)
+    gold = player(db, uid)["gold"]
+    rewards = [{**dict(r), "wait": estimate(r["price"], gold, rate, days)}
+               for r in db.execute("SELECT * FROM rewards WHERE user_id = ? ORDER BY price, id", (uid,))]
+    return rewards, {"rate": rate, "rough": days < SAVINGS_SURE_DAYS}
+
+
+def goal_view(db, uid, today):
+    """The reward the player saves for, for the app (/api/widget): None without a goal.
+    days_estimate as in estimate() ("days"), with rough and never beside it."""
+    r = db.execute("SELECT * FROM rewards WHERE user_id = ? AND goal = 1 ORDER BY id LIMIT 1", (uid,)).fetchone()
+    if not r:
+        return None
+    rate, days = savings_rate(db, uid, today)
+    gold = player(db, uid)["gold"]
+    wait = estimate(r["price"], gold, rate, days)
+    return {"id": r["id"], "title": r["title"], "cost": r["price"], "gold": gold,
+            "days_estimate": wait["days"], "rough": wait["rough"], "never": wait["never"]}
 
 
 def rename_pet(db, uid, name, now=None):

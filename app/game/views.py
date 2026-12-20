@@ -16,6 +16,7 @@ from .projects import (check_days, crit_factor, days_until, deadline_day, deadli
 from .badges import achievement_list, achievement_tier, badge_news
 from .quests import (check_quest, checklist_rows, clean_title, habit_taps, is_done, is_work,
                      item_done, scheduled_on, tapped_days, week_taps, with_parent, work_ended)
+from .shop import rewards_view
 from .battle import (active_boss, boss_view, care, fatigue, is_sad, make_hint, max_damage,
                      open_battle)
 from .day import day_balance, pause_quota, streak_quests, streak_status, week_check_day, week_goal_missing
@@ -156,7 +157,7 @@ def state(db, uid, now):
         "quests": visible_quests(db, uid, today),
         "inventory": inventory_view(db.execute("SELECT * FROM inventory WHERE user_id = ? ORDER BY item", (uid,))),
         "shop": [{"key": k, **v} for k, v in ITEMS.items() if "price" in v],
-        "rewards": [dict(r) for r in db.execute("SELECT * FROM rewards WHERE user_id = ? ORDER BY price", (uid,))],
+        **dict(zip(("rewards", "savings"), rewards_view(db, uid, today))),
         "pauses": [r["day"] for r in db.execute("SELECT day FROM pauses WHERE user_id = ? AND day > ? ORDER BY day",
                                                  (uid, today))],
         "pause_quota": pause_quota(db, uid, today),
