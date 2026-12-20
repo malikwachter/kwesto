@@ -78,6 +78,23 @@ class TestBackup(unittest.TestCase):
         last = self.db.execute("SELECT key FROM events WHERE user_id = ? ORDER BY id DESC", (self.anna,)).fetchone()
         self.assertEqual(last["key"], "event.imported")
 
+    def test_encounters_travel_and_the_bounty_keeps_its_todo(self):
+        old_boxes = self.quests(self.anna)["todo", "Boxes"]["id"]
+        game.arrive(self.db, self.anna, "2026-12-08", "witch")
+        self.db.execute("INSERT INTO encounters (user_id, key, day, status, answered, until, data)"
+                        " VALUES (?, 'bounty', '2026-12-08', 'done', '2026-12-08', '2026-12-08', ?)",
+                        (self.anna, json.dumps({"quest_id": old_boxes, "title": "Boxes"})))
+        content = json.loads(self.export(key=b"other server"))
+        content["tables"]["encounters"].append({"key": "dragon_rider", "day": "2026-12-08", "data": "{}"})
+        content["tables"]["encounters"].append({"key": "fairy", "day": "2026-12-08", "status": "left", "data": "[oops"})
+        self.import_(json.dumps(content))
+        rows = self.db.execute("SELECT * FROM encounters WHERE user_id = ? ORDER BY id", (self.anna,)).fetchall()
+        self.assertEqual([r["key"] for r in rows], ["witch", "bounty", "fairy"])   # the unknown one is skipped
+        boxes = self.quests(self.anna)["todo", "Boxes"]["id"]
+        self.assertEqual(json.loads(rows[1]["data"])["quest_id"], boxes)
+        self.assertEqual(json.loads(rows[2]["data"]), {})   # broken data emptied
+        self.assertIn("skin", json.loads(rows[0]["data"]))
+
     def test_badges_travel_and_made_up_ones_are_skipped(self):
         self.db.execute("INSERT INTO achievements (user_id, key, step, day) VALUES (?, 'level', 10, '2026-12-07')",
                         (self.anna,))

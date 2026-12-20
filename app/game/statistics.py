@@ -2,7 +2,7 @@
 """
 from datetime import date, datetime, timedelta
 
-from items import BOSSES, ITEMS
+from items import BOSSES, ENCOUNTERS, ITEMS
 
 from .knobs import (HABIT_REWARDED_TAPS, HEATMAP_WEEKS, LEADERBOARD_RATE_DAYS, REVIEW_PERIODS,
                     STATS_TOP_STREAKS, STATS_WEEKDAY_MIN_DAYS, STATS_WEEKS)
@@ -87,6 +87,17 @@ def logbook(db, uid, kind, entries):
              db.execute("SELECT key, day FROM discoveries WHERE user_id = ? AND kind = ?", (uid, kind))}
     return [{"key": key, "image": info["image"], "rarity": info.get("rarity"), "type": info.get("type"),
              "found": found.get(key)} for key, info in entries.items()]
+
+
+def encounter_logbook(db, uid, today):
+    """The logbook page "Encounters": every encounter with the day it was first met (None = not yet) and
+    how often. One that only moved on unanswered counts too: you saw it come."""
+    met = {r["key"]: (r["first"], r["times"]) for r in db.execute(
+        "SELECT key, MIN(day) AS first, COUNT(*) AS times FROM encounters WHERE user_id = ? AND day <= ?"
+        " GROUP BY key", (uid, today))}
+    return [{"key": key, "image": info["image"], "kind": info["kind"],
+             "found": met.get(key, (None, 0))[0], "times": met.get(key, (None, 0))[1]}
+            for key, info in ENCOUNTERS.items()]
 
 
 def rate(due):
@@ -239,6 +250,7 @@ def stats(db, uid, now):
                    "fled": count("SELECT count(*) FROM bosses WHERE user_id = ? AND status = 'fled'"),
                    "logbook": bosses},
         "items": {"logbook": items},
+        "encounters": {"logbook": encounter_logbook(db, uid, today.isoformat())},
         "reviews": reviews(db, uid, today, settled),
         "weekdays": weekdays(settled),
         "weeks": week_bars(settled, today, week_start_day(db, uid, today.isoformat())),

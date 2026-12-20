@@ -268,6 +268,23 @@ Most badges have **6 steps**: bronze, silver, gold, ruby, sapphire, amethyst. Th
 - **On time** = the project had a deadline, missed no milestone, got no delay penalty (overdue day or late extension) and was finished by the deadline. An hourglass move stays on time. To count at all, a project needs at least **5 done tasks** on at least **3 different days**, so splitting work into tiny projects earns nothing. Projects made before badges existed never count for these (nobody knows if they missed a milestone).
 - **Older games** get the other badges they already earned at their next day change, from the data there is.
 
+## Random encounters
+
+Now and then a traveller (or a thing) turns up in the morning: rare and never on a plan you can count on. A banner under the header says who is waiting; tap it to see the card with their offer.
+
+- **When:** not in the first 7 settled days. Then a chance each morning of 3 % to 25 %: the longer your next level-up takes at your pace, the more often someone comes, so slow phases get some life. +10 % when things go badly (HP below 35, or died in the last 3 days; not in hardcore). At most 2 in 7 days and at least 2 days apart. Nobody comes on the morning of a pause day.
+- **Waiting:** an encounter waits 4 days for an answer (pause days stop the clock), then it moves on. From its 2nd waiting day a new one may take its place. Closing the card is "not now"; help and gifts have no "no", they simply wait.
+- **Who comes depends on how you are doing.** The ones who help come when you need it, the costly ones only when you are doing well (high HP, good recent rate, no recent death), so bad luck doesn't pile up.
+- **Difficulty:** help comes 1.5× as often on easy, 0.6× on hard and **never in hardcore**; challenges 0.5×, 1.3×, 1.5×, and what they can cost grows the same way.
+- **Help:** little fairy (+30 HP, +40 below 20 HP), herb witch (a healing potion when you have none and little gold), healing spring (+25 HP), travelling smith (repairs worn armor for free), old veteran (after a death: 30 % of the lost gold back, once per death), lucky kobold (a joker at a streak of 14+ without one), librarian (+10 % XP on ★★ and ★★★ quests for 7 days).
+- **Your pet:** a friendly animal plays with it (a sad pet is happy again, a happy one bites 50 % harder for 3 days); it digs something up (a common item or 15–40 gold).
+- **Trade:** wandering healer (full HP for 25 gold, hardcore 40), travelling merchant (potions for 20, sometimes a half shield, jester or joker, rarely an epic item: **the only way to buy a joker or half shield**, and expensive; more often on weekends), weapons master (a quarter level of XP for 60 + 3 × level gold), wandering apprentice (upgrades a worn item one step). Weapons master and apprentice only come if at least 100 gold stay after paying.
+- **Tasks:** treasure map (3 days with at least 75 % done, counted from the day after you take it; a weaker day tears it; win: a find and 40 gold), bounty notice (an overdue to-do pays double on the day you take the notice; only to-dos that were created before their due date and were overdue the day before, so making something overdue on purpose doesn't help).
+- **Bonus:** bard (+15 % XP for 3 days), shooting star (a find; more likely at new moon), letter from your past self (after 90 days, once: beat your rate of the last 4 weeks within 7 days for 30 % of a level's XP).
+- **Challenges:** cursed cauldron (3 days of double gold from quests, but the boss hits twice as hard), dice goblin (bet 10 % of your gold, at most 5 days of income; 45 % to win double), challenger (3 slider hits; win: a find, lose: −15 HP, never below 30), robber (one slider hit fends him off; otherwise, or if you leave him waiting, he takes 10 % of your gold, at most 10 days of income, when he goes).
+- A hit with the slider counts from the edge of the zone, like a good hit in battle.
+- Everything lands in the chronicle. The statistics have a logbook of everyone you met.
+
 ## Pause (sick, holiday)
 
 - Set in the settings (⚙, group "Game"). Never in hindsight.
@@ -322,7 +339,7 @@ Most badges have **6 steps**: bronze, silver, gold, ruby, sapphire, amethyst. Th
 ### Dev mode (testers and admins)
 
 - Switched on in ⚙ Settings. From then on the account is a **test account for good** (badge TEST in the header). There is no way back, even if the role is taken away later.
-- Tools: level +1 (like a real level up, with the find for a new highest level), +100 gold, full HP, give any item, reset the game.
+- Tools: level +1 (like a real level up, with the find for a new highest level), +100 gold, full HP, give any item, call any random encounter right now, reset the game.
 - Time travel: +1 hour, +1 day, or to the next day change (the account's own hour). Only forward, otherwise settled days would count twice. Days you skip are settled as usual, missed quests included.
 - Reset deletes the whole game of the account (quests, hero, items, chronicle) and sets the clock back to the real time. Name, password, language and the TEST badge stay.
 - Every use of a tool lands in the chronicle (🧪).
@@ -336,7 +353,7 @@ The page only shows, it changes nothing in the game.
 - **Streaks and lives:** your streak now and best, the longest streaks in three separate lists (dailies, good habits, and bad habits with their clean streak ✨ like in the quest list), how long you have been alive (since the start or the last death), your longest life and the number of deaths.
 - **Look back:** the last 7 days, 30 days, 6 months or year, up to **yesterday** (today is not settled yet). Shows the share of due quests done (weighted, pause days left out), stars, active days, bosses defeated, deaths, items found, your best day and your **nemesis**: the quest that attacked you most often in those battles (counted per quest, so a renamed quest stays one). Arrows compare with the same number of days before, but only once that span lies completely after your first game day: empty days before you started are no "bad week".
 - **Rhythm:** one bar per week for the last 52 weeks (share done; a week without settled days stays empty instead of 0 %) and the share done per weekday. The best weekday is only named among weekdays with at least 3 settled days, so one lucky Monday does not win. Bad habits have no extra "clean streak" here: their own streak already counts the clean days.
-- **Logbooks:** every boss you met and every item you found, with the day of the first find. Used-up potions stay in. Not yet found: a black silhouette and "???", only the count ("3 / 5") gives away how many there are. Games from before the logbooks got them filled in from the chronicle, the bosses and the inventory; potions bought and used up before that are missing.
+- **Logbooks:** every boss you met, every item you found and every random encounter you met, with the day of the first time. Used-up potions stay in. Not yet found: a black silhouette and "???", only the count ("3 / 5") gives away how many there are. Games from before the logbooks got them filled in from the chronicle, the bosses and the inventory; potions bought and used up before that are missing.
 - **Leaderboard:** all accounts with level, streak, best streak, bosses defeated, projects finished (counted the day after, once final; a moved account only those finished after its import day) and the share of due quests done in the last 30 days (pause days left out). Only names and numbers, never quests. Test accounts are never on it (also after their role changed back). Accounts that moved here from another server (✈) count from their import day (see Backup). Everyone can hide themselves in the settings. Tap a column title to sort by it.
 
 ## Settings

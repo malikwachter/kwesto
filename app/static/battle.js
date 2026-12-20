@@ -4,6 +4,16 @@
 // Slider: a pointer moves back and forth. Tap while it is in the green zone
 // and you hit well; in the golden middle with 100 %. Outside you only graze.
 
+// How good was the hit? 1.0 in the middle, 0.6 at the edge of the zone, 0.15 outside.
+// Also for the fights with travellers (encounters.js).
+function hitQuality(pos, zone) {
+  const distance = Math.abs(pos - zone.middle);
+  const half = zone.width / 2;
+  if (distance > half) return 0.15;
+  if (distance <= half * 0.2) return 1.0;
+  return 1 - 0.4 * ((distance - half * 0.2) / (half * 0.8));
+}
+
 const Battle = {
   data: null,
   pos: 0, direction: 1, speed: 0.9,   // pointer position 0..1, speed in widths per second
@@ -47,14 +57,7 @@ const Battle = {
     this.speed = Math.min(1.3, 0.9 + 0.05 * hitNo);
   },
 
-  // How good was the hit? 1.0 in the middle, 0.6 at the edge of the zone, 0.15 outside.
-  quality() {
-    const distance = Math.abs(this.pos - this.zone.middle);
-    const half = this.zone.width / 2;
-    if (distance > half) return 0.15;
-    if (distance <= half * 0.2) return 1.0;
-    return 1 - 0.4 * ((distance - half * 0.2) / (half * 0.8));
-  },
+  quality() { return hitQuality(this.pos, this.zone); },
 
   start() {
     if (this.running) return;   // already running

@@ -137,3 +137,33 @@ BOSSES = {
 
 # Pets that can hatch from the egg. The key is also the name of the pixel image.
 PETS = ["fox", "owl", "baby_dragon", "blob"]
+
+# Random encounters (game/encounters.py): key -> kind and pixel image. kind decides how often the
+# difficulty lets it come (help rarer the harder, challenge more often) and how the card asks:
+# help, pet, bonus and task are taken, trade is bought or declined, challenge is faced or declined.
+# person: drawn on the hero's body, with a skin tone rolled for every visit (data["skin"]).
+ENCOUNTERS = {
+    "fairy": dict(kind="help", image="enc_fairy"),
+    "witch": dict(kind="help", image="enc_witch", person=True),
+    "spring": dict(kind="help", image="enc_spring"),
+    "smith": dict(kind="help", image="enc_smith", person=True),
+    "veteran": dict(kind="help", image="enc_veteran", person=True),
+    "kobold": dict(kind="help", image="enc_kobold"),
+    "librarian": dict(kind="help", image="enc_librarian", person=True),
+    "playmate": dict(kind="pet", image="enc_playmate"),
+    "dig": dict(kind="pet", image="enc_dig"),
+    "healer": dict(kind="trade", image="enc_healer", person=True),
+    "trader": dict(kind="trade", image="enc_trader", person=True),
+    "trainer": dict(kind="trade", image="enc_trainer", person=True),
+    "apprentice": dict(kind="trade", image="enc_apprentice", person=True),
+    "map": dict(kind="task", image="enc_map"),
+    "bounty": dict(kind="task", image="enc_bounty"),
+    "bard": dict(kind="bonus", image="enc_bard", person=True),
+    "star": dict(kind="bonus", image="enc_star"),
+    "letter": dict(kind="bonus", image="enc_letter"),
+    "cauldron": dict(kind="challenge", image="enc_cauldron"),
+    "robber": dict(kind="challenge", image="enc_robber", person=True),
+    "rival": dict(kind="challenge", image="enc_rival", person=True),
+    "goblin": dict(kind="challenge", image="enc_goblin"),
+}
+SKIN_TONES = 5   # the hero's skin palette (sprites.js SKIN_TONES): a visiting person gets one of them by chance

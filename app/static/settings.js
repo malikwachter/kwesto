@@ -472,6 +472,8 @@ function drawDev() {
       <p>${t("settings.dev_time", { date: fmtDate(S.dev.now), time: fmtTime(S.dev.now) })}</p>
       <div class="dev-tools">${tool("level", "dev.level")}${tool("gold", "dev.gold")}${tool("heal", "dev.heal")}</div>
       <div class="dev-tools"><select id="dev-item">${items}</select>${tool("item", "dev.item")}</div>
+      <div class="dev-tools"><select id="dev-encounter">${S.dev.encounters.map((k) => `<option value="${k}">${esc(t("encounter." + k))}</option>`).join("")}</select>
+        <button class="btn small" data-action="dev-encounter">${t("dev.encounter")}</button></div>
       <div class="dev-tools">${tool("time", "dev.hour", "hour")}${tool("time", "dev.day", "day")}${tool("time", "dev.day_change", "day_change")}</div>
       <p class="muted">${t("dev.time_hint")}</p>
       <button class="btn red" data-action="dev-reset">${t("dev.reset")}</button>

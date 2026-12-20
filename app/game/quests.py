@@ -7,12 +7,12 @@ from datetime import date, timedelta
 
 import rhythm
 
-from .knobs import (CHECKLIST_MAX_ITEMS, CHECKLIST_TEXT_MAX, HABIT_BAD_MAX_ATTACKS,
+from .knobs import (CHECKLIST_MAX_ITEMS, CHECKLIST_TEXT_MAX, ENC_BOUNTY, HABIT_BAD_MAX_ATTACKS,
                     HABIT_REWARDED_TAPS, ID_MAX, NOTE_MAX, QUEST_STREAK_BONUS,
                     QUEST_STREAK_BONUS_MAX, REMIND_BEFORE_HOURS, REMIND_TIME_STEP, RHYTHM_MAX,
                     TITLE_MAX, WEEK_GOAL_BONUS, WEEK_GOAL_MAX, WEEK_LIMIT_MAX)
 from .core import (add_gold, clean_int, clean_text, day_change_hour, GameError, give_xp, msg,
-                   next_week_start, own_quest, pay, player, refuse_if_paused_today, today_of,
+                   next_week_start, own_quest, pay, player, refuse_if_paused_today, running_encounter, today_of,
                    visible_only, week_of, week_start)
 from .projects import clean_milestones, milestones_max, open_project, set_deadline, update_project
 from .badges import note_uncheck
@@ -307,6 +307,9 @@ def check_quest(db, uid, now, quest_id, done=None, day=None):
         messages.append(msg("msg.quest_done", xp=xp, gold=gold))
         if bonus_xp or bonus_gold:
             messages.append(msg("msg.streak_bonus", xp=bonus_xp, gold=bonus_gold, days=q["streak"]))
+    if q["kind"] == "todo":
+        bounty_xp, bounty_gold = bounty(db, uid, today, q, target, messages)
+        bonus_xp, bonus_gold = bonus_xp + bounty_xp, bonus_gold + bounty_gold
     add_gold(db, uid, sign * (gold + bonus_gold))
     give_xp(db, uid, now, sign * (xp + bonus_xp), messages)
     if q["project_id"]:
@@ -314,6 +317,30 @@ def check_quest(db, uid, now, quest_id, done=None, day=None):
         update_project(db, uid, now, q["project_id"], messages)
     db.commit()
     return messages
+
+
+def bounty(db, uid, today, q, target, messages):
+    """The bounty notice (an encounter) on an overdue to-do: done on the day it was taken, it pays once
+    more. Returns the extra (xp, gold) to give or, when the tick is taken back, to take back. What was
+    paid is noted on the encounter, so taking back takes exactly that, on any later day too."""
+    if target:
+        row = running_encounter(db, uid, "bounty", today)
+        data = json.loads(row["data"]) if row else {}
+        if data.get("quest_id") != q["id"] or data.get("paid"):
+            return 0, 0
+        data["paid"] = pay(db, uid, today, q["weight"], ENC_BOUNTY)
+        messages.append(msg("msg.bounty", xp=data["paid"][0], gold=data["paid"][1]))
+    else:
+        rows = db.execute("SELECT * FROM encounters WHERE user_id = ? AND key = 'bounty' AND status = 'done'",
+                          (uid,)).fetchall()
+        row = next((r for r in rows if json.loads(r["data"]).get("quest_id") == q["id"]
+                    and json.loads(r["data"]).get("paid")), None)
+        if not row:
+            return 0, 0
+        data = json.loads(row["data"])
+        data["paid"], paid = None, data["paid"]
+    db.execute("UPDATE encounters SET data = ? WHERE id = ?", (json.dumps(data), row["id"]))
+    return tuple(data["paid"]) if target else tuple(paid)
 
 
 def sync_work(db, uid, now, project_id, messages):

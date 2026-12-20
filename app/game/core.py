@@ -9,7 +9,8 @@ from datetime import date, timedelta
 from items import DROP_TABLES, ITEMS, START_ITEMS
 
 from .knobs import (XP_LEVEL_STEP, XP_LEVEL_STEP_UNTIL, BATTLE_DEADLINE_HOUR, BATTLE_DEADLINE_HOURS, DAY_CHANGE_HOUR, DIFFICULTIES,
-                    DIFFICULTY_DEFAULT, GOLD_PER_WEIGHT, HP_MAX, ID_MAX, WEEK_STARTS, XP_PER_WEIGHT)
+                    DIFFICULTY_DEFAULT, ENC_BARD, ENC_LIBRARIAN, GOLD_PER_WEIGHT, HP_MAX, ID_MAX, WEEK_STARTS,
+                    XP_PER_WEIGHT)
 
 
 rng = random.Random()           # seeded in the tests so everything is repeatable
@@ -94,7 +95,28 @@ def pay(db, uid, day, weight, share=1.0):
     if is_pause(db, uid, day):
         return 0, 0
     factor = share * DIFFICULTIES[difficulty_on(db, uid, day)]["pay"]
-    return round(XP_PER_WEIGHT * weight * factor), round(GOLD_PER_WEIGHT * weight * factor)
+    xp_factor, gold_factor = encounter_pay(db, uid, day, weight)
+    return round(XP_PER_WEIGHT * weight * factor * xp_factor), round(GOLD_PER_WEIGHT * weight * factor * gold_factor)
+
+
+def running_encounter(db, uid, key, day):
+    """The encounter `key` whose effect runs on `day` (bard, map, …), or None. Its effect runs from the
+    day it was answered to its `until`, both included."""
+    return db.execute("SELECT * FROM encounters WHERE user_id = ? AND key = ? AND status = 'done'"
+                      " AND answered <= ? AND until >= ? ORDER BY id DESC LIMIT 1", (uid, key, day, day)).fetchone()
+
+
+def encounter_pay(db, uid, day, weight):
+    """Factors on XP and gold from running encounters. By day, like the difficulty: taking a tick
+    back on the same day takes back exactly what it gave."""
+    xp, gold = 1.0, 1.0
+    if running_encounter(db, uid, "bard", day):
+        xp += ENC_BARD[0]
+    if weight >= ENC_LIBRARIAN[2] and running_encounter(db, uid, "librarian", day):
+        xp += ENC_LIBRARIAN[0]
+    if running_encounter(db, uid, "cauldron", day):
+        gold *= 2   # the price of the curse: the boss hits twice as hard on these days (prepare_day)
+    return xp, gold
 
 
 def is_pause(db, uid, day):
