@@ -31,7 +31,9 @@ and the page loads nothing from other servers (no fonts, no analytics, no ads).
 | Name, level, streaks, bosses and projects defeated, completion rate on the leaderboard, visible to the other accounts on this server | the leaderboard; each player can hide in ⚙ | while shown |
 
 A player can delete their own account in ⚙; the game is deleted with it and the database overwrites
-the deleted rows with zeros. A player can also export their game as a file (⚙ → Backup).
+the deleted rows with zeros. Kwesto's own copies of the database still hold it until they are
+replaced: the nightly copies for at most 7 days, a copy made before a version update until three
+newer updates have run. Backups you make of the server yourself keep it as long as you keep them. A player can also export their game as a file (⚙ → Backup).
 
 A single archived quest can be **erased for good** (📜 → archive): its title, note and checklist are
 gone, but its numbers stay (done days, streaks, weight, battles), and chronicle entries written

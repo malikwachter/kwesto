@@ -52,6 +52,7 @@ from files above it. Lint checks each file alone, so a `let` that another file c
 | `app/totp.py` | two-factor codes (TOTP, RFC 6238) and recovery codes: only the math | – |
 | `app/qr.py` | QR codes for the two-factor setup, standard library only (byte mode, level M, versions 1-20) | – |
 | `app/backup.py` | export and import of one account's game (signed file) | what a backup holds, file format |
+| `app/snapshots.py` | copies of the whole database file for the operator: nightly (`data/backups/`, last 7) and before a new version's first start (`data/pre-upgrade-vX.Y.Z.db`, last 3); last version in `counters` | how many copies, when |
 | `app/courses.py` | course import: fetches a course page (public addresses only) and finds its lessons: schema.org data, links one level below, or the `page-data.json` of an empty page built by JavaScript (Gatsby), grouped by module or folder | how lessons are found, limits |
 | `app/rhythm.py` | rhythm of dailies: cron-style or "every X days" from an anchor date | new kinds of rhythm |
 | `app/changes.py` | the running version and the release notes (from `app/changes.json`, made at release time), which ones a player hasn't seen | – |

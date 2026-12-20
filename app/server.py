@@ -40,6 +40,7 @@ import db as database
 import game
 import legal
 import sessions
+import snapshots
 
 from api import ROUTES, name_of, this_request
 from config import COOKIE_SECURE, DATA, HA_TOKEN, HA_TOKEN_MIN, HA_USER, KEY, PASSWORD, PORT, SOURCE_URL, TRUST_PROXY
@@ -66,7 +67,10 @@ SIGNUP_WINDOW_SECONDS = 3600      # ... within an hour (a bot can't fill the ser
 # address (or "*" for all) -> times of its recent sign-up tries. Only in memory, like FAILED_LOGINS.
 SIGNUPS = {}
 
-DB = database.connect(DATA / "kwesto.db")
+DB_FILE = DATA / "kwesto.db"
+snapshots.before_upgrade(DB_FILE)   # a new version may change the tables at once: copy them first
+DB = database.connect(DB_FILE)
+snapshots.remember_version(DB)
 LOCK = threading.Lock()            # only one request at a time touches the database
 
 
@@ -535,6 +539,7 @@ def main():
         log.warning("KW_COOKIE_SECURE=0: the login cookie also travels over plain HTTP. Only for local tests!")
     if TRUST_PROXY:
         log.info("KW_TRUST_PROXY=1: client addresses are taken from X-Forwarded-For")
+    snapshots.start_nightly(DB_FILE)
     try:
         # Creating the server takes the port; only then is it really running.
         server = ThreadingHTTPServer(("0.0.0.0", PORT), Handler)
