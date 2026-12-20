@@ -263,6 +263,38 @@ $("#list-menu").addEventListener("change", (e) => {
 // The tilted "DONE" stamp of the Siegel scheme. Always in the page, the CSS shows it only there.
 const stamp = (q) => q.done ? `<span class="stamp">${t("quest.stamp")}</span>` : "";
 
+// Ticks the Android app keeps while there is no network (quest id -> its game day). It sends them later and
+// they count for that day (game.check_late); until the app reports them sent they show "waiting for sync".
+const waitingSync = new Map();
+
+// Ticking a quest. Inside an app that can queue (kwestoApp.offline_queue) a tick that finds no network goes
+// to the app instead of failing. Taking a tick back needs network: it shows the normal error.
+async function checkQuest(id) {
+  const q = byId(S.quests, id);
+  if (q.done || APP?.offline_queue !== true) return run(`/api/quests/${id}/check`);
+  if (waitingSync.has(q.id)) return;
+  try {
+    const r = await api(`/api/quests/${id}/check`, {});
+    (r.messages || []).forEach((m) => toast(tm(m)));
+    if ((r.messages || []).some((m) => m.key === "msg.level_up")) buzz("level_up");
+    await load();
+  } catch (e) {
+    // fetch throws a TypeError only when no answer came at all; an answer with an error is a real refusal.
+    if (!(e instanceof TypeError)) return toast(e.message, "error");
+    waitingSync.set(q.id, S.today);
+    tellApp({ type: "queue-check", id: q.id, day: S.today });
+    drawQuests();
+  }
+}
+
+// The app's answer once a queued tick was sent: { id, day, ok, error }. Then the page loads again.
+globalThis.kwestoQueueDone = (r) => {
+  if (!r || !waitingSync.has(r.id)) return;
+  waitingSync.delete(r.id);
+  if (!r.ok && r.error) toast(t(r.error), "error");
+  load().catch(() => drawQuests());   // still no network: at least the mark goes
+};
+
 function questRow(q) {
   const classes = ["quest", q.done && "done", !q.due_today && "not-today", q.overdue && "overdue", q.due_is_today && "due-today"].filter(Boolean).join(" ");
   // The info as separate pieces: each one stays together, a line only breaks between them (CSS .meta > span).
@@ -279,12 +311,14 @@ function questRow(q) {
   if (isWork(q)) parts.push(t("work.of"));   // ticks itself with the project's tasks
   if (q.kind === "daily" && q.streak > 0) parts.push(t("quest.streak", { days: q.streak }));
   if (q.pending) parts.push(t("quest.pending", { changes: pendingText(q.pending) }));
+  const waiting = waitingSync.has(q.id);
+  if (waiting) parts.push(t("quest.waiting_sync"));
   const meta = stars(q.weight) + " " + parts.map((p) => `<span>${esc(p)}</span>`).join(" · ");
   const locked = !q.due_today || (q.kind === "daily" && S.closed);
   // A "keep working on" daily ticks itself with the project's tasks: its box leads to the project instead.
   const box = isWork(q)
     ? `<button class="check linked" data-action="open-project" data-id="${q.project_id}" title="${t("work.open")}">${q.done ? icon("tick") : ""}</button>`
-    : `<button class="check" data-action="check" data-id="${q.id}" ${locked ? "disabled" : ""}>${q.done ? icon("tick") : ""}</button>`;
+    : `<button class="check${waiting ? " waiting" : ""}" data-action="check" data-id="${q.id}" ${locked ? "disabled" : ""}>${q.done || waiting ? icon("tick") : ""}</button>`;
   // Title on its own line across the full width, so long titles don't get squeezed by the buttons.
   // A click anywhere on the card opens the edit form; check box and clipboard have their own
   // data-action and win, because the click handler looks for the closest one (see below).

@@ -445,6 +445,7 @@ STRINGS.de = {
   "quest.checklist": "Checkliste",
   "quest.note": "Notiz",
   "confirm.check_all": "Erst {done} von {total} Punkten abgehakt. Alles abhaken und die Quest erledigen?",
+  "quest.waiting_sync": "wartet auf Sync",
   "quest.pending": "ab morgen: {changes}",
   "confirm.delete": "Quest löschen? Heute zählt sie noch.",
   "confirm.delete_project": "Projekt mit allen Aufgaben und Weiterarbeiten löschen? Heute zählt es noch anteilig.",

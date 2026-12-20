@@ -447,6 +447,7 @@ STRINGS.en = {
   "quest.checklist": "Checklist",
   "quest.note": "Note",
   "confirm.check_all": "Only {done} of {total} items are ticked. Tick them all and complete the quest?",
+  "quest.waiting_sync": "waiting for sync",
   "quest.pending": "from tomorrow: {changes}",
   "confirm.delete": "Delete quest? It still counts today.",
   "confirm.delete_project": "Delete the project with all its tasks and its daily? Today it still counts pro rata.",
