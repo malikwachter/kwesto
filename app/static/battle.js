@@ -83,8 +83,11 @@ const Battle = {
     const b = this.data;
     const z = this.zone;
     const hasTurns = b.turns_left > 0;
-    const items = b.items.map((i) => `<button class="btn small grey" data-battle="item" data-id="${i.id}">
-        ${sprite(i.info.image, 2)}${esc(itemName(i.item))}</button>`).join("");
+    // One button per kind of item with a count (two healing potions = one button "×2"); it uses the first one.
+    const kinds = {};
+    for (const i of b.items) (kinds[i.item] ||= { first: i, n: 0 }).n++;
+    const items = Object.values(kinds).map(({ first: i, n }) => `<button class="btn small grey" data-battle="item" data-id="${i.id}">
+        ${sprite(i.info.image, 2)}${esc(itemName(i.item))}${n > 1 ? ` ×${n}` : ""}</button>`).join("");
     const shieldItem = { joker: "joker", half: "half_shield", jester: "jester" }[b.shield];
     // Hint from the pet with x-ray glasses, as a speech bubble above it:
     // possible attackers plus facts (cards) about the real one.
