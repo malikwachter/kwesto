@@ -4,7 +4,7 @@ function drawHero() {
   const p = S.player, pt = S.pet;
   const stacks = bagStacks();
   const shown = stacks.filter((s) => prefs.bag === "all" || bagGroup(s.item) === prefs.bag);
-  const item = stacks.find((s) => s.key === selectedItem);
+  const item = shown.find((s) => s.key === selectedItem);   // one chosen in another tab stays hidden here
   $("#page-hero").innerHTML = `
     <div class="card hero-card">
       <!-- The stage: a big hero. Later, worn items and looks can be stacked on top of it here. -->
