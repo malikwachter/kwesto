@@ -299,6 +299,7 @@ STRINGS.en = {
   "settings.app_backup_none": "No backup yet",
   "settings.app_backup_folder_gone": "Folder gone, choose it again",
   "settings.app_backup_failed": "Last backup failed",
+  "settings.app_backup_test_time": "Paused: this game's clock runs ahead (dev mode)",
   "settings.remind_group_day": "Day plan",
   "settings.remind_group_battle": "Battle",
   "settings.remind_group_deadlines": "Deadlines and goals",

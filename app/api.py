@@ -424,7 +424,8 @@ def api_export(db, uid, now, data, g):
     with_settings = data.get("settings") is True
     day = game.today_of(db, uid, now).isoformat()
     return {"text": backup.export(db, uid, now, KEY, with_settings),
-            "name": f"kwesto-{day}-{'all' if with_settings else 'game'}.json"}
+            "name": f"kwesto-{day}-{'all' if with_settings else 'game'}.json",
+            "game": game.game_id(db, uid)}   # the app keeps backups of an earlier game apart
 
 
 def api_import_check(db, uid, now, data, g):

@@ -265,7 +265,7 @@ const APP_WIDGET_PREVIEW = {
 
 // Daily backup into a folder the player picked on the phone (the app saves POST /api/export there).
 // The folder's name comes from the phone: escaped like any foreign text. A problem turns the light red.
-const APP_BACKUP_PROBLEMS = ["folder_gone", "failed"];   // an unknown one (a newer app) shows no line
+const APP_BACKUP_PROBLEMS = ["folder_gone", "failed", "test_time"];   // an unknown one (a newer app) shows no line
 
 function drawAppBackup() {
   const b = appCaps.backup;

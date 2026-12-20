@@ -3,6 +3,7 @@ the player row, equipment, XP, gold and drops, and checking plain text and numbe
 """
 import json
 import random
+import secrets
 import unicodedata
 from datetime import date, timedelta
 
@@ -276,12 +277,28 @@ def pet_params(p):
     return {"pet_name": p["name"], "species": p["species"]}
 
 
+def game_id(db, uid):
+    """A random id that stays the same for one game and is new after delete_game replaced it (test mode
+    reset, import, deleting the account). The Android app keeps its folder backups of an earlier game
+    apart with it. Games from before v0.11 and imported ones get theirs on first use."""
+    row = db.execute("SELECT game_id FROM player WHERE user_id = ?", (uid,)).fetchone()
+    if not row:
+        return None
+    if not row["game_id"]:
+        db.execute("UPDATE player SET game_id = ? WHERE user_id = ?", (secrets.token_hex(8), uid))
+        db.commit()
+        return game_id(db, uid)
+    return row["game_id"]
+
+
 def create_if_new(db, uid, now):
-    """On the very first start: create the player and the starting equipment."""
+    """On the very first start: create the player and the starting equipment. A new game also gets a
+    new game_id (see game_id)."""
     if player(db, uid):
         return
     yesterday = (today_of(db, uid, now) - timedelta(days=1)).isoformat()
-    db.execute("INSERT INTO player (user_id, settled_until) VALUES (?, ?)", (uid, yesterday))
+    db.execute("INSERT INTO player (user_id, settled_until, game_id) VALUES (?, ?, ?)",
+               (uid, yesterday, secrets.token_hex(8)))
     for item, equipped in START_ITEMS:
         add_item(db, uid, now, item, equipped)
     event(db, uid, now, "event.welcome")

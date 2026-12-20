@@ -63,7 +63,8 @@ CREATE TABLE IF NOT EXISTS player (
     died_on       TEXT,                -- game day of the last death (for Home Assistant)
     gold_row      INTEGER NOT NULL DEFAULT 0,  -- gold middle hits in a row, across battles ("bullseye" badge)
     badges_seen   INTEGER NOT NULL DEFAULT 0,  -- how many achievements rows the player was shown (game.badge_news)
-    suggest_after TEXT                 -- no Schonzeit/Schwungzeit suggestion before this game day (game/mood.py), NULL = any day
+    suggest_after TEXT,                -- no Schonzeit/Schwungzeit suggestion before this game day (game/mood.py), NULL = any day
+    game_id       TEXT                 -- random, new for each game (game.game_id); never in a backup file, NULL = not made yet
 );
 
 CREATE TABLE IF NOT EXISTS quests (
@@ -465,6 +466,10 @@ def upgrade(db):
         db.execute("ALTER TABLE accounts ADD COLUMN suggest_boost INTEGER NOT NULL DEFAULT 1")
     if "suggest_after" not in columns(db, "player"):
         db.execute("ALTER TABLE player ADD COLUMN suggest_after TEXT")
+    # 2026-12 (v0.11): an id per game, so the app knows when a reset or an import replaced it. NULL is
+    # filled on first use (game.game_id), old rows need nothing here.
+    if "game_id" not in columns(db, "player"):
+        db.execute("ALTER TABLE player ADD COLUMN game_id TEXT")
     if not db.execute("SELECT 1 FROM discoveries LIMIT 1").fetchone():
         backfill_discoveries(db)
     # 2026-12: the archive goes back to the very first quest. An index lets SQLite jump to one

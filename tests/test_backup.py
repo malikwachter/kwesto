@@ -64,13 +64,35 @@ class TestBackup(unittest.TestCase):
         for secret in (account["password"], account["ha_token"], "Anna"):
             self.assertNotIn(secret, text)
 
+    def test_game_id_stays_for_a_game_and_changes_with_a_new_one(self):
+        """The Android app keeps its folder backups of an earlier game apart by this id."""
+        first = game.game_id(self.db, self.anna)
+        self.assertRegex(first, r"^[0-9a-f]{16}$")
+        self.assertEqual(game.game_id(self.db, self.anna), first)
+        self.assertNotEqual(game.game_id(self.db, self.ben), first)
+        text = self.export(settings=True)
+        self.assertNotIn(first, text)   # never in the file: it names the game on this server
+        self.import_(text)
+        after_import = game.game_id(self.db, self.anna)
+        self.assertNotIn(after_import, (None, first))
+        self.db.execute("UPDATE accounts SET test_account = 1 WHERE id = ?", (self.anna,))
+        game.dev_tool(self.db, self.anna, self.now, "reset")
+        self.assertNotIn(game.game_id(self.db, self.anna), (None, first, after_import))
+
+    def test_a_game_from_before_gets_its_id_on_first_use(self):
+        self.db.execute("UPDATE player SET game_id = NULL WHERE user_id = ?", (self.anna,))
+        made = game.game_id(self.db, self.anna)
+        self.assertTrue(made)
+        self.assertEqual(game.game_id(self.db, self.anna), made)
+
     def test_round_trip_keeps_the_game(self):
         text = self.export()
         before = game.player(self.db, self.anna)
         game.add_quest(self.db, self.anna, self.now, "Added after the backup", "todo")
         messages = self.import_(text)
         self.assertEqual(messages, [game.msg("msg.imported")])
-        self.assertEqual(dict(game.player(self.db, self.anna)), dict(before))
+        same = lambda row: {k: v for k, v in dict(row).items() if k != "game_id"}   # an import is a new game: new id
+        self.assertEqual(same(game.player(self.db, self.anna)), same(before))
         quests = self.quests(self.anna)
         self.assertNotIn(("todo", "Added after the backup"), quests)
         self.assertEqual(quests["daily", "Read"]["habit_id"], quests["habit", "Read"]["id"])   # the plan still finds its habit

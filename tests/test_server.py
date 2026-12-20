@@ -337,6 +337,7 @@ class TestServer(unittest.TestCase):
         self.log_in("cleo", "secret123")
         file = json.loads(self.request("/api/export", {"settings": True})[1])
         self.assertTrue(file["name"].endswith("-all.json"))
+        self.assertRegex(file["game"], r"^[0-9a-f]{16}$")   # the app keeps backups of an earlier game apart
         facts = json.loads(self.request("/api/import/check", {"text": file["text"]})[1])
         self.assertTrue(facts["trusted"] and facts["settings"])
         self.assertEqual(self.request("/api/import", {"text": file["text"], "password": "wrong"})[0], 400)

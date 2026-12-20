@@ -298,6 +298,7 @@ STRINGS.de = {
   "settings.app_backup_none": "Noch keine Sicherung",
   "settings.app_backup_folder_gone": "Ordner nicht mehr da, bitte neu wählen",
   "settings.app_backup_failed": "Letzte Sicherung fehlgeschlagen",
+  "settings.app_backup_test_time": "Pausiert: die Uhr dieses Spiels läuft vor (Entwicklermodus)",
   "settings.remind_group_day": "Tagesplan",
   "settings.remind_group_battle": "Kampf",
   "settings.remind_group_deadlines": "Fristen und Ziele",
