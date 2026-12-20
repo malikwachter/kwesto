@@ -263,16 +263,21 @@ class Handler(BaseHTTPRequestHandler):
         return origin is not None and urlsplit(origin).netloc != self.headers.get("Host")
 
     # --- Responses ---
-    def respond(self, status, body, content_type="application/json; charset=utf-8", headers=None):
+    def respond(self, status, body, content_type="application/json; charset=utf-8", headers=None, packed=None):
+        """packed: the body already gzipped (static files keep theirs, see file()), else packed here if needed."""
         if isinstance(body, (dict, list)):
             body = json.dumps(body, ensure_ascii=False).encode()
         if content_type.startswith("application/json"):   # game data: never keep a copy in a cache
             headers = {"Cache-Control": "no-store"} | (headers or {})
+        if is_text(content_type):
+            # The same address answers packed or not, depending on what the browser accepts: "Vary" tells
+            # caches so, on every such answer (also an unpacked one), or a cache could hand the wrong one on.
+            headers = (headers or {}) | {"Vary": "Accept-Encoding"}
         if self.packable(body, content_type):
             # Text shrinks to about a tenth (the quest page's data: 60 KB -> 5 KB after two years of
-            # play), which a phone on a weak signal feels. "Vary" tells caches the answer depends on it.
-            body = gzip.compress(body, compresslevel=6)
-            headers = (headers or {}) | {"Content-Encoding": "gzip", "Vary": "Accept-Encoding"}
+            # play), which a phone on a weak signal feels.
+            body = packed if packed is not None else gzip.compress(body, compresslevel=6)
+            headers = headers | {"Content-Encoding": "gzip"}
         self.send_response(status)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(body)))
@@ -284,10 +289,8 @@ class Handler(BaseHTTPRequestHandler):
     def packable(self, body, content_type):
         """Pack with gzip? Only text (images are packed already), only from 1 KB on (below that the
         packing costs more than it saves) and only if the browser says it can unpack it."""
-        text = content_type.startswith(("text/", "application/json", "application/javascript",
-                                        "application/manifest+json", "image/svg+xml"))
         accepted = "gzip" in (self.headers.get("Accept-Encoding") or "").lower()
-        return text and accepted and len(body) >= 1024
+        return is_text(content_type) and accepted and len(body) >= 1024
 
     def error(self, status, key, **params):
         self.respond(status, {"error": key, "params": params})
@@ -546,7 +549,34 @@ class Handler(BaseHTTPRequestHandler):
         headers = {"Cache-Control": "no-cache"}
         if target.name == "sw.js":
             headers["Service-Worker-Allowed"] = "/"
-        self.respond(200, target.read_bytes(), content_type, headers)
+        body, packed = static_bytes(target)
+        self.respond(200, body, content_type, headers, packed=packed)
+
+
+def is_text(content_type):
+    """Text answers can be packed with gzip; images are packed already."""
+    return content_type.startswith(("text/", "application/json", "application/javascript",
+                                    "application/manifest+json", "image/svg+xml"))
+
+
+# Static files as bytes and gzipped, by path: read and packed once, not at every request. The key holds
+# the file's change time and size, so an edited file (a new version) is read again; old entries are
+# dropped then. Only the few files in static/, so the memory stays small.
+STATIC_CACHE = {}
+
+
+def static_bytes(target):
+    """(body, packed) of a static file; packed is None when packing makes no sense (see packable)."""
+    stat = target.stat()
+    stamp = (stat.st_mtime_ns, stat.st_size)
+    cached = STATIC_CACHE.get(target)
+    if cached and cached[0] == stamp:
+        return cached[1:]
+    body = target.read_bytes()
+    text = is_text(mimetypes.guess_type(target.name)[0] or "")
+    packed = gzip.compress(body, compresslevel=6) if text and len(body) >= 1024 else None
+    STATIC_CACHE[target] = (stamp, body, packed)   # replaces the old entry of an edited file
+    return body, packed
 
 
 def main():

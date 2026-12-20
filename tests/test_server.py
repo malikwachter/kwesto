@@ -126,7 +126,14 @@ class TestServer(unittest.TestCase):
         self.assertEqual(packed[2]["Vary"], "Accept-Encoding")
         self.assertEqual(int(packed[2]["Content-Length"]), len(packed[1]))
         self.assertEqual(json.loads(gzip.decompress(packed[1]))["player"], json.loads(plain[1])["player"])
-        self.assertEqual(self.request("/app.js", headers={"Accept-Encoding": "gzip"})[2]["Content-Encoding"], "gzip")
+        self.assertEqual(plain[2]["Vary"], "Accept-Encoding")   # also unpacked: a cache must not hand it to all
+        script = self.request("/app.js", headers={"Accept-Encoding": "gzip"})
+        self.assertEqual(script[2]["Content-Encoding"], "gzip")
+        source = (server.STATIC / "app.js").read_bytes()
+        self.assertEqual(gzip.decompress(script[1]), source)
+        again = self.request("/app.js", headers={"Accept-Encoding": "gzip"})   # from memory, packed once
+        self.assertEqual(again[1], script[1])
+        self.assertEqual(self.request("/app.js")[1], source)
         small = self.request("/api/legal", headers={"Accept-Encoding": "gzip"})   # under 1 KB: not worth it
         self.assertLess(len(small[1]), 1024)
         self.assertNotIn("Content-Encoding", small[2])
