@@ -66,8 +66,7 @@ function drawDisplay() {
   const done = DONE_MODES.map((m) => `<option value="${m}" ${m === prefs.done ? "selected" : ""}>${t("settings.done_" + m)}</option>`).join("");
   const weights = [1, 2, 3].map((w) =>
     `<label><input type="radio" name="pref-weight" value="${w}" data-pref="weight" ${w === prefs.weight ? "checked" : ""}><span>${esc(t("weight." + w))}</span></label>`).join("");
-  // 1 to 12 = game.PROJECT_MILESTONES_MAX, like the field in the quest form
-  const milestones = Array.from({ length: 12 }, (_, i) => i + 1).map((n) =>
+  const milestones = Array.from({ length: S.limits.milestones_max }, (_, i) => i + 1).map((n) =>
     `<option value="${n}" ${n === prefs.milestones ? "selected" : ""}>${n}</option>`).join("");
   const pages = PAGES.map((p) => `<option value="${p}" ${p === prefs.start ? "selected" : ""}>${t("tab." + p)}</option>`).join("");
   const fonts = FONT_SIZES.map((f) =>
@@ -125,7 +124,7 @@ function drawClock() {
   const a = S.account;
   const next = a.clock_next ?? { day_change_hour: a.day_change_hour, timezone: a.timezone };
   const zoneName = (z) => z ? z.replaceAll("_", " ") : t("settings.timezone_server");
-  const hours = [0, 1, 2, 3, 4, 5, 6].map((h) =>
+  const hours = S.limits.day_change_hours.map((h) =>
     `<option value="${h}" ${h === next.day_change_hour ? "selected" : ""}>${fmtHour(h)}</option>`).join("");
   const device = Intl.DateTimeFormat().resolvedOptions().timeZone;   // offered in the list even if the server lacks it
   let zones = [];
@@ -346,7 +345,7 @@ function drawAppLock() {
 function drawGameSettings() {
   const levels = ["easy", "normal", "hard", "hardcore"].map((d) =>
     `<option value="${d}" ${d === S.difficulty_tomorrow ? "selected" : ""}>${t("difficulty." + d)}</option>`).join("");
-  const hours = Array.from({ length: 16 }, (_, i) => i + 8).map((h) =>
+  const hours = S.limits.deadline_hours.map((h) =>
     `<option value="${h}" ${h === S.account.battle_deadline_hour ? "selected" : ""}>${fmtHour(h)}</option>`).join("");
   const starts = [0, 6].map((d) =>   // 0 = Monday, 6 = Sunday, like Python's weekday()
     `<option value="${d}" ${d === (S.week_start_next ?? S.week_start) ? "selected" : ""}>${weekdayName(d === 0 ? 1 : 7)}</option>`).join("");

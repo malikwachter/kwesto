@@ -53,7 +53,9 @@ from files above it. Lint checks each file alone, so a `let` that another file c
 | `app/game/statistics.py`, `chronicle.py`, `views.py` | read only: statistics and leaderboard, the archive, the state for the page and Home Assistant | new numbers to show |
 | `app/game/widget.py`, `dev.py` | reminders and widgets of the Android app (`GET /api/widget`); dev mode | – |
 | `app/db.py` | database tables (SQLite), upgrades of older databases: one step per version in `UPGRADES` (`to_v0_11` …) | new columns/tables: in `SCHEMA` and in the step of the coming version |
-| `app/accounts.py` | accounts, roles, password hashes, two-factor login, settings | roles, account rules |
+| `app/accounts.py` | accounts, roles, password hashes, sign-up, Home Assistant token. Still imports the two below at its end (until v0.13), so `accounts.<name>` keeps working | roles, account rules |
+| `app/second_factor.py` | two-factor login: switching it on and off, recovery codes, checking a code | two-factor rules |
+| `app/prefs.py` | account settings: display prefs, list views, tour, own CSS, language, the account's clock | new settings |
 | `app/totp.py` | two-factor codes (TOTP, RFC 6238) and recovery codes: only the math | – |
 | `app/qr.py` | QR codes for the two-factor setup, standard library only (byte mode, level M, versions 1-20) | – |
 | `app/backup.py` | export and import of one account's game (signed file) | what a backup holds, file format |
@@ -86,7 +88,8 @@ from files above it. Lint checks each file alone, so a `let` that another file c
 | `app/static/battle.js` | battle screen and slider | battle feel |
 | `app/static/battle-fx.js` | battle animations (hits by tier, boss attacks, shields, items, pet bite, x-ray ray) | how a moment of the battle looks |
 | `app/static/sprites.js` | pixel images as text (the hero's letters are body parts with their own colors in `HERO_COLORS`, so the look can change later); badge seals (frame + 5×5 symbol per badge, `seal()`); small icons for texts and buttons (`ICONS`, `icon()`) | draw your own monsters; a new badge needs a symbol in `BADGE_SYMBOLS`; a new icon goes in `ICONS` |
-| `app/static/style.css` | layout and the default colors (at the top in `:root`) | look |
+| `app/static/style.css` | layout and the default colors (at the top in `:root`): base elements, cards, forms, quests, popups | look |
+| `app/static/pages.css` | the battle screen, the statistics page and the tablet, desktop and wide layouts. Loaded after `style.css`, before `themes.css` | look of those |
 | `app/static/themes.css` | the other color schemes: one block of colors each (top), then the shapes that belong to one scheme only. Loaded after `style.css`, so a scheme wins over the defaults | new color schemes |
 | `app/static/theme.js` | puts on colors, text size and the own CSS before the page is drawn (no flash) | – |
 | `app/static/custom-css.*` | guides to the page's CSS: AI prompt (`.md`), page for people (`.html`, `.de.html`) | after renaming classes or variables, in all three (`test_custom_css_doc.py` notices) |

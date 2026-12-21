@@ -124,7 +124,7 @@ function drawRhythm(weeks, wd) {
       <div class="bars weeks">${weekBars}</div>
       <h3>${t("stats.weekdays")}</h3>
       <div class="bars weekdays">${dayBars}</div>
-      <p class="muted">${wd.best === null ? t("stats.weekday_wait", { n: 3 })
+      <p class="muted">${wd.best === null ? t("stats.weekday_wait", { n: S.limits.weekday_min_days })
         : t("stats.weekday_best", { weekday: weekdayName(wd.best + 1) })}</p>
     </div>`;
 }
@@ -192,7 +192,7 @@ function drawBoard(rows) {
       <h2>${t("stats.leaderboard")}</h2>
       ${others ? `<div class="board-scroll"><table class="board"><thead><tr><th>#</th><th>${t("stats.col_name")}</th>${head}</tr></thead>
         <tbody>${body}</tbody></table></div>` : `<p class="muted">${t("stats.board_alone")}</p>`}
-      <p class="muted">${t(S.account.test_account ? "stats.board_test" : S.account.on_leaderboard ? "stats.board_hint" : "stats.board_hidden", { days: 30 })}</p>
+      <p class="muted">${t(S.account.test_account ? "stats.board_test" : S.account.on_leaderboard ? "stats.board_hint" : "stats.board_hidden", { days: S.limits.board_days })}</p>
     </div>`;
 }
 

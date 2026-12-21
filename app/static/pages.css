@@ -1,0 +1,278 @@
+/* Kwesto: the battle screen, the statistics page and the layouts for tablets, desktops and wide screens.
+   Loaded after style.css (base look, cards, forms, quests, popups) and before themes.css.
+   Split out of style.css in v0.12. */
+
+/* ------------------------------------------------------------------ Battle */
+#battle {
+  position: fixed; inset: 0; z-index: 20; background: var(--scene); overflow-y: auto;
+  display: grid; grid-template-rows: auto 1fr auto; padding: 1rem; padding-top: max(1rem, env(safe-area-inset-top));
+}
+.arena {
+  display: grid; grid-template-columns: 1fr 1fr; align-items: end; gap: 1rem; min-height: 260px;
+  background: linear-gradient(var(--sky) 60%, var(--ground) 60%); border: var(--pixel) solid var(--border); padding: 1rem;
+  position: relative; overflow: hidden;
+}
+.fighter { display: grid; justify-items: center; gap: .4rem; position: relative; }
+.fighter .name { font-size: .8rem; font-weight: 700; text-transform: uppercase; }
+.fighter .bar { width: 100%; }
+.team { display: flex; align-items: end; gap: .5rem; }
+@keyframes shake { 25% { transform: translateX(-6px); } 50% { transform: translateX(6px); } 75% { transform: translateX(-3px); } }
+.number {
+  position: absolute; top: 10%; left: 50%; font-size: 1.6rem; font-weight: 900; color: var(--gold);
+  text-shadow: 3px 3px 0 var(--border); animation: rise .9s forwards; pointer-events: none; white-space: nowrap;
+  z-index: 3;   /* above the pet's speech bubble */
+}
+.number.red { color: var(--red); }
+.number.heal { color: var(--green); }
+.number.small { font-size: 1.1rem; }   /* the size shows the tier, also in calm mode */
+.number.big { font-size: 2.2rem; }
+
+/* Battle effects (battle-fx.js): small pieces laid over the arena for a moment.
+   Every piece has a dark edge, so it shows on a dark boss as well as on a light sky.
+   Handheld draws them all in its lightest tone (themes.css): a fifth color would break the four tones. */
+#battle {
+  --fx-hit: #ffffff; --fx-strong: var(--gold); --fx-boss: var(--red); --fx-heal: var(--green);
+  --fx-ray: var(--xp, var(--blue)); --fx-edge: var(--border);
+}
+.fx { position: absolute; pointer-events: none; z-index: 2; outline: 2px solid var(--fx-edge); }
+.fx-hit { background: var(--fx-hit); }
+.fx-strong, .fx-shield { background: var(--fx-strong); }
+.fx-boss { background: var(--fx-boss); }
+.fx-heal { background: var(--fx-heal); }
+.fx-ray { background: var(--fx-ray); }
+.fx-dot { width: 6px; height: 6px; }
+.fx-ring { background: none; border: 3px solid var(--fx-heal); }
+.fx-plus { width: 12px; height: 12px; outline: none;   /* a pixel plus: a square cut into a cross */
+  clip-path: polygon(33% 0, 67% 0, 67% 33%, 100% 33%, 100% 67%, 67% 67%, 67% 100%, 33% 100%, 33% 67%, 0 67%, 0 33%, 33% 33%); }
+.fx-half { background: linear-gradient(var(--fx-strong) 50%, transparent 50%); }   /* a half shield */
+.fx-teeth { height: 6px; outline: none; background: repeating-linear-gradient(90deg, var(--fx-hit) 0 6px, var(--fx-edge) 6px 10px); }
+.fx-hammer { width: 14px; height: 6px; background: var(--fx-hit); transform-origin: left center; }
+.arena.crit { animation: crit-frame .5s steps(2) 2; }   /* a finished project strikes: the frame blinks */
+@keyframes crit-frame { 50% { border-color: var(--gold); } }
+@keyframes rise { to { transform: translate(-50%, -50px); opacity: 0; } }
+.battle-log { font-size: .8rem; min-height: 4.5em; margin: .8rem 0; color: var(--muted); }
+.battle-log p { margin: .15rem 0; }
+.battle-log p:last-child { color: var(--text); }
+
+.slider { position: relative; height: 44px; background: var(--panel); border: var(--pixel) solid var(--border); margin-bottom: .8rem; }
+.slider .zone { position: absolute; top: 0; bottom: 0; background: var(--zone); }
+.slider .core { position: absolute; top: 0; bottom: 0; background: var(--gold); }
+.slider .pointer { position: absolute; top: -6px; bottom: -6px; width: 6px; margin-left: -3px; background: var(--text); box-shadow: 0 0 0 2px var(--border); }
+.battle-buttons { display: grid; gap: .6rem; }
+/* The pet's hint in battle: a speech bubble above the team, its tail points down at the pet (right). */
+.pet-hint {
+  position: relative; justify-self: end; display: grid; gap: .3rem; max-width: 100%; margin-bottom: 14px;
+  padding: .4rem .6rem; font-size: .75rem; font-weight: 700;
+  /* always a light bubble with dark writing, in every color scheme, like a comic */
+  background: var(--light); color: #0e1024; border: var(--pixel) solid var(--border); box-shadow: var(--shadow);
+}
+.pet-hint::after {   /* the tail: a light pixel triangle with a dark edge (::before) behind it */
+  content: ""; position: absolute; bottom: -12px; right: 25%;
+  border: 9px solid transparent; border-bottom: 0; border-top-color: var(--light);
+}
+.pet-hint::before {
+  content: ""; position: absolute; bottom: -18px; right: calc(25% - 3px);
+  border: 12px solid transparent; border-bottom: 0; border-top-color: var(--border);
+}
+.candidate { display: inline-block; margin: .1rem; padding: .1rem .4rem; border: 2px solid var(--border); background: var(--gold); color: var(--ink); font-weight: 700; }
+.battle-items { display: flex; gap: .5rem; flex-wrap: wrap; }
+.battle-items .btn { display: flex; align-items: center; gap: .4rem; flex: none; }
+/* The result card is alone on the battle screen: across all three grid rows, in their middle */
+.result { text-align: center; grid-row: 1 / -1; align-self: center; }
+.result h1 { font-size: 2rem; }
+.sad-image { filter: grayscale(.8) brightness(.7); }
+
+/* ================================================================
+   Responsive: the phone is the base layout (everything above).
+   From 720 px two columns, from 1000 px a sidebar on the left.
+   ================================================================ */
+#sidebar { display: contents; }   /* phone: the tabs behave like a separate element (fixed at the bottom) */
+.brand, #rail-toggle, #sidebar-version { display: none; }
+
+/* --- Phone only: some popups (.sheet) fill the space between header and tab bar, edge to edge.
+   Both bars stay usable (showSheet in core.js); --header-h and --tabs-h are measured there.
+   #note-dialog.sheet, #changes-dialog.sheet: stronger than their own width further up. */
+@media (max-width: 719.98px) {
+  dialog.sheet, #note-dialog.sheet, #changes-dialog.sheet {
+    position: fixed; inset: var(--header-h, 0) 0 var(--tabs-h, 0) 0; z-index: 4;
+    width: auto; height: auto; max-width: none; max-height: none; margin: 0;
+  }
+  /* overscroll-behavior: scrolling to the end of the popup doesn't scroll the page behind it */
+  /* align-content: start = rows as tall as their content. Without it the grid spreads the free height
+     over all rows and everything floats apart. */
+  dialog.sheet .card { height: 100%; max-height: none; border: 0; box-shadow: none; overscroll-behavior: contain; align-content: start; }
+  /* Checklist: title and progress on top, the items fill the middle and scroll, "close" at the bottom */
+  #checklist-dialog .card { grid-template-rows: auto auto minmax(0, 1fr) auto; align-content: stretch; overflow: hidden; }
+  #checklist-items { overflow-y: auto; align-self: start; max-height: 100%; }
+  #quest-form textarea[name=note] { resize: vertical; max-width: 100%; }   /* wider makes no sense here */
+}
+
+/* --- Statistics page --- */
+/* Activity map: one column per week, 7 squares (Mon-Sun) each. Scrolls sideways on a phone. */
+.heat-scroll { overflow-x: auto; padding-bottom: .4rem; }
+/* The squares grow with the card (desktop) but never get smaller than 10px (then it scrolls, phone). */
+.heat, .heat-months {
+  display: grid; grid-template-columns: repeat(var(--weeks), 1fr); gap: 3px;
+  min-width: calc(var(--weeks) * 13px);
+}
+.heat { grid-template-rows: repeat(7, auto); grid-auto-flow: column; }
+.heat-months { font-size: .6rem; color: var(--muted); margin-bottom: 3px; }
+.heat-months span { white-space: nowrap; overflow: visible; }
+.heat i { display: block; aspect-ratio: 1; background: var(--heat0); }
+.heat-legend i { display: inline-block; width: 12px; height: 12px; background: var(--heat0); }
+.heat .l1, .heat-legend .l1 { background: var(--heat1); }
+.heat .l2, .heat-legend .l2 { background: var(--heat2); }
+.heat .l3, .heat-legend .l3 { background: var(--heat3); }
+.heat .l4, .heat-legend .l4 { background: var(--green); }
+.heat .pause, .heat-legend .pause { background: repeating-linear-gradient(45deg, var(--blue) 0 2px, var(--heat0) 2px 4px); }
+.heat .today { outline: 2px solid var(--gold); outline-offset: -1px; }
+.heat-legend { font-size: .7rem; color: var(--muted); margin-top: .4rem; display: flex; gap: 3px; align-items: center; flex-wrap: wrap; }
+.heat-legend span { margin: 0 .3rem; }
+
+.kpis { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: .5rem; }
+.kpi { background: var(--night); border: 2px solid var(--border); padding: .5rem .6rem; display: grid; }
+.kpi b { font-size: 1.25rem; color: var(--gold); }
+.kpi span { font-size: .75rem; color: var(--muted); }
+.kpis + h3, .shop-row + h3 { margin-top: 1rem; }
+
+.slot.unknown { opacity: .7; }
+.px.silhouette { opacity: .8; }   /* undiscovered: only the outline, drawn in one color (stats.js) */
+
+.board-scroll { overflow-x: auto; }
+.board { width: 100%; border-collapse: collapse; font-size: .85rem; }
+.board th, .board td { padding: .35rem .4rem; text-align: right; border-bottom: 2px solid var(--border); }
+.board .name, .board th:nth-child(2) { text-align: left; }
+.board tr.me { color: var(--gold); font-weight: 700; }
+.board .sort { background: none; border: 0; color: var(--muted); font: inherit; cursor: pointer; padding: 0; }
+.board .sort.active { color: var(--gold); }
+.check-line { display: flex; gap: .5rem; align-items: center; margin: .6rem 0; }
+
+@media (hover: hover) {
+  .btn:not(:disabled):hover { filter: brightness(1.12); }
+  .check:not(:disabled):hover { background: var(--panel); }
+  /* An open "keep working on" box shows where the click leads: a small arrow, gently swaying */
+  .quest:not(.done) .check.linked:hover::after { content: "→"; font-size: 1rem; animation: sway 1.4s ease-in-out infinite; }
+  .slot:hover { border-color: var(--muted); }
+  #tabs button:hover { color: var(--text); }
+  .x:hover { color: var(--red); }
+  .settings-menu button:not(.on):hover { color: var(--gold); }
+}
+
+/* --- Tablet and larger: page content in two columns --- */
+@media (min-width: 720px) {
+  main { max-width: 1100px; padding: 1.5rem; padding-bottom: 6rem; }
+  .page { display: grid; grid-template-columns: 1fr 1fr; gap: 1.2rem; align-items: start; }
+  .page > *, .boss-side .quest-tools { margin-bottom: 0; }   /* the grid's gap is the space now */
+  /* minmax(0, …): both columns really half. A plain 1fr never gets narrower than its widest
+     unbreakable content, so the pause card's date field made "game" wider than "display". */
+  .wide { grid-column: 1 / -1; }
+  #page-hero { align-items: stretch; }   /* hero and pet side by side: both cards as tall as the taller one */
+  /* Settings: the menu of the groups on the left, only the open group on the right, its cards in one
+     column. Two columns of groups (or of cards) left holes next to a tall one (many devices). */
+  #page-settings { grid-template-columns: 11rem minmax(0, 1fr); }
+  .settings-menu { display: grid; align-self: start; position: sticky; top: calc(var(--header-h, 3rem) + 1rem);
+    background: var(--panel); border: var(--pixel) solid var(--border); box-shadow: var(--shadow); padding: .4rem 0; }
+  .settings-menu button { font: inherit; font-size: .75rem; letter-spacing: .06em; text-transform: uppercase; text-align: left;
+    background: none; border: 0; color: var(--text); padding: .45rem .8rem; cursor: pointer; }
+  .settings-menu button.on { background: var(--green); color: var(--ink); font-weight: 700; }
+  .settings-groups { max-width: 40rem; }
+  #page-settings .group:not(.open) { display: none; }
+  #page-settings .group-title { display: none; }   /* the menu names the group already */
+  #page-settings .group > .card:last-child { margin-bottom: 0; }
+  #page-settings .wide { margin-top: 1.2rem; }
+  .boss-card .px { width: 96px; height: auto; }
+  .boss-card .bar { height: 18px; }
+  .boss-card .bar > b { font-size: 12px; line-height: 14px; }
+  .grid { grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); }
+}
+
+/* --- Desktop: sidebar on the left with the navigation, the header as a slim bar on top --- */
+@media (min-width: 1000px) {
+  /* minmax(0, 1fr): the content column may shrink below its widest element instead of pushing out of the window */
+  #app { display: grid; grid-template-columns: 240px minmax(0, 1fr); min-height: 100dvh; }
+  #sidebar {
+    display: flex; flex-direction: column; position: sticky; top: 0; height: 100dvh;
+    background: var(--panel); border-right: var(--pixel) solid var(--border); box-shadow: 4px 0 0 var(--border);
+  }
+  /* The same header as on the phone, but in one row: hero | LV gold streak | HP | XP */
+  #header { grid-template-columns: auto auto minmax(0, 1fr) minmax(0, 1fr); gap: 1.5rem; padding: .6rem 2.5rem; }
+  #header .avatar { grid-row: auto; }
+  #header .stats { grid-column: auto; }
+  #header .bar { height: 18px; }
+  #header .bar > b { font-size: 12px; line-height: 14px; }
+  .brand {
+    display: block; padding: 1.2rem; border-bottom: var(--pixel) solid var(--border); text-align: center;
+    font-size: 1.3rem; font-weight: 900; letter-spacing: .12em; text-transform: uppercase; color: var(--gold); text-shadow: 3px 3px 0 var(--border);
+  }
+  .stats { font-size: 1rem; }
+
+  /* Folded (html.rail, the button at the bottom): only the icons stay, the name shows as a tooltip */
+  html.rail #app { grid-template-columns: 84px minmax(0, 1fr); }
+  html.rail .brand { width: 1.2ch; overflow: hidden; margin: 0 auto; padding-inline: 0; text-align: left; }
+  html.rail #tabs { padding: 1rem .6rem; }
+  html.rail #tabs button { justify-content: center; padding: .7rem 0; }
+  html.rail #tabs button span { display: none; }
+  /* The version sits at the bottom, right above the fold button; folded there is no room for it */
+  #sidebar-version {
+    display: block; margin-top: auto; padding: .4rem 1rem; text-align: left; cursor: pointer;
+    background: none; border: 0; color: var(--muted); font: inherit; font-size: .75rem;
+  }
+  #sidebar-version:disabled { cursor: default; }
+  #sidebar-version:not(:disabled):hover { color: var(--gold); }
+  html.rail #sidebar-version { display: none; }
+  html:not(.rail) #rail-toggle { margin-top: 0; }   /* the version above already pushes both down */
+  #rail-toggle {
+    display: block; margin-top: auto; padding: .8rem 1rem; text-align: right; cursor: pointer;
+    background: none; border: 0; border-top: var(--pixel) solid var(--border); color: var(--muted); font: inherit;
+  }
+  #rail-toggle .tab-icon { font-size: 1rem; }
+  html.rail #rail-toggle { text-align: center; }
+  html.rail #rail-toggle .tab-icon { transform: scaleX(-1); }   /* ◀ becomes ▶ */
+
+  #tabs {
+    position: static; flex-direction: column; gap: .4rem; background: none; border: 0; padding: 1rem;
+  }
+  #tabs button {
+    flex: none; display: flex; align-items: center; gap: .8rem; padding: .7rem 1rem;
+    font-size: 1.2rem; border: 2px solid transparent; text-align: left;
+  }
+  #tabs button span { font-size: .9rem; }
+  #tabs button.active { border-color: var(--border); box-shadow: 3px 3px 0 var(--border); }
+  #tabs button .tab-icon { font-size: 1.3rem; }   /* as before the bigger phone bar */
+  /* No ☰ here: the menu box vanishes (display: contents), its three buttons join the sidebar.
+     The rule beats the browser's own "display: none" for a closed popover. */
+  #more-menu { display: contents; }
+  /* "#tabs" in front: "#tabs button { display: flex }" above is stronger than "#more-btn" alone (id + element beats id) */
+  #tabs #more-btn { display: none; }
+
+  main { padding: 2rem 2.5rem; margin: 0 auto; width: 100%; }
+  .page { gap: 1.5rem; }
+
+  /* Battle: centered with a fixed width, bigger figures */
+  #battle { justify-items: center; align-content: center; gap: 1rem; padding: 2rem; }
+  #battle > * { width: min(900px, 100%); }
+  .arena { min-height: 380px; padding: 2rem 3rem; }
+  .arena .team, .arena #f-boss > img { zoom: 1.5; }
+  .battle-log { font-size: .9rem; }
+  .slider { height: 56px; }
+}
+
+/* --- Very wide: quests in three columns (boss on the right) --- */
+@media (min-width: 1400px) {
+  #page-quests { grid-template-columns: 1fr 1fr 340px; grid-auto-flow: row dense; }
+  #page-quests .row { grid-column: 1 / 3; }
+  #page-quests .boss-side { grid-column: 3; grid-row: span 2; }
+  #page-quests .quest-tools { flex-direction: column; align-items: stretch; }
+  #page-quests .boss-card { grid-template-columns: 1fr; justify-items: center; text-align: center; }
+  #page-quests .boss-card .px { grid-row: auto; width: 128px; height: auto; }
+  #page-quests .boss-card .bar { width: 100%; }
+}
+
+/* --- Even wider: dailies, to-dos and habits side by side, the boss on the right.
+   Only from 1700px, below that three quest columns would get too narrow. --- */
+@media (min-width: 1700px) {
+  main { max-width: 1500px; }
+  #page-quests { grid-template-columns: 1fr 1fr 1fr 340px; }
+  #page-quests .row { grid-column: 1 / 4; }
+  #page-quests .boss-side { grid-column: 4; }
+}

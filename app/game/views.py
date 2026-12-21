@@ -6,7 +6,9 @@ import json
 import rhythm
 from items import ACHIEVEMENTS, ITEMS, achievement_step_ok
 
-from .knobs import HINT_FIRST_QUALITY, HP_MAX, PREVIEW_DAYS, QUICK_ADD_MAX
+from .knobs import (BATTLE_DEADLINE_HOURS, DAY_CHANGE_HOURS, HINT_FIRST_QUALITY, HP_MAX, LEADERBOARD_RATE_DAYS,
+                    PREVIEW_DAYS, PROJECT_MILESTONES_MAX, QUICK_ADD_MAX, REMIND_BEFORE_HOURS, REMIND_TIME_STEP,
+                    STATS_WEEKDAY_MIN_DAYS)
 from .core import (day_change_hour, day_plus, difficulty_on, equipped_joker, GameError,
                    is_pause, pet, planned, player, protection_percent, read_plan, today_of, attack_value,
                    week_start_view, xp_needed)
@@ -145,6 +147,20 @@ def event_view(e):
     return {"time": e["time"], "key": e["key"], "params": params}
 
 
+def limits_view():
+    """The numbers of knobs.py the page needs to draw its choices (hours, reminder steps, …). Sent with the
+    state, so the page never keeps a copy that can go stale: change a knob, and the page follows."""
+    return {
+        "remind_step": REMIND_TIME_STEP,                  # minutes between two reminder times of a daily
+        "remind_before": list(REMIND_BEFORE_HOURS),       # hours a to-do's reminder may come before its day
+        "milestones_max": PROJECT_MILESTONES_MAX,         # a project's deadline in 1 to this many parts
+        "board_days": LEADERBOARD_RATE_DAYS,              # the leaderboard's rate covers these days
+        "weekday_min_days": STATS_WEEKDAY_MIN_DAYS,       # best weekday: settled days each weekday needs
+        "day_change_hours": list(DAY_CHANGE_HOURS),       # hours the day may end at
+        "deadline_hours": list(BATTLE_DEADLINE_HOURS),    # hours the battle deadline may be at
+    }
+
+
 def state(db, uid, now):
     """Everything the app needs for its screens."""
     today = today_of(db, uid, now).isoformat()
@@ -193,6 +209,7 @@ def state(db, uid, now):
         "pause_today": is_pause(db, uid, today),
         "trial_today": p["trial_day"] == today,   # first day of a new game: no battle tonight
         "quick_max": QUICK_ADD_MAX,   # "several at once": the form cuts the preview here, the server checks again
+        "limits": limits_view(),
         "phase": phases,
         "mood": mood_view(db, uid, now, phases),
         **encounter_view(db, uid, today),

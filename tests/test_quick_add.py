@@ -27,6 +27,17 @@ class TestQuickAdd(Basics):
         # The form cuts its preview at this number; it must be the server's, not a copy in the page.
         self.assertEqual(game.state(self.db, UID, self.now)["quick_max"], game.QUICK_ADD_MAX)
 
+    def test_the_state_sends_the_forms_numbers(self):
+        # Reminder steps, hour choices, milestones …: the page draws its choices from these, it keeps no copy.
+        limits = game.state(self.db, UID, self.now)["limits"]
+        self.assertEqual(limits["remind_step"], game.REMIND_TIME_STEP)
+        self.assertEqual(limits["remind_before"], list(game.REMIND_BEFORE_HOURS))
+        self.assertEqual(limits["milestones_max"], game.PROJECT_MILESTONES_MAX)
+        self.assertEqual(limits["day_change_hours"], list(game.DAY_CHANGE_HOURS))
+        self.assertEqual(limits["deadline_hours"], list(game.BATTLE_DEADLINE_HOURS))
+        self.assertEqual(limits["board_days"], game.LEADERBOARD_RATE_DAYS)
+        self.assertEqual(limits["weekday_min_days"], game.STATS_WEEKDAY_MIN_DAYS)
+
     def test_dailies_share_the_rhythm(self):
         game.add_quests(self.db, UID, self.now, [{"title": "Stretch"}, {"title": "Water"}], "daily",
                         rhythm_expr="every 2 2026-12-07")
