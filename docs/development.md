@@ -65,7 +65,8 @@ from files above it. Lint checks each file alone, so a `let` that another file c
 | `app/changes.py` | the running version and the release notes (from `app/changes.json`, made at release time), which ones a player hasn't seen | – |
 | `app/sessions.py` | logins, one per device (table `sessions`, not in any backup): cookie key as hash, rough device name, last active, logging out | how long a login lasts, how often "last active" is written |
 | `app/legal.py` | the server's imprint and privacy notice (table `site`, not in any backup); empty = no link | – |
-| `app/server.py` | web server: static files, login and its limits, cookies, security headers; calls the API | how requests are handled |
+| `app/server.py` | web server: static files, login, cookies, security headers; calls the API | how requests are handled |
+| `app/limits.py` | how often one client may try: wrong passwords, sign-ups; addresses shortened for the log | login and sign-up limits |
 | `app/api.py` | one function per API address and their list (`ROUTES`, with who may call them) | new API addresses |
 | `app/config.py` | settings from environment variables (`KW_…`) and the key that signs login cookies | new settings |
 | `app/static/i18n.js` | looking up texts (`t()`), language choice, dates and times; `LANGUAGES` lists the languages | new languages (steps at the top of the file) |

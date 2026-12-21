@@ -22,6 +22,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "app"))
 import fast_hash  # noqa: E402,F401  (cheap password hash, see there)
 
 import server  # noqa: E402
+import limits  # noqa: E402
 import config  # noqa: E402
 import courses  # noqa: E402
 
@@ -493,7 +494,7 @@ class TestServer(unittest.TestCase):
             status, body, answer_headers = self.request("/api/signup", {"name": name, "password": password}, headers)
             return status, json.loads(body), answer_headers
 
-        server.SIGNUPS.clear()
+        limits.SIGNUPS.clear()
         # Off by default: nobody can create an account, and the login page offers none.
         self.assertEqual(signup("newbie")[:2], (403, {"error": "error.signup_closed", "params": {}}))
         self.assertFalse(json.loads(self.request("/api/logged-in")[1])["signup"])
@@ -527,13 +528,13 @@ class TestServer(unittest.TestCase):
         self.assertEqual(signup("evil", headers={"Origin": "https://evil.example"})[1]["error"], "error.foreign_origin")
 
         # Every try counts: SIGNUP_MAX an hour per address, then it waits.
-        for i in range(server.SIGNUP_MAX - len(server.SIGNUPS["127.0.0.1"])):
+        for i in range(limits.SIGNUP_MAX - len(limits.SIGNUPS["127.0.0.1"])):
             self.assertEqual(signup(f"bot{i}")[0], 200)
         status, body, _ = signup("onemore")
         self.assertEqual(status, 429)
         self.assertEqual(body["error"], "error.too_many_signups")
         self.assertGreaterEqual(body["params"]["minutes"], 59)
-        server.SIGNUPS.clear()
+        limits.SIGNUPS.clear()
 
         # Switched off again: closed, the accounts stay.
         self.log_in()
@@ -542,46 +543,46 @@ class TestServer(unittest.TestCase):
         self.log_in()
         names = [a["name"] for a in json.loads(self.request("/api/accounts")[1])["accounts"]]
         self.assertIn("Newbie", names)
-        for name in ["Newbie"] + [f"bot{i}" for i in range(server.SIGNUP_MAX)]:   # leave no accounts for later tests
+        for name in ["Newbie"] + [f"bot{i}" for i in range(limits.SIGNUP_MAX)]:   # leave no accounts for later tests
             account = server.accounts.find(server.DB, name)
             if account:
                 self.request(f"/api/accounts/{account['id']}/delete", ADMIN)
 
     def test_9_log_shows_shortened_addresses(self):
-        self.assertEqual(server.log_ip("203.0.113.7"), "203.0.113.0/24")
-        self.assertEqual(server.log_ip("2001:db8:1:2:aaaa::1"), "2001:db8:1:2::/64")
-        self.assertEqual(server.log_ip("::ffff:203.0.113.7"), "203.0.113.0/24")
-        self.assertEqual(server.log_ip("not an address"), "?")
+        self.assertEqual(limits.log_ip("203.0.113.7"), "203.0.113.0/24")
+        self.assertEqual(limits.log_ip("2001:db8:1:2:aaaa::1"), "2001:db8:1:2::/64")
+        self.assertEqual(limits.log_ip("::ffff:203.0.113.7"), "203.0.113.0/24")
+        self.assertEqual(limits.log_ip("not an address"), "?")
         # A failed login: the line has the short address, the lock still counts the full one (in memory).
         with self.assertLogs("kwesto", "INFO") as logs:
             self.request("/api/login", {"name": "admin", "password": "wrong"})
         self.assertTrue(any("ip=127.0.0.0/24" in line for line in logs.output))
         self.assertFalse(any("127.0.0.1" in line for line in logs.output))
-        self.assertIn(("admin", "127.0.0.1"), server.FAILED_LOGINS)
-        server.FAILED_LOGINS.clear()
+        self.assertIn(("admin", "127.0.0.1"), limits.FAILED_LOGINS)
+        limits.FAILED_LOGINS.clear()
 
     def test_9_client_group_and_signup_window(self):
-        self.assertEqual(server.client_group("203.0.113.7"), "203.0.113.7")
-        self.assertEqual(server.client_group("2001:db8:1:2:aaaa::1"), "2001:db8:1:2::/64")
-        self.assertEqual(server.client_group("2001:db8:1:2:bbbb::9"), "2001:db8:1:2::/64")   # same /64, same client
-        self.assertEqual(server.client_group("::ffff:203.0.113.7"), "203.0.113.7")
-        server.SIGNUPS.clear()
+        self.assertEqual(limits.client_group("203.0.113.7"), "203.0.113.7")
+        self.assertEqual(limits.client_group("2001:db8:1:2:aaaa::1"), "2001:db8:1:2::/64")
+        self.assertEqual(limits.client_group("2001:db8:1:2:bbbb::9"), "2001:db8:1:2::/64")   # same /64, same client
+        self.assertEqual(limits.client_group("::ffff:203.0.113.7"), "203.0.113.7")
+        limits.SIGNUPS.clear()
         start = 1_000_000
-        for i in range(server.SIGNUP_MAX):
-            self.assertEqual(server.signup_wait("a", start + i), 0)
-        self.assertAlmostEqual(server.signup_wait("a", start + 60), server.SIGNUP_WINDOW_SECONDS - 60)
+        for i in range(limits.SIGNUP_MAX):
+            self.assertEqual(limits.signup_wait("a", start + i), 0)
+        self.assertAlmostEqual(limits.signup_wait("a", start + 60), limits.SIGNUP_WINDOW_SECONDS - 60)
         # An hour after the first try one try is free again (not only after the last one).
-        self.assertEqual(server.signup_wait("a", start + server.SIGNUP_WINDOW_SECONDS + 0.5), 0)
+        self.assertEqual(limits.signup_wait("a", start + limits.SIGNUP_WINDOW_SECONDS + 0.5), 0)
         # All clients together: SIGNUP_MAX_ALL.
-        server.SIGNUPS.clear()
-        for i in range(server.SIGNUP_MAX_ALL):
-            self.assertEqual(server.signup_wait(f"client{i}", start), 0)
-        self.assertGreater(server.signup_wait("newcomer", start), 0)
-        server.SIGNUPS.clear()
+        limits.SIGNUPS.clear()
+        for i in range(limits.SIGNUP_MAX_ALL):
+            self.assertEqual(limits.signup_wait(f"client{i}", start), 0)
+        self.assertGreater(limits.signup_wait("newcomer", start), 0)
+        limits.SIGNUPS.clear()
 
     def test_9_two_factor_login(self):
         totp = server.accounts.totp
-        server.FAILED_LOGINS.clear()
+        limits.FAILED_LOGINS.clear()
         self.log_in()
         self.request("/api/accounts", {"name": "twofa", "password": "secret123", "role": "user", **ADMIN})
         self.log_in("twofa", "secret123")
@@ -619,22 +620,22 @@ class TestServer(unittest.TestCase):
         self.assertIn("kw_session=", headers["Set-Cookie"])
         self.assertEqual(login(code=next_code)[1]["error"], "error.wrong_code")
         # A recovery code works once too, and says how many are left.
-        server.FAILED_LOGINS.clear()
+        limits.FAILED_LOGINS.clear()
         status, body, _ = login(code=codes[0].upper())
         self.assertEqual((status, body["recovery_left"]), (200, 9))
         self.assertEqual(login(code=codes[0])[1]["error"], "error.wrong_code")
         # Wrong codes count like wrong passwords: the name locks.
-        for _ in range(server.LOGIN_MAX_FAILS):
+        for _ in range(limits.LOGIN_MAX_FAILS):
             login(code="999999")
         self.assertEqual(login(code=codes[1])[0], 429)
-        server.FAILED_LOGINS.clear()
+        limits.FAILED_LOGINS.clear()
 
         # Per account, too: a guesser with many addresses (a new count per address) still gets only
         # MAX_FAILS wrong codes, then even the right one waits.
         for _ in range(server.accounts.MAX_FAILS):
-            server.FAILED_LOGINS.clear()
+            limits.FAILED_LOGINS.clear()
             login(code="999999")
-        server.FAILED_LOGINS.clear()
+        limits.FAILED_LOGINS.clear()
         self.assertEqual(login(code=codes[1])[0], 429)
         server.accounts.FAILED_CODES.clear()
 
@@ -845,30 +846,30 @@ class TestServer(unittest.TestCase):
         type(self).cookie = None
         old_delay, server.LOGIN_DELAY_SECONDS = server.LOGIN_DELAY_SECONDS, 0   # keep the test fast
         try:
-            for _ in range(server.LOGIN_MAX_FAILS):
+            for _ in range(limits.LOGIN_MAX_FAILS):
                 self.assertEqual(self.request("/api/login", {"name": "guessme", "password": "no"})[0], 401)
             status, body, _ = self.request("/api/login", {"name": "GuessMe", "password": "no"})   # any spelling
             self.assertEqual((status, json.loads(body)["error"]), (429, "error.too_many_logins"))
             # While locked, the right password is refused too, so guessing cannot go on.
             here, elsewhere = ("admin", "127.0.0.1"), ("admin", "203.0.113.9")
-            server.FAILED_LOGINS[here] = (server.LOGIN_MAX_FAILS, server.time.time() + 60, server.time.time())
+            limits.FAILED_LOGINS[here] = (limits.LOGIN_MAX_FAILS, server.time.time() + 60, server.time.time())
             self.assertEqual(self.request("/api/login", {"name": "admin", "password": "test"})[0], 429)
             # A stranger's guesses from another address don't lock you out of your own name.
-            server.FAILED_LOGINS[here] = (2, 0, server.time.time())
-            server.FAILED_LOGINS[elsewhere] = (server.LOGIN_MAX_FAILS, server.time.time() + 60, server.time.time())
+            limits.FAILED_LOGINS[here] = (2, 0, server.time.time())
+            limits.FAILED_LOGINS[elsewhere] = (limits.LOGIN_MAX_FAILS, server.time.time() + 60, server.time.time())
             self.log_in()
-            self.assertNotIn(here, server.FAILED_LOGINS)   # a right password clears the count
-            self.assertIn(elsewhere, server.FAILED_LOGINS)
+            self.assertNotIn(here, limits.FAILED_LOGINS)   # a right password clears the count
+            self.assertIn(elsewhere, limits.FAILED_LOGINS)
             # Cleaning up after a flood of made-up names forgets only old counts, never a running one.
-            server.FAILED_LOGINS.clear()
-            old = server.time.time() - server.LOGIN_FORGET_SECONDS - 1
-            server.FAILED_LOGINS.update({(f"made-up{i}", "x"): (1, 0, old) for i in range(1001)})
-            server.FAILED_LOGINS[here] = (3, 0, server.time.time())
-            server.forget_old_fails(server.time.time())
-            self.assertEqual(list(server.FAILED_LOGINS), [here])
+            limits.FAILED_LOGINS.clear()
+            old = server.time.time() - limits.LOGIN_FORGET_SECONDS - 1
+            limits.FAILED_LOGINS.update({(f"made-up{i}", "x"): (1, 0, old) for i in range(1001)})
+            limits.FAILED_LOGINS[here] = (3, 0, server.time.time())
+            limits.forget_old_fails(server.time.time())
+            self.assertEqual(list(limits.FAILED_LOGINS), [here])
         finally:
             server.LOGIN_DELAY_SECONDS = old_delay
-            server.FAILED_LOGINS.clear()
+            limits.FAILED_LOGINS.clear()
 
     def test_9_communication_guards(self):
         self.log_in()
@@ -913,7 +914,7 @@ class TestServer(unittest.TestCase):
                 self.log_in()
         finally:
             server.LOGIN_DELAY_SECONDS = old_delay
-            server.FAILED_LOGINS.clear()
+            limits.FAILED_LOGINS.clear()
         text = "\n".join(logs.output)
         self.assertIn("login failed: \"eve\\n2026", text)   # the line break is shown as \n ...
         self.assertTrue(all("\n" not in line for line in logs.output))   # ... and never really done
