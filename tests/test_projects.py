@@ -398,20 +398,34 @@ class TestProjects(Basics):
 
         def counted():
             """Everything that counts: the game's numbers, days, battles, streaks, done days.
-            Only the statistics' nemesis loses its title (it shows the quest's title of today)."""
+            Only titles go: the statistics' nemesis and the battles' plans and logs lose them."""
             stats = re.sub(r'("nemesis": \{"title": )"[^"]*"', r'\1"…"', json.dumps(game.stats(self.db, UID, self.now)))
             return (stats, dict(game.player(self.db, UID)),
                     [tuple(r) for r in self.db.execute("SELECT * FROM days ORDER BY day")],
-                    [tuple(r) for r in self.db.execute("SELECT * FROM battles ORDER BY day")],
+                    [(r["day"], r["status"], r["deadline"], blank(r["plan"]), blank(r["state"]))
+                     for r in self.db.execute("SELECT * FROM battles ORDER BY day")],
                     [tuple(r) for r in self.db.execute("SELECT * FROM completions ORDER BY quest_id, day")],
                     [tuple(r) for r in self.db.execute(
                         "SELECT id, kind, weight, done_day, deleted_from, streak, best_streak FROM quests ORDER BY id")])
+        def blank(value, key=None):
+            """A stored battle (JSON text) with every title blanked, as erasing leaves it."""
+            if isinstance(value, str) and key is None:
+                return blank(json.loads(value), "")
+            if isinstance(value, dict):
+                return {k: blank(v, k) for k, v in value.items()}
+            if isinstance(value, list):
+                return [blank(v, key) for v in value]
+            return "" if isinstance(value, str) and key in game.TITLE_KEYS else value
         before = counted()
+        texts = lambda: "".join(r[0] + r[1] for r in self.db.execute("SELECT plan, state FROM battles")) + \
+            "".join(r[0] for r in self.db.execute("SELECT params FROM events"))  # noqa: E731
         events = self.db.execute("SELECT count(*) FROM events").fetchone()[0]
         for quest_id in (pid, water, todo):
             game.purge_quest(self.db, UID, self.now, quest_id)
         self.assertEqual(counted(), before)
-        self.assertEqual(self.db.execute("SELECT count(*) FROM events").fetchone()[0], events)   # the chronicle stays
+        self.assertEqual(self.db.execute("SELECT count(*) FROM events").fetchone()[0], events)   # no entry goes
+        for title in ("Move", "Water", "Taxes", "Secret plan"):
+            self.assertNotIn(title, texts())   # not in old battles or the chronicle either
         # Texts gone, also of what went along (tasks, "keep working on", the habit's plan)
         rows = self.db.execute("SELECT title, note, purged FROM quests").fetchall()
         self.assertEqual({(r["title"], r["note"], r["purged"]) for r in rows}, {("", None, "2026-12-09")})

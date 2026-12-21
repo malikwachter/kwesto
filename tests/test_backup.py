@@ -542,6 +542,14 @@ class TestBackup(unittest.TestCase):
         self.assertEqual(accounts.prefs(ben)["font"], "large")
         self.assertEqual(ben["custom_css"], "h1 { color: gold }")
         self.assertEqual(ben["timezone"], "")
+        # A file from a newer server may hold a display setting this one doesn't know: only that one is left out.
+        content["settings"]["prefs"] |= {"hover_cards": True, "font": "huge", "calm": True}
+        messages = self.import_(json.dumps(content), uid=self.ben, password="secret456")
+        kept = accounts.prefs(accounts.get(self.db, self.ben))
+        self.assertTrue(kept["calm"])
+        self.assertEqual(kept["font"], "large")   # the old value stays when the new one is unknown
+        self.assertNotIn("hover_cards", kept)
+        self.assertIn(game.msg("msg.import_setting_skipped", setting="display"), messages)
         # Files from before the own CSS existed have no custom_css: Ben's stays as it is.
         del content["settings"]["custom_css"]
         self.import_(json.dumps(content), uid=self.ben, password="secret456")

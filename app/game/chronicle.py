@@ -153,14 +153,53 @@ def purge_quest(db, uid, now, quest_id):
     The row itself stays with its days, streaks and weight, so statistics, boss HP and
     old battles count exactly as before: erasing can never make a game look better.
     What belongs to it goes along (a project's tasks and "keep working on" daily, a habit's plan):
-    they carry the same text. The chronicle keeps its entries as they were written (a diary).
+    they carry the same text. Its title also goes from old battles and the chronicle (erase_titles).
     `purged` (the day) marks it: never in the archive again, never editable (own_quest)."""
     q = archive_entry(db, uid, now, quest_id)
     ids = [q["id"]] + [r[0] for r in db.execute(
         "SELECT id FROM quests WHERE (habit_id = ? OR project_id = ?) AND user_id = ?", (q["id"], q["id"], uid))]
     marks = ", ".join("?" * len(ids))   # one "?" per id: the ids are numbers from the database, never typed text
+    titles = {r[0] for r in db.execute(f"SELECT title FROM quests WHERE id IN ({marks})", ids)}
     db.execute(f"UPDATE quests SET title = '', note = NULL, purged = ? WHERE id IN ({marks})",
                [today_of(db, uid, now).isoformat(), *ids])
     db.execute(f"DELETE FROM checklist WHERE quest_id IN ({marks})", ids)
     db.execute(f"DELETE FROM quest_labels WHERE quest_id IN ({marks})", ids)   # a label says what it was about
+    erase_titles(db, uid, titles)
     db.commit()
+
+
+# Where stored battles and chronicle entries keep a quest's title: a plan's attacks (title) and done quests
+# (done), the messages in a battle log or an entry's params (title, quest, project), the pet's guesses (candidates).
+TITLE_KEYS = {"title", "done", "quest", "project", "candidates"}
+
+
+def erase_titles(db, uid, titles):
+    """Blanks these titles in the account's battles (plan and log) and chronicle entries: the page shows
+    "(erased)" for an empty title. Old entries hold only the text, not which quest it was, so it goes by
+    text: a title that another quest still carries stays, it is on show anyway."""
+    titles -= {r[0] for r in db.execute("SELECT title FROM quests WHERE user_id = ? AND purged IS NULL", (uid,))}
+    titles.discard("")
+    if not titles:
+        return
+
+    def scrub(value, key=None):
+        """The same JSON with the titles blanked: only under TITLE_KEYS, so a boss or item key that happens
+        to read like a title stays."""
+        if isinstance(value, dict):
+            return {k: scrub(v, k) for k, v in value.items()}
+        if isinstance(value, list):
+            return [scrub(v, key) for v in value]
+        return "" if key in TITLE_KEYS and value in titles else value
+
+    needles = {json.dumps(t)[1:-1] for t in titles} | titles   # stored text writes "ä" as \u00e4
+    for table, columns in (("battles", ("plan", "state")), ("events", ("params",))):
+        for row in db.execute(f"SELECT rowid AS rid, {', '.join(columns)} FROM {table} WHERE user_id = ?", (uid,)).fetchall():
+            changed = {}
+            for c in columns:
+                if row[c] and any(t in row[c] for t in needles):   # cheap check first: most rows don't hold it
+                    new = json.dumps(scrub(json.loads(row[c])))
+                    if new != row[c]:
+                        changed[c] = new
+            if changed:
+                sets = ", ".join(f"{c} = ?" for c in changed)   # column names from the tuple above, never typed text
+                db.execute(f"UPDATE {table} SET {sets} WHERE rowid = ?", (*changed.values(), row["rid"]))

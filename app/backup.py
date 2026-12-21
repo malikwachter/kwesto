@@ -556,6 +556,19 @@ def apply_mood(db, uid, now, value):
         game.set_suggest(db, uid, kind, value.get(kind) is not False)
 
 
+def apply_prefs(db, uid, value, messages):
+    """The display settings one by one: a file from a newer server may hold a setting (or a choice) this
+    server doesn't know. That one is left out and named once; all the others are still taken over."""
+    if not isinstance(value, dict):
+        raise game.GameError("error.invalid_input")
+    if value.get("theme") == "lava":   # old backups still say lava: Glut now (like set_prefs)
+        value = value | {"theme": "glut"}
+    kept = {k: v for k, v in value.items() if accounts.allowed_pref(k, v)}
+    accounts.set_prefs(db, uid, kept)
+    if len(kept) < len(value):
+        messages.append(game.msg("msg.import_setting_skipped", setting="display"))
+
+
 def apply_settings(db, uid, now, settings):
     """Every setting goes through its usual setter, with its usual checks and delays (difficulty and
     week start from tomorrow or next week, the clock when the game day allows). One that is refused
@@ -563,7 +576,7 @@ def apply_settings(db, uid, now, settings):
     # name in the file: (its label in the app, "settings.<label>" in i18n-<language>.js; the setter)
     setters = {
         "language": ("language", lambda v: accounts.set_language(db, uid, v)),
-        "prefs": ("display", lambda v: accounts.set_prefs(db, uid, v)),
+        "prefs": ("display", lambda v: apply_prefs(db, uid, v, messages)),   # key by key, see there
         "custom_css": ("custom_css", lambda v: accounts.set_custom_css(db, uid, v)),   # missing in older files
         "battle_deadline_hour": ("battle_deadline", lambda v: game.set_battle_deadline(db, uid, v)),
         "difficulty": ("difficulty", lambda v: game.set_difficulty(db, uid, now, v)),
