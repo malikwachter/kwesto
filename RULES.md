@@ -336,13 +336,13 @@ Only from a suggestion of the mood logbook (see below), for 7 game days (the sta
 
 ## Mood logbook
 
-Off by default (⚙ → Rules). Switched on, closing the day also asks "How was your day?" with six weather pictures, from thunderstorm (very bad) to bright sun (very good). Picking one is optional and pays nothing: no reward for any answer, so there is no reason to answer anything but the truth.
+Off by default (⚙ → Game). Switched on, closing the day also asks "How was your day?" with six weather pictures, from thunderstorm (very bad) to bright sun (very good). Picking one is optional and pays nothing: no reward for any answer. The answers matter only through the suggestions below (a rest or boost time starts only from one), and both are trades, not gifts, so there is no reason to answer anything but the truth.
 
 - **A day closed by itself** (at the day change) gets asked about the next time you open the app: "How was yesterday?", once per device and day, and as a banner until it is answered. Answering, or "leave yesterday out", works until today is closed. A day closed by hand without a pick is not asked again.
 - **Suggestions** on the quest page, only from the logbook's own entries:
   - **Rest time** when at least 9 of the last 14 days were "rather bad" or worse. Alternatively plan pause days.
   - **Boost time** when at least 6 of the last 7 days were "rather good" or better **and** you did at least 90 % of the due stars in those days.
-  - Only when that kind may start (none running, 30 days since its last start). "Not now" waits 7 days, then it comes back if it still holds. "Don't suggest again" switches that kind off; both switches are in ⚙ → Rules.
+  - Only when that kind may start (none running, 30 days since its last start). "Not now" waits 7 days, then it comes back if it still holds. "Don't suggest again" switches that kind off; both switches are in ⚙ → Game.
 - **Statistics card:** the last 4 weeks as a calendar, the share of due stars done per mood (last 90 days, pause days left out) and, from 14 entries on, two observations: how often heavy days (more due stars than usual) were bad ones, and the worst and best weekday. They show what went together, not what caused what.
 - **Private:** only you see it. Never in Home Assistant, the Android widget or the account list. Switching it off keeps the entries; "Delete all mood data" removes them. A backup carries them.
 

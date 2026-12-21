@@ -1,4 +1,4 @@
-// Kwesto – the interface, part 3 of 8: the quest form (new and edit, rhythm, reminders,
+// Kwesto – the interface: the quest form (new and edit, rhythm, reminders,
 // checklist) and the new project from a course.
 
 // The list being edited in the quest form: [{id, text}], new items have no id yet.

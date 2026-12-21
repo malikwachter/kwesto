@@ -1,10 +1,14 @@
-// Kwesto – the interface, part 8 of 8, loaded last: login, jumps (/#go=…), what happens on a
+// Kwesto – the interface, loaded last: login, jumps (/#go=…), what happens on a
 // click, input or form (every button has data-action="…"), and the start.
 
 // ------------------------------------------------------------------ Login
 let signupOpen = false;   // from /api/logged-in: the admin lets anybody create an account
 
 function showLogin() {
+  // The old state goes: a jump link (/#go=new) would otherwise draw the last account's page and open
+  // its form over the login. Open popups close for the same reason (they sit outside #app).
+  S = null;
+  document.querySelectorAll("dialog[open]").forEach((box) => box.close());
   $("#app").hidden = true;
   $("#battle").hidden = true;
   $("#login").hidden = false;
@@ -534,6 +538,7 @@ if ("serviceWorker" in navigator) {
 // "toggle" doesn't bubble up, so it is caught on the way down (true = capture).
 document.addEventListener("toggle", (e) => { if (e.target.classList?.contains("done-fold")) doneOpen = e.target.open; }, true);
 document.addEventListener("visibilitychange", () => { if (!document.hidden && S) load().catch(() => {}); });
+globalThis.addEventListener("online", () => { if (S) load().catch(() => {}); });   // back online: live state, the bar goes
 
 api("/api/logged-in").then((r) => {
   $("#login-version").textContent = versionName(r.version);

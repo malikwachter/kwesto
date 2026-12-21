@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#1b1f3a">
+  <meta name="theme-color" content="#1c0a0e">   <!-- Glut's --night; theme.js sets the scheme's own -->
   <title>Kwesto</title>
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="icon" href="/icons/icon-192.png">
@@ -78,6 +78,8 @@
       <button id="rail-toggle" data-action="rail" data-i18n-title="sidebar.toggle"><i class="tab-icon" data-icon="collapse" data-size="3"></i></button>
     </aside>
     <div id="content">
+      <!-- Started from stored data without a network (sw.js): OFFLINE and its time, like the Android app's bar -->
+      <div id="offline-bar" hidden><i></i><b data-i18n="offline.bar"></b><span></span></div>
       <header id="header"></header>
       <div id="mood-banner" hidden></div>   <!-- "How was yesterday?" (mood.js) -->
       <div id="encounter-banner" hidden></div>   <!-- a traveller waits (encounters.js) -->

@@ -919,6 +919,8 @@ STRINGS.de = {
   "event.project_crit": "{i:crit} Kritischer Treffer von {title} (×{factor}): {damage} Schaden.",
 
   "error.server_unreachable": "Server nicht erreichbar.",
+  "offline.bar": "OFFLINE",
+  "offline.since": "Stand {time}",
   "error.http": "Fehler {status}",
   "error.item_not_found": "Item nicht gefunden.",
   "error.item_worn": "Lege {item} zuerst ab.",

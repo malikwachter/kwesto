@@ -189,6 +189,21 @@ a.btn { display: inline-block; text-decoration: none; text-align: center; }   /*
 .row > .btn { flex: 1; }
 
 /* Header with stats */
+/* Offline bar (core.js showOffline), the look of the Android app's bar: a red square and OFFLINE in grey on the
+   panel color, the time on the right, below a red edge in segments (16 px, 3 px gap) like the game's bars.
+   It stays on top while scrolling; the header then sticks right below it. */
+#offline-bar {
+  --offline-h: calc(1.4rem + 4px);
+  position: sticky; top: 0; z-index: 6; height: var(--offline-h); box-sizing: border-box;
+  display: flex; align-items: center; gap: .5rem; padding: 0 .75rem 4px;
+  background: linear-gradient(var(--panel), var(--panel)) top / 100% calc(100% - 4px) no-repeat,
+    repeating-linear-gradient(90deg, var(--red) 0 16px, var(--night) 16px 19px);
+  color: var(--muted); font-size: .7rem; font-weight: 700; letter-spacing: .08em;
+}
+#offline-bar[hidden] { display: none; }
+#offline-bar i { width: 6px; height: 6px; background: var(--red); }
+#offline-bar b { flex: 1; }
+#content:has(#offline-bar:not([hidden])) #header { top: calc(1.4rem + 4px); }
 #header {
   position: sticky; top: 0; z-index: 5; background: var(--night);
   border-bottom: var(--pixel) solid var(--border); padding: .7rem 1rem calc(.5rem) ;

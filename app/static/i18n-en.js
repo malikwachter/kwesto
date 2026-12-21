@@ -930,6 +930,8 @@ STRINGS.en = {
 
   // Errors from the server
   "error.server_unreachable": "Server not reachable.",
+  "offline.bar": "OFFLINE",
+  "offline.since": "as of {time}",
   "error.http": "Error {status}",
   "error.item_not_found": "Item not found.",
   "error.item_worn": "Take off {item} first.",

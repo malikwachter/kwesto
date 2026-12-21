@@ -1,6 +1,11 @@
-// Kwesto – the interface, part 6 of 8: the settings page (⚙): game, display, reminders, account,
+// Kwesto – the interface: the settings page (⚙): game, display, reminders, account,
 // devices, two-factor login, backup, Home Assistant, dev mode, admin.
 
+// The cards in groups, each with a heading. Order: what people change most often first
+// (looks, then game rules), one-time things after (account, backup), tinkering and admin last.
+// On a phone it's one long list from top to bottom. On wide screens the groups go row by row,
+// left to right (1 2 / 3 4 / 5), so the two most important groups are both at the top.
+// New settings get a card in the group they belong to.
 function drawSettings() {
   const langButtons = Object.entries(LANGUAGES).map(([code, name]) =>
     `<label><input type="radio" name="lang" value="${code}" data-action="language" ${code === LANG ? "checked" : ""}><span>${name}</span></label>`).join("");
@@ -175,6 +180,7 @@ async function deleteOwnAccount(form) {
     await api("/api/account/delete", { password: form.password.value });
   } catch (e) { toast(e.message, "error"); return; }
   try { localStorage.removeItem(PREFS_STORAGE); } catch { /* blocked: nothing kept anyway */ }
+  await forgetStored();   // the service worker's copies of the game pages too: nothing of the account stays
   showLogin();
   toast(t("settings.account_deleted"));
 }

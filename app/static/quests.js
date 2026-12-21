@@ -1,4 +1,4 @@
-// Kwesto – the interface, part 2 of 8: the quest list. Dailies, to-dos, habits and projects,
+// Kwesto – the interface: the quest list. Dailies, to-dos, habits and projects,
 // their order and filter, checklist, note, search and the week preview.
 
 let projectOpen = null;   // id of the project whose own view is shown instead of the quest list

@@ -1,7 +1,7 @@
-// Kwesto – the interface, part 1 of 8: what every page needs. Fetches the state from the server
+// Kwesto – the interface, the first page script: what every page needs. Fetches the state from the server
 // (/api/state) and draws it: draw() calls the draw functions of every page.
-// The interface is split into classic scripts by page, loaded in this order (index.html):
-// core.js, quests.js, quest-form.js, hero.js, stats.js, settings.js, about.js, app.js.
+// The interface is split into classic scripts by page or area, loaded in the order of index.html
+// (app.js last; the list with what each file does is in docs/development.md).
 // They share one global scope: a name from one file works in the others. Code that runs while a
 // file loads may only use names of files above it; functions run later, when all are loaded.
 // All visible texts come from i18n.js via t("key").
@@ -19,6 +19,7 @@ async function api(path, data) {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data),
   };
   const response = await fetch(path, options);
+  if (data === undefined) storedAt = Number(response.headers.get("X-Kwesto-Stored")) || null;
   const json = await response.json().catch(() => ({}));
   if (response.status === 401 && !path.startsWith("/api/login")) {
     forgetStored();
@@ -31,6 +32,21 @@ async function api(path, data) {
     throw error;
   }
   return json;
+}
+
+// When the last GET answer was stored by the service worker (ms since 1970), null for a live one.
+let storedAt = null;
+
+// The page started from stored data (no network): a slim bar over the header says so and since when,
+// in the look of the Android app's bar. Inside the app that bar shows already, so the page leaves it out.
+function showOffline(since) {
+  const bar = $("#offline-bar");
+  bar.hidden = !since || Boolean(APP);
+  if (bar.hidden) return;
+  const then = new Date(since);
+  const local = new Date(since - then.getTimezoneOffset() * 60000).toISOString();   // the device's clock, as "YYYY-MM-DDTHH:MM"
+  const today = then.toDateString() === new Date().toDateString();
+  bar.querySelector("span").textContent = t("offline.since", { time: (today ? "" : fmtDate(local) + " ") + fmtTime(local) });
 }
 
 // The service worker (sw.js) keeps the last answers of the game pages for offline starts. They
@@ -57,6 +73,7 @@ async function run(path, data = {}) {
 async function load() {
   const before = S;
   S = await api("/api/state");
+  showOffline(storedAt);
   // The language saved in the account wins over the browser's, so it follows you to every device.
   // The weekday buttons follow both the language and the week start (⚙ Settings).
   const language = S.account.language && S.account.language !== LANG;
@@ -236,10 +253,11 @@ PHONE.addEventListener("change", () => document.querySelectorAll("dialog.sheet[o
 // style.css needs to know how tall header and tab bar are (they change with font size and wrapping)
 const barSizes = new ResizeObserver(() => {
   const root = document.documentElement.style;
-  root.setProperty("--header-h", $("#header").offsetHeight + "px");
+  root.setProperty("--header-h", $("#offline-bar").offsetHeight + $("#header").offsetHeight + "px");   // the bar sits above it
   root.setProperty("--tabs-h", $("#tabs").offsetHeight + "px");
 });
 barSizes.observe($("#header"));
+barSizes.observe($("#offline-bar"));
 barSizes.observe($("#tabs"));
 
 // ------------------------------------------------------------------ Unsaved changes

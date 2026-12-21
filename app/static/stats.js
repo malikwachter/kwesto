@@ -1,4 +1,4 @@
-// Kwesto – the interface, part 5 of 8: the statistics page.
+// Kwesto – the interface: the statistics page.
 
 // ------------------------------------------------------------------ Statistics
 // Its own address (/api/stats): a whole year of data is only fetched while this page is open.
@@ -172,9 +172,3 @@ function drawLogbook(kind, entries) {
       <div class="grid">${slots}</div>
     </div>`;
 }
-
-// The cards in groups, each with a heading. Order: what people change most often first
-// (looks, then game rules), one-time things after (account, backup), tinkering and admin last.
-// On a phone it's one long list from top to bottom. On wide screens the groups go row by row,
-// left to right (1 2 / 3 4 / 5), so the two most important groups are both at the top.
-// New settings get a card in the group they belong to.

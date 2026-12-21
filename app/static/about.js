@@ -1,4 +1,4 @@
-// Kwesto – the interface, part 7 of 8: version and release notes, the Android app, vibration,
+// Kwesto – the interface: version and release notes, the Android app, vibration,
 // imprint and privacy notice.
 
 // ------------------------------------------------------------------ Version and release notes

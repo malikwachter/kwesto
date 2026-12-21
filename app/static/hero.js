@@ -1,4 +1,4 @@
-// Kwesto – the interface, part 4 of 8: hero (inventory, badges), shop, chronicle and archive.
+// Kwesto – the interface: hero (inventory, badges), shop, chronicle and archive.
 
 function drawHero() {
   const p = S.player, pt = S.pet;

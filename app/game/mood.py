@@ -6,8 +6,10 @@ has to pick a direction). When the day closed by itself (the battle at the day c
 honest answer never depends on a reward.
 
 From patterns over one or two weeks, never from a single day, Kwesto suggests a phase. It never changes
-anything by itself, and it only suggests what can be started by hand anyway: clicking "bad" on purpose
-gains nothing. At most one suggestion a week; each kind can be switched off and on again in the settings.
+anything by itself, but a phase starts only from a suggestion, so the answers do decide what can start.
+Both phases are trades, not gifts: rest time lowers the damage and the pay, boost time raises both and
+also needs the due stars really done. So clicking "bad" or "good" on purpose buys nothing for free.
+At most one suggestion a week; each kind can be switched off and on again in the settings.
 
 Private: off by default, never in Home Assistant, the admin's account list or the widget.
 In the player's own backup, and "delete all mood data" removes every entry.
