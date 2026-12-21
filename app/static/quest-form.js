@@ -6,7 +6,7 @@ let formItems = [];
 function drawChecklistEdit() {
   $("#checklist-edit").innerHTML = formItems.map((i, n) => `<div class="row checklist-edit-row">
     <input data-item="${n}" value="${esc(i.text)}" maxlength="80">
-    <button type="button" class="x" data-action="checklist-remove" data-id="${n}" title="${t("quest.delete")}">${icon("cross")}</button>
+    <button type="button" class="x" data-action="checklist-remove" data-id="${n}" title="${t("quest.delete")}" aria-label="${t("quest.delete")}">${icon("cross")}</button>
   </div>`).join("");
 }
 function addFormItem() {

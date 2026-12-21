@@ -88,6 +88,7 @@ function drawDisplay() {
       <div class="choice">${fonts}</div>
       <label class="check-line"><input type="checkbox" data-pref="calm" ${prefs.calm ? "checked" : ""}> ${t("settings.calm")}</label>
       ${canVibrate ? `<label class="check-line"><input type="checkbox" data-pref="vibrate" ${prefs.vibrate ? "checked" : ""}> ${t("settings.vibrate")}</label>` : ""}
+      <label class="check-line"><input type="checkbox" data-pref="sound" ${prefs.sound ? "checked" : ""}> ${t("settings.sound")}</label>
       <h3>${t("settings.date_time")}</h3>
       <label class="field-line">${t("settings.date")} <select data-pref="date">${dates}</select></label>
       <label class="field-line">${t("settings.time")} <select data-pref="clock">${clocks}</select></label>
@@ -606,7 +607,7 @@ function drawPause() {
         <input type="date" name="from" required min="${tomorrow}" value="${tomorrow}" aria-label="${t("pause.from")}" style="flex:2">
         <input type="date" name="to" min="${tomorrow}" aria-label="${t("pause.to")}" style="flex:2">
         <button class="btn small">${t("pause.add")}</button></form>
-      ${pauseRanges(S.pauses).map(([a, b]) => `<div class="shop-row"><span class="title">${a === b ? fmtDate(a) : `${fmtDate(a)} – ${fmtDate(b)}`}</span><button class="x" data-action="pause-remove" data-id="${a}/${b}">${icon("cross")}</button></div>`).join("")}
+      ${pauseRanges(S.pauses).map(([a, b]) => `<div class="shop-row"><span class="title">${a === b ? fmtDate(a) : `${fmtDate(a)} – ${fmtDate(b)}`}</span><button class="x" data-action="pause-remove" data-id="${a}/${b}" title="${t("quest.delete")}" aria-label="${t("quest.delete")}">${icon("cross")}</button></div>`).join("")}
     </div>`;
 }
 

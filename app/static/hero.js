@@ -50,7 +50,7 @@ function badgeCard(list) {
       <h2>${t("badges.title")}</h2>
       ${bar(list.earned.length, list.total, "", t("badges.progress", { n: list.earned.length, total: list.total }))}
       ${list.earned.length ? `<div class="seals">${list.earned.map((b) => `
-        <div class="slot ${b.key === selectedBadge ? "chosen" : ""}" data-action="select-badge" data-id="${b.key}">
+        <div class="slot ${b.key === selectedBadge ? "chosen" : ""}" data-action="select-badge" data-id="${b.key}" role="button" tabindex="0">
           ${seal(b.key, b.tier, 4)}<span>${esc(t("badge." + b.key, { step: b.step }))}</span>
         </div>`).join("")}</div>` : ""}
       ${chosen ? `<div class="item-info"><strong>${esc(t("badge." + chosen.key, { step: chosen.step }))}</strong>
@@ -89,7 +89,7 @@ function bagStacks() {
 function itemSlot(s) {
   const i = s.pieces[0], info = itemDef(i.item);
   const broken = info.type === "armor" && i.durability === 0;
-  return `<div class="slot ${info.rarity} ${s.worn ? "equipped" : ""} ${broken ? "broken" : ""}" data-action="select-item" data-id="${s.key}">
+  return `<div class="slot ${info.rarity} ${s.worn ? "equipped" : ""} ${broken ? "broken" : ""}" data-action="select-item" data-id="${s.key}" role="button" tabindex="0">
     ${s.pieces.length > 1 ? `<span class="stack">×${s.pieces.length}</span>` : ""}
     ${sprite(info.image, 4, broken ? "dim" : "")}<span>${esc(itemName(i.item))}</span>
     ${info.type === "armor" ? `<div class="durability ${i.durability < 30 ? "low" : ""}"><i style="width:${i.durability}%"></i></div>` : ""}
@@ -166,12 +166,12 @@ function drawShop() {
           <button class="x goal-btn ${r.goal ? "on" : ""}" data-action="reward-goal" data-id="${r.id}" title="${plain(t("shop.goal_set"))}">${icon("target")}</button>
           <span class="title">${esc(r.title)}${waitText(r.wait) ? `<small class="muted">${esc(waitText(r.wait))}</small>` : ""}</span>
           <button class="btn small gold" data-action="reward-buy" data-id="${r.id}" ${S.player.gold < r.price ? "disabled" : ""}>${icon("coin")} ${r.price}</button>
-          <button class="x" data-action="reward-delete" data-id="${r.id}">${icon("cross")}</button></div>`).join("")
+          <button class="x" data-action="reward-delete" data-id="${r.id}" title="${t("quest.delete")}" aria-label="${t("quest.delete")}">${icon("cross")}</button></div>`).join("")
         || `<p class="muted">${t("shop.rewards_empty")}</p>`}
       <form id="reward-form" class="row" style="margin-top:.8rem">
         <input name="title" placeholder="${t("shop.reward_placeholder")}" required maxlength="60" style="flex:2">
         <input name="price" type="number" min="1" max="100000" placeholder="${t("shop.gold_placeholder")}" required style="flex:1">
-        <button class="btn small">+</button>
+        <button class="btn small" aria-label="${t("shop.reward_add")}">+</button>
       </form>
       <small class="muted" id="reward-wait"></small>
     </div>

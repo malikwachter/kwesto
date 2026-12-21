@@ -340,7 +340,8 @@ function questBox(q) {
   const waiting = waitingSync.has(q.id);
   return isWork(q)
     ? `<button class="check linked" data-action="open-project" data-id="${q.project_id}" title="${t("work.open")}">${q.done ? icon("tick") : ""}</button>`
-    : `<button class="check${waiting ? " waiting" : ""}" data-action="check" data-id="${q.id}" ${tickLocked(q) ? "disabled" : ""}>${q.done || waiting ? icon("tick") : ""}</button>`;
+    // A toggle button named after its quest: a screen reader says "Laundry, pressed"
+    : `<button class="check${waiting ? " waiting" : ""}" data-action="check" data-id="${q.id}" aria-label="${esc(questTitle(q))}" aria-pressed="${!!(q.done || waiting)}" ${tickLocked(q) ? "disabled" : ""}>${q.done || waiting ? icon("tick") : ""}</button>`;
 }
 
 function questRow(q) {
@@ -365,7 +366,7 @@ function questRow(q) {
   // Title on its own line across the full width, so long titles don't get squeezed by the buttons.
   // A click anywhere on the card opens the edit form; check box and clipboard have their own
   // data-action and win, because the click handler looks for the closest one (see below).
-  return `<div class="${classes} stacked" data-action="edit" data-id="${q.id}" title="${t("quest.edit")}">
+  return `<div class="${classes} stacked" data-action="edit" data-id="${q.id}" title="${t("quest.edit")}" tabindex="0">
     <div class="title">${esc(questTitle(q))}</div>${stamp(q)}
     <div class="quest-line">
       ${box}
@@ -398,7 +399,7 @@ function habitRow(q) {
   if ("week_goal" in p) parts.push(t(p.week_goal ? on : off, { date: fmtDate(p.week_from), goal: p.week_goal }));
   const meta = stars(q.weight) + " " + parts.map((p) => `<span>${esc(p)}</span>`).join(" · ") + withTags(q);
   const locked = S.closed ? "disabled" : "";   // after "close day" today's taps are fixed (like dailies)
-  return `<div class="${classes}" data-action="edit" data-id="${q.id}" title="${t("quest.edit")}">
+  return `<div class="${classes}" data-action="edit" data-id="${q.id}" title="${t("quest.edit")}" tabindex="0">
     <div class="title">${esc(q.title)}</div>
     <div class="quest-line">
       <button class="check" data-action="tap" data-id="${q.id}" title="${t("quest.tap")}" ${locked}>${q.bad ? "−" : "+"}</button>
@@ -414,7 +415,7 @@ function habitRow(q) {
 // The rest of the info is in the edit form, a tap on the row opens it like on the card.
 function compactLine(q, classes, box, extra = "") {
   const note = q.note ? `<button type="button" class="mini" data-action="note" data-id="${q.id}" title="${t("quest.note")}">${icon("note")}</button>` : "";
-  return `<div class="${classes} compact" data-action="edit" data-id="${q.id}" title="${t("quest.edit")}">
+  return `<div class="${classes} compact" data-action="edit" data-id="${q.id}" title="${t("quest.edit")}" tabindex="0">
     ${box}<span class="title">${esc(questTitle(q))}</span>${labelDots(q)}${stars(q.weight)}${extra}${note}</div>`;
 }
 function compactQuest(q) {

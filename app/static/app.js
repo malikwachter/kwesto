@@ -260,6 +260,14 @@ document.addEventListener("change", async (e) => {
 });
 
 // ------------------------------------------------------------------ Clicks
+// Keyboard: a card or slot with data-action (not a real button) reacts to Enter and Space like a
+// click, so everything that opens something works without a mouse. Real buttons do this by themselves.
+document.addEventListener("keydown", (e) => {
+  if ((e.key !== "Enter" && e.key !== " ") || !e.target.matches?.('[data-action][tabindex="0"]')) return;
+  e.preventDefault();   // Space would scroll the page
+  e.target.click();
+});
+
 document.addEventListener("click", async (e) => {
   const tab = e.target.closest("#tabs button[data-page]");   // not ☰: it only opens the menu (popovertarget)
   if (tab) {

@@ -88,6 +88,7 @@ const EncounterFight = {
       if (this.pos < 0) { this.pos = -this.pos; this.direction = 1; }
       const pointer = document.querySelector("#encounter-fight .pointer");
       if (pointer) pointer.style.left = this.pos * 100 + "%";
+      AimSound.play(this.pos, this.zone);
       requestAnimationFrame(step);
     };
     requestAnimationFrame(step);
@@ -119,7 +120,7 @@ const EncounterFight = {
     await answerEncounter("fight", { quality: this.need > 1 ? this.hits : this.hits[0] });
   },
 
-  stop() { this.running = false; },
+  stop() { this.running = false; AimSound.stop(); },
 };
 
 // Effects that run today, as small cards on the quest page: the map with its days, the others until when.

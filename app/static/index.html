@@ -360,7 +360,7 @@
         <div id="checklist-edit"></div>
         <div class="row">
           <input id="checklist-new" data-i18n-placeholder="new.checklist_add" maxlength="80" style="flex:1;width:auto">
-          <button type="button" class="btn small add" data-action="checklist-add">＋</button>
+          <button type="button" class="btn small add" data-action="checklist-add" data-i18n-title="new.checklist_add">＋</button>
         </div>
       </div>
       <!-- Only when editing a good habit without a plan: opens this form as a new daily for it. -->
@@ -422,7 +422,7 @@
     </form>
   </dialog>
 
-  <div id="toasts"></div>
+  <div id="toasts" role="status" aria-live="polite"></div>
 
   <script src="/i18n.js"></script>
   <script src="/i18n-en.js"></script>

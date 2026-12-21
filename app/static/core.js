@@ -141,7 +141,8 @@ function meter(value, max, kind, text) {
   const row = Array.from({ length: 10 }, (_, i) => sprite(shape, 2, "", i < full ? on : off)).join("");
   return `<div class="icons ${kind}" role="img" aria-label="${esc(text)}" title="${esc(text)}">${row}</div>`;
 }
-const stars = (w) => `<span class="stars">${icon("star").repeat(w)}</span>`;
+// role="img" with a name: the stars are pictures only, a screen reader says "easy" / "medium" / "hard"
+const stars = (w) => `<span class="stars" role="img" aria-label="${esc(tPlain("weight." + w))}">${icon("star").repeat(w)}</span>`;
 
 // Labels (game/labels.py): the player's own colored tags. The color is a number 1-8, each color scheme
 // says what it looks like (--label1 … --label8 in style.css and themes.css), so every scheme keeps them readable.
@@ -385,7 +386,7 @@ let doneOpen = false;         // the folded done quests stay open while you work
 function loadPrefs() {
   let saved = {};
   try { saved = JSON.parse(localStorage.getItem(PREFS_STORAGE)) || {}; } catch { /* blocked or broken: defaults */ }
-  return { start: "quests", font: "normal", calm: false, vibrate: true, rail: false, done: "fold", confirm_delete: true, weight: 2, milestones: 1, sort: "weight", theme: "glut", bars: "standard", css: true, date: "auto", clock: "24", remind_battle: true, remind_result: true, remind_badge: true, remind_evening: true, remind_hour: 21, remind_daily: true, remind_due: true, remind_week_goal: true, remind_hp: true, remind_overdue: true, remind_encounter: true, remind_goal: true, remind_morning: false, remind_morning_hour: 8, remind_review: false, remind_sticky: false, remind_promote: false, bag: "all", tour: [], ...saved };
+  return { start: "quests", font: "normal", calm: false, vibrate: true, sound: false, rail: false, done: "fold", confirm_delete: true, weight: 2, milestones: 1, sort: "weight", theme: "glut", bars: "standard", css: true, date: "auto", clock: "24", remind_battle: true, remind_result: true, remind_badge: true, remind_evening: true, remind_hour: 21, remind_daily: true, remind_due: true, remind_week_goal: true, remind_hp: true, remind_overdue: true, remind_encounter: true, remind_goal: true, remind_morning: false, remind_morning_hour: 8, remind_review: false, remind_sticky: false, remind_promote: false, bag: "all", tour: [], ...saved };
 }
 
 function cachePrefs() {
@@ -497,7 +498,7 @@ function drawHeader() {
     <div><small>${t("hud.streak")}</small>x${p.streak}</div></div>`;
   $("#header").innerHTML = `
     <div class="avatar">${sprite("hero", 2)}</div>
-    <div class="stats">${hud}<span>LV ${p.level}</span><span class="gold">${icon("coin")} ${p.gold}</span>${streakBadge(p)}${badges()}</div>
+    <div class="stats">${hud}<span>LV ${p.level}</span><span class="gold">${icon("coin")}<span class="sr">${t("hud.gold")}</span> ${p.gold}</span>${streakBadge(p)}${badges()}</div>
     ${meter(p.hp, p.hp_max, "hp", `HP ${p.hp}/${p.hp_max}`)}
     ${meter(p.xp, p.xp_needed, "xp", `XP ${p.xp}/${p.xp_needed}`)}`;
 }
@@ -515,7 +516,7 @@ function streakBadge(p) {
   const st = S.streak_today;
   const today = st.needed ? (st.met ? icon("tick") : `${st.done}/${st.needed}`) : "";
   const extra = [today, st.joker ? icon("joker") : ""].filter(Boolean).join(" ");
-  return `<span class="streak ${st.met ? "met" : ""}" title="${t("streak.hint", { needed: st.needed, percent: st.percent })}">${icon("fire")} ${p.streak}${extra ? ` <small>${extra}</small>` : ""}</span>`;
+  return `<span class="streak ${st.met ? "met" : ""}" title="${t("streak.hint", { needed: st.needed, percent: st.percent })}">${icon("fire")}<span class="sr">${t("hud.streak")}</span> ${p.streak}${extra ? ` <small>${extra}</small>` : ""}</span>`;
 }
 
 // A line in a dialog box (boss card, pet box): "Name: „…“". Each situation has two lines; the date picks one,

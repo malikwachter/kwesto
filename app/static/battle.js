@@ -14,6 +14,38 @@ function hitQuality(pos, zone) {
   return 1 - 0.4 * ((distance - half * 0.2) / (half * 0.8));
 }
 
+// Aiming by ear (⚙ Display → battle sound, meant for screen readers, who can't see the pointer):
+// inside the zone a tone sounds that gets higher towards the golden middle, outside it is quiet.
+// Web Audio makes the tone itself, so there is no sound file. Also used by encounters.js.
+const AimSound = {
+  osc: null, gain: null,
+  play(pos, zone) {
+    if (!prefs.sound) return;   // prefs: core.js, loaded later but there before the first battle
+    if (!this.osc) {
+      try {
+        const ctx = new AudioContext();   // opened by a tap, so the browser allows sound
+        this.osc = ctx.createOscillator();
+        this.gain = ctx.createGain();
+        this.osc.type = "square";
+        this.gain.gain.value = 0;
+        this.osc.connect(this.gain).connect(ctx.destination);
+        this.osc.start();
+      } catch { return; }   // no Web Audio: silent, the slider still works
+    }
+    const half = zone.width / 2, distance = Math.abs(pos - zone.middle);
+    const now = this.osc.context.currentTime;
+    // setTargetAtTime glides over 10 ms: no clicks in the speaker when the value jumps
+    this.gain.gain.setTargetAtTime(pos === null || distance > half ? 0 : 0.05, now, 0.01);
+    this.osc.frequency.setTargetAtTime(330 + 660 * Math.max(0, 1 - distance / half), now, 0.01);
+  },
+  mute() { if (this.osc) this.gain.gain.setTargetAtTime(0, this.osc.context.currentTime, 0.01); },
+  stop() {
+    if (!this.osc) return;
+    this.osc.context.close();
+    this.osc = null;
+  },
+};
+
 const Battle = {
   data: null,
   pos: 0, direction: 1, speed: 0.9,   // pointer position 0..1, speed in widths per second
@@ -59,6 +91,7 @@ const Battle = {
 
   close() {
     this.running = false;
+    AimSound.stop();
     this.awake(false);
     $("#battle").hidden = true;
     load();
@@ -88,7 +121,8 @@ const Battle = {
         if (this.pos < 0) { this.pos = -this.pos; this.direction = 1; }
         const pointer = document.querySelector("#battle .pointer");
         if (pointer) pointer.style.left = this.pos * 100 + "%";
-      }
+        AimSound.play(this.pos, this.zone);
+      } else AimSound.mute();   // hit animation: quiet until the pointer moves again
       requestAnimationFrame(step);
     };
     requestAnimationFrame(step);
@@ -132,7 +166,7 @@ const Battle = {
           </div>
         </div>
       </div>
-      <div class="battle-log" id="b-log">${b.log.slice(-4).map((m) => `<p>${esc(tm(m))}</p>`).join("")
+      <div class="battle-log" id="b-log" aria-live="polite">${b.log.slice(-4).map((m) => `<p>${esc(tm(m))}</p>`).join("")
         || `<p>${t(b.practice ? "practice.intro" : b.perfect ? "battle.perfect" : "battle.intro", { turns: b.turns })}${b.budget ? "" : t("battle.no_budget")}</p>`}</div>
       <div class="battle-buttons">
         ${shieldItem ? `<p class="muted">${esc(t("battle.shield", { item: shieldItem }))}</p>` : ""}
@@ -183,6 +217,7 @@ const Battle = {
       await this.play(r.messages);
       if (r.over) {
         this.running = false;
+        AimSound.stop();
         $("#battle").innerHTML = `<div class="result card">
             <h1>${t("result.practice")}</h1>
             ${r.messages.filter((m) => m.who === "info").map((m) => `<p>${esc(tm(m))}</p>`).join("")}
@@ -224,6 +259,7 @@ const Battle = {
 
   async end(r) {
     this.running = false;
+    AimSound.stop();
     const another = (await api("/api/battle")).battle;
     $("#battle").innerHTML = `<div class="result card">
         <h1>${t("result." + r.result)}</h1>
