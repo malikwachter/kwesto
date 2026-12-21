@@ -214,7 +214,7 @@ STRINGS.de = {
   "settings.bars_bars": "Balken",
   "settings.bars_icons": "Symbole",
   "hud.score": "Score",
-  "settings.sound": "Kampfton: ein Ton in der Zone, höher zur Mitte hin (zum Zielen ohne Hinsehen)",
+  "settings.sound": "Kampfton (Zielen nach Gehör)",
   "hud.gold": "Gold",
   "shop.reward_add": "Belohnung hinzufügen",
   "hud.streak": "Serie",

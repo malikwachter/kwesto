@@ -215,7 +215,7 @@ STRINGS.en = {
   "settings.bars_bars": "Bars",
   "settings.bars_icons": "Symbols",
   "hud.score": "Score",
-  "settings.sound": "Battle sound: a tone in the zone, higher towards the middle (for aiming without looking)",
+  "settings.sound": "Battle sound (aim by ear)",
   "hud.gold": "Gold",
   "shop.reward_add": "Add reward",
   "hud.streak": "Streak",

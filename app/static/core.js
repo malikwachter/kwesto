@@ -142,7 +142,8 @@ function meter(value, max, kind, text) {
   return `<div class="icons ${kind}" role="img" aria-label="${esc(text)}" title="${esc(text)}">${row}</div>`;
 }
 // role="img" with a name: the stars are pictures only, a screen reader says "easy" / "medium" / "hard"
-const stars = (w) => `<span class="stars" role="img" aria-label="${esc(tPlain("weight." + w))}">${icon("star").repeat(w)}</span>`;
+// (without the ★ that tPlain keeps, or it reads "medium black star black star")
+const stars = (w) => `<span class="stars" role="img" aria-label="${esc(tPlain("weight." + w).replace(/★/g, "").trim())}">${icon("star").repeat(w)}</span>`;
 
 // Labels (game/labels.py): the player's own colored tags. The color is a number 1-8, each color scheme
 // says what it looks like (--label1 … --label8 in style.css and themes.css), so every scheme keeps them readable.
