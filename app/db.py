@@ -8,6 +8,7 @@ Every account has its own game. That's why almost every table has a `user_id` co
 and the quest belongs to an account.
 """
 import hashlib
+import os
 import sqlite3
 import time
 
@@ -345,7 +346,20 @@ def connect(path):
     db.execute("PRAGMA secure_delete = ON")
     db.executescript(SCHEMA)
     upgrade(db)
+    owner_only(path)
     return db
+
+
+def owner_only(path):
+    """A database made before v0.12 may be readable for other users of the machine (new files are
+    not: os.umask in config.py). It holds password hashes and two-factor secrets, so: owner only."""
+    if str(path) == ":memory:":
+        return
+    for name in (str(path), f"{path}-wal", f"{path}-shm"):
+        try:
+            os.chmod(name, 0o600)
+        except FileNotFoundError:
+            pass   # -shm/-wal exist only while the database is open in WAL mode
 
 
 def columns(db, table):

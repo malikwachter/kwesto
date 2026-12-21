@@ -17,8 +17,9 @@ from http.server import ThreadingHTTPServer
 from pathlib import Path
 
 FOLDER = tempfile.mkdtemp()
-os.environ.update(KW_DATA=FOLDER, KW_PASSWORD="test", KW_HA_TOKEN="haTest", KW_COOKIE_SECURE="0")
+os.environ.update(KW_DATA=FOLDER, KW_PASSWORD="test", KW_HA_TOKEN="haTest-0123456789-abcdefghijklmnop", KW_COOKIE_SECURE="0")
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "app"))
+import fast_hash  # noqa: E402,F401  (cheap password hash, see there)
 
 import server  # noqa: E402
 import config  # noqa: E402
@@ -335,7 +336,7 @@ class TestServer(unittest.TestCase):
         self.request("/api/settings", {"prefs": {k: True for k in off} | {"remind_sticky": False}})
 
     def test_4_home_assistant(self):
-        ha = {"Authorization": "Bearer haTest"}
+        ha = {"Authorization": "Bearer haTest-0123456789-abcdefghijklmnop"}
         self.assertEqual(self.request("/api/ha/status", headers={"Authorization": "Bearer wrong"})[0], 401)
         status, body, _ = self.request("/api/ha/quest", {"title": "Hang up laundry", "kind": "todo"}, ha)
         self.assertEqual(status, 200, body)
@@ -368,8 +369,11 @@ class TestServer(unittest.TestCase):
             status, _, headers = self.request(path)
             self.assertEqual(status, 200, path)
             self.assertIn(content_type, headers["Content-Type"], path)
-        _, body, _ = self.request("/../server.py")
+        status, body, _ = self.request("/../server.py")
         self.assertNotIn(b"import", body)   # no access outside of static/
+        # Unknown paths are "not found", not the page: a scanner learns nothing, a missing file is no HTML
+        for path in ("/../server.py", "/x.js", "/.env", "/icons/nothing.png", "/quests"):
+            self.assertEqual(self.request(path)[0], 404, path)
 
     def test_7_accounts_and_roles(self):
         self.log_in()
@@ -762,6 +766,50 @@ class TestServer(unittest.TestCase):
         finally:
             slow.close()
 
+    def test_9_reads_are_not_logged(self):
+        """The app reads /api/widget and the page /api/state very often: only changes and errors get a line."""
+        self.log_in()
+        with self.assertLogs("kwesto", "INFO") as logs:
+            self.assertEqual(self.request("/api/state")[0], 200)
+            self.assertEqual(self.request("/api/widget")[0], 200)
+            self.request("/api/news/seen", {})
+        self.assertEqual(len(logs.output), 1)
+        self.assertIn("POST '/api/news/seen'", logs.output[0])
+
+    def test_9_course_preview_is_limited(self):
+        """Each preview makes the server fetch a page elsewhere: a few per account, only on web ports."""
+        self.log_in()
+        courses.RECENT_PREVIEWS.clear()
+        original = courses.fetch
+        courses.fetch = lambda url: ('<html><a href="/c/1">One</a><a href="/c/2">Two</a></html>', url)
+        try:
+            for _ in range(courses.PREVIEW_LIMIT):
+                self.assertEqual(self.request("/api/course/preview", {"url": "https://learn.example.org/c"})[0], 200)
+            status, body, _ = self.request("/api/course/preview", {"url": "https://learn.example.org/c"})
+        finally:
+            courses.fetch = original
+            courses.RECENT_PREVIEWS.clear()
+        self.assertEqual(json.loads(body), {"error": "error.course_too_many", "params": {"minutes": 10}})
+        self.assertEqual(status, 400)
+        for url in ("http://learn.example.org:22/c", "https://learn.example.org:8443/c", "http://learn.example.org:abc/"):
+            with self.assertRaises(server.game.GameError, msg=url) as e:
+                courses.fetch(url)   # refused before any network
+            self.assertEqual(e.exception.key, "error.course_bad_url")
+
+    def test_9_old_password_hash_is_renewed_at_login(self):
+        """Hashes from before v0.12 ("salt$hash", cost 2**14) still work and get today's cost at the login."""
+        accounts = server.accounts
+        uid = accounts.create(server.DB, "oldhash", "secret123")
+        salt = b"0123456789abcdef"
+        old = f"{salt.hex()}${accounts.scrypt('secret123', salt, **accounts.OLD_SCRYPT).hex()}"
+        server.DB.execute("UPDATE accounts SET password = ? WHERE id = ?", (old, uid))
+        server.DB.commit()
+        self.log_in("oldhash", "secret123")
+        stored = accounts.get(server.DB, uid)["password"]
+        self.assertTrue(stored.startswith("scrypt$") and not accounts.needs_rehash(stored), stored)
+        self.assertEqual(self.request("/api/state")[0], 200)   # the login itself stays valid
+        self.log_in("oldhash", "secret123")                    # and the new hash works
+
     def test_9_slow_course_page_blocks_nobody(self):
         """The course preview fetches someone else's page, which may take seconds: never inside the
         database lock (network faked; the fake looks whether the lock is free meanwhile)."""
@@ -875,6 +923,7 @@ class TestServer(unittest.TestCase):
 
     def test_9_logging_behind_proxy(self):
         server.TRUST_PROXY = True
+        type(self).cookie = None   # a refused read is logged (a successful one is not)
         try:
             with self.assertLogs("kwesto", "INFO") as logs:   # "1.2.3.4" made up by the client, the last one by our proxy
                 self.request("/api/state", headers={"X-Forwarded-For": "1.2.3.4, 198.51.100.7"})

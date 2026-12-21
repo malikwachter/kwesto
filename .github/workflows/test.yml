@@ -7,6 +7,10 @@ on:
   pull_request:
   workflow_call:          # the release workflow reuses this one before it builds anything
 
+# Tests only read the code: the job's token may not write anything (not even when the release workflow calls it)
+permissions:
+  contents: read
+
 jobs:
   test:
     runs-on: ubuntu-latest

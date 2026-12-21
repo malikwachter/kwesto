@@ -9,6 +9,7 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "app"))
+import fast_hash  # noqa: E402,F401  (cheap password hash, see there)
 
 import accounts  # noqa: E402
 import changes  # noqa: E402

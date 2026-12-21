@@ -1,4 +1,5 @@
 """Tests for accounts and for upgrading old databases. Run with:  python3 -m unittest discover tests"""
+import os
 import sqlite3
 import sys
 import tempfile
@@ -9,6 +10,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "app"))
+import fast_hash  # noqa: E402,F401  (cheap password hash, see there)
 
 import accounts  # noqa: E402
 import db as database  # noqa: E402
@@ -537,3 +539,55 @@ class TestUpgrade(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestHashCost(unittest.TestCase):
+    """The password hash stores its cost, so it can be raised later without breaking stored hashes."""
+
+    def test_new_hash_carries_todays_cost(self):
+        with mock.patch.object(accounts, "SCRYPT", fast_hash.REAL_SCRYPT):   # the real one, not the tests' cheap one
+            stored = accounts.hash_password("secret123")
+            self.assertTrue(stored.startswith("scrypt$16$8$1$"), stored)
+            self.assertTrue(accounts.password_ok("secret123", stored))
+            self.assertFalse(accounts.password_ok("secret124", stored))
+            self.assertFalse(accounts.needs_rehash(stored))
+
+    def test_old_hash_still_works_and_asks_for_renewal(self):
+        salt = b"0123456789abcdef"
+        old = f"{salt.hex()}${accounts.scrypt('secret123', salt, **accounts.OLD_SCRYPT).hex()}"
+        self.assertTrue(accounts.password_ok("secret123", old))
+        self.assertFalse(accounts.password_ok("wrong", old))
+        self.assertTrue(accounts.needs_rehash(old))
+
+
+class TestFileRights(unittest.TestCase):
+    def test_database_is_for_the_owner_only(self):
+        """It holds password hashes and two-factor secrets. A file made before v0.12 gets fixed too."""
+        folder = tempfile.mkdtemp()
+        path = Path(folder) / "kwesto.db"
+        path.touch()
+        path.chmod(0o644)
+        db = database.connect(path)
+        try:
+            for name in (path, Path(f"{path}-wal")):
+                self.assertEqual(name.stat().st_mode & 0o777, 0o600, name)
+        finally:
+            db.close()
+
+
+class TestHaTokenMinimum(unittest.TestCase):
+    def test_short_shared_token_is_not_used(self):
+        """config.py is read again with another environment. Every read gets its own empty folder:
+        never the real data/ (config makes the folder and its key when it is read)."""
+        import importlib
+
+        def read_config(token):
+            with mock.patch.dict("os.environ", {"KW_HA_TOKEN": token, "KW_DATA": tempfile.mkdtemp()}):
+                import config
+                return importlib.reload(config)
+        config = read_config("short")
+        self.assertEqual((config.HA_TOKEN, config.HA_TOKEN_SHORT), ("", True))
+        long = "x" * config.HA_TOKEN_MIN
+        config = read_config(long)
+        self.assertEqual((config.HA_TOKEN, config.HA_TOKEN_SHORT), (long, False))
+        read_config(os.environ.get("KW_HA_TOKEN", ""))   # as before for the other tests (server.py has its own copies)

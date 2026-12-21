@@ -494,6 +494,7 @@ def api_course_preview(db, uid, now, data, g):
     """Fetches a course page and lists its lessons. Changes nothing (like /api/import/check).
     The fetch may take seconds: it runs after the lock ("_after_lock"), so nobody else waits for it."""
     name = name_of(db, uid)
+    courses.count_preview(uid)   # inside the lock: quick, and two requests at once can't both slip past
 
     def fetch_outside_lock():
         found = courses.preview(data.get("url"))

@@ -91,7 +91,7 @@ from files above it. Lint checks each file alone, so a `let` that another file c
 | `app/static/theme.js` | puts on colors, text size and the own CSS before the page is drawn (no flash) | – |
 | `app/static/custom-css.*` | guides to the page's CSS: AI prompt (`.md`), page for people (`.html`, `.de.html`) | after renaming classes or variables, in all three (`test_custom_css_doc.py` notices) |
 | `app/static/sw.js` | service worker (offline, installable) | bump `VERSION` after changes |
-| `tests/` | automated tests, one file per theme (`game_base.py` = what the game tests share; `test_i18n.py` checks that every language has every text and is known everywhere; `test_old_files.py` opens the databases and backup files of older releases in `tests/fixtures/`) | new tests for new rules |
+| `tests/` | automated tests, one file per theme (`game_base.py` = what the game tests share; `fast_hash.py` = a cheap password hash, imported first by every test file that makes accounts; `test_i18n.py` checks that every language has every text and is known everywhere; `test_old_files.py` opens the databases and backup files of older releases in `tests/fixtures/`) | new tests for new rules |
 | `tools/icons.py` | creates the app icons | change the icon |
 | `tools/old_files.py` | plays three weeks on an old release (unpacked with `git archive`) and writes its database and backup file into `tests/fixtures/` | after a release with a new step in `db.UPGRADES` or a new backup `FORMAT` |
 | `tools/demo.py` | creates a demo account that played for a while (default 90 days), through the game's own functions; server stopped, password from `KW_PASSWORD` | try the page or the app with a full game, screenshots |

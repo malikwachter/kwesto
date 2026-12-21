@@ -33,7 +33,8 @@ LANGUAGES = ["de", "en"]                  # must match LANGUAGES in static/i18n.
 NAME_PATTERN = r"[A-Za-z0-9_.-]{1,30}"    # only plain letters: "аdmin" with a Cyrillic а would look like "admin"
 PASSWORD_MIN = 8
 PASSWORD_MAX = 256                        # long passphrases are welcome, endless ones are not
-SCRYPT = {"n": 2**14, "r": 8, "p": 1}     # how much work one hash costs: slows down guessing
+SCRYPT = {"n": 2**16, "r": 8, "p": 1}     # how much work one hash costs: slows down guessing
+OLD_SCRYPT = {"n": 2**14, "r": 8, "p": 1}  # the cost of hashes from before v0.12 ("salt$hash", no cost stored)
 MAX_FAILS = 5                             # wrong passwords in a row (login, or asked again) ...
 LOCK_SECONDS = 300                        # ... then 5 minutes without any password check
 HA_TOKEN_BYTES = 32                       # random bytes in a Home Assistant token: far too many to guess
@@ -107,20 +108,49 @@ CUSTOM_CSS_MAX = 20_000   # characters of own CSS: room for a whole color scheme
 # ---------------------------------------------------------------------------
 # Passwords
 # ---------------------------------------------------------------------------
+def scrypt(password, salt, n, r, p):
+    # scrypt needs 128 * r * n bytes of memory (64 MB for 2**16); Python refuses more than 32 MB
+    # unless maxmem allows it
+    return hashlib.scrypt(password.encode(errors="surrogatepass"), salt=salt, n=n, r=r, p=p, maxmem=256 * r * n)
+
+
 def hash_password(password):
-    """Returns "salt$hash". The random salt makes the same password look different every time."""
+    """Returns "scrypt$16$8$1$salt$hash": the cost (n as a power of two, r, p) is stored with the hash,
+    so a later version can raise it without breaking the hashes already stored.
+    The random salt makes the same password look different every time."""
     salt = secrets.token_bytes(16)
-    digest = hashlib.scrypt(password.encode(errors="surrogatepass"), salt=salt, **SCRYPT)
-    return f"{salt.hex()}${digest.hex()}"
+    c = SCRYPT
+    return f"scrypt${c['n'].bit_length() - 1}${c['r']}${c['p']}${salt.hex()}${scrypt(password, salt, **c).hex()}"
+
+
+def read_hash(stored):
+    """(cost, salt, digest) of a stored hash. The old shape "salt$hash" had the fixed OLD_SCRYPT cost."""
+    parts = stored.split("$")
+    if len(parts) == 6 and parts[0] == "scrypt":
+        return {"n": 2 ** int(parts[1]), "r": int(parts[2]), "p": int(parts[3])}, parts[4], parts[5]
+    salt, _, digest = stored.partition("$")
+    return OLD_SCRYPT, salt, digest
+
+
+def needs_rehash(stored):
+    """Made with another cost than today's: it gets a new hash at the next successful login."""
+    return read_hash(stored)[0] != SCRYPT
 
 
 DUMMY_HASH = hash_password(secrets.token_hex(16))   # for log_in() with an unknown name, see there
 
 
 def password_ok(password, stored):
-    salt, _, digest = stored.partition("$")
-    test = hashlib.scrypt(password.encode(errors="surrogatepass"), salt=bytes.fromhex(salt), **SCRYPT)
+    cost, salt, digest = read_hash(stored)
+    test = scrypt(password, bytes.fromhex(salt), **cost)
     return hmac.compare_digest(test.hex(), digest)   # compare_digest: takes the same time either way
+
+
+def rehash(db, uid, password_hash):
+    """Stores a hash made with today's cost (made outside the database lock, see server.py login).
+    Sessions and the Home Assistant token stay: the password itself is the same."""
+    db.execute("UPDATE accounts SET password = ? WHERE id = ?", (password_hash, uid))
+    db.commit()
 
 
 # ---------------------------------------------------------------------------
@@ -218,6 +248,10 @@ def check_login(account, password):
     if not isinstance(password, str) or len(password) > PASSWORD_MAX:
         account, password = None, ""   # can never be right, but takes the same time
     ok = password_ok(password, account["password"] if account else DUMMY_HASH)
+    if account and needs_rehash(account["password"]):
+        # An old hash is checked faster than an unknown name's DUMMY_HASH. Without this extra work
+        # the time would tell that the name exists.
+        password_ok(password, DUMMY_HASH)
     return account["id"] if account and ok else None
 
 

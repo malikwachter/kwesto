@@ -594,6 +594,7 @@ STRINGS.de = {
   "error.work_exists": "Dieses Projekt hat schon ein Daily (ein gelöschtes zählt heute noch).",
   "error.due_in_past": "Die Frist darf nicht in der Vergangenheit liegen.",
   "error.course_bad_url": "Nur öffentliche http(s)-Adressen können geladen werden.",
+  "error.course_too_many": "Zu viele Kursseiten geladen. Bitte {minutes} Minuten warten.",
   "error.course_fetch": "Die Seite konnte nicht geladen werden (Status {status}).",
   "error.course_too_big": "Die Seite ist zu groß für eine Kursseite.",
   "error.course_no_lessons": "Auf dieser Seite wurden keine Lektionen gefunden.",

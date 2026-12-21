@@ -589,6 +589,7 @@ STRINGS.en = {
   "error.move_done": "Only open to-dos can be moved.",
   "error.due_in_past": "The deadline cannot be in the past.",
   "error.course_bad_url": "Only public http(s) addresses can be loaded.",
+  "error.course_too_many": "Too many course pages loaded. Please wait {minutes} minutes.",
   "error.course_fetch": "The page could not be loaded (status {status}).",
   "error.course_too_big": "The page is too large for a course page.",
   "error.course_no_lessons": "No lessons found on this page.",

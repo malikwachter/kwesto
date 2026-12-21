@@ -44,7 +44,7 @@ import sessions
 import snapshots
 
 from api import ROUTES, name_of, this_request
-from config import COOKIE_SECURE, DATA, HA_TOKEN, HA_TOKEN_MIN, HA_USER, KEY, PASSWORD, PORT, SOURCE_URL, TRUST_PROXY
+from config import COOKIE_SECURE, DATA, HA_TOKEN, HA_TOKEN_MIN, HA_TOKEN_SHORT, HA_USER, KEY, PASSWORD, PORT, SOURCE_URL, TRUST_PROXY
 
 
 # One log line per event, with time and level. Podman/journald collect it from the terminal output.
@@ -226,11 +226,12 @@ class Handler(BaseHTTPRequestHandler):
         self.handle_request("POST")
 
     def log_request(self, code="-", size="-"):
-        """http.server calls this once per answer. Only API calls and errors are written:
-        a line for every app.js or every /health check would hide what matters."""
+        """http.server calls this once per answer. Only changes (POST) and errors are written:
+        a line for every app.js, every /health check or every read (the Android app asks /api/widget
+        at every alarm, the page /api/state whenever it is shown) would hide what matters."""
         path = self.path.split("?")[0]   # without query parameters
         status = int(code) if str(code).isdigit() or isinstance(code, int) else 0
-        if status < 400 and (not path.startswith("/api/") or path == "/api/rhythm"):
+        if status < 400 and (not path.startswith("/api/") or self.command == "GET" or path == "/api/rhythm"):
             return   # (/api/rhythm: the form preview asks on every click)
         log.info("%s %r -> %s ip=%s", self.command, path[:200], status or code, self.log_ip())
 
@@ -480,6 +481,8 @@ class Handler(BaseHTTPRequestHandler):
             log.warning("login refused, name is locked: %r ip=%s", shown, ip)
             return self.error(429, "error.too_many_logins", minutes=LOGIN_LOCK_SECONDS // 60)
         uid = accounts.check_login(account, data.get("password"))   # scrypt: others may work meanwhile
+        # An old hash gets today's cost (accounts.SCRYPT), also made here outside the lock
+        new_hash = accounts.hash_password(data["password"]) if uid and accounts.needs_rehash(account["password"]) else None
         session = second = None
         if uid:
             with database_turn():
@@ -491,6 +494,8 @@ class Handler(BaseHTTPRequestHandler):
                     # guessing passwords (the page sends the password again with the code).
                     second = accounts.second_factor(DB, now_stored, data.get("code"))
                     if second in ("ok", "recovery"):
+                        if new_hash:
+                            accounts.rehash(DB, uid, new_hash)
                         session = create_session(DB, uid, self.headers.get("User-Agent"))
                         FAILED_LOGINS.pop(who, None)
                         left = accounts.recovery_left(accounts.get(DB, uid))
@@ -542,7 +547,9 @@ class Handler(BaseHTTPRequestHandler):
             path = "/index.html"
         target = (STATIC / path.lstrip("/")).resolve()
         if STATIC not in target.parents or not target.is_file():   # no escaping from static/
-            target = STATIC / "index.html"
+            # 404, not index.html: a scanner shouldn't see every path as "exists", and a missing
+            # picture or script shouldn't arrive as a page. The app only ever opens "/" itself.
+            return self.respond(404, b"Not found", "text/plain")
         content_type = mimetypes.guess_type(target.name)[0] or "application/octet-stream"
         if content_type.startswith("text/") or content_type.endswith("json") or content_type.endswith("javascript"):
             content_type += "; charset=utf-8"
@@ -592,11 +599,12 @@ def main():
                 log.exception("could not catch up account id=%s, it is tried again on its next request", uid)
     if not uids:
         log.warning("no account yet and KW_PASSWORD is not set, nobody can log in")
-    if not HA_TOKEN:
+    if HA_TOKEN_SHORT:
+        log.error("KW_HA_TOKEN is shorter than %d characters and is NOT used (easy to guess). Set a long random "
+                  "one (python3 -c 'import secrets; print(secrets.token_urlsafe(32))') or a token per account in ⚙",
+                  HA_TOKEN_MIN)
+    elif not HA_TOKEN:
         log.info("KW_HA_TOKEN is not set: Home Assistant only works with the tokens made in the accounts")
-    elif len(HA_TOKEN) < HA_TOKEN_MIN:
-        log.warning("KW_HA_TOKEN is shorter than %d characters: easy to guess, better use a long random one",
-                    HA_TOKEN_MIN)
     if os.environ.get("KW_SOURCE_URL", SOURCE_URL).strip() != SOURCE_URL:
         log.warning("KW_SOURCE_URL is not an http(s) address, the page links to %s", SOURCE_URL)
     if not COOKIE_SECURE:

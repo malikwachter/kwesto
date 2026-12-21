@@ -32,6 +32,7 @@ Game rules: [RULES.md](RULES.md)
 Kwesto runs as a container (`ghcr.io/malikwachter/kwesto`, for amd64 and arm64).
 It needs **HTTPS in front** (a reverse proxy such as Caddy, nginx or Traefik), because the login cookie is only sent over HTTPS.
 The proxy has to pass on the original `Host` header (most do by default).
+Don't publish Kwesto's own port to the internet: the proxy's limits (connections, request size, timeouts) protect it too. The examples below publish it on `127.0.0.1` only.
 
 After the first start, log in with the name `admin` and the password from `KW_PASSWORD`.
 Running it for others? The admin can switch on open sign-up and add an imprint and a privacy notice in ⚙; [docs/privacy-template.md](docs/privacy-template.md) lists what Kwesto stores.
@@ -78,7 +79,7 @@ podman run -d --name kwesto --restart unless-stopped \
 | `KW_COOKIE_SECURE` | `0` = allow login over plain HTTP (only for a quick local test) | `1` |
 | `KW_SOURCE_URL` | where the page's "Source code" link points. Kwesto is under the AGPL: if you run a changed version, point it to your changed code | this repository |
 | `KW_TRUST_PROXY` | `1` = take the client address for the log and the login lock from `X-Forwarded-For`. Only behind a proxy, otherwise it can be faked | `0` |
-| `KW_HA_TOKEN` | shared Home Assistant token (accounts can also make their own in the settings) | off |
+| `KW_HA_TOKEN` | shared Home Assistant token (accounts can also make their own in the settings). At least 32 characters, a shorter one is not used | off |
 | `KW_HA_USER` | whose game Home Assistant plays with `KW_HA_TOKEN` | `admin` |
 | `KW_PORT` | port inside the container | `8080` |
 | `KW_DATA` | folder for the database | `/data` |
