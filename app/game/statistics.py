@@ -1,10 +1,10 @@
-"""Statistics page and leaderboard. Only reads, never changes the game.
+"""Statistics page. Only reads, never changes the game.
 """
 from datetime import date, datetime, timedelta
 
 from items import BOSSES, ENCOUNTERS, ITEMS
 
-from .knobs import (HABIT_REWARDED_TAPS, HEATMAP_WEEKS, LEADERBOARD_RATE_DAYS, REVIEW_PERIODS,
+from .knobs import (HABIT_REWARDED_TAPS, HEATMAP_WEEKS, REVIEW_PERIODS,
                     STATS_TOP_STREAKS, STATS_WEEKDAY_MIN_DAYS, STATS_WEEKS)
 from .core import day_change_hour, game_day, player, read_plan, today_of, week_start_day
 from .quests import with_parent
@@ -12,7 +12,7 @@ from .mood import mood_stats
 
 
 # ---------------------------------------------------------------------------
-# Statistics page and leaderboard. Only reads, never changes the game.
+# Statistics page. Only reads, never changes the game.
 # ---------------------------------------------------------------------------
 def stars_by_day(db, uid, first, last):
     """Stars earned per game day, for the activity map: dailies and to-dos with their weight,
@@ -255,69 +255,5 @@ def stats(db, uid, now):
         "reviews": reviews(db, uid, today, settled),
         "weekdays": weekdays(settled),
         "weeks": week_bars(settled, today, week_start_day(db, uid, today.isoformat())),
-        "leaderboard": leaderboard(db, uid, today),
-        "mood": mood_stats(db, uid, today),   # private: only here, never in the leaderboard
+        "mood": mood_stats(db, uid, today),   # private: only here
     }
-
-
-def start_ranking(db, uid, today):
-    """After importing a file this server can't check (from another server, or changed by hand):
-    the game is all yours, but the leaderboard only counts what happens here from today on.
-    So a made-up past is worth nothing there, and an honest move needs no test badge.
-    Days and bosses from today on would count as "since the import" at once (the leaderboard counts
-    from ranked_from = today), so they go. A boss of the file that started today is lost too: a new
-    one comes on the next request."""
-    day = today.isoformat()
-    db.execute("DELETE FROM days WHERE user_id = ? AND day >= ?", (uid, day))   # today isn't settled yet either
-    db.execute("DELETE FROM bosses WHERE user_id = ? AND start_day >= ?", (uid, day))
-    db.execute("UPDATE accounts SET ranked_from = ?, ranked_best = 0, ranked_level = "
-               "(SELECT level FROM player WHERE user_id = ?) WHERE id = ?", (day, uid, uid))
-
-
-def streak_since_ranking(account, streak, today):
-    """A streak can't be longer here than the days since the import: the part before doesn't count."""
-    if not account["ranked_from"]:
-        return streak
-    return min(streak, (today - date.fromisoformat(account["ranked_from"])).days)
-
-
-def note_ranked_best(db, uid, streak, today):
-    """Keeps the best streak since the import (the player's own best_streak may include the past)."""
-    account = db.execute("SELECT ranked_from FROM accounts WHERE id = ?", (uid,)).fetchone()
-    if account and account["ranked_from"]:
-        db.execute("UPDATE accounts SET ranked_best = MAX(ranked_best, ?) WHERE id = ?",
-                   (streak_since_ranking(account, streak, today), uid))
-
-
-def leaderboard(db, uid, today):
-    """Only names and numbers, never quest titles. Never test accounts (test_account stays 1 even
-    after the role changed back, their numbers come from time travel), and nobody who hid themselves.
-    The rate: of everything due in the last days, how much was done (pause days left out).
-    A moved account (ranked_from, see start_ranking) counts only from its import day: level as
-    the levels gained since, "since" tells the app to show that.
-    Projects count once final: their day is settled (until then the last tick can be taken back) and
-    over. A moved account counts only those finished after its import day, so a changed file brings none."""
-    since = (today - timedelta(days=LEADERBOARD_RATE_DAYS)).isoformat()
-    rows = db.execute("""
-        SELECT a.id, a.name, a.ranked_from, a.ranked_level, a.ranked_best, p.level, p.streak, p.best_streak,
-               (SELECT count(*) FROM bosses b WHERE b.user_id = a.id AND b.status = 'defeated'
-                AND b.start_day >= coalesce(a.ranked_from, '')) AS bosses,
-               (SELECT count(*) FROM quests q WHERE q.user_id = a.id AND q.kind = 'project'
-                AND q.done_day <= p.settled_until AND q.done_day < ?
-                AND q.done_day > coalesce(a.ranked_from, '')) AS projects,
-               (SELECT sum(done) / sum(planned) FROM days d
-                WHERE d.user_id = a.id AND d.day > ? AND d.day >= coalesce(a.ranked_from, '')
-                AND d.pause = 0 AND d.planned > 0) AS rate
-        FROM accounts a JOIN player p ON p.user_id = a.id
-        WHERE a.test_account = 0 AND a.on_leaderboard = 1 ORDER BY a.name COLLATE NOCASE""", (today.isoformat(), since))
-    board = []
-    for r in rows:
-        level, streak, best = r["level"], r["streak"], r["best_streak"]
-        if r["ranked_from"]:
-            level = max(0, level - (r["ranked_level"] or level))
-            streak = streak_since_ranking(r, streak, today)
-            best = max(r["ranked_best"], streak)
-        board.append({"name": r["name"], "level": level, "streak": streak, "best_streak": best,
-                      "bosses": r["bosses"], "projects": r["projects"], "rate": None if r["rate"] is None else round(r["rate"] * 100),
-                      "since": r["ranked_from"], "me": r["id"] == uid})
-    return board

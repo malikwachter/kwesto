@@ -504,7 +504,6 @@ const ICONS = {
   door: ["NNNNN", "NnnnN", "NnnnN", "NnnyN", "NnnnN", "NnnnN", "NNNNN"],
   key: [".YY....", "Y..YYYY", ".YY.Y.Y"],
   unlock: [".aaa.", "a...a", "a....", "YYYYY", "YyyyY", "YyNyY", "YYYYY"],
-  moved: ["...a...", "..aaa..", "aaaaaaa", "..aaa..", "...a...", "..aaa.."],
   gear: ["a.aaa.a", ".aaaaa.", "aaAAAaa", "aaA.Aaa", "aaAAAaa", ".aaaaa.", "a.aaa.a"],
   star: ["...Y...", "..YyY..", "YYYyYYY", "YyywyyY", ".YyyyY.", "YyYYYyY", "YY...YY"],
   // Plain signs: "x" is not a color. They are drawn as a mask and take the color of the text

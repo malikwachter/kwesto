@@ -1,5 +1,5 @@
 """Account settings: display prefs (PREFS), the order and filter of each quest list (LISTS),
-the page tour, own CSS, language, leaderboard, and the account's clock (day change, battle deadline, zone).
+the page tour, own CSS, language and the account's clock (day change, battle deadline, zone).
 
 Split out of accounts.py in v0.12. accounts.py imports everything from here at its end, so
 accounts.prefs() and the like keep working; import accounts, not this module directly.
@@ -78,14 +78,6 @@ LISTS = {
 # that reads as ["skip"] (help can start the tour again).
 TOUR = ("quests", "hero", "shop", "chronicle", "stats", "settings", "skip")
 CUSTOM_CSS_MAX = 20_000   # characters of own CSS: room for a whole color scheme, small enough for every answer
-
-def set_leaderboard(db, uid, on):
-    """Show or hide your own numbers on the other players' leaderboard."""
-    if not isinstance(on, bool):
-        raise GameError("error.invalid_input")
-    db.execute("UPDATE accounts SET on_leaderboard = ? WHERE id = ?", (int(on), uid))
-    db.commit()
-
 
 def allowed_pref(key, value):
     """True if value is one of the choices. The type must match too: in Python 1 == True,

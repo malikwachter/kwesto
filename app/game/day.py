@@ -536,3 +536,13 @@ def pause_today(db, uid, now):
     db.execute("INSERT INTO pauses (user_id, day, spontaneous) VALUES (?, ?, 1)", (uid, today))
     event(db, uid, now, "event.pause_today", left=quota["left"] - 1, max=quota["max"])
     close_day(db, uid, now)
+
+
+def drop_from_import_day(db, uid, today):
+    """After importing a file this server can't check (from another server, or changed by hand): days and
+    bosses dated from the import day on go. A real game has none (today isn't settled yet), so they can only
+    be made up, e.g. a beaten boss or perfect days in the future. A boss of the file that started today is
+    lost too: a new one comes on the next request. (Up to v0.11 this was part of the leaderboard's move mark.)"""
+    day = today.isoformat()
+    db.execute("DELETE FROM days WHERE user_id = ? AND day >= ?", (uid, day))
+    db.execute("DELETE FROM bosses WHERE user_id = ? AND start_day >= ?", (uid, day))

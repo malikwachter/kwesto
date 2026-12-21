@@ -114,7 +114,6 @@ STICKY_SLOTS = {"overdue": 3, "time": 3, "due": 2, "anytime": 1}   # places per 
 STICKY_MAX = 9                  # at most 9 entries: places a group leaves free go to the others by rank
 STICKY_HOME_MAX = 20            # the home screen widget: as many as fit its size (scrolls), same groups and order
 #                                 of its due day (0 = at that hour, 24 = the evening before, 168 = a week before)
-LEADERBOARD_RATE_DAYS = 30      # leaderboard: completion rate over the last 30 days
 BADGE_NEWS_MAX = 5              # new badges not shown yet: the newest 5 by name (toast, notification), the rest only counted
 REVIEW_PERIODS = {"week": 7, "month": 30, "half_year": 182, "year": 365}   # statistics: look-backs in days
 STATS_WEEKS = 52                # statistics: one bar per week for the last 52 weeks

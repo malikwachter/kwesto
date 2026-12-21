@@ -9,7 +9,7 @@ From patterns over one or two weeks, never from a single day, Kwesto suggests a 
 anything by itself, and it only suggests what can be started by hand anyway: clicking "bad" on purpose
 gains nothing. At most one suggestion a week; each kind can be switched off and on again in the settings.
 
-Private: off by default, never in Home Assistant, the leaderboard, the admin's account list or the widget.
+Private: off by default, never in Home Assistant, the admin's account list or the widget.
 In the player's own backup, and "delete all mood data" removes every entry.
 """
 from datetime import date, datetime, timedelta

@@ -14,7 +14,7 @@ no import cycles (a module half loaded while another one needs it):
     labels      the player's own labels on quests (order only, no game effect)
     quests      creating, editing, checking off quests; habits; checklists
     shop        using items, shop, rewards
-    statistics  statistics page and leaderboard
+    statistics  statistics page
     chronicle   the archive of the chronicle
     calendar    moon, seasons, festivals, New Year's resolution, anniversary, seasonal goods
     battle      boss, pet, the battle

@@ -16,7 +16,7 @@ Runs as an installable web app (PWA) on phone and desktop.
 - An evening battle: every missed quest is a hit from the boss, items and a pet help you
 - Random travellers turn up now and then (a merchant, a healer, a robber, a treasure map …) with an offer or a challenge, and a calendar with moon phases, a weekend market, four festivals with seasonal goods and a New Year's resolution
 - Rewards you buy with your own gold, with an estimate of how many days you still need from your real savings rate, and one reward as your goal
-- Statistics, logbooks and a leaderboard for several accounts; a chronicle with an archive of everything done
+- Statistics and logbooks; a chronicle with an archive of everything done
 - Accounts made by the admin, or open sign-up: switched on in ⚙, anyone who reaches the server creates their own
 - Optional two-factor login with any authenticator app (6-digit code, QR code to scan, recovery codes)
 - Badges for milestones and on-time projects, as wax seals: only the ones you found are shown

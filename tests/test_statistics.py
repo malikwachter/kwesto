@@ -1,4 +1,4 @@
-"""Tests for the game rules: The statistics page and the leaderboard.
+"""Tests for the game rules: The statistics page.
 Run with:  python3 -m unittest discover tests
 """
 import json
@@ -144,12 +144,3 @@ class TestStats(Basics):
         self.assertEqual(len(weeks), game.STATS_WEEKS)
         self.assertEqual(weeks[-1]["week"], game.game_day(self.now).isoformat())   # the test starts on a Monday
         self.assertEqual([w["rate"] for w in weeks[-3:]], [None, 50, None])
-
-    def test_leaderboard_without_test_and_hidden_accounts(self):
-        for uid, name, test, shown in [(1, "Anna", 0, 1), (2, "Tess", 1, 1), (3, "Hide", 0, 0)]:
-            self.db.execute("INSERT INTO accounts (id, name, password, test_account, on_leaderboard)"
-                            " VALUES (?, ?, 'x', ?, ?)", (uid, name, test, shown))
-            game.settle(self.db, uid, self.now)
-        board = game.stats(self.db, UID, self.now)["leaderboard"]
-        self.assertEqual([(e["name"], e["me"]) for e in board], [("Anna", True)])
-        self.assertNotIn("title", str(board))

@@ -18,7 +18,6 @@ from .core import (base_damage, day_plus, discover, drop, equipped, equipped_jok
 from .badges import badge_news, badges_seen, check_achievements, count_events, give_badge
 from .quests import with_parent
 from .shop import use_item
-from .statistics import note_ranked_best
 from .calendar import is_full_moon, note_streak_day
 
 
@@ -36,7 +35,6 @@ def settle_profile_streak(db, uid, now, day, plan, result, messages):
     if status["met"] or result == "victory":
         days = p["streak"] + 1
         set_player(db, uid, streak=days, best_streak=max(days, p["best_streak"]))
-        note_ranked_best(db, uid, days, today_of(db, uid, now))   # only does something after a move
         extra = [msg("battle.streak", days=days)]
         if days in STREAK_MILESTONES:
             drop(db, uid, now, "streak", extra)

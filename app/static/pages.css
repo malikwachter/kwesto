@@ -139,12 +139,6 @@
 .px.silhouette { opacity: .8; }   /* undiscovered: only the outline, drawn in one color (stats.js) */
 
 .board-scroll { overflow-x: auto; }
-.board { width: 100%; border-collapse: collapse; font-size: .85rem; }
-.board th, .board td { padding: .35rem .4rem; text-align: right; border-bottom: 2px solid var(--border); }
-.board .name, .board th:nth-child(2) { text-align: left; }
-.board tr.me { color: var(--gold); font-weight: 700; }
-.board .sort { background: none; border: 0; color: var(--muted); font: inherit; cursor: pointer; padding: 0; }
-.board .sort.active { color: var(--gold); }
 .check-line { display: flex; gap: .5rem; align-items: center; margin: .6rem 0; }
 
 @media (hover: hover) {

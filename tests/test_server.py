@@ -393,7 +393,7 @@ class TestServer(unittest.TestCase):
         self.log_in("anna", "secret123")
         state = json.loads(self.request("/api/state")[1])
         self.assertEqual(state["account"], {"name": "anna", "role": "user", "language": None, "test_account": False,
-                                            "on_leaderboard": True, "ha_token": False, "ha_token_used": None,
+                                            "ha_token": False, "ha_token_used": None,
                                             "day_change_hour": 4, "timezone": "", "battle_deadline_hour": 12,
                                             "prefs": None, "custom_css": "", "clock_next": None, "totp": False, "totp_recovery_left": 0,
                                         "version": server.changes.CURRENT, "news": [], "ha_linked": False})
@@ -931,15 +931,12 @@ class TestServer(unittest.TestCase):
             server.TRUST_PROXY = False
         self.assertIn("ip=198.51.100.0/24", logs.output[-1])
 
-    def test_9_stats_and_leaderboard_switch(self):
+    def test_9_stats_hold_no_other_players(self):
+        # The leaderboard is gone (v0.12): the statistics are the player's own numbers only.
         self.log_in()
         status, body, _ = self.request("/api/stats")
         self.assertEqual(status, 200)
-        self.assertTrue(any(e["me"] for e in json.loads(body)["leaderboard"]))
-        self.assertEqual(self.request("/api/settings", {"leaderboard": False})[0], 200)
-        self.assertFalse(any(e["me"] for e in json.loads(self.request("/api/stats")[1])["leaderboard"]))
-        self.assertEqual(self.request("/api/settings", {"leaderboard": "no"})[0], 400)
-        self.request("/api/settings", {"leaderboard": True})
+        self.assertNotIn("leaderboard", json.loads(body))
 
     def test_6_json_only(self):
         req = urllib.request.Request(self.url + "/api/login", data=b"password=test")

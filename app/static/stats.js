@@ -4,8 +4,6 @@
 // Its own address (/api/stats): a whole year of data is only fetched while this page is open.
 let ST = null;               // last statistics from the server
 // deno-lint-ignore prefer-const -- changed in another file (lint sees one file at a time)
-let boardSort = "bosses";    // leaderboard column to sort by (tap a column title)
-// deno-lint-ignore prefer-const -- changed in another file (lint sees one file at a time)
 let reviewPeriod = "week";   // look-back shown: week, month, half_year or year
 
 async function loadStats() {
@@ -57,8 +55,7 @@ function drawStats() {
     ${drawMoodStats(ST.mood)}
     ${drawLogbook("boss", ST.bosses.logbook)}
     ${drawLogbook("item", ST.items.logbook)}
-    ${drawLogbook("encounter", ST.encounters.logbook)}
-    ${drawBoard(ST.leaderboard)}`;
+    ${drawLogbook("encounter", ST.encounters.logbook)}`;
   // The newest weeks are on the right: on a narrow phone start there.
   const scroller = $("#page-stats .heat-scroll");
   if (scroller) scroller.scrollLeft = scroller.scrollWidth;
@@ -173,26 +170,6 @@ function drawLogbook(kind, entries) {
   return `<div class="card wide">
       <h2>${t(`stats.${kind}_log`)} <span class="muted">${found} / ${entries.length}</span></h2>
       <div class="grid">${slots}</div>
-    </div>`;
-}
-
-// Only names and numbers of the others. Tap a column title to sort by it.
-function drawBoard(rows) {
-  const cols = [["level", "Lv"], ["streak", icon("fire")], ["best_streak", icon("trophy")], ["bosses", icon("monster")], ["projects", icon("finish")], ["rate", "%"]];
-  const sorted = [...rows].sort((a, b) => (b[boardSort] ?? -1) - (a[boardSort] ?? -1) || a.name.localeCompare(b.name));
-  const others = rows.filter((r) => !r.me).length;
-  const head = cols.map(([key, label]) =>
-    `<th><button class="sort ${key === boardSort ? "active" : ""}" data-action="board-sort" data-id="${key}" title="${t("stats.col_" + key)}">${label}</button></th>`).join("");
-  // Moved from another server (r.since): the server counts only from that day; level = levels gained since.
-  const moved = (r) => r.since ? ` <span title="${esc(t("stats.moved", { date: fmtDate(r.since) }))}">${icon("moved")}</span>` : "";
-  const cell = (r, key) => key === "level" && r.since ? `+${r.level}` : r[key] ?? "–";
-  const body = sorted.map((r, i) => `<tr class="${r.me ? "me" : ""}"><td>${i + 1}</td><td class="name">${esc(r.name)}${moved(r)}</td>
-      ${cols.map(([key]) => `<td>${cell(r, key)}</td>`).join("")}</tr>`).join("");
-  return `<div class="card wide">
-      <h2>${t("stats.leaderboard")}</h2>
-      ${others ? `<div class="board-scroll"><table class="board"><thead><tr><th>#</th><th>${t("stats.col_name")}</th>${head}</tr></thead>
-        <tbody>${body}</tbody></table></div>` : `<p class="muted">${t("stats.board_alone")}</p>`}
-      <p class="muted">${t(S.account.test_account ? "stats.board_test" : S.account.on_leaderboard ? "stats.board_hint" : "stats.board_hidden", { days: S.limits.board_days })}</p>
     </div>`;
 }
 

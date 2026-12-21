@@ -22,10 +22,6 @@ function drawSettings() {
     ${group("account", `<div class="card">
       <h2>${t("settings.account")}</h2>
       <p>${esc(t("settings.logged_in_as", { name: S.account.name, role: t("role." + S.account.role) }))}</p>
-      <label class="check-line"><input type="checkbox" data-action="leaderboard" ${S.account.test_account ? "disabled"
-        : S.account.on_leaderboard ? "checked" : ""}>
-        ${t("settings.leaderboard")}</label>
-      ${S.account.test_account ? `<p class="muted">${t("settings.leaderboard_test")}</p>` : ""}
       <button class="btn grey" data-action="logout">${t("logout")}</button>
       <form id="password-form">
         <h3>${t("settings.change_password")}</h3>
@@ -204,11 +200,11 @@ async function importFile(form) {
     const lines = [t("settings.import_confirm", { day: facts.day })];
     if (facts.settings) lines.push(t("settings.import_settings"));
     // What the server found out about the file, then what follows from it (same rule as backup.import_file):
-    // a test account stays one / becomes one, otherwise trusted = in full, untrusted = leaderboard from today.
+    // a test account stays one / becomes one, otherwise everything is taken over in full.
     const found = t("settings.import_from_" + facts.origin);
     if (facts.test && !S.account.test_account) lines.push(`${found} ${t("settings.import_test")}`);
     else if (S.account.test_account) lines.push(`${found} ${t("settings.import_full_test")}`);
-    else lines.push(`${found} ${t(facts.trusted ? "settings.import_full" : "settings.import_ranked")}`);
+    else lines.push(`${found} ${t("settings.import_full")}`);
     if (facts.newer) lines.push(t("settings.import_newer"));
     if (facts.unknown.length) lines.push(t("settings.import_unknown", { list: facts.unknown.join(", ") }));
     if (!(await ask(lines.join("\n\n"), { level: "danger" }))) return;

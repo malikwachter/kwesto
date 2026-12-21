@@ -23,7 +23,7 @@ CREATE TABLE IF NOT EXISTS accounts (
     test_account INTEGER NOT NULL DEFAULT 0,       -- 1 = dev mode was switched on (for good)
     time_offset  INTEGER NOT NULL DEFAULT 0,       -- dev mode: minutes this account's clock runs ahead
     session_key  TEXT NOT NULL DEFAULT '',         -- no longer used (always ''): logins live in "sessions"
-    on_leaderboard INTEGER NOT NULL DEFAULT 1,     -- 0 = hidden from the other players' leaderboard
+    on_leaderboard INTEGER NOT NULL DEFAULT 1,     -- unused since v0.12 (the leaderboard is gone), kept for old databases
     ha_token      TEXT UNIQUE,                     -- sha256 of the account's Home Assistant token, NULL = none
     ha_token_used TEXT,                            -- when Home Assistant last used it ("2026-12-10 20:00")
     day_change_hour INTEGER NOT NULL DEFAULT 4,    -- the game day ends at this hour (0-6)
@@ -38,9 +38,9 @@ CREATE TABLE IF NOT EXISTS accounts (
     news_seen       TEXT,                          -- last version whose news the player closed ("0.4.0", changes.py), NULL = none yet
     last_active     INTEGER,                       -- unix time of the last use of any login (sessions.py), NULL = unknown
     clock_next      TEXT,                          -- JSON {"day_change_hour": 5, "timezone": "…"} waiting for the next game day (accounts.set_clock)
-    ranked_from     TEXT,                          -- game day of an import this server couldn't check: the leaderboard counts from here (NULL = all)
-    ranked_level    INTEGER,                       -- the level right after that import: the leaderboard shows only what came after
-    ranked_best     INTEGER NOT NULL DEFAULT 0,    -- best streak since that import
+    ranked_from     TEXT,                          -- unused since v0.12 (was the leaderboard's move mark), kept for old databases
+    ranked_level    INTEGER,                       -- unused since v0.12
+    ranked_best     INTEGER NOT NULL DEFAULT 0,    -- unused since v0.12
     totp_secret     TEXT,                          -- two-factor login (totp.py): the shared secret, NULL = off
     totp_pending    TEXT,                          -- a secret being set up, until its first code was right
     totp_step       INTEGER,                       -- the last time step whose code was used (each works once)
@@ -434,7 +434,7 @@ def to_v0_2(db):
     add_column(db, "accounts", "clock_next TEXT")
     # The player's own CSS. Free text does not fit the fixed choices in prefs, so it has its own column.
     add_column(db, "accounts", "custom_css TEXT")
-    # Moving from another server. NULL = never moved, the leaderboard counts everything as before.
+    # Moving from another server: the leaderboard's mark (unused since v0.12, the leaderboard is gone).
     add_column(db, "accounts", "ranked_from TEXT")
     add_column(db, "accounts", "ranked_level INTEGER")
     add_column(db, "accounts", "ranked_best INTEGER NOT NULL DEFAULT 0")
@@ -447,7 +447,7 @@ def to_v0_2(db):
         rebuild_quests(db)
     # A daily can be the plan of a habit. Empty (NULL) = an ordinary daily, so old rows need nothing.
     add_column(db, "quests", "habit_id INTEGER REFERENCES quests(id)")
-    # Statistics page. Everybody starts visible on the leaderboard (they can hide in the settings).
+    # Statistics page: visible on the leaderboard (unused since v0.12, the leaderboard is gone).
     add_column(db, "accounts", "on_leaderboard INTEGER NOT NULL DEFAULT 1")
     # A Home Assistant token per account. Empty (NULL) = no token, so old rows need nothing.
     # (SQLite cannot add a UNIQUE column, so old databases get a unique index instead.)

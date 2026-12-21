@@ -458,22 +458,6 @@ class TestProjects(Basics):
             game.close_day(self.db, UID, self.now)
         self.assertEqual(self.chronicle("event.milestone_met") + self.chronicle("event.milestone_missed"), [])
 
-    def test_leaderboard_counts_projects_once_final_and_after_a_move_only_new_ones(self):
-        self.db.execute("INSERT INTO accounts (id, name, password) VALUES (?, 'Anna', 'x')", (UID,))
-        _, (a, b) = self.project()
-        self.check(a), self.check(b)
-
-        def projects():
-            return game.stats(self.db, UID, self.now)["leaderboard"][0]["projects"]
-        self.assertEqual(projects(), 0)   # today it can still be taken back
-        self.later(days=1)
-        self.assertEqual(projects(), 1)
-        game.start_ranking(self.db, UID, game.today_of(self.db, UID, self.now))   # as after importing a changed file
-        _, (c,) = self.project(tasks=1)
-        self.check(c)   # finished on the import day: could come from the file, does not count
-        self.later(days=1)
-        self.assertEqual(projects(), 0)
-
     def test_a_late_check_off_keeps_the_critical_hit(self):
         """The plan's crits are taken once (crit_used). Resettling the day after a late tick asked again and
         got nothing, so the hit was gone for good."""

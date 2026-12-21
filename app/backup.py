@@ -6,8 +6,8 @@ so a file can be imported into an account with another name.
 
 Protection against editing: the server signs the file with an HMAC (like the login cookie), made
 with a key only this server knows, plus the account id. Importing is always allowed, but if the
-signature does not fit (edited file, another server, another account), the account becomes a
-test account: out of the leaderboard, like with the dev mode. Real signatures that other servers
+signature does not fit (edited file, another server, another account), days and bosses dated from the
+import day on are dropped, running effects are cut to their normal length and time travel is dropped. Real signatures that other servers
 could check would need a package (Ed25519), and on a self-hosted server they would not stop the
 owner anyway.
 
@@ -136,11 +136,9 @@ def export(db, uid, now, key, with_settings):
         "kind": "all" if with_settings else "game",
         "exported": now.isoformat(timespec="minutes"),
         "day": game.today_of(db, uid, now).isoformat(),
-        # Part of the game, so it always travels: a test account stays one, a moved account stays moved
-        # (ranked: where its leaderboard starts, see game.start_ranking; None = never moved).
-        "account": {"test_account": account["test_account"], "time_offset": account["time_offset"],
-                    "ranked": {"from": account["ranked_from"], "level": account["ranked_level"],
-                               "best": account["ranked_best"]} if account["ranked_from"] else None},
+        # Part of the game, so it always travels: a test account stays one. (Files up to v0.11 also hold
+        # "ranked", the leaderboard's move mark: ignored since the leaderboard is gone.)
+        "account": {"test_account": account["test_account"], "time_offset": account["time_offset"]},
         "tables": tables,
     }
     if with_settings:
@@ -156,7 +154,6 @@ def settings_of(db, account):
         "language": account["language"],
         "prefs": accounts.prefs(account),
         "custom_css": account["custom_css"] or "",
-        "on_leaderboard": bool(account["on_leaderboard"]),
         "battle_deadline_hour": account["battle_deadline_hour"],
         "difficulty": account["difficulty_next"] or account["difficulty"],
         "week_start": game.week_eras(db, uid)[-1][1],
@@ -282,8 +279,6 @@ def import_file(db, uid, now, key, text, password):
         messages.append(game.msg("msg.imported_other_account"))
     if test and not account["test_account"]:
         messages.append(game.msg("msg.imported_test"))
-    if moved:
-        messages.append(game.msg("msg.imported_ranked"))
     if facts["settings"]:
         messages += apply_settings(db, uid, now, content["settings"])
     return messages
@@ -319,7 +314,7 @@ def trial_run(db, uid, now, content, facts, account):
 
 def replace_game(db, uid, now, content, facts, account):
     """Puts the file's game in place of the account's game. Returns (test, moved): the account is
-    a test account now / its leaderboard starts over from today."""
+    a test account now / the file came from somewhere this server can't check."""
     delete_game(db, uid)
     try:
         write_tables(db, uid, content["tables"])
@@ -329,8 +324,8 @@ def replace_game(db, uid, now, content, facts, account):
     data = content.get("account") if isinstance(content.get("account"), dict) else {}
     offset = data.get("time_offset", 0)
     # A test account (dev mode here, or the file says so) stays one. A file this server can't check
-    # does NOT make a test account any more (that punished honest moves to another server):
-    # the leaderboard just starts over from today (game.start_ranking).
+    # does NOT make a test account (that punished honest moves to another server): it only loses what
+    # is dated from today on (game.drop_from_import_day) and its running effects are cut (game.cap_running).
     test = account["test_account"] or bool(data.get("test_account"))
     moved = not facts["trusted"] and not test
     # Time travel only for test accounts: otherwise a changed file could set the clock ahead.
@@ -339,27 +334,11 @@ def replace_game(db, uid, now, content, facts, account):
     travelled = now + timedelta(minutes=offset - account["time_offset"])   # a test file's own clock
     game.drop_odd_phases(db, uid, game.today_of(db, uid, travelled).isoformat())
     if moved:
-        game.start_ranking(db, uid, game.today_of(db, uid, now))
+        game.drop_from_import_day(db, uid, game.today_of(db, uid, now))
         game.cap_running(db, uid, game.today_of(db, uid, now).isoformat())
-    elif not test:
-        restore_ranking(db, uid, now, data, account)
     game.event(db, uid, now, "event.imported", day=facts["day"], test=test)
     db.commit()
     return test, moved
-
-
-def restore_ranking(db, uid, now, data, account):
-    """A trusted file brings back the leaderboard mark it was exported with. Without this, a signed
-    file of a made-up game washed the mark off: an edited low-level file in between re-based the
-    level, the signed file then counted every level above it as gained here. An own file from before
-    the mark travelled (no "ranked"): a moved account starts over from today, an unmoved one stays."""
-    if "ranked" not in data:
-        if account["ranked_from"]:
-            game.start_ranking(db, uid, game.today_of(db, uid, now))
-        return
-    ranked = data["ranked"] if isinstance(data["ranked"], dict) else {}
-    db.execute("UPDATE accounts SET ranked_from = ?, ranked_level = ?, ranked_best = ? WHERE id = ?",
-               (ranked.get("from"), ranked.get("level"), ranked.get("best") or 0, uid))
 
 
 def write_tables(db, uid, tables):
@@ -483,7 +462,7 @@ def check_value(value, whole):
 def check_levels(table, values):
     """The hero and the pet as a real game leaves them: level at least 1, and less XP than the next
     level needs (give_xp levels up until it is so). A file that breaks this was changed by hand:
-    refused, not repaired, so a made-up level never counts on the leaderboard. Gold may be below 0
+    refused, not repaired. Gold may be below 0
     since FORMAT 4 (a debt, see game.add_gold): a made-up debt only hurts its maker."""
     level, xp = values.get("level", 1), values.get("xp", 0)
     needed = game.xp_needed(level) if table == "player" else 100 * level   # the pet: see give_xp
@@ -586,7 +565,6 @@ def apply_settings(db, uid, now, settings):
         "language": ("language", lambda v: accounts.set_language(db, uid, v)),
         "prefs": ("display", lambda v: accounts.set_prefs(db, uid, v)),
         "custom_css": ("custom_css", lambda v: accounts.set_custom_css(db, uid, v)),   # missing in older files
-        "on_leaderboard": ("leaderboard", lambda v: accounts.set_leaderboard(db, uid, v)),
         "battle_deadline_hour": ("battle_deadline", lambda v: game.set_battle_deadline(db, uid, v)),
         "difficulty": ("difficulty", lambda v: game.set_difficulty(db, uid, now, v)),
         "week_start": ("week_start", lambda v: game.set_week_start(db, uid, now, v)),

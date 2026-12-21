@@ -6,7 +6,7 @@ import json
 import rhythm
 from items import ACHIEVEMENTS, ITEMS, achievement_step_ok
 
-from .knobs import (BATTLE_DEADLINE_HOURS, DAY_CHANGE_HOURS, HINT_FIRST_QUALITY, HP_MAX, LEADERBOARD_RATE_DAYS,
+from .knobs import (BATTLE_DEADLINE_HOURS, DAY_CHANGE_HOURS, HINT_FIRST_QUALITY, HP_MAX,
                     PREVIEW_DAYS, PROJECT_MILESTONES_MAX, QUICK_ADD_MAX, REMIND_BEFORE_HOURS, REMIND_TIME_STEP,
                     STATS_WEEKDAY_MIN_DAYS)
 from .core import (day_change_hour, day_plus, difficulty_on, equipped_joker, GameError,
@@ -154,7 +154,6 @@ def limits_view():
         "remind_step": REMIND_TIME_STEP,                  # minutes between two reminder times of a daily
         "remind_before": list(REMIND_BEFORE_HOURS),       # hours a to-do's reminder may come before its day
         "milestones_max": PROJECT_MILESTONES_MAX,         # a project's deadline in 1 to this many parts
-        "board_days": LEADERBOARD_RATE_DAYS,              # the leaderboard's rate covers these days
         "weekday_min_days": STATS_WEEKDAY_MIN_DAYS,       # best weekday: settled days each weekday needs
         "day_change_hours": list(DAY_CHANGE_HOURS),       # hours the day may end at
         "deadline_hours": list(BATTLE_DEADLINE_HOURS),    # hours the battle deadline may be at

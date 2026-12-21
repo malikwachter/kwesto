@@ -150,7 +150,7 @@ def archived_copy(db, uid, now, quest_id):
 def purge_quest(db, uid, now, quest_id):
     """Erases an archived quest for good: its title, note, checklist and labels. Only what the archive lists,
     so only what is final (done or deleted before today): nothing in today's battle can change.
-    The row itself stays with its days, streaks and weight, so statistics, leaderboard, boss HP and
+    The row itself stays with its days, streaks and weight, so statistics, boss HP and
     old battles count exactly as before: erasing can never make a game look better.
     What belongs to it goes along (a project's tasks and "keep working on" daily, a habit's plan):
     they carry the same text. The chronicle keeps its entries as they were written (a diary).

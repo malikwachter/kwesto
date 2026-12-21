@@ -2,7 +2,7 @@
 import json
 import sys
 import unittest
-from datetime import date, datetime, timedelta
+from datetime import datetime, timedelta
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "app"))
@@ -201,16 +201,13 @@ class TestBackup(unittest.TestCase):
         self.assertEqual(until("calendar"), game.day_plus(today, game.CAL_HARVEST[1] - 1))
         self.assertEqual(until("encounters"), game.day_plus(today, game.ENC_BARD[1] - 1))
 
-    def test_another_account_gets_new_ids_and_a_fresh_leaderboard(self):
+    def test_another_account_gets_new_ids(self):
         """Anna's file in Ben's account: the quest ids are Anna's, so Ben's copies get new ones,
-        and the battle's attacks point at Ben's quests. The signature is Anna's: Ben's leaderboard
-        starts over today (no test account any more)."""
+        and the battle's attacks point at Ben's quests. The signature is Anna's: no test account for that."""
         game.settle(self.db, self.ben, self.now)
         messages = self.import_(self.export(), uid=self.ben, password="secret456")
-        self.assertIn(game.msg("msg.imported_ranked"), messages)
         self.assertIn(game.msg("msg.imported_other_account"), messages)   # the preview couldn't tell
         self.assertFalse(accounts.get(self.db, self.ben)["test_account"])
-        self.assertEqual(accounts.get(self.db, self.ben)["ranked_from"], "2026-12-08")
         anna, ben = self.quests(self.anna), self.quests(self.ben)
         self.assertEqual(ben.keys(), anna.keys())
         self.assertNotEqual(ben["habit", "Read"]["id"], anna["habit", "Read"]["id"])
@@ -354,13 +351,9 @@ class TestBackup(unittest.TestCase):
         accounts.delete(self.db, self.ben)
         self.assertEqual(where(bens), "other_account")
 
-    def test_own_trusted_file_keeps_the_leaderboard(self):
-        self.import_(self.export())
-        self.assertIsNone(accounts.get(self.db, self.anna)["ranked_from"])
-
-    def test_made_up_past_is_worth_nothing_on_the_leaderboard(self):
+    def test_changed_file_is_taken_without_time_travel(self):
         """A file changed by hand: level 50, a streak of 400, perfect days and a beaten boss in the
-        future, time travel. The game takes it, the leaderboard shows none of it."""
+        future, time travel. The game takes it (it is the player's own business), the time travel not."""
         content = json.loads(self.export())
         content["tables"]["player"][0].update(level=50, streak=400, best_streak=400)
         content["tables"]["days"].append({"day": "2026-12-20", "planned": 3, "done": 3, "pause": 0})
@@ -377,40 +370,9 @@ class TestBackup(unittest.TestCase):
         self.assertEqual(account["time_offset"], 0)                       # no time travel without TEST
         self.assertEqual(game.player(self.db, self.anna)["level"], 50)    # the game is the player's own business
         self.assertIsNone(self.db.execute("SELECT 1 FROM days WHERE user_id = ? AND day >= '2026-12-08'",
+                                          (self.anna,)).fetchone())       # made-up days from the import day on
+        self.assertIsNone(self.db.execute("SELECT 1 FROM bosses WHERE user_id = ? AND start_day >= '2026-12-08'",
                                           (self.anna,)).fetchone())
-        today = date(2026, 12, 8)
-        me = next(r for r in game.leaderboard(self.db, self.anna, today) if r["me"])
-        self.assertEqual((me["level"], me["streak"], me["best_streak"], me["bosses"], me["rate"], me["since"]),
-                         (0, 0, 0, 0, None, "2026-12-08"))
-        # Five days later with the streak kept up: only those five days count, and the level gained.
-        later = today + timedelta(days=5)
-        game.set_player(self.db, self.anna, level=52, streak=405)
-        game.note_ranked_best(self.db, self.anna, 405, later)
-        me = next(r for r in game.leaderboard(self.db, self.anna, later) if r["me"])
-        self.assertEqual((me["level"], me["streak"], me["best_streak"]), (2, 5, 5))
-
-    def test_the_leaderboard_mark_cannot_be_washed_off(self):
-        """A made-up level-99 file marks the account as moved. Exporting it then gives a file this server
-        signed; a hand-edited level-1 file in between must not lower the level the leaderboard counts from,
-        or the signed file brings 98 levels "since the import"."""
-        made_up = json.loads(self.export())
-        made_up["tables"]["player"][0].update(level=99, xp=0)
-        self.import_(json.dumps(made_up))
-        signed = self.export()   # trusted from now on: own account, own server
-        low = json.loads(self.export())
-        low["tables"]["player"][0].update(level=1, xp=0)
-        self.import_(json.dumps(low))
-        self.import_(signed)
-        today = game.today_of(self.db, self.anna, self.now)
-        me = next(r for r in game.leaderboard(self.db, self.anna, today) if r["me"])
-        self.assertEqual((me["level"], me["since"]), (0, today.isoformat()))
-        # An own file from before the mark was written into files: a moved account starts over from today.
-        old = json.loads(signed)
-        del old["account"]["ranked"], old["signature"]
-        old["signature"] = backup.signature(KEY, self.anna, old)
-        self.import_(json.dumps(old))
-        me = next(r for r in game.leaderboard(self.db, self.anna, today) if r["me"])
-        self.assertEqual((me["level"], me["since"]), (0, today.isoformat()))
 
     def test_test_account_stays_test(self):
         self.db.execute("UPDATE accounts SET test_account = 1 WHERE id = ?", (self.anna,))
