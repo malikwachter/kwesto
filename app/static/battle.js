@@ -119,13 +119,13 @@ const Battle = {
     this.halt();
     this.awake(false);
     $("#battle").hidden = true;
+    $("#battle-live").textContent = "";
     load();
   },
 
   // A new zone after every hit: different place, a bit narrower, pointer a bit faster. Gently, and only
   // down to a width of 0.14 and up to a speed of 1.3: long fights must stay hittable for everyone.
   newZone(hitNo) {
-    $("#battle-live").textContent = "";
     const width = Math.max(0.14, 0.24 - 0.012 * hitNo);
     this.zone = { middle: width / 2 + 0.05 + Math.random() * (0.9 - width), width };
     this.speed = Math.min(1.3, 0.9 + 0.05 * hitNo);
@@ -216,13 +216,13 @@ const Battle = {
   async turn(action, extra = {}) {
     if (this.busy) return;
     this.busy = true;
+    AimSound.unlock();
     this.awake();   // a tap: the player is still there
     const quality = action === "attack" ? this.quality() : 0;
     if (this.data.practice) return this.practiceTurn(quality);
     try {
       const r = await api("/api/battle/turn", { action, quality, ...extra });
       await this.play(r.messages);
-    AimSound.unlock();
       if (r.over) return this.end(r);
       const fresh = await api("/api/battle");
       this.data = fresh.battle;
@@ -270,21 +270,21 @@ const Battle = {
   // each one says how long it takes, so the next message waits for it.
   async play(messages) {
     const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
-    for (const m of messages) {
-      const log = document.querySelector("#b-log");
-      if (log) log.insertAdjacentHTML("beforeend", `<p>${esc(tm(m))}</p>`);
-      if (m.who === "info") {
-        if (m.key === "battle.achievement") buzz("badge");   // 450 ms, over before the 900 ms wait ends
-        await wait(900);
     // For screen readers each line also goes into #battle-live (index.html), which stays in place: the
     // log itself is drawn anew with the battle after every round, and a live region that is new may be
     // read again or not at all.
     const live = $("#battle-live");
     live.textContent = "";
+    for (const m of messages) {
+      const log = document.querySelector("#b-log");
+      if (log) log.insertAdjacentHTML("beforeend", `<p>${esc(tm(m))}</p>`);
+      live.insertAdjacentHTML("beforeend", `<p>${esc(tm(m))}</p>`);
+      if (m.who === "info") {
+        if (m.key === "battle.achievement") buzz("badge");   // 450 ms, over before the 900 ms wait ends
+        await wait(900);
         continue;
       }
       if (m.who === "boss" && m.damage > 0) buzz("boss");   // buzz(): about.js, quiet if switched off in ⚙
-      live.insertAdjacentHTML("beforeend", `<p>${esc(tm(m))}</p>`);
       else if (m.crit) buzz("crit");
       await wait(BattleFx.show(m));
     }

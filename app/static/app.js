@@ -119,11 +119,11 @@ function readJump() {
 async function jump(j) {
   if (!j) return;
   if (!S) { pendingJump = j; return; }   // still on the login page
+  if (tour) tourEnd();   // a running tour ends (as seen); the jump's page opens without one, it comes next time
   if (j.go === "hero" || j.go === "shop") {
     if (await leaveDrafts(j.go)) openTab(j.go, false);
     return;
   }
-  if (tour) tourEnd();   // a running tour ends (as seen); the jump's page opens without one, it comes next time
   if (!(await leaveDrafts("quests"))) return;   // typed text elsewhere: ask first, like a tab tap
   projectOpen = null;   // "today" means the quest list, not a project's own view
   drawQuests();

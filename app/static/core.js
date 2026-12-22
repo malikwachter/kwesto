@@ -423,9 +423,9 @@ function cachePrefs() {
 
 // After every load(): the account's settings win. An account that never saved any gets the ones
 // this browser remembered from before they lived in the account (once, then the account has them).
-function takePrefs(saved, css) {
 // Not the tour: which pages were explained belongs to a person, and the browser may remember the last
 // one who was logged in here. Left out, the server starts a new account with every tour open.
+function takePrefs(saved, css) {
   if (saved) Object.assign(prefs, saved);
   else {
     prefs.tour = [];
@@ -484,8 +484,8 @@ function openTab(page, withTour = true) {
 
 // ------------------------------------------------------------------ Drawing
 function draw() {
-  // Unsaved drafts (see DRAFTS) survive the redraw: remember them, put them into the new fields below.
   if (!S) return;   // logged out (a refused action showed the login): nothing to draw, and the login stays
+  // Unsaved drafts (see DRAFTS) survive the redraw: remember them, put them into the new fields below.
   const kept = DRAFTS.map((d) => d.el()).map((el) => ({ el, values: isDirty(el) ? fieldValues(el) : null }));
   // A chosen file can't be put into a new file field (its value can't be set), and the phone's file
   // picker hides the page, whose return redraws it. So the import form with a file in it is kept as it is.
