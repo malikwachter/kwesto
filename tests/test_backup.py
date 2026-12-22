@@ -220,6 +220,39 @@ class TestBackup(unittest.TestCase):
         self.assertEqual([c["text"] for c in checklist], ["forms"])
         self.assertEqual(len(self.quests(self.anna)), 6)   # Anna's game is untouched
 
+    def test_a_lists_label_filter_follows_the_labels_new_ids(self):
+        """The saved list views hold label ids. The import gives the labels new ones, so the filter is
+        mapped: left as it was, it pointed at nothing, or at another label that got the old number."""
+        game.add_label(self.db, self.anna, "First", 1)
+        bug = game.add_label(self.db, self.anna, "Bug", 3)
+        view = accounts.list_default("todo") | {"labels": [0, bug, 999]}   # 999: a label deleted since
+        accounts.set_prefs(self.db, self.anna, {"lists": {"todo": view}})
+        game.delete_label(self.db, self.anna, game.labels_view(self.db, self.anna)[0]["id"])   # ids shift in the file's order
+        self.import_(self.export(settings=True))
+        [label] = game.labels_view(self.db, self.anna)
+        self.assertNotEqual(label["id"], bug)
+        saved = accounts.prefs(accounts.get(self.db, self.anna))["lists"]["todo"]
+        self.assertEqual(saved["labels"], [0, label["id"]])
+
+    def test_too_many_labels_are_cut_not_refused(self):
+        """A hand-made file: more labels than LABELS_MAX, a name twice, more than LABELS_PER_QUEST on a
+        quest. Cut like a text that is too long, so the page's limits hold after an import too."""
+        content = json.loads(self.export())
+        walk = next(q["id"] for q in content["tables"]["quests"] if q["title"] == "Walk")
+        names = ["Bug", "bug"] + [f"L{i}" for i in range(30)]
+        content["tables"]["labels"] = [{"id": i + 1, "name": name, "color": 1, "position": i} for i, name in enumerate(names)]
+        content["tables"]["quest_labels"] = [{"quest_id": walk, "label_id": i, "position": i} for i in (1, 2, 3, 4, 5, 32)]
+        self.import_(json.dumps(content), uid=self.ben, password="secret456")
+        labels = game.labels_view(self.db, self.ben)
+        self.assertEqual(len(labels), game.LABELS_MAX)
+        self.assertEqual([l["name"] for l in labels[:3]], ["Bug", "L0", "L1"])
+        mine = game.quest_label_ids(self.db, self.quests(self.ben)["daily", "Walk"]["id"])
+        self.assertEqual(mine, [l["id"] for l in labels[:3]])   # Bug (once, "bug" is the same one), L0, L1
+        content["tables"]["quest_labels"] = [{"quest_id": walk, "label_id": 77, "position": 0}]   # points at no label
+        with self.assertRaises(game.GameError) as e:
+            self.import_(json.dumps(content), uid=self.ben, password="secret456")
+        self.assertEqual(e.exception.key, "error.import_bad_file")
+
     def test_labels_travel_and_find_their_quests(self):
         """In another account the labels get new ids, and each quest still has its own."""
         bug = game.add_label(self.db, self.anna, "Bug", 3)

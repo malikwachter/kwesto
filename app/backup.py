@@ -273,14 +273,14 @@ def import_file(db, uid, now, key, text, password):
     account = accounts.require_password(db, uid, password)
     content, facts = read(db, uid, now, key, text, others=True)
     trial_run(db, uid, now, content, facts, account)
-    test, moved = replace_game(db, uid, now, content, facts, account)
+    test, label_ids = replace_game(db, uid, now, content, facts, account)
     messages = [game.msg("msg.imported")]
     if facts["origin"] == "other_account":   # the preview couldn't tell (see origin)
         messages.append(game.msg("msg.imported_other_account"))
     if test and not account["test_account"]:
         messages.append(game.msg("msg.imported_test"))
     if facts["settings"]:
-        messages += apply_settings(db, uid, now, content["settings"])
+        messages += apply_settings(db, uid, now, content["settings"], label_ids)
     return messages
 
 
@@ -313,11 +313,11 @@ def trial_run(db, uid, now, content, facts, account):
 
 
 def replace_game(db, uid, now, content, facts, account):
-    """Puts the file's game in place of the account's game. Returns (test, moved): the account is
-    a test account now / the file came from somewhere this server can't check."""
+    """Puts the file's game in place of the account's game. Returns (test, label_ids): the account is
+    a test account now / the labels' ids in the file and here (see write_tables)."""
     delete_game(db, uid)
     try:
-        write_tables(db, uid, content["tables"])
+        label_ids = write_tables(db, uid, content["tables"])
     except (sqlite3.Error, ValueError, TypeError, KeyError, AttributeError):
         raise game.GameError("error.import_bad_file") from None   # the server rolls everything back
     game.badges_seen(db, uid)   # the file's badges are no news: one toast for each would be a flood
@@ -338,12 +338,18 @@ def replace_game(db, uid, now, content, facts, account):
         game.cap_running(db, uid, game.today_of(db, uid, now).isoformat())
     game.event(db, uid, now, "event.imported", day=facts["day"], test=test)
     db.commit()
-    return test, moved
+    return test, label_ids
 
 
 def write_tables(db, uid, tables):
+    """Writes the file's rows. Returns the labels' ids, old (in the file) -> new (here): the saved list
+    filters of the settings point at them too (apply_prefs).
+    Labels keep the game's limits (LABELS_MAX, LABELS_PER_QUEST, one per name) by cutting, not refusing,
+    like texts that are too long: a second label of a name becomes the first one, labels and a quest's
+    labels above the limit are left out."""
     quest_ids = {}   # old id from the file -> new id here
     label_ids = {}   # the same for labels: a quest's labels point at them
+    label_names, labels_cut, labels_of = {}, set(), {}   # name -> new id; old ids left out; new quest id -> its label ids
     plans = []
     for table in ["quests"] + [t for t in OWN_TABLES + QUEST_TABLES if t != "quests"]:
         known = set(columns(db, table)) - {"user_id", "game_id", "trial_day"}   # game_id: a new one (game.game_id)
@@ -373,16 +379,30 @@ def write_tables(db, uid, tables):
             if table in QUEST_TABLES:
                 values["quest_id"] = quest_ids[values["quest_id"]]   # KeyError: points at no quest
                 if table == "quest_labels":
+                    if values["label_id"] in labels_cut:
+                        continue
                     values["label_id"] = label_ids[values["label_id"]]   # KeyError: points at no label
+                    mine = labels_of.setdefault(values["quest_id"], set())
+                    if values["label_id"] in mine or len(mine) >= game.LABELS_PER_QUEST:
+                        continue
+                    mine.add(values["label_id"])
             else:
                 values["user_id"] = uid
+            if table == "labels":
+                name = values["name"].lower()
+                if name in label_names:   # the same name twice: one label
+                    label_ids[old_id] = label_names[name]
+                    continue
+                if len(label_names) >= game.LABELS_MAX:
+                    labels_cut.add(old_id)
+                    continue
             names = ", ".join(values)   # only names from the database itself, never from the file
             cursor = db.execute(f"INSERT INTO {table} ({names}) VALUES ({', '.join('?' * len(values))})",
                                 list(values.values()))
             if table == "quests":
                 quest_ids[old_id] = cursor.lastrowid
             if table == "labels":
-                label_ids[old_id] = cursor.lastrowid
+                label_ids[old_id] = label_names[name] = cursor.lastrowid
             if table == "battles":
                 plans.append(values["day"])
     # A good habit's plan and a project's tasks point at another quest: now that every quest has its new id.
@@ -435,6 +455,7 @@ def write_tables(db, uid, tables):
         params = json.loads(row["params"])
         params["id"] = quest_ids.get(params.get("id"))
         db.execute("UPDATE events SET params = ? WHERE id = ?", (json.dumps(params), row["id"]))
+    return label_ids
 
 
 def whole_number_columns(db, table):
@@ -556,11 +577,20 @@ def apply_mood(db, uid, now, value):
         game.set_suggest(db, uid, kind, value.get(kind) is not False)
 
 
-def apply_prefs(db, uid, value, messages):
+def apply_prefs(db, uid, value, messages, label_ids):
     """The display settings one by one: a file from a newer server may hold a setting (or a choice) this
-    server doesn't know. That one is left out and named once; all the others are still taken over."""
+    server doesn't know. That one is left out and named once; all the others are still taken over.
+    A list's label filter holds label ids: the import gave the labels new ones (label_ids, old -> new),
+    so the filter follows. An id the file's game doesn't have goes; 0 = "without label" stays."""
     if not isinstance(value, dict):
         raise game.GameError("error.invalid_input")
+    if isinstance(value.get("lists"), dict):
+        def moved(view):
+            if not isinstance(view, dict) or not isinstance(view.get("labels"), list):
+                return view   # an older file's view without a filter, or a broken one (refused below)
+            ids = [0 if i == 0 else label_ids.get(i) for i in view["labels"] if type(i) is int]
+            return view | {"labels": list(dict.fromkeys(i for i in ids if i is not None))}
+        value = value | {"lists": {name: moved(view) for name, view in value["lists"].items()}}
     if value.get("theme") == "lava":   # old backups still say lava: Glut now (like set_prefs)
         value = value | {"theme": "glut"}
     kept = {k: v for k, v in value.items() if accounts.allowed_pref(k, v)}
@@ -569,14 +599,14 @@ def apply_prefs(db, uid, value, messages):
         messages.append(game.msg("msg.import_setting_skipped", setting="display"))
 
 
-def apply_settings(db, uid, now, settings):
+def apply_settings(db, uid, now, settings, label_ids):
     """Every setting goes through its usual setter, with its usual checks and delays (difficulty and
     week start from tomorrow or next week, the clock when the game day allows). One that is refused
     (e.g. a time zone this server doesn't know) stays as it was and is named in a message."""
     # name in the file: (its label in the app, "settings.<label>" in i18n-<language>.js; the setter)
     setters = {
         "language": ("language", lambda v: accounts.set_language(db, uid, v)),
-        "prefs": ("display", lambda v: apply_prefs(db, uid, v, messages)),   # key by key, see there
+        "prefs": ("display", lambda v: apply_prefs(db, uid, v, messages, label_ids)),   # key by key, see there
         "custom_css": ("custom_css", lambda v: accounts.set_custom_css(db, uid, v)),   # missing in older files
         "battle_deadline_hour": ("battle_deadline", lambda v: game.set_battle_deadline(db, uid, v)),
         "difficulty": ("difficulty", lambda v: game.set_difficulty(db, uid, now, v)),
