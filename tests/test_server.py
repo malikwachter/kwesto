@@ -220,6 +220,20 @@ class TestServer(ServerCase):
         self.assertEqual(json.loads(self.request("/api/widget?habits=1")[1])["game"], answer["game"])
         self.request("/api/settings", {"prefs": {k: True for k in off} | {"remind_sticky": False}})
 
+    def test_4_queued_ticks_and_taps_name_their_game(self):
+        """After an import or a new game an old quest id may be another quest: what the app queued in
+        the old game is refused before any quest is looked up. Without "game" (older app) as before."""
+        mine = json.loads(self.request("/api/widget")[1])["game"]
+        tick = {"done": True, "day": "2026-01-01", "queued": True}
+        tap = {"queued": True, "day": "2026-01-01", "tap": "t1"}
+        for path, data in (("/api/quests/999999/check", tick), ("/api/quests/999999/tap", tap)):
+            status, body, _ = self.request(path, data | {"game": "0123456789abcdef"})
+            self.assertEqual((status, json.loads(body)["error"]), (400, "error.other_game"), path)
+            for same in ({"game": mine}, {}):   # the right game, or an app that sends none: on to the usual checks
+                self.assertNotEqual(json.loads(self.request(path, data | same)[1])["error"], "error.other_game", path)
+        # Not queued: the field is ignored
+        self.assertNotEqual(json.loads(self.request("/api/quests/999999/check", {"game": "x"})[1])["error"], "error.other_game")
+
     def test_4_home_assistant(self):
         ha = {"Authorization": "Bearer haTest-0123456789-abcdefghijklmnop"}
         self.assertEqual(self.request("/api/ha/status", headers={"Authorization": "Bearer wrong"})[0], 401)

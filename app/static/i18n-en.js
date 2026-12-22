@@ -957,6 +957,7 @@ STRINGS.en = {
   "error.not_due_today": "This daily is not due today.",
   "error.day_over": "That day is already over.",
   "error.late_too_old": "Ticked off offline more than {days} days ago: no longer counted.",
+  "error.other_game": "The game was replaced meanwhile: what was still waiting from the old one does not count.",
   "error.late_kind": "A habit's plan and project tasks can't be ticked off for an earlier day.",
   "error.late_not_due": "That quest was not due on that day.",
   "error.already_closed": "Today is already closed.",

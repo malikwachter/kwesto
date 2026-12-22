@@ -166,6 +166,15 @@ def api_rhythm(db, uid, now, data, g):
             "upcoming": [d.isoformat() for d in dates]}
 
 
+def same_game(db, uid, data):
+    """A tick or tap the app queued offline names the game it was made in ("game", the id from
+    /api/widget; an older app sends none). After an import or a new game every quest has a new id, and
+    an old id may belong to another quest now: what waited from the old game is refused, before any
+    quest is looked up."""
+    if data.get("game") is not None and data["game"] != game.game_id(db, uid):
+        raise game.GameError("error.other_game")
+
+
 def api_check(db, uid, now, data, g):
     """Without data it toggles (the page). The app's notification sends {"done": true, "day": "…"}:
     only ever checks off, and only on the notification's game day. With "queued": true (a click the app
@@ -175,6 +184,7 @@ def api_check(db, uid, now, data, g):
         raise game.GameError("error.invalid_input")
     if data.get("queued") and done is True and day:
         # Queued offline by the app: counts for its own day, also after the day change (game.check_late).
+        same_game(db, uid, data)
         return {"messages": game.check_late(db, uid, now, int(g[0]), day)}
     return {"messages": game.check_quest(db, uid, now, int(g[0]), done, day)}
 
@@ -184,6 +194,7 @@ def api_tap(db, uid, now, data, g):
     (game.habit_item), so the app's habit widget redraws without asking again.
     Queued offline by the app: {"queued": true, "day", "tap": its id} counts for its own day (game.tap_late)."""
     if data.get("queued"):
+        same_game(db, uid, data)
         messages = game.tap_late(db, uid, now, int(g[0]), data.get("day"), data.get("tap"))
     else:
         messages = game.tap_habit(db, uid, now, int(g[0]), bool(data.get("undo")))

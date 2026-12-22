@@ -946,6 +946,7 @@ STRINGS.de = {
   "error.not_due_today": "Dieses Daily ist heute nicht fällig.",
   "error.day_over": "Dieser Tag ist schon vorbei.",
   "error.late_too_old": "Vor mehr als {days} Tagen offline abgehakt: zählt nicht mehr.",
+  "error.other_game": "Das Spiel wurde inzwischen ersetzt: Was vom alten noch wartete, zählt nicht.",
   "error.late_kind": "Pläne von Gewohnheiten und Projektaufgaben lassen sich nicht für einen früheren Tag abhaken.",
   "error.late_not_due": "Diese Quest war an dem Tag nicht fällig.",
   "error.already_closed": "Heute ist schon abgeschlossen.",
