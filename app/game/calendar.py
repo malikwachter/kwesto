@@ -146,9 +146,12 @@ def check_resolution(db, uid, day, now):
         if day < row["until"] or db.execute("SELECT 1 FROM battles WHERE user_id = ? AND status = 'open'"
                                              " AND day >= ? AND day <= ?", (uid, row["day"], row["until"])).fetchone():
             return
-        paused = db.execute("SELECT COUNT(*) AS n FROM pauses WHERE user_id = ? AND day >= ? AND day <= ?",
+        # Played = something was due and the day was not paused. A day with nothing due never breaks
+        # the streak, so without this an account with no quests at all would win the find.
+        played = db.execute("""SELECT COUNT(*) AS n FROM days d WHERE d.user_id = ? AND d.day >= ? AND d.day <= ?
+                               AND d.planned > 0 AND NOT EXISTS (SELECT 1 FROM pauses p
+                               WHERE p.user_id = d.user_id AND p.day = d.day)""",
                             (uid, row["day"], row["until"])).fetchone()["n"]
-        played = CAL_RESOLUTION[0] - paused
     data["result"] = "lost" if data.get("broken") or played < CAL_RESOLUTION[1] else "won"
     db.execute("UPDATE calendar SET data = ? WHERE id = ?", (json.dumps(data), row["id"]))
     if data["result"] == "won":

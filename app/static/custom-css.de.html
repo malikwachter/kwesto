@@ -7,6 +7,7 @@
   <title>Kwesto – eigenes CSS</title>
   <link rel="icon" href="/icons/icon-192.png">
   <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/pages.css">   <!-- battle, statistics, tablet/desktop layouts -->
   <link rel="stylesheet" href="/themes.css">   <!-- after style.css: a scheme overrides its defaults -->
   <!-- German copy of custom-css.html: change both together (test_custom_css_doc.py compares them).
        Same as in the app: your color scheme and your own CSS (open with #nocss to leave it out). -->
@@ -132,6 +133,13 @@
       <tr><td><code>.quest</code></td><td>eine Quest-Zeile; <code>.quest.done</code> <code>.quest.overdue</code> <code>.quest.due-today</code> <code>.quest.not-today</code></td></tr>
       <tr><td><code>.check</code></td><td>das Kästchen zum Abhaken in einer Quest-Zeile; <code>.check.linked</code> (gestrichelt: hakt sich selbst ab, das Weiterarbeiten-Daily)</td></tr>
       <tr><td><code>.quest.project</code></td><td>eine Projektkarte (Fortschrittsbalken, öffnet die Aufgaben des Projekts)</td></tr>
+      <tr><td><code>.quest.compact</code>, <code>.label-dot</code></td><td>eine Quest als eine Zeile (Ansicht „kompakt“ einer Liste) und das kleine Quadrat eines Labels darin</td></tr>
+      <tr><td><code>.label</code></td><td>ein Label an einer Quest (gefüllter Anhänger); seine Farbe ist <code>--l</code>, eine von <code>--label1</code> … <code>--label8</code>, die Schrift <code>--label-ink</code></td></tr>
+      <tr><td><code>.label-choice</code>, <code>.label-swatch</code></td><td>ein Label zum Auswählen im Quest-Formular (<code>.label-choice.on</code> = gewählt) und eine Farbe zum Auswählen für ein Label</td></tr>
+      <tr><td><code>.tour-spot</code>, <code>.tour-bubble</code></td><td>die Tour für neue Spieler: der goldene Rahmen um den erklärten Teil und die Sprechblase mit dem Text</td></tr>
+      <tr><td><code>#offline-bar</code></td><td>die schmale Leiste über der Kopfzeile, wenn die Seite ohne Netz gespeicherte Daten zeigt</td></tr>
+      <tr><td><code>.bag-tabs</code>, <code>.stack</code></td><td>das Inventar beim Helden: seine Reiter und die Zahl auf einem Platz, der mehrere gleiche Stücke hält</td></tr>
+      <tr><td><code>.practice-tag</code></td><td>der kleine Anhänger „Übung“ am Namen der Übungspuppe im Übungskampf</td></tr>
       <tr><td><code>.note-btn</code></td><td>der 📝-Knopf einer Quest mit Notiz</td></tr>
       <tr><td><code>dialog.sheet</code></td><td>Popups, die auf dem Handy den Platz zwischen Kopf und Knopfleiste füllen: Quest-Formular, Checkliste, Notiz</td></tr>
       <tr><td><code>#note-dialog</code>, <code>#note-text</code></td><td>das Notiz-Popup und sein formatierter Text (Überschriften, Listen, Tabellen, Code, Zitate)</td></tr>

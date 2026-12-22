@@ -1,12 +1,20 @@
-// Kwesto – the interface, part 8 of 8, loaded last: login, jumps (/#go=…), what happens on a
+// Kwesto – the interface, loaded last: login, jumps (/#go=…), what happens on a
 // click, input or form (every button has data-action="…"), and the start.
 
 // ------------------------------------------------------------------ Login
 let signupOpen = false;   // from /api/logged-in: the admin lets anybody create an account
 
 function showLogin() {
+  // The old state goes: a jump link (/#go=new) would otherwise draw the last account's page and open
+  // its form over the login. Open popups close for the same reason (they sit outside #app).
+  S = null;
+  logouts++;
+  tourDrop();
+  document.querySelectorAll("dialog[open]").forEach((box) => box.close());
   $("#app").hidden = true;
   $("#battle").hidden = true;
+  Battle.halt();   // hidden is not stopped: pointer, battle sound and the app's "keep awake" would go on
+  EncounterFight.stop();
   $("#login").hidden = false;
   showSignup(false, false);
   showCodeStep(false);
@@ -111,14 +119,15 @@ function readJump() {
 async function jump(j) {
   if (!j) return;
   if (!S) { pendingJump = j; return; }   // still on the login page
+  if (tour) tourEnd();   // a running tour ends (as seen); the jump's page opens without one, it comes next time
   if (j.go === "hero" || j.go === "shop") {
-    if (await leaveDrafts(j.go)) openTab(j.go);
+    if (await leaveDrafts(j.go)) openTab(j.go, false);
     return;
   }
   if (!(await leaveDrafts("quests"))) return;   // typed text elsewhere: ask first, like a tab tap
   projectOpen = null;   // "today" means the quest list, not a project's own view
   drawQuests();
-  openTab("quests");
+  openTab("quests", false);
   if (j.go === "battle") Battle.open();   // no battle waiting: it says so itself
   if (j.go === "encounter" && S.encounter) openEncounter();   // gone meanwhile: the quest list is enough
   if (j.go === "close" && !S.closed) await closeDay();   // closed already: the list shows it
@@ -240,6 +249,13 @@ document.addEventListener("change", async (e) => {
     if (!(await run("/api/settings", { [el.dataset.setting]: value }))) draw();
     return;
   }
+  if (el.dataset.appLock) {   // the app decides (unlock first) and answers with fresh capabilities
+    if (el.dataset.appLock === "on") {
+      el.checked = !el.checked;   // shows the app's value until it answers
+      tellApp({ type: "app-lock", on: !el.checked });
+    } else tellApp({ type: "app-lock", after: Number(el.value) });
+    return;
+  }
   if ("signup" in el.dataset) {   // open sign-up on/off: asks for the admin's password like account changes
     const confirm = await adminPassword(t(el.checked ? "prompt.signup_on" : "prompt.signup_off"));
     if (!confirm || !(await run("/api/accounts/signup", { open: el.checked, ...confirm }))) draw();
@@ -253,6 +269,14 @@ document.addEventListener("change", async (e) => {
 });
 
 // ------------------------------------------------------------------ Clicks
+// Keyboard: a card or slot with data-action (not a real button) reacts to Enter and Space like a
+// click, so everything that opens something works without a mouse. Real buttons do this by themselves.
+document.addEventListener("keydown", (e) => {
+  if ((e.key !== "Enter" && e.key !== " ") || !e.target.matches?.('[data-action][tabindex="0"]')) return;
+  e.preventDefault();   // Space would scroll the page
+  e.target.click();
+});
+
 document.addEventListener("click", async (e) => {
   const tab = e.target.closest("#tabs button[data-page]");   // not ☰: it only opens the menu (popovertarget)
   if (tab) {
@@ -264,6 +288,10 @@ document.addEventListener("click", async (e) => {
   const id = el.dataset.id;
   switch (el.dataset.action) {
     case "new": openQuestForm(null); break;
+    case "label-new": openLabelBox(null, !!el.closest("#quest-form")); break;
+    case "label-edit": openLabelBox(labelOf(Number(id))); break;
+    case "label-cancel": $("#label-dialog").close(); break;
+    case "label-delete": await deleteLabel(); break;
     case "export": await exportFile(id === "all"); break;
     case "save-css": await saveOwnCss(); break;
     case "css-guides":   // popup: guide for people (in German too) / prompt for an AI
@@ -346,7 +374,7 @@ document.addEventListener("click", async (e) => {
       setListView(listMenu.name, { ...v, sort: el.dataset.sort, rev: el.dataset.sort === v.sort && !v.rev });
       break;
     }
-    case "list-reset": setListView(listMenu.name, { ...listView(listMenu.name), stars: [1, 2, 3], today: false, only: [] }); break;
+    case "list-reset": setListView(listMenu.name, { ...listView(listMenu.name), stars: [1, 2, 3], today: false, only: [], labels: [] }); break;
     case "course-load": await loadCourse(); break;
     case "course-paste": pasteCourse(); break;
     case "course-clear": clearCourse(); break;
@@ -369,7 +397,9 @@ document.addEventListener("click", async (e) => {
     }
     case "close-day": await closeDay(); break;
     case "battle": Battle.open(); break;
-    case "select-item": selectedItem = Number(id); drawHero(); break;
+    case "practice": Battle.practice(); break;
+    case "tour-again": savePref("tour", []); openTab("quests"); break;   // every page explains itself again
+    case "select-item": selectedItem = id; drawHero(); break;   // a stack: "w" + id of a worn piece, "s" + item key
     case "select-badge": selectedBadge = id; drawHero(); break;
     case "share-badge": {   // the app draws the picture itself (its own copy of the seals) and opens Android's share sheet
       const b = S.achievements.earned.find((e) => e.key === selectedBadge);
@@ -378,6 +408,13 @@ document.addEventListener("click", async (e) => {
     }
     case "equip": await run(`/api/items/${id}/equip`); break;
     case "use": selectedItem = null; await run(`/api/items/${id}/use`); break;
+    case "sell": case "sell-rest": {
+      // Selling the last piece of a kind asks first: it is gone then (the logbook keeps the find).
+      const last = el.dataset.action === "sell" && S.inventory.filter((x) => x.item === id).length === 1;
+      if (last && !await ask(t("item.sell_last", { item: id, gold: itemDef(id).sell }), { level: "danger" })) break;
+      await run(`/api/items/${id}/sell`, { all: el.dataset.action === "sell-rest" });
+      break;
+    }
     case "shop-buy": if (await run(`/api/shop/${id}/buy`)) toast(t("shop.bought")); break;
     case "reward-buy": if (await run(`/api/rewards/${id}/buy`)) toast(t("shop.treat")); break;
     case "reward-delete": await run(`/api/rewards/${id}/delete`); break;
@@ -468,7 +505,6 @@ document.addEventListener("click", async (e) => {
       showLogin();
       break;
     case "rail": savePref("rail", !prefs.rail); break;   // fold/unfold the sidebar, remembered in the account
-    case "board-sort": boardSort = id; drawStats(); break;
     case "review-period": reviewPeriod = id; drawStats(); break;
     case "mood-yesterday": await askYesterday(); break;
     case "suggestion": await run("/api/suggestion", { kind: el.dataset.kind, action: id }); break;
@@ -477,9 +513,6 @@ document.addEventListener("click", async (e) => {
     case "mood-log": await switchMoodLog(el); break;
     case "suggest": await run("/api/settings", { suggest: { [el.dataset.kind]: el.checked } }); break;
     case "mood-delete": await deleteMoods(); break;
-    case "leaderboard":   // the checkbox in the settings: show me on the others' leaderboard
-      await run("/api/settings", { leaderboard: el.checked });
-      break;
     case "language":
       // Fixed texts are swapped by setLanguage(); the rest is drawn again in the new language.
       setLanguage(el.value);
@@ -510,6 +543,7 @@ if ("serviceWorker" in navigator) {
 // "toggle" doesn't bubble up, so it is caught on the way down (true = capture).
 document.addEventListener("toggle", (e) => { if (e.target.classList?.contains("done-fold")) doneOpen = e.target.open; }, true);
 document.addEventListener("visibilitychange", () => { if (!document.hidden && S) load().catch(() => {}); });
+globalThis.addEventListener("online", () => { if (S) load().catch(() => {}); });   // back online: live state, the bar goes
 
 api("/api/logged-in").then((r) => {
   $("#login-version").textContent = versionName(r.version);

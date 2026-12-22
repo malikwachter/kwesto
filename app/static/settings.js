@@ -1,6 +1,11 @@
-// Kwesto – the interface, part 6 of 8: the settings page (⚙): game, display, reminders, account,
+// Kwesto – the interface: the settings page (⚙): game, display, reminders, account,
 // devices, two-factor login, backup, Home Assistant, dev mode, admin.
 
+// The cards in groups, each with a heading. Order: what people change most often first
+// (looks, then game rules), one-time things after (account, backup), tinkering and admin last.
+// On a phone it's one long list from top to bottom. On wide screens the groups go row by row,
+// left to right (1 2 / 3 4 / 5), so the two most important groups are both at the top.
+// New settings get a card in the group they belong to.
 function drawSettings() {
   const langButtons = Object.entries(LANGUAGES).map(([code, name]) =>
     `<label><input type="radio" name="lang" value="${code}" data-action="language" ${code === LANG ? "checked" : ""}><span>${name}</span></label>`).join("");
@@ -16,16 +21,12 @@ function drawSettings() {
       <h2>${t("settings.language")}</h2>
       <div class="choice">${langButtons}</div>
     </div>`)}
-    ${group("game", drawGameSettings(), drawPause(), drawMoodSettings(), drawClock())}
+    ${group("game", drawGameSettings(), drawLabelSettings(), drawPause(), drawMoodSettings(), drawClock())}
     ${group("notifications", drawReminders())}
     ${drawAppGroup()}
     ${group("account", `<div class="card">
       <h2>${t("settings.account")}</h2>
       <p>${esc(t("settings.logged_in_as", { name: S.account.name, role: t("role." + S.account.role) }))}</p>
-      <label class="check-line"><input type="checkbox" data-action="leaderboard" ${S.account.test_account ? "disabled"
-        : S.account.on_leaderboard ? "checked" : ""}>
-        ${t("settings.leaderboard")}</label>
-      ${S.account.test_account ? `<p class="muted">${t("settings.leaderboard_test")}</p>` : ""}
       <button class="btn grey" data-action="logout">${t("logout")}</button>
       <form id="password-form">
         <h3>${t("settings.change_password")}</h3>
@@ -66,8 +67,7 @@ function drawDisplay() {
   const done = DONE_MODES.map((m) => `<option value="${m}" ${m === prefs.done ? "selected" : ""}>${t("settings.done_" + m)}</option>`).join("");
   const weights = [1, 2, 3].map((w) =>
     `<label><input type="radio" name="pref-weight" value="${w}" data-pref="weight" ${w === prefs.weight ? "checked" : ""}><span>${esc(t("weight." + w))}</span></label>`).join("");
-  // 1 to 12 = game.PROJECT_MILESTONES_MAX, like the field in the quest form
-  const milestones = Array.from({ length: 12 }, (_, i) => i + 1).map((n) =>
+  const milestones = Array.from({ length: S.limits.milestones_max }, (_, i) => i + 1).map((n) =>
     `<option value="${n}" ${n === prefs.milestones ? "selected" : ""}>${n}</option>`).join("");
   const pages = PAGES.map((p) => `<option value="${p}" ${p === prefs.start ? "selected" : ""}>${t("tab." + p)}</option>`).join("");
   const fonts = FONT_SIZES.map((f) =>
@@ -88,6 +88,7 @@ function drawDisplay() {
       <div class="choice">${fonts}</div>
       <label class="check-line"><input type="checkbox" data-pref="calm" ${prefs.calm ? "checked" : ""}> ${t("settings.calm")}</label>
       ${canVibrate ? `<label class="check-line"><input type="checkbox" data-pref="vibrate" ${prefs.vibrate ? "checked" : ""}> ${t("settings.vibrate")}</label>` : ""}
+      <label class="check-line"><input type="checkbox" data-pref="sound" ${prefs.sound ? "checked" : ""}> ${t("settings.sound")}</label>
       <h3>${t("settings.date_time")}</h3>
       <label class="field-line">${t("settings.date")} <select data-pref="date">${dates}</select></label>
       <label class="field-line">${t("settings.time")} <select data-pref="clock">${clocks}</select></label>
@@ -124,7 +125,7 @@ function drawClock() {
   const a = S.account;
   const next = a.clock_next ?? { day_change_hour: a.day_change_hour, timezone: a.timezone };
   const zoneName = (z) => z ? z.replaceAll("_", " ") : t("settings.timezone_server");
-  const hours = [0, 1, 2, 3, 4, 5, 6].map((h) =>
+  const hours = S.limits.day_change_hours.map((h) =>
     `<option value="${h}" ${h === next.day_change_hour ? "selected" : ""}>${fmtHour(h)}</option>`).join("");
   const device = Intl.DateTimeFormat().resolvedOptions().timeZone;   // offered in the list even if the server lacks it
   let zones = [];
@@ -179,6 +180,7 @@ async function deleteOwnAccount(form) {
     await api("/api/account/delete", { password: form.password.value });
   } catch (e) { toast(e.message, "error"); return; }
   try { localStorage.removeItem(PREFS_STORAGE); } catch { /* blocked: nothing kept anyway */ }
+  await forgetStored();   // the service worker's copies of the game pages too: nothing of the account stays
   showLogin();
   toast(t("settings.account_deleted"));
 }
@@ -204,11 +206,11 @@ async function importFile(form) {
     const lines = [t("settings.import_confirm", { day: facts.day })];
     if (facts.settings) lines.push(t("settings.import_settings"));
     // What the server found out about the file, then what follows from it (same rule as backup.import_file):
-    // a test account stays one / becomes one, otherwise trusted = in full, untrusted = leaderboard from today.
+    // a test account stays one / becomes one, otherwise everything is taken over in full.
     const found = t("settings.import_from_" + facts.origin);
     if (facts.test && !S.account.test_account) lines.push(`${found} ${t("settings.import_test")}`);
     else if (S.account.test_account) lines.push(`${found} ${t("settings.import_full_test")}`);
-    else lines.push(`${found} ${t(facts.trusted ? "settings.import_full" : "settings.import_ranked")}`);
+    else lines.push(`${found} ${t("settings.import_full")}`);
     if (facts.newer) lines.push(t("settings.import_newer"));
     if (facts.unknown.length) lines.push(t("settings.import_unknown", { list: facts.unknown.join(", ") }));
     if (!(await ask(lines.join("\n\n"), { level: "danger" }))) return;
@@ -251,7 +253,7 @@ function drawReminders() {
 // The "App" group: only inside the Android app, once it told the page what it can (appCaps, about.js).
 // Every permission line has "Change", also when it is on: taking a permission back should be as easy as
 // giving it. A placed widget has no button, since only the home screen itself can remove it.
-const APP_WIDGETS = ["right_now", "hero", "boss"];   // an unknown key (a newer app) has no name here and is left out
+const APP_WIDGETS = ["right_now", "hero", "boss", "habits", "habit"];   // an unknown key (a newer app) has no name here and is left out
 
 // A tiny picture of each widget, drawn from the page's own parts so it follows the color scheme.
 const APP_WIDGET_PREVIEW = {
@@ -261,6 +263,9 @@ const APP_WIDGET_PREVIEW = {
     <span class="bar hp"><i style="width:80%"></i></span></span></span>`,
   boss: () => `<span>${sprite("slime", 3)}<span class="widget-bars"><span class="bar boss"><i style="width:55%"></i></span>
     <span>${icon("swords")}<i class="stroke"></i></span></span></span>`,
+  habits: () => `<b>${t("settings.app_widget_habits")}</b>
+    <span><i class="stroke"></i>${icon("checkbox")}</span><span><i class="stroke"></i>${icon("checkbox")}</span>`,
+  habit: () => `<span>${icon("checkbox")}<i class="stroke"></i></span>`,
 };
 
 // Daily backup into a folder the player picked on the phone (the app saves POST /api/export there).
@@ -315,14 +320,37 @@ function drawAppGroup() {
       ${perm("notify", "settings.app_notify_off")}${perm("exact", "settings.app_exact_off")}
     </div>
     ${widgets ? `<div class="card"><h2>${t("settings.app_widgets")}</h2><div class="app-widgets">${widgets}</div></div>` : ""}
+    ${drawAppLock()}
     ${drawAppBackup()}
+  </div>`;
+}
+
+// App lock (Android's own unlock on opening): per phone, so the app keeps it, not the account. Only
+// when the app reports it (an older app leaves "lock" out: no rows). The page never flips the switch
+// itself: turning it on asks to unlock once first, and the app answers with fresh capabilities.
+// The choices come from the app (lock.choices, app 0.6); this list is for an app that sends none.
+const APP_LOCK_AFTER = [0, 60, 300, 1800];   // seconds: immediately, 1, 5, 30 minutes
+
+function drawAppLock() {
+  const lock = appCaps.lock;
+  if (!lock || typeof lock !== "object") return "";
+  const can = lock.can === true, on = can && lock.on === true;   // no screen lock on the phone: off and greyed
+  const sent = Array.isArray(lock.choices) && lock.choices.length > 0 && lock.choices.every((s) => Number.isInteger(s) && s >= 0);
+  const choices = sent ? lock.choices : APP_LOCK_AFTER;
+  const after = choices.includes(lock.after) ? lock.after : choices[0];
+  const options = choices.map((s) => `<option value="${s}" ${s === after ? "selected" : ""}>${
+    s ? t("settings.app_lock_min", { n: s / 60 }) : t("settings.app_lock_now")}</option>`).join("");
+  return `<div class="card">
+    <label class="check-line"><input type="checkbox" data-app-lock="on" ${on ? "checked" : ""} ${can ? "" : "disabled"}> ${t("settings.app_lock")}</label>
+    ${can ? "" : `<p class="muted">${t("settings.app_lock_needs")}</p>`}
+    ${on ? `<label class="field-line">${t("settings.app_lock_after")} <select data-app-lock="after">${options}</select></label>` : ""}
   </div>`;
 }
 
 function drawGameSettings() {
   const levels = ["easy", "normal", "hard", "hardcore"].map((d) =>
     `<option value="${d}" ${d === S.difficulty_tomorrow ? "selected" : ""}>${t("difficulty." + d)}</option>`).join("");
-  const hours = Array.from({ length: 16 }, (_, i) => i + 8).map((h) =>
+  const hours = S.limits.deadline_hours.map((h) =>
     `<option value="${h}" ${h === S.account.battle_deadline_hour ? "selected" : ""}>${fmtHour(h)}</option>`).join("");
   const starts = [0, 6].map((d) =>   // 0 = Monday, 6 = Sunday, like Python's weekday()
     `<option value="${d}" ${d === (S.week_start_next ?? S.week_start) ? "selected" : ""}>${weekdayName(d === 0 ? 1 : 7)}</option>`).join("");
@@ -583,7 +611,7 @@ function drawPause() {
         <input type="date" name="from" required min="${tomorrow}" value="${tomorrow}" aria-label="${t("pause.from")}" style="flex:2">
         <input type="date" name="to" min="${tomorrow}" aria-label="${t("pause.to")}" style="flex:2">
         <button class="btn small">${t("pause.add")}</button></form>
-      ${pauseRanges(S.pauses).map(([a, b]) => `<div class="shop-row"><span class="title">${a === b ? fmtDate(a) : `${fmtDate(a)} – ${fmtDate(b)}`}</span><button class="x" data-action="pause-remove" data-id="${a}/${b}">${icon("cross")}</button></div>`).join("")}
+      ${pauseRanges(S.pauses).map(([a, b]) => `<div class="shop-row"><span class="title">${a === b ? fmtDate(a) : `${fmtDate(a)} – ${fmtDate(b)}`}</span><button class="x" data-action="pause-remove" data-id="${a}/${b}" title="${t("quest.delete")}" aria-label="${t("quest.delete")}">${icon("cross")}</button></div>`).join("")}
     </div>`;
 }
 

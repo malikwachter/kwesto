@@ -44,7 +44,8 @@ import sessions
 import snapshots
 
 from api import ROUTES, name_of, this_request
-from config import COOKIE_SECURE, DATA, HA_TOKEN, HA_TOKEN_MIN, HA_USER, KEY, PASSWORD, PORT, SOURCE_URL, TRUST_PROXY
+from limits import FAILED_LOGINS, LOGIN_LOCK_SECONDS, LOGIN_MAX_FAILS, client_group, forget_old_fails, log_ip, signup_wait
+from config import COOKIE_SECURE, DATA, HA_TOKEN, HA_TOKEN_MIN, HA_TOKEN_SHORT, HA_USER, KEY, PASSWORD, PORT, SOURCE_URL, TRUST_PROXY
 
 
 # One log line per event, with time and level. Podman/journald collect it from the terminal output.
@@ -55,24 +56,16 @@ STATIC = (Path(__file__).parent / "static").resolve()
 BODY_MAX = 100_000                 # biggest request the app sends (a quest with a long checklist) …
 BODY_MAX_IMPORT = 2 * backup.IMPORT_MAX_BYTES   # … except an imported file (sent as text, its quotes and line breaks get escaped)
 LOGIN_DELAY_SECONDS = 1.5          # wait after every wrong password (login, or asked again)
-LOGIN_MAX_FAILS = accounts.MAX_FAILS        # wrong passwords in a row for one name ...
-LOGIN_LOCK_SECONDS = accounts.LOCK_SECONDS  # ... then that name has to wait 5 minutes
-LOGIN_FORGET_SECONDS = 3600       # a count with no wrong password for an hour may be forgotten
-# (name, address) -> (wrong passwords in a row, locked until, last try). Only in memory: a restart
-# forgets it, which is fine. Per name AND address: a stranger can't lock you out of your own name.
-# Behind a reverse proxy the address is only right with KW_TRUST_PROXY=1 (see client_ip).
-FAILED_LOGINS = {}
-SIGNUP_MAX = 10                   # tries to create an account per client address ...
-SIGNUP_MAX_ALL = 50               # ... and from all addresses together ...
-SIGNUP_WINDOW_SECONDS = 3600      # ... within an hour (a bot can't fill the server, nor test many names)
-# address (or "*" for all) -> times of its recent sign-up tries. Only in memory, like FAILED_LOGINS.
-SIGNUPS = {}
 
 DB_FILE = DATA / "kwesto.db"
 snapshots.before_upgrade(DB_FILE)   # a new version may change the tables at once: copy them first
 DB = database.connect(DB_FILE)
 snapshots.remember_version(DB)
 LOCK = threading.Lock()            # only one request at a time touches the database
+# A password check costs about 64 MB for a moment (accounts.SCRYPT) and the login runs it outside LOCK,
+# so many logins at once would add up without a limit. At most this many run together, the others wait
+# their turn. (Every other password check runs inside LOCK, one at a time anyway.)
+HASHING = threading.BoundedSemaphore(4)
 
 
 @contextmanager
@@ -143,63 +136,6 @@ def cookie_session(db, value, agent=""):
     return sessions.find(db, *parts, agent) if parts else None
 
 
-def forget_old_fails(now):
-    """Many made-up names fill FAILED_LOGINS. Past 1000 entries, those that are not locked and had no
-    wrong password for LOGIN_FORGET_SECONDS go. A running count stays, even if it is not locked yet:
-    otherwise a flood of names would reset it and the guessing could go on. Call it inside the LOCK."""
-    if len(FAILED_LOGINS) > 1000:
-        for old in [w for w, (_, until, last) in FAILED_LOGINS.items()
-                    if until < now and last < now - LOGIN_FORGET_SECONDS]:
-            del FAILED_LOGINS[old]
-
-
-def client_group(ip):
-    """Who counts as one client for the limits: an IPv4 address, or a whole IPv6 /64 network.
-    One home or one server gets a /64 and can use any of its addresses, so counting single
-    IPv6 addresses would let one machine try without end."""
-    try:
-        address = ipaddress.ip_address(ip)
-    except ValueError:
-        return ip
-    if address.version == 6 and address.ipv4_mapped:
-        return str(address.ipv4_mapped)
-    if address.version == 6:
-        return str(ipaddress.ip_network(f"{address}/64", strict=False))
-    return str(address)
-
-
-def log_ip(ip):
-    """An address as the log shows it: IPv4 without its last part (203.0.113.0/24), IPv6 as its /64.
-    Enough to see that many failed logins come from one place, not enough to name one device
-    (privacy: what is not stored cannot leak). The limits themselves count the full address,
-    and only in memory (FAILED_LOGINS, SIGNUPS)."""
-    try:
-        address = ipaddress.ip_address(ip)
-    except ValueError:
-        return "?"
-    if address.version == 6 and address.ipv4_mapped:
-        address = address.ipv4_mapped
-    return str(ipaddress.ip_network(f"{address}/{24 if address.version == 4 else 64}", strict=False))
-
-
-def signup_wait(client, now):
-    """Seconds this client (client_group) has to wait before its next sign-up try, 0 = it may.
-    Counts the try, for the client and for all together (SIGNUP_MAX_ALL: many addresses at once).
-    Call it inside the LOCK. Tries older than the window are forgotten here."""
-    for key in list(SIGNUPS):
-        SIGNUPS[key] = [t for t in SIGNUPS[key] if t > now - SIGNUP_WINDOW_SECONDS]
-        if not SIGNUPS[key]:
-            del SIGNUPS[key]
-    mine, everyone = SIGNUPS.setdefault(client, []), SIGNUPS.setdefault("*", [])
-    for recent, limit in ((mine, SIGNUP_MAX), (everyone, SIGNUP_MAX_ALL)):
-        if len(recent) >= limit:
-            return recent[0] + SIGNUP_WINDOW_SECONDS - now
-    mine.append(now)
-    everyone.append(now)
-    return 0
-
-
-
 def shown_host(host):
     """The Host header without the port, if it looks like an address, else "" (it is only a label)."""
     host = (host or "").rsplit(":", 1)[0] if (host or "").count(":") == 1 else (host or "")
@@ -226,11 +162,12 @@ class Handler(BaseHTTPRequestHandler):
         self.handle_request("POST")
 
     def log_request(self, code="-", size="-"):
-        """http.server calls this once per answer. Only API calls and errors are written:
-        a line for every app.js or every /health check would hide what matters."""
+        """http.server calls this once per answer. Only changes (POST) and errors are written:
+        a line for every app.js, every /health check or every read (the Android app asks /api/widget
+        at every alarm, the page /api/state whenever it is shown) would hide what matters."""
         path = self.path.split("?")[0]   # without query parameters
         status = int(code) if str(code).isdigit() or isinstance(code, int) else 0
-        if status < 400 and (not path.startswith("/api/") or path == "/api/rhythm"):
+        if status < 400 and (not path.startswith("/api/") or self.command == "GET" or path == "/api/rhythm"):
             return   # (/api/rhythm: the form preview asks on every click)
         log.info("%s %r -> %s ip=%s", self.command, path[:200], status or code, self.log_ip())
 
@@ -252,7 +189,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.client_address[0]
 
     def log_ip(self):
-        """The sender's address shortened for a log line (see log_ip above)."""
+        """The sender's address shortened for a log line (see log_ip in limits.py)."""
         return log_ip(self.client_ip())
 
     def foreign_origin(self):
@@ -479,7 +416,10 @@ class Handler(BaseHTTPRequestHandler):
         if locked:
             log.warning("login refused, name is locked: %r ip=%s", shown, ip)
             return self.error(429, "error.too_many_logins", minutes=LOGIN_LOCK_SECONDS // 60)
-        uid = accounts.check_login(account, data.get("password"))   # scrypt: others may work meanwhile
+        with HASHING:
+            uid = accounts.check_login(account, data.get("password"))   # scrypt: others may work meanwhile
+            # An old hash gets today's cost (accounts.SCRYPT), also made here outside the lock
+            new_hash = accounts.hash_password(data["password"]) if uid and accounts.needs_rehash(account["password"]) else None
         session = second = None
         if uid:
             with database_turn():
@@ -491,6 +431,8 @@ class Handler(BaseHTTPRequestHandler):
                     # guessing passwords (the page sends the password again with the code).
                     second = accounts.second_factor(DB, now_stored, data.get("code"))
                     if second in ("ok", "recovery"):
+                        if new_hash:
+                            accounts.rehash(DB, uid, new_hash)
                         session = create_session(DB, uid, self.headers.get("User-Agent"))
                         FAILED_LOGINS.pop(who, None)
                         left = accounts.recovery_left(accounts.get(DB, uid))
@@ -542,7 +484,9 @@ class Handler(BaseHTTPRequestHandler):
             path = "/index.html"
         target = (STATIC / path.lstrip("/")).resolve()
         if STATIC not in target.parents or not target.is_file():   # no escaping from static/
-            target = STATIC / "index.html"
+            # 404, not index.html: a scanner shouldn't see every path as "exists", and a missing
+            # picture or script shouldn't arrive as a page. The app only ever opens "/" itself.
+            return self.respond(404, b"Not found", "text/plain")
         content_type = mimetypes.guess_type(target.name)[0] or "application/octet-stream"
         if content_type.startswith("text/") or content_type.endswith("json") or content_type.endswith("javascript"):
             content_type += "; charset=utf-8"
@@ -592,11 +536,12 @@ def main():
                 log.exception("could not catch up account id=%s, it is tried again on its next request", uid)
     if not uids:
         log.warning("no account yet and KW_PASSWORD is not set, nobody can log in")
-    if not HA_TOKEN:
+    if HA_TOKEN_SHORT:
+        log.error("KW_HA_TOKEN is shorter than %d characters and is NOT used (easy to guess). Set a long random "
+                  "one (python3 -c 'import secrets; print(secrets.token_urlsafe(32))') or a token per account in ⚙",
+                  HA_TOKEN_MIN)
+    elif not HA_TOKEN:
         log.info("KW_HA_TOKEN is not set: Home Assistant only works with the tokens made in the accounts")
-    elif len(HA_TOKEN) < HA_TOKEN_MIN:
-        log.warning("KW_HA_TOKEN is shorter than %d characters: easy to guess, better use a long random one",
-                    HA_TOKEN_MIN)
     if os.environ.get("KW_SOURCE_URL", SOURCE_URL).strip() != SOURCE_URL:
         log.warning("KW_SOURCE_URL is not an http(s) address, the page links to %s", SOURCE_URL)
     if not COOKIE_SECURE:

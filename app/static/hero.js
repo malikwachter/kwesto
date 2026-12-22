@@ -1,8 +1,10 @@
-// Kwesto – the interface, part 4 of 8: hero (inventory, badges), shop, chronicle and archive.
+// Kwesto – the interface: hero (inventory, badges), shop, chronicle and archive.
 
 function drawHero() {
   const p = S.player, pt = S.pet;
-  const item = byId(S.inventory, selectedItem);
+  const stacks = bagStacks();
+  const shown = stacks.filter((s) => prefs.bag === "all" || bagGroup(s.item) === prefs.bag);
+  const item = shown.find((s) => s.key === selectedItem);   // one chosen in another tab stays hidden here
   $("#page-hero").innerHTML = `
     <div class="card hero-card">
       <!-- The stage: a big hero. Later, worn items and looks can be stacked on top of it here. -->
@@ -12,7 +14,7 @@ function drawHero() {
         <p>${esc(t("hero.stats", { attack: p.attack, protection: p.protection, best: p.best_streak }))}</p>
       </div>
     </div>
-    <div class="card">
+    <div class="card" data-tour="pet">
       <h2>${t("pet.title")}</h2>
       ${pt ? `<div class="pet">
           ${sprite(pt.species, 5)}
@@ -30,10 +32,12 @@ function drawHero() {
       : `<div class="pet">${sprite("egg", 5)}<span class="muted">${t("pet.egg_hint")}</span></div>`}
     </div>
     ${badgeCard(S.achievements)}
-    <div class="card wide">
+    <div class="card wide" data-tour="bag">
       <h2>${t("inventory.title")}</h2>
-      <div class="grid">${S.inventory.map(itemSlot).join("")}</div>
-      ${item ? itemInfo(item) : `<p class="muted">${t("inventory.tap")}</p>`}
+      <div class="choice small bag-tabs">${BAG_TABS.map((b) => `<label><input type="radio" name="bag" value="${b}" data-pref="bag"
+        ${prefs.bag === b ? "checked" : ""}><span>${t("inventory." + b)}</span></label>`).join("")}</div>
+      ${shown.length ? `<div class="grid">${shown.map(itemSlot).join("")}</div>` : `<p class="muted">${t("inventory.empty")}</p>`}
+      ${item ? itemInfo(item) : shown.length ? `<p class="muted">${t("inventory.tap")}</p>` : ""}
     </div>`;
 }
 
@@ -46,7 +50,7 @@ function badgeCard(list) {
       <h2>${t("badges.title")}</h2>
       ${bar(list.earned.length, list.total, "", t("badges.progress", { n: list.earned.length, total: list.total }))}
       ${list.earned.length ? `<div class="seals">${list.earned.map((b) => `
-        <div class="slot ${b.key === selectedBadge ? "chosen" : ""}" data-action="select-badge" data-id="${b.key}">
+        <div class="slot ${b.key === selectedBadge ? "chosen" : ""}" data-action="select-badge" data-id="${b.key}" role="button" tabindex="0">
           ${seal(b.key, b.tier, 4)}<span>${esc(t("badge." + b.key, { step: b.step }))}</span>
         </div>`).join("")}</div>` : ""}
       ${chosen ? `<div class="item-info"><strong>${esc(t("badge." + chosen.key, { step: chosen.step }))}</strong>
@@ -57,26 +61,64 @@ function badgeCard(list) {
     </div>`;
 }
 
-function itemSlot(i) {
-  const broken = i.info.type === "armor" && i.durability === 0;
-  return `<div class="slot ${i.info.rarity} ${i.equipped ? "equipped" : ""} ${broken ? "broken" : ""}" data-action="select-item" data-id="${i.id}">
-    ${sprite(i.info.image, 4, broken ? "dim" : "")}<span>${esc(itemName(i.item))}</span>
-    ${i.info.type === "armor" ? `<div class="durability ${i.durability < 30 ? "low" : ""}"><i style="width:${i.durability}%"></i></div>` : ""}
+// The bag's tabs (accounts.PREFS "bag"): all, or one group.
+const BAG_TABS = ["all", "gear", "use", "decor"];
+const BAG_ORDER = { gear: 0, use: 1, decor: 2 };
+
+function bagGroup(key) {
+  const type = itemDef(key).type;
+  return type === "consumable" ? "use" : type === "decor" ? "decor" : "gear";
+}
+
+// The same items as one tile: every worn piece on its own (it has its own durability and
+// its own button to take it off), the rest of a kind together with its count. Worn first, then
+// gear, consumables and decor. Inside a stack the best piece comes first: equipping takes it,
+// selling takes the most worn one (game/shop.py sell).
+function bagStacks() {
+  const worn = [], spare = {};
+  for (const i of S.inventory) {
+    if (i.equipped) worn.push({ key: "w" + i.id, item: i.item, pieces: [i], worn: true });
+    else (spare[i.item] ||= { key: "s" + i.item, item: i.item, pieces: [], worn: false }).pieces.push(i);
+  }
+  const rest = Object.values(spare).sort((a, b) => BAG_ORDER[bagGroup(a.item)] - BAG_ORDER[bagGroup(b.item)]
+    || itemName(a.item).localeCompare(itemName(b.item)));
+  for (const s of rest) s.pieces.sort((a, b) => b.durability - a.durability || a.id - b.id);
+  return [...worn, ...rest];
+}
+
+function itemSlot(s) {
+  const i = s.pieces[0], info = itemDef(i.item);
+  const broken = info.type === "armor" && i.durability === 0;
+  return `<div class="slot ${info.rarity} ${s.worn ? "equipped" : ""} ${broken ? "broken" : ""}" data-action="select-item" data-id="${s.key}" role="button" tabindex="0">
+    ${s.pieces.length > 1 ? `<span class="stack">×${s.pieces.length}</span>` : ""}
+    ${sprite(info.image, 4, broken ? "dim" : "")}<span>${esc(itemName(i.item))}</span>
+    ${info.type === "armor" ? `<div class="durability ${i.durability < 30 ? "low" : ""}"><i style="width:${i.durability}%"></i></div>` : ""}
   </div>`;
 }
 
-function itemInfo(i) {
-  const type = i.info.type;
-  let button = "";
-  if (["weapon", "armor", "pet_gear"].includes(type) || i.info.effect === "joker") {
-    button = `<button class="btn small" data-action="equip" data-id="${i.id}">${t(i.equipped ? "item.unequip" : "item.equip")}</button>`;
+function itemInfo(s) {
+  const i = s.pieces[0], info = itemDef(i.item), type = info.type;
+  const all = S.inventory.filter((x) => x.item === i.item);
+  const worn = all.filter((x) => x.equipped).length;
+  const buttons = [];
+  if (["weapon", "armor", "pet_gear"].includes(type) || info.effect === "joker") {
+    buttons.push(`<button class="btn small" data-action="equip" data-id="${i.id}">${t(s.worn ? "item.unequip" : "item.equip")}</button>`);
   }
   // These work by themselves, in battle or (the hourglass) in a project's edit form
-  if (type === "consumable" && !["joker", "half", "jester", "deadline"].includes(i.info.effect)) {
-    button = `<button class="btn small" data-action="use" data-id="${i.id}">${t("item.use")}</button>`;
+  if (type === "consumable" && !["joker", "half", "jester", "deadline"].includes(info.effect)) {
+    buttons.push(`<button class="btn small" data-action="use" data-id="${i.id}">${t("item.use")}</button>`);
   }
-  return `<div class="item-info"><strong>${esc(itemName(i.item))}</strong> <span class="muted">${t("rarity." + i.info.rarity)}</span>
-    <p>${esc(itemText(i.item, i.info))}${type === "armor" ? " " + t("item.durability", { durability: i.durability }) : ""}</p>${button}</div>`;
+  if (!s.worn) {   // a worn piece is never sold: take it off first
+    // "All but 1" keeps one for the collection: a worn one, else the best spare. Only shown when it
+    // sells more than "Sell 1" does.
+    const rest = s.pieces.length - (worn ? 0 : 1);
+    buttons.push(`<button class="btn small gold" data-action="sell" data-id="${i.item}">${esc(t("item.sell_one", { gold: info.sell }))}</button>`);
+    if (rest > 1) buttons.push(`<button class="btn small grey" data-action="sell-rest" data-id="${i.item}">${esc(t("item.sell_rest", { gold: info.sell * rest }))}</button>`);
+  }
+  const count = all.length > 1 ? " · " + esc(t(worn ? "inventory.count_worn" : "inventory.count", { n: all.length, worn })) : "";
+  return `<div class="item-info"><strong>${esc(itemName(i.item))}</strong> <span class="muted">${t("rarity." + info.rarity)}${count}</span>
+    <p>${esc(itemText(i.item, info))}${type === "armor" ? " " + t("item.durability", { durability: i.durability }) : ""}</p>
+    <div class="buttons">${buttons.join("")}</div></div>`;
 }
 
 // The wait the server worked out for a reward (game.estimate) as words: "≈ 5 days", "≈ 3 weeks".
@@ -117,23 +159,23 @@ function drawGoal() {
 
 function drawShop() {
   $("#page-shop").innerHTML = `
-    <div class="card">
+    <div class="card" data-tour="rewards">
       <h2>${t("shop.rewards")}</h2>
       ${drawGoal()}
       ${S.rewards.map((r) => `<div class="shop-row">
           <button class="x goal-btn ${r.goal ? "on" : ""}" data-action="reward-goal" data-id="${r.id}" title="${plain(t("shop.goal_set"))}">${icon("target")}</button>
           <span class="title">${esc(r.title)}${waitText(r.wait) ? `<small class="muted">${esc(waitText(r.wait))}</small>` : ""}</span>
           <button class="btn small gold" data-action="reward-buy" data-id="${r.id}" ${S.player.gold < r.price ? "disabled" : ""}>${icon("coin")} ${r.price}</button>
-          <button class="x" data-action="reward-delete" data-id="${r.id}">${icon("cross")}</button></div>`).join("")
+          <button class="x" data-action="reward-delete" data-id="${r.id}" title="${t("quest.delete")}" aria-label="${t("quest.delete")}">${icon("cross")}</button></div>`).join("")
         || `<p class="muted">${t("shop.rewards_empty")}</p>`}
       <form id="reward-form" class="row" style="margin-top:.8rem">
         <input name="title" placeholder="${t("shop.reward_placeholder")}" required maxlength="60" style="flex:2">
         <input name="price" type="number" min="1" max="100000" placeholder="${t("shop.gold_placeholder")}" required style="flex:1">
-        <button class="btn small">+</button>
+        <button class="btn small" aria-label="${t("shop.reward_add")}">+</button>
       </form>
       <small class="muted" id="reward-wait"></small>
     </div>
-    <div class="card">
+    <div class="card" data-tour="merchant">
       <h2>${t("shop.merchant")}</h2>
       ${S.shop.map((w) => `<div class="shop-row">${sprite(w.image, 3)}<span class="title">${esc(itemName(w.key))}<br><span class="muted">${esc(itemText(w.key, w))}</span></span>
           <button class="btn small gold" data-action="shop-buy" data-id="${w.key}" ${S.player.gold < w.price ? "disabled" : ""}>${icon("coin")} ${w.price}</button></div>`).join("")}
@@ -171,12 +213,12 @@ function drawChronicle() {
   const focused = field && document.activeElement === field;
   // Chronicle on the left, the archive on the right (on a phone: one below the other).
   $("#page-chronicle").innerHTML = `
-    <div class="card">
+    <div class="card" data-tour="chronicle">
       <h2>${t("chronicle.title")}</h2>
       <ul class="chronicle">${S.events.map((e) => `<li><time>${fmtDate(e.time)} ${fmtTime(e.time)}</time>${
         e.params.tier === undefined ? "" : seal(e.params.badge, e.params.tier, 2, "seal-mini")}${encounterOfEvent(e)}${calendarOfEvent(e)}${esc(tm(e))}</li>`).join("")}</ul>
     </div>
-    <div class="card">
+    <div class="card" data-tour="archive">
       <h2>${t("archive.title")}</h2>
       <form id="archive-search" class="archive-search" role="search">
         <input id="archive-q" name="q" type="search" maxlength="100" autocomplete="off" placeholder="${t("search.placeholder")}" aria-label="${t("archive.search")}">

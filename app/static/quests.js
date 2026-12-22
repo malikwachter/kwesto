@@ -1,4 +1,4 @@
-// Kwesto – the interface, part 2 of 8: the quest list. Dailies, to-dos, habits and projects,
+// Kwesto – the interface: the quest list. Dailies, to-dos, habits and projects,
 // their order and filter, checklist, note, search and the week preview.
 
 let projectOpen = null;   // id of the project whose own view is shown instead of the quest list
@@ -23,7 +23,7 @@ function drawQuests() {
   const threat = S.boss_threat || { open: oldOpen, due: dueNow.length };
   const openToday = threat.open;
   // A closed day is settled: nothing open any more, but it was no free day either.
-  const bossSays = S.battle_open ? "battle" : S.closed ? "closed" : openToday === 1 ? "open_one" : openToday ? "open"
+  const bossSays = S.battle_open ? "battle" : S.closed ? "closed" : S.trial_today ? "trial" : openToday === 1 ? "open_one" : openToday ? "open"
     : threat.due ? "done" : "free";
   $("#page-quests").innerHTML = `
     ${S.battle_open ? `<div class="battle-call wide"><strong>${esc(t("quests.battle_waiting"))}</strong>
@@ -44,7 +44,7 @@ function drawQuests() {
         <button class="btn" data-action="search">${esc(t("search.open"))}</button>
       </div>
     </div>
-    <div class="card">
+    <div class="card" data-tour="lists">
       ${listHead("daily", t("quests.dailies"))}
       ${questList("daily", dailies, t("quests.no_dailies"))}
     </div>
@@ -99,7 +99,7 @@ function projectCard(p, action) {
     <div class="title">${esc(p.title)}</div>${stamp(p)}
     ${action === "edit" && p.raid ? raidBoss(p) : bar(p.tasks.done, p.tasks.total || 1, "", `${p.tasks.done}/${p.tasks.total}`)}
     <div class="note-line">
-      <div class="meta">${stars(p.weight)} ${parts.map((x) => `<span>${esc(x)}</span>`).join(" · ")}</div>
+      <div class="meta">${stars(p.weight)} ${parts.map((x) => `<span>${esc(x)}</span>`).join(" · ")}${withTags(p)}</div>
       ${noteButton(p)}
     </div>
   </div>`;
@@ -130,6 +130,7 @@ const questTitle = (q) => isWork(q) ? t("work.title", { title: q.title }) : q.ti
 // one line ("fold"). Folded, not hidden: a tick set by mistake can still be taken back.
 // `row` draws one entry: a quest row by default, the project list passes its cards.
 function questList(name, all, empty, row = questRow) {
+  if (listView(name).compact) row = row === questRow ? compactQuest : compactProject;
   const { list, hidden } = viewList(name, all);
   const more = hiddenLine(name, hidden);
   const open = list.filter((q) => !q.done);
@@ -145,7 +146,7 @@ function questList(name, all, empty, row = questRow) {
 function habitList(all) {
   const { list, hidden } = viewList("habit", all);
   if (!list.length && !hidden) return `<p class="muted">${t("quests.no_habits")}</p>`;
-  return list.map(habitRow).join("") + hiddenLine("habit", hidden);
+  return list.map(listView("habit").compact ? compactHabit : habitRow).join("") + hiddenLine("habit", hidden);
 }
 
 // ------------------------------------------------------------------ Order and filter of the lists
@@ -156,9 +157,13 @@ let revealId = null;   // the search's target is shown even when the filter woul
 
 function listView(name) {
   const old = LIST_SORTS[name].includes(prefs.sort) ? prefs.sort : "weight";
-  return prefs.lists?.[name] || { sort: old, rev: false, stars: [1, 2, 3], today: false, only: [] };
+  // labels and compact came later (v0.12): a view saved before has neither
+  return { labels: [], compact: false, ...(prefs.lists?.[name] || { sort: old, rev: false, stars: [1, 2, 3], today: false, only: [] }) };
 }
-const filterChanged = (name, v) => v.stars.length < 3 || v.only.length > 0 || (name === "daily" && v.today);
+// Label ids of a deleted label stay in a saved view until it is changed again: they filter nothing.
+const viewLabels = (v) => v.labels.filter((id) => id === 0 || labelOf(id));
+const filterChanged = (name, v) => v.stars.length < 3 || v.only.length > 0 || (name === "daily" && v.today)
+  || viewLabels(v).length > 0;
 
 // The value a quest is ordered by; null = it has none (no date, no checklist) and goes last either way.
 function sortValue(name, sort, q) {
@@ -186,6 +191,9 @@ function keepQuest(name, v, q) {
   if (q.id === revealId) return true;
   if (!v.stars.includes(q.weight)) return false;
   if (name === "daily" && !v.today && !q.due_today) return false;
+  const labels = viewLabels(v);   // one of them is enough; 0 = a quest without any label
+  const own = questLabels(q).map((l) => l.id);
+  if (labels.length && !labels.some((id) => id === 0 ? !own.length : own.includes(id))) return false;
   return v.only.every((o) => o === "checklist" ? q.checklist.length > 0 : o === "note" ? !!q.note : q.overdue);
 }
 
@@ -238,11 +246,15 @@ function drawListMenu() {
     ? `<h3>${t("list.sort")}</h3>
       ${LIST_SORTS[name].map((s) => `<button type="button" class="menu-item ${s === v.sort ? "active" : ""}" data-action="list-sort-pick" data-sort="${s}">
         <span>${t("sort." + s)}</span>${s === v.sort ? `<small>${t(`sort.${s}_${v.rev ? 1 : 0}`)} ${icon(v.rev ? "up" : "down")}</small>` : ""}</button>`).join("")}
-      <p class="muted">${t("list.sort_hint")}</p>`
+      <p class="muted">${t("list.sort_hint")}</p>
+      <h3>${t("list.view")}</h3>
+      <div class="choice small">${[false, true].map((c) => `<label><input type="radio" name="list-compact" data-list-compact="${c}" ${v.compact === c ? "checked" : ""}><span>${t(c ? "list.compact" : "list.normal")}</span></label>`).join("")}</div>`
     : `<h3>${t("list.filter")}</h3>
       <div class="choice small">${[1, 2, 3].map((w) => `<label><input type="checkbox" data-list-star="${w}" ${v.stars.includes(w) ? "checked" : ""}><span>${icon("star").repeat(w)}</span></label>`).join("")}</div>
       ${name === "daily" ? `<label class="check-line"><input type="checkbox" data-list-today ${v.today ? "checked" : ""}> ${t("list.today")}</label>` : ""}
       ${LIST_ONLY[name].map((o) => `<label class="check-line"><input type="checkbox" data-list-only="${o}" ${v.only.includes(o) ? "checked" : ""}> ${t("list.only_" + o)}</label>`).join("")}
+      ${S.labels?.length ? `<h3>${t("list.labels")}</h3>
+        ${[...S.labels, null].map((l) => `<label class="check-line"><input type="checkbox" data-list-label="${l ? l.id : 0}" ${viewLabels(v).includes(l ? l.id : 0) ? "checked" : ""}> ${l ? labelTag(l) : t("list.no_label")}</label>`).join("")}` : ""}
       <button type="button" class="btn small grey" data-action="list-reset" ${filterChanged(name, v) ? "" : "disabled"}>${t("list.reset")}</button>`;
   $("#list-menu-body").innerHTML = body;
 }
@@ -265,7 +277,11 @@ $("#list-menu").addEventListener("change", (e) => {
     const w = Number(d.listStar);
     setListView(name, { ...v, stars: e.target.checked ? [...v.stars, w].sort() : v.stars.filter((x) => x !== w) });
   } else if ("listToday" in d) setListView(name, { ...v, today: e.target.checked });
-  else if (d.listOnly) {
+  else if (d.listCompact) setListView(name, { ...v, compact: d.listCompact === "true" });
+  else if (d.listLabel) {
+    const id = Number(d.listLabel), labels = viewLabels(v);
+    setListView(name, { ...v, labels: e.target.checked ? [...labels, id] : labels.filter((x) => x !== id) });
+  } else if (d.listOnly) {
     setListView(name, { ...v, only: e.target.checked ? [...v.only, d.listOnly] : v.only.filter((x) => x !== d.listOnly) });
   }
 });
@@ -302,7 +318,7 @@ globalThis.kwestoQueueDone = (r) => {
   if (!r || !waitingSync.has(r.id)) return;
   waitingSync.delete(r.id);
   if (!r.ok && r.error) toast(t(r.error, r.params), "error");
-  load().catch(() => drawQuests());   // still no network: at least the mark goes
+  load().catch(() => { if (S) drawQuests(); });   // still no network: at least the mark goes
 };
 
 // After each page load the app hands over the ticks it still keeps: [{id, day}, …]. waitingSync lives only
@@ -316,8 +332,20 @@ globalThis.kwestoQueueWaiting = (list) => {
   if (S) drawQuests();
 };
 
+const questClasses = (q) => ["quest", q.done && "done", !q.due_today && "not-today", q.overdue && "overdue", q.due_is_today && "due-today"].filter(Boolean).join(" ");
+const withTags = (q) => q.labels?.length && questLabels(q).length ? ` · <span class="labels">${labelTags(q)}</span>` : "";
+
+// The check box. A "keep working on" daily ticks itself with the project's tasks: its box leads to the project instead.
+function questBox(q) {
+  const waiting = waitingSync.has(q.id);
+  return isWork(q)
+    ? `<button class="check linked" data-action="open-project" data-id="${q.project_id}" title="${t("work.open")}">${q.done ? icon("tick") : ""}</button>`
+    // A toggle button named after its quest: a screen reader says "Laundry, pressed"
+    : `<button class="check${waiting ? " waiting" : ""}" data-action="check" data-id="${q.id}" aria-label="${esc(questTitle(q))}" aria-pressed="${!!(q.done || waiting)}" ${tickLocked(q) ? "disabled" : ""}>${q.done || waiting ? icon("tick") : ""}</button>`;
+}
+
 function questRow(q) {
-  const classes = ["quest", q.done && "done", !q.due_today && "not-today", q.overdue && "overdue", q.due_is_today && "due-today"].filter(Boolean).join(" ");
+  const classes = questClasses(q);
   // The info as separate pieces: each one stays together, a line only breaks between them (CSS .meta > span).
   const parts = [];
   if (q.kind === "daily") {
@@ -332,18 +360,13 @@ function questRow(q) {
   if (isWork(q)) parts.push(t("work.of"));   // ticks itself with the project's tasks
   if (q.kind === "daily" && q.streak > 0) parts.push(t("quest.streak", { days: q.streak }));
   if (q.pending) parts.push(t("quest.pending", { changes: pendingText(q.pending) }));
-  const waiting = waitingSync.has(q.id);
-  if (waiting) parts.push(t("quest.waiting_sync"));
-  const meta = stars(q.weight) + " " + parts.map((p) => `<span>${esc(p)}</span>`).join(" · ");
-  const locked = tickLocked(q);
-  // A "keep working on" daily ticks itself with the project's tasks: its box leads to the project instead.
-  const box = isWork(q)
-    ? `<button class="check linked" data-action="open-project" data-id="${q.project_id}" title="${t("work.open")}">${q.done ? icon("tick") : ""}</button>`
-    : `<button class="check${waiting ? " waiting" : ""}" data-action="check" data-id="${q.id}" ${locked ? "disabled" : ""}>${q.done || waiting ? icon("tick") : ""}</button>`;
+  if (waitingSync.has(q.id)) parts.push(t("quest.waiting_sync"));
+  const meta = stars(q.weight) + " " + parts.map((p) => `<span>${esc(p)}</span>`).join(" · ") + withTags(q);
+  const box = questBox(q);
   // Title on its own line across the full width, so long titles don't get squeezed by the buttons.
   // A click anywhere on the card opens the edit form; check box and clipboard have their own
   // data-action and win, because the click handler looks for the closest one (see below).
-  return `<div class="${classes} stacked" data-action="edit" data-id="${q.id}" title="${t("quest.edit")}">
+  return `<div class="${classes} stacked" data-action="edit" data-id="${q.id}" title="${t("quest.edit")}" tabindex="0">
     <div class="title">${esc(questTitle(q))}</div>${stamp(q)}
     <div class="quest-line">
       ${box}
@@ -358,9 +381,17 @@ function questRow(q) {
 // that can be pressed several times a day, and a small ↶ to take one tap back.
 // Good habits turn green once tapped, bad ones red. No line through the title: you may tap again.
 // A bad habit with a weekly limit turns red only above it: free taps attack nobody.
-function habitRow(q) {
+// Card and compact row share the color class and the tap button.
+function habitClasses(q) {
   const free = q.bad && q.week_goal && q.week_days <= q.week_goal;
-  const classes = ["quest", "stacked", q.taps && !free && (q.bad ? "slipped" : "tapped")].filter(Boolean).join(" ");
+  return ["quest", q.taps && !free && (q.bad ? "slipped" : "tapped")].filter(Boolean).join(" ");
+}
+// After "close day" today's taps are fixed (like dailies).
+const habitBox = (q) =>
+  `<button class="check" data-action="tap" data-id="${q.id}" title="${t("quest.tap")}" ${S.closed ? "disabled" : ""}>${q.bad ? "−" : "+"}</button>`;
+
+function habitRow(q) {
+  const classes = habitClasses(q) + " stacked";
   const parts = [t(q.bad ? "habit.bad" : "habit.good")];
   if (q.taps) parts.push(t("quest.taps", { n: q.taps }));
   if (q.has_plan) parts.push(t("habit.has_plan"));
@@ -374,17 +405,41 @@ function habitRow(q) {
   // A new weekly goal waits until the next week starts (week_from), so it gets its own date
   const [on, off] = q.bad ? ["habit.limit_from", "habit.limit_off_from"] : ["habit.goal_from", "habit.goal_off_from"];
   if ("week_goal" in p) parts.push(t(p.week_goal ? on : off, { date: fmtDate(p.week_from), goal: p.week_goal }));
-  const meta = stars(q.weight) + " " + parts.map((p) => `<span>${esc(p)}</span>`).join(" · ");
-  const locked = S.closed ? "disabled" : "";   // after "close day" today's taps are fixed (like dailies)
-  return `<div class="${classes}" data-action="edit" data-id="${q.id}" title="${t("quest.edit")}">
+  const meta = stars(q.weight) + " " + parts.map((p) => `<span>${esc(p)}</span>`).join(" · ") + withTags(q);
+  const locked = S.closed ? "disabled" : "";
+  return `<div class="${classes}" data-action="edit" data-id="${q.id}" title="${t("quest.edit")}" tabindex="0">
     <div class="title">${esc(q.title)}</div>
     <div class="quest-line">
-      <button class="check" data-action="tap" data-id="${q.id}" title="${t("quest.tap")}" ${locked}>${q.bad ? "−" : "+"}</button>
+      ${habitBox(q)}
       <div class="meta">${meta}</div>
       ${q.taps ? `<button class="check undo" data-action="untap" data-id="${q.id}" title="${t("quest.untap")}" ${locked}>${icon("undo")}</button>` : ""}
       ${noteButton(q)}
     </div>
   </div>`;
+}
+
+// ------------------------------------------------------------------ Compact view (⇅ "compact")
+// One 40px line per quest: box, title, label dots, stars, small signs for note and checklist.
+// The rest of the info is in the edit form, a tap on the row opens it like on the card.
+// action: what a tap on the row does ("edit", with its tooltip; a project row opens the project instead).
+function compactLine(q, classes, box, extra = "", action = "edit") {
+  const note = q.note ? `<button type="button" class="mini" data-action="note" data-id="${q.id}" title="${t("quest.note")}">${icon("note")}</button>` : "";
+  const title = action === "edit" ? ` title="${t("quest.edit")}"` : "";
+  return `<div class="${classes} compact" data-action="${action}" data-id="${q.id}"${title} tabindex="0">
+    ${box}<span class="title">${esc(questTitle(q))}</span>${labelDots(q)}${stars(q.weight)}${extra}${note}</div>`;
+}
+function compactQuest(q) {
+  const list = q.checklist.length
+    ? `<button type="button" class="mini" data-action="checklist" data-id="${q.id}" title="${t("quest.checklist")}">${listDone(q)}/${q.checklist.length}</button>` : "";
+  return compactLine(q, questClasses(q), questBox(q), list);
+}
+function compactHabit(q) {
+  return compactLine(q, habitClasses(q), habitBox(q), q.taps ? `<small class="muted">${t("quest.taps", { n: q.taps })}</small>` : "");
+}
+// A project has no box: its row opens the project's view, like its card. Its progress takes the box's place.
+function compactProject(p) {
+  const classes = ["quest", "project", p.done && "done", p.overdue && "overdue", p.due_is_today && "due-today"].filter(Boolean).join(" ");
+  return compactLine(p, classes, `<small class="progress">${p.tasks.done}/${p.tasks.total}</small>`, "", "open-project");
 }
 
 // ------------------------------------------------------------------ Checklist
@@ -429,8 +484,11 @@ function openSearch() {
 function drawSearch() {
   const words = $("#search-input").value.trim().toLocaleLowerCase();
   if (!words) { $("#search-results").innerHTML = ""; return; }
-  const hits = (S.quests.filter((q) =>
-    questTitle(q).toLocaleLowerCase().includes(words) || (q.note || "").toLocaleLowerCase().includes(words)));
+  // "#bug" finds the quests with a label of that name (the whole name, case ignored)
+  const tag = words.startsWith("#") && words.length > 1 ? words.slice(1) : null;
+  const hits = (S.quests.filter((q) => tag
+    ? questLabels(q).some((l) => l.name.toLocaleLowerCase() === tag)
+    : questTitle(q).toLocaleLowerCase().includes(words) || (q.note || "").toLocaleLowerCase().includes(words)));
   $("#search-results").innerHTML = hits.map((q) => searchRow(q, words)).join("")
     || `<p class="muted">${t("search.nothing")}</p>`;
 }
@@ -444,7 +502,7 @@ function searchRow(q, words) {
   const at = (q.note || "").toLocaleLowerCase().indexOf(words);
   const bit = at < 0 ? "" : (at > 20 ? "…" : "") + q.note.slice(Math.max(0, at - 20), at + words.length + 30) + "…";
   return `<button type="button" class="shop-row archive-row" data-action="search-go" data-id="${q.id}">
-      <span class="title">${esc(questTitle(q))}<br><small class="muted">${esc(where.join(" · "))}${bit ? `<br>${icon("note")} ${esc(bit)}` : ""}</small></span>
+      <span class="title">${esc(questTitle(q))} ${labelTags(q)}<br><small class="muted">${esc(where.join(" · "))}${bit ? `<br>${icon("note")} ${esc(bit)}` : ""}</small></span>
     </button>`;
 }
 

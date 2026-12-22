@@ -18,8 +18,10 @@ The server fetches the page itself, so an address must never reach the home netw
 """
 import ipaddress
 import json
+import math
 import re
 import socket
+import time
 import urllib.error
 import urllib.request
 from html.parser import HTMLParser
@@ -30,6 +32,9 @@ from game import GameError, TITLE_MAX
 FETCH_TIMEOUT = 10            # seconds per request
 FETCH_MAX_BYTES = 2_000_000   # a course page larger than this is not a course page
 FETCH_MAX_REDIRECTS = 3
+FETCH_PORTS = (None, 80, 443)  # only the usual web ports (None = the scheme's own): no knocking on other services
+PREVIEW_LIMIT = 10            # previews per account ...
+PREVIEW_WINDOW = 600          # ... in 10 minutes. Enough for trying a few addresses, too few to scan with.
 LESSONS_MAX = 100             # more than this is most likely a menu, not a course
 WEIGHT_MINUTES = (10, 30)     # up to 10 minutes ★, up to 30 ★★, longer ★★★ (only a suggestion)
 USER_AGENT = "Kwesto course import (+https://github.com/malikwachter/kwesto)"
@@ -66,6 +71,12 @@ def fetch(url):
     for _ in range(FETCH_MAX_REDIRECTS + 1):
         parts = urlsplit(url)
         if parts.scheme not in ("http", "https") or not parts.hostname:
+            raise GameError("error.course_bad_url")
+        try:
+            port = parts.port   # ValueError for "host:abc" or a number above 65535
+        except ValueError:
+            raise GameError("error.course_bad_url") from None
+        if port not in FETCH_PORTS:
             raise GameError("error.course_bad_url")
         if not public_host(parts.hostname):
             raise GameError("error.course_bad_url")
@@ -220,6 +231,21 @@ def read_course(html, url):
         raise GameError("error.course_no_lessons")
     title = (page.og_title or page.title).split("|")[0].strip()[:TITLE_MAX] or urlsplit(url).path
     return {"title": title, "url": url, "method": method, "lessons": lessons[:LESSONS_MAX]}
+
+
+# account id -> real times (time.time(), not the game's clock with time travel) of its recent previews.
+# Only in memory, like the login counters: after a restart everyone starts again at zero.
+RECENT_PREVIEWS = {}
+
+
+def count_preview(uid):
+    """Every preview makes the server fetch a page somewhere else. Open sign-up means anybody could
+    use that to knock on other hosts, so each account gets PREVIEW_LIMIT per PREVIEW_WINDOW."""
+    now = time.time()
+    recent = [t for t in RECENT_PREVIEWS.get(uid, []) if t > now - PREVIEW_WINDOW]
+    if len(recent) >= PREVIEW_LIMIT:
+        raise GameError("error.course_too_many", minutes=max(1, math.ceil((recent[0] + PREVIEW_WINDOW - now) / 60)))
+    RECENT_PREVIEWS[uid] = recent + [now]
 
 
 def preview(url):

@@ -10,6 +10,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "app"))
+import fast_hash  # noqa: E402,F401  (cheap password hash, see there)
 
 import db as database  # noqa: E402
 import game  # noqa: E402
@@ -25,6 +26,9 @@ class Basics(unittest.TestCase):
         self.db = database.connect(":memory:")
         self.now = MONDAY_MORNING
         game.settle(self.db, UID, self.now)
+        # Most tests play the normal rules from the first day on. A new game's first day has no battle
+        # (its trial day, game/day.py): test_onboarding.py brings it back where it is tested.
+        self.db.execute("UPDATE player SET trial_day = NULL")
 
     def tearDown(self):
         self.db.close()

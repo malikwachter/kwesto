@@ -16,6 +16,7 @@ from .core import (add_gold, clean_int, clean_text, day_change_hour, day_plus, G
                    visible_only, week_of, week_start)
 from .projects import clean_milestones, milestones_max, open_project, set_deadline, update_project
 from .badges import note_uncheck
+from .labels import copy_labels
 
 
 # ---------------------------------------------------------------------------
@@ -466,6 +467,26 @@ def week_taps(db, q, day):
                       (q["id"], week_start(db, q["user_id"], day), day, q["user_id"])).fetchone()[0]
 
 
+def habit_item(db, q, day):
+    """A habit as the Android app's habit widget shows it on `day` (also the answer to a tap).
+    week = days tapped this week for a good habit (its weekly goal counts days), taps this week for a
+    bad one (its weekly limit counts taps), like the page's quest list. goal = the weekly goal or limit."""
+    return {"id": q["id"], "title": q["title"], "bad": bool(q["bad"]), "taps": habit_taps(db, q["id"], day),
+            "week": week_taps(db, q, day) if q["bad"] else tapped_days(db, q, day), "goal": q["week_goal"]}
+
+
+def tapped_habit(db, uid, now, quest_id):
+    """habit_item of one own habit today: the answer to a tap."""
+    return habit_item(db, own_quest(db, uid, quest_id, kind="habit"), today_of(db, uid, now).isoformat())
+
+
+def habit_items(db, uid, day):
+    """All habits in the game's order (by weight, then age), good ones first."""
+    return [habit_item(db, q, day) for q in db.execute(
+        "SELECT * FROM quests WHERE user_id = ? AND kind = 'habit' AND deleted_from IS NULL"
+        " ORDER BY bad, weight DESC, id", (uid,))]
+
+
 def bad_habit_attacks(db, q, day, week=None):
     """A bad habit's attacks in the battle of `day`: one per tap, at most HABIT_BAD_MAX_ATTACKS.
     With a weekly limit (`week_goal` of a bad habit) the first taps of the week are free and only
@@ -609,6 +630,7 @@ def move_quest(db, uid, now, quest_id, project_id):
     today = today_of(db, uid, now).isoformat()
     db.execute("INSERT INTO checklist (quest_id, text, position, done_day) SELECT ?, text, position,"
                " CASE WHEN done_day < ? THEN done_day END FROM checklist WHERE quest_id = ?", (new_id, today, q["id"]))
+    copy_labels(db, q["id"], new_id)
     messages = delete_quest(db, uid, now, q["id"])
     return new_id, messages
 

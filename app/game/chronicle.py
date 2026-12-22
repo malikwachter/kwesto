@@ -11,6 +11,7 @@ from .knobs import ARCHIVE_SEARCH_MAX, ARCHIVE_SIZE, ID_MAX
 from .core import clean_int, clean_text, day_plus, GameError, today_of
 from .projects import active_days, crit_factor, days_until, finished_tasks
 from .quests import checklist_rows
+from .labels import quest_label_ids
 
 
 # ---------------------------------------------------------------------------
@@ -144,22 +145,66 @@ def archived_copy(db, uid, now, quest_id):
     if q["kind"] == "project":
         raise GameError("error.quest_not_found")
     return {k: q[k] for k in ("id", "kind", "title", "weight", "rhythm", "due", "week_goal", "note")} | {
-        "bad": bool(q["bad"]), "checklist": [{"text": c["text"]} for c in checklist_rows(db, q["id"])]}
+        "bad": bool(q["bad"]), "checklist": [{"text": c["text"]} for c in checklist_rows(db, q["id"])],
+        "labels": quest_label_ids(db, q["id"])}   # like "duplicate" in the quest list; deleted labels are gone from it
 
 
 def purge_quest(db, uid, now, quest_id):
-    """Erases an archived quest for good: its title, note and checklist. Only what the archive lists,
+    """Erases an archived quest for good: its title, note, checklist and labels. Only what the archive lists,
     so only what is final (done or deleted before today): nothing in today's battle can change.
-    The row itself stays with its days, streaks and weight, so statistics, leaderboard, boss HP and
+    The row itself stays with its days, streaks and weight, so statistics, boss HP and
     old battles count exactly as before: erasing can never make a game look better.
     What belongs to it goes along (a project's tasks and "keep working on" daily, a habit's plan):
-    they carry the same text. The chronicle keeps its entries as they were written (a diary).
+    they carry the same text. Its title also goes from old battles and the chronicle (erase_titles).
     `purged` (the day) marks it: never in the archive again, never editable (own_quest)."""
     q = archive_entry(db, uid, now, quest_id)
     ids = [q["id"]] + [r[0] for r in db.execute(
         "SELECT id FROM quests WHERE (habit_id = ? OR project_id = ?) AND user_id = ?", (q["id"], q["id"], uid))]
     marks = ", ".join("?" * len(ids))   # one "?" per id: the ids are numbers from the database, never typed text
+    titles = {r[0] for r in db.execute(f"SELECT title FROM quests WHERE id IN ({marks})", ids)}
     db.execute(f"UPDATE quests SET title = '', note = NULL, purged = ? WHERE id IN ({marks})",
                [today_of(db, uid, now).isoformat(), *ids])
     db.execute(f"DELETE FROM checklist WHERE quest_id IN ({marks})", ids)
+    db.execute(f"DELETE FROM quest_labels WHERE quest_id IN ({marks})", ids)   # a label says what it was about
+    erase_titles(db, uid, titles)
     db.commit()
+
+
+# Where stored battles, chronicle entries and encounters keep a quest's title: a plan's attacks (title) and
+# done quests (done), the messages in a battle log or an entry's params (title, quest, project), the pet's
+# guesses (candidates), the bounty's to-do (title in an encounter's data).
+TITLE_KEYS = {"title", "done", "quest", "project", "candidates"}
+
+
+def erase_titles(db, uid, titles):
+    """Blanks these titles in the account's battles (plan and log), chronicle entries and encounters: the
+    page shows "(erased)" for an empty title. Old entries hold only the text, not which quest it was, so it
+    goes by text: a title that another quest still carries stays, it is on show anyway. The same for a
+    reward of that name: its "bought" entries use the same key (title) and would be blanked with it."""
+    titles -= {r[0] for r in db.execute("SELECT title FROM quests WHERE user_id = ? AND purged IS NULL", (uid,))}
+    titles -= {r[0] for r in db.execute("SELECT title FROM rewards WHERE user_id = ?", (uid,))}
+    titles.discard("")
+    if not titles:
+        return
+
+    def scrub(value, key=None):
+        """The same JSON with the titles blanked: only under TITLE_KEYS, so a boss or item key that happens
+        to read like a title stays."""
+        if isinstance(value, dict):
+            return {k: scrub(v, k) for k, v in value.items()}
+        if isinstance(value, list):
+            return [scrub(v, key) for v in value]
+        return "" if key in TITLE_KEYS and value in titles else value
+
+    needles = {json.dumps(t)[1:-1] for t in titles} | titles   # stored text writes "ä" as \u00e4
+    for table, columns in (("battles", ("plan", "state")), ("events", ("params",)), ("encounters", ("data",))):
+        for row in db.execute(f"SELECT rowid AS rid, {', '.join(columns)} FROM {table} WHERE user_id = ?", (uid,)).fetchall():
+            changed = {}
+            for c in columns:
+                if row[c] and any(t in row[c] for t in needles):   # cheap check first: most rows don't hold it
+                    new = json.dumps(scrub(json.loads(row[c])))
+                    if new != row[c]:
+                        changed[c] = new
+            if changed:
+                sets = ", ".join(f"{c} = ?" for c in changed)   # column names from the tuple above, never typed text
+                db.execute(f"UPDATE {table} SET {sets} WHERE rowid = ?", (*changed.values(), row["rid"]))

@@ -1,4 +1,4 @@
-// Kwesto – the interface, part 3 of 8: the quest form (new and edit, rhythm, reminders,
+// Kwesto – the interface: the quest form (new and edit, rhythm, reminders,
 // checklist) and the new project from a course.
 
 // The list being edited in the quest form: [{id, text}], new items have no id yet.
@@ -6,7 +6,7 @@ let formItems = [];
 function drawChecklistEdit() {
   $("#checklist-edit").innerHTML = formItems.map((i, n) => `<div class="row checklist-edit-row">
     <input data-item="${n}" value="${esc(i.text)}" maxlength="80">
-    <button type="button" class="x" data-action="checklist-remove" data-id="${n}" title="${t("quest.delete")}">${icon("cross")}</button>
+    <button type="button" class="x" data-action="checklist-remove" data-id="${n}" title="${t("quest.delete")}" aria-label="${t("quest.delete")}">${icon("cross")}</button>
   </div>`).join("");
 }
 function addFormItem() {
@@ -118,18 +118,16 @@ questForm.remind_before.addEventListener("change", (e) => {
 // The same for a project's number of milestones (see milestonesMax)
 let milestonesWish = 1;
 questForm.milestones.addEventListener("change", (e) => {
-  milestonesWish = Math.min(12, Math.max(1, Number(e.target.value) || 1));
+  milestonesWish = Math.min(S.limits.milestones_max, Math.max(1, Number(e.target.value) || 1));
 });
-const REMIND_STEP = 15;   // minutes, like game.REMIND_TIME_STEP
-const REMIND_BEFORE = [0, 1, 2, 4, 24, 48, 72, 168];   // hours, like game.REMIND_BEFORE_HOURS
 const option = (value, label, selected) => `<option value="${value}" ${selected ? "selected" : ""}>${esc(label)}</option>`;
 
 // "No time", then every 15 minutes of one game day, starting at the day change: a time before it is the
 // night of the same day, so the list runs in the order the day really goes (04:00 … 03:45).
 function remindTimeOptions(selected) {
   const pad = (n) => String(n).padStart(2, "0");
-  return option("", t("remind.no_time"), !selected) + Array.from({ length: 24 * 60 / REMIND_STEP }, (_, i) => {
-    const minutes = (S.day_change_hour * 60 + i * REMIND_STEP) % (24 * 60);
+  return option("", t("remind.no_time"), !selected) + Array.from({ length: 24 * 60 / S.limits.remind_step }, (_, i) => {
+    const minutes = (S.day_change_hour * 60 + i * S.limits.remind_step) % (24 * 60);
     const h = Math.floor(minutes / 60), m = pad(minutes % 60);
     return option(`${pad(h)}:${m}`, fmtHour(h, m), `${pad(h)}:${m}` === selected);
   }).join("");
@@ -141,7 +139,7 @@ function remindBeforeOptions(selected, max = 168) {
   const label = (h) => h === 0 ? t("remind.at_evening", { hour: prefs.remind_hour })
     : h === 1 ? t("remind.hour") : h < 24 ? t("remind.hours", { n: h })
     : h === 24 ? t("remind.day") : h === 168 ? t("remind.week") : t("remind.days", { n: h / 24 });
-  const allowed = REMIND_BEFORE.filter((h) => h <= max);
+  const allowed = S.limits.remind_before.filter((h) => h <= max);
   const chosen = selected == null ? null : Math.min(selected, max);
   return option("", t("remind.off"), chosen == null) + allowed.map((h) => option(h, label(h), h === chosen)).join("");
 }
@@ -152,7 +150,10 @@ function remindBeforeOptions(selected, max = 168) {
 //   overlap (game.remind_before_max; without pause days, which move a check: the server shortens it there).
 // The days count from the plan's start; a project that gets its first deadline starts today.
 const planStartOf = (q) => q && q.due ? q.plan_start || q.created_day : S.today;
-const milestonesMax = (q, due) => due ? Math.min(12, Math.max(1, daysBetween(planStartOf(q), due))) : 12;
+const milestonesMax = (q, due) => {
+  const max = S.limits.milestones_max;
+  return due ? Math.min(max, Math.max(1, daysBetween(planStartOf(q), due))) : max;
+};
 
 function remindBeforeMax(q, due, n) {
   if (!due) return 168;
@@ -164,7 +165,7 @@ function remindBeforeMax(q, due, n) {
   }
   const gaps = days.slice(1).map((d, i) => d - days[i]);
   const shortest = Math.max(1, gaps.length ? Math.min(...gaps) : 1);   // a deadline today: one day
-  return Math.max(...REMIND_BEFORE.filter((h) => h < shortest * 24));
+  return Math.max(...S.limits.remind_before.filter((h) => h < shortest * 24));
 }
 
 function openQuestForm(q, habit = null, project = null, work = null) {
@@ -255,6 +256,7 @@ function openQuestForm(q, habit = null, project = null, work = null) {
   remindWish = own?.remind_before ?? null;   // filled into its list by updateForm, which knows the limit
   milestonesWish = Number(f.milestones.value) || 1;
   formItems = q ? q.checklist.map(({ id, text }) => ({ id, text })) : [];
+  drawLabelPick(q && !habit && !work ? q.labels || [] : []);
   $("#checklist-new").value = "";
   clearCourse();
   drawChecklistEdit();
@@ -407,6 +409,7 @@ async function saveQuest() {
     week_goal: f.kind.value === "habit" ? Number(f.week_goal.value) : null,
     milestones: project ? Number(f.milestones.value) : null,
     note: f.note.value,   // "" removes the note
+    labels: pickedLabels(),
     // The time stands on its own (shown on the card); the notification needs one
     remind_time: daily ? f.remind_time.value || null : null,
     remind_on: daily && !!f.remind_time.value && f.remind_on.checked,
@@ -440,7 +443,7 @@ async function saveQuest() {
 // The switch below the title turns it into a field for one quest per line. "*" to "***" at the end of a
 // line, after a space, gives that quest its stars ("Footnote*" keeps its star in the title), otherwise the form's stars count. A leading "- ", "• " or "1." (a list
 // copied from a note) is dropped, like in the course import. The server checks it all again.
-const quickMax = () => S.quick_max ?? 50;   // the server's limit; 50 for a server that doesn't send it
+const quickMax = () => S.limits.quick_max;   // the server's limit
 const multiOn = () => !$("#multi-field").hidden && questForm.multi.checked;
 
 function multiLines(text = questForm.lines.value) {

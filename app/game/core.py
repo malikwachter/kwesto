@@ -293,12 +293,13 @@ def game_id(db, uid):
 
 def create_if_new(db, uid, now):
     """On the very first start: create the player and the starting equipment. A new game also gets a
-    new game_id (see game_id)."""
+    new game_id (see game_id) and today as its trial day."""
     if player(db, uid):
         return
-    yesterday = (today_of(db, uid, now) - timedelta(days=1)).isoformat()
-    db.execute("INSERT INTO player (user_id, settled_until, game_id) VALUES (?, ?, ?)",
-               (uid, yesterday, secrets.token_hex(8)))
+    today = today_of(db, uid, now)
+    # The first day is a trial day: no battle that night (prepare_day), to learn the game without a hit.
+    db.execute("INSERT INTO player (user_id, settled_until, game_id, trial_day) VALUES (?, ?, ?, ?)",
+               (uid, (today - timedelta(days=1)).isoformat(), secrets.token_hex(8), today.isoformat()))
     for item, equipped in START_ITEMS:
         add_item(db, uid, now, item, equipped)
     event(db, uid, now, "event.welcome")

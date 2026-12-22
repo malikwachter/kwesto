@@ -26,6 +26,11 @@ Secret=kwesto_password,type=env,target=KW_PASSWORD
 #Secret=kwesto_ha_token,type=env,target=KW_HA_TOKEN
 # Behind a reverse proxy: take the client address for the log from X-Forwarded-For
 Environment=KW_TRUST_PROXY=1
+# Hardening: Kwesto only writes to /data, so everything else stays read-only, and the process
+# gets no extra rights inside the container (it runs as user 1000, not root, anyway)
+ReadOnly=true
+NoNewPrivileges=true
+DropCapability=all
 HealthCmd=python3 -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health')"
 HealthInterval=5m
 

@@ -3,12 +3,13 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#1b1f3a">
+  <meta name="theme-color" content="#1c0a0e">   <!-- Glut's --night; theme.js sets the scheme's own -->
   <title>Kwesto</title>
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="icon" href="/icons/icon-192.png">
   <link rel="apple-touch-icon" href="/icons/icon-192.png">
   <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/pages.css">   <!-- battle, statistics, tablet/desktop layouts -->
   <link rel="stylesheet" href="/themes.css">   <!-- after style.css: a scheme overrides its defaults -->
   <script src="/theme.js"></script>   <!-- here, not at the end: colors are set before the page is drawn -->
 </head>
@@ -53,7 +54,7 @@
   <!-- The app -->
   <div id="app" hidden>
     <!-- Phone: header at the top, tabs at the bottom. Desktop: tabs as a sidebar on the left that
-         folds into a narrow icon rail, the header as a slim bar on top of the page (see style.css). -->
+         folds into a narrow icon rail, the header as a slim bar on top of the page (see pages.css). -->
     <aside id="sidebar">
       <div class="brand">Kwesto</div>
       <!-- data-sprite: a pixel picture from sprites.js, drawn by drawTabIcons() in core.js -->
@@ -77,6 +78,8 @@
       <button id="rail-toggle" data-action="rail" data-i18n-title="sidebar.toggle"><i class="tab-icon" data-icon="collapse" data-size="3"></i></button>
     </aside>
     <div id="content">
+      <!-- Started from stored data without a network (sw.js): OFFLINE and its time, like the Android app's bar -->
+      <div id="offline-bar" hidden><i></i><b data-i18n="offline.bar"></b><span></span></div>
       <header id="header"></header>
       <div id="mood-banner" hidden></div>   <!-- "How was yesterday?" (mood.js) -->
       <div id="encounter-banner" hidden></div>   <!-- a traveller waits (encounters.js) -->
@@ -94,6 +97,8 @@
 
   <!-- Battle (full screen on top) -->
   <div id="battle" hidden></div>
+  <!-- The battle's newest log lines for screen readers: stays in place while #battle is redrawn (battle.js) -->
+  <div id="battle-live" class="sr-only" aria-live="polite"></div>
 
   <!-- .sheet: on a phone these popups fill the space between header and tab bar and leave both
        usable (showSheet in core.js). Elsewhere they are normal popups. -->
@@ -176,6 +181,21 @@
     </form>
   </dialog>
 
+  <!-- Making or changing a label: name, one of 8 colors, a preview (labels.js). Above the quest form. -->
+  <dialog id="label-dialog">
+    <form method="dialog" class="card" id="label-form">
+      <h2 id="label-form-title"></h2>
+      <input name="name" required data-i18n-placeholder="label.name">
+      <div class="label-colors" id="label-colors"></div>
+      <p id="label-preview"></p>
+      <div class="row">
+        <button class="btn gold" id="label-ok"></button>
+        <button type="button" class="btn grey" data-action="label-cancel" data-i18n="cancel"></button>
+        <button type="button" class="btn red" id="label-delete" data-action="label-delete" data-i18n="label.delete" hidden></button>
+      </div>
+    </form>
+  </dialog>
+
   <!-- Search through the active quests (titles and notes). A hit leads to its quest in the list. -->
   <dialog id="search-dialog">
     <form method="dialog" class="card">
@@ -213,6 +233,11 @@
            else in the form counts for all of them (game.add_quests). -->
       <label class="check-line" id="multi-field"><input type="checkbox" name="multi"> <span data-i18n="multi.switch"></span></label>
       <textarea name="lines" rows="5" data-i18n-placeholder="multi.placeholder" spellcheck="true" hidden></textarea>
+      <!-- The account's labels to tick, at most 3 (labels.js, drawLabelPick). -->
+      <div id="label-fields">
+        <h3 data-i18n="new.labels"></h3>
+        <div class="label-pick" id="label-pick"></div>
+      </div>
       <div id="multi-preview" hidden></div>
       <!-- Hidden when editing (and for a habit's plan): the kind cannot change there. -->
       <div class="choice" id="kind-choice">
@@ -340,7 +365,7 @@
         <div id="checklist-edit"></div>
         <div class="row">
           <input id="checklist-new" data-i18n-placeholder="new.checklist_add" maxlength="80" style="flex:1;width:auto">
-          <button type="button" class="btn small add" data-action="checklist-add">＋</button>
+          <button type="button" class="btn small add" data-action="checklist-add" data-i18n-title="new.checklist_add">＋</button>
         </div>
       </div>
       <!-- Only when editing a good habit without a plan: opens this form as a new daily for it. -->
@@ -402,7 +427,7 @@
     </form>
   </dialog>
 
-  <div id="toasts"></div>
+  <div id="toasts" role="status" aria-live="polite"></div>
 
   <script src="/i18n.js"></script>
   <script src="/i18n-en.js"></script>
@@ -414,6 +439,7 @@
   <script src="/core.js"></script>
   <script src="/quests.js"></script>
   <script src="/quest-form.js"></script>
+  <script src="/labels.js"></script>
   <script src="/hero.js"></script>
   <script src="/encounters.js"></script>
   <script src="/mood.js"></script>
@@ -422,6 +448,7 @@
   <script src="/help.js"></script>
   <script src="/settings.js"></script>
   <script src="/about.js"></script>
+  <script src="/tour.js"></script>
   <script src="/app.js"></script>
 </body>
 </html>

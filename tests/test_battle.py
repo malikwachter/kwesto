@@ -124,6 +124,25 @@ class TestTurns(Basics):
         self.assertEqual(game.active_boss(self.db, UID, "2026-12-07", self.now)["hp"], boss_before)
 
 
+class TestBossSize(Basics):
+    def battles(self, budget, days):
+        for back in range(1, days + 1):
+            self.db.execute("INSERT OR REPLACE INTO battles (user_id, day, status, deadline, plan, state)"
+                            " VALUES (?, ?, 'done', '', ?, '{}')",
+                            (UID, game.day_plus("2026-12-07", -back), json.dumps({"budget": budget})))
+
+    def test_many_todos_make_a_bigger_boss_but_doing_less_never_a_smaller_one(self):
+        """L11: one small daily, but 20 stars of to-dos and habits hit every day."""
+        game.add_quest(self.db, UID, self.now, "A", "daily", 1)
+        by_dailies = game.boss_hp_for(self.db, UID, 1, "2026-12-07")
+        self.battles(20, 6)
+        self.assertEqual(game.boss_hp_for(self.db, UID, 1, "2026-12-07"), by_dailies)   # fewer than 7 battles: dailies only
+        self.battles(20, 14)
+        self.assertGreater(game.boss_hp_for(self.db, UID, 1, "2026-12-07"), 5 * by_dailies)
+        self.battles(0, 14)   # two weeks of nothing: back to the dailies, never below
+        self.assertEqual(game.boss_hp_for(self.db, UID, 1, "2026-12-07"), by_dailies)
+
+
 class TestJesterAndHints(Basics):
     def setUp(self):
         super().setUp()
@@ -170,6 +189,20 @@ class TestJesterAndHints(Basics):
             game.battle_turn(self.db, UID, self.now, "item", inventory_id=jester)
         self.assertEqual(e.exception.key, "error.no_attack_left")
         self.assertIsNotNone(self.db.execute("SELECT 1 FROM inventory WHERE id = ?", (jester,)).fetchone())
+
+    def test_no_free_healing_beside_a_running_fight(self):
+        """Inside the fight a potion costs the turn; outside it would be free, so once the fight
+        has begun it only works in there (L12). Before the first turn it still works anywhere."""
+        self.later(days=1)                                # all four missed on Tuesday: a battle waits
+        game.set_player(self.db, UID, hp=50)
+        game.use_item(self.db, UID, self.now, self.give("healing_potion"))   # not begun yet: fine
+        game.set_player(self.db, UID, hp=50)
+        game.battle_turn(self.db, UID, self.now, "attack", 1.0)
+        potion = self.give("healing_potion")
+        with self.assertRaises(game.GameError) as e:
+            game.use_item(self.db, UID, self.now, potion)
+        self.assertEqual(e.exception.key, "error.item_in_fight")
+        game.battle_turn(self.db, UID, self.now, "item", inventory_id=potion)   # in the battle it works
 
     def test_battle_messages_carry_what_the_animation_needs(self):
         self.later(days=1)                                # all four (2 stars) missed on Tuesday

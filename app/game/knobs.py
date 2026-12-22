@@ -23,7 +23,16 @@ HP_MAX = 100
 DAMAGE_FULL_MISSED_DAY = 0.6    # a completely missed day costs 60 % HP
 FATIGUE_MAX = 0.3               # at 0 HP you deal 30 % less damage
 AUTO_BATTLE_HIT = 0.15          # the auto battle only hits with 15 %
-DEATH_ITEM_LOSS_CHANCE = 0.3    # 30 % chance to lose an item when you die
+DEATH_ITEM_LOSS_CHANCE = 0.3    # 30 % chance to lose an item when you die (a random kind, then one piece of it)
+# Gold for selling one piece, by rarity. Never more than half of what the shop or the merchant asks
+# (shop.sell_price), so buying and selling again never pays.
+SELL_PRICE = {"common": 10, "rare": 25, "epic": 60}
+# Practice fight against a training dummy (game/practice.py): a made-up day of PRACTICE_QUESTS dailies
+# of 2 stars, PRACTICE_MISSED of them missed. Missed ones attack, so that is also the number of rounds.
+# The dummy has PRACTICE_DUMMY_HP times the damage of the rounds at full strength: good hits beat it.
+PRACTICE_QUESTS = 6
+PRACTICE_MISSED = 3
+PRACTICE_DUMMY_HP = 0.75
 WEAR_SHARE = 0.5                # armor loses half as much durability as you lose HP
 HEAL_GOOD_DAY = 10              # a day without missed quests heals 10 HP
 SAD_FACTOR = 0.2                # a sad pet only deals 20 % damage
@@ -36,6 +45,8 @@ XP_LEVEL_STEP = 40              # each level needs 40 XP more than the one befor
 XP_LEVEL_STEP_UNTIL = 100       # … up to level 100; from there every level needs the same 4,060 XP (≈ 6 weeks at 80 %)
 GOLD_PER_WEIGHT = 4
 BOSS_DAYS = 7                   # a boss stays 7 game days (its first included), then it flees without loot
+BOSS_SIZE_DAYS = 14             # a new boss is at least as big as what you really hit on average in the last 14 battles …
+BOSS_SIZE_MIN_DAYS = 7          # … once there are at least 7 of them (fewer: the dailies alone decide)
 BOSS_WIN_XP = 60
 BOSS_WIN_GOLD = 40
 PAUSE_MAX_DAYS_AHEAD = 30       # a planned pause starts at most 30 days ahead …
@@ -69,6 +80,10 @@ TITLE_MAX = 100                 # longest quest title (the form stops typing the
 QUICK_ADD_MAX = 50              # "several at once": at most this many quests per call (one per line)
 NOTE_MAX = 2000                 # longest note on a quest (links, details); line breaks count as one character
 REWARD_TITLE_MAX = 60
+LABELS_MAX = 20                 # own labels per account (pure order, no game effect) …
+LABELS_PER_QUEST = 3            # … and on one quest, so the cards stay calm
+LABEL_NAME_MAX = 20
+LABEL_COLORS = 8                # colors 1-8; each color scheme says what they look like (--label1 … in style.css)
 REWARD_PRICE_MAX = 100_000
 SAVINGS_DAYS = 21               # reward calculator: the savings rate is the gold gained over the last 21 days …
 SAVINGS_SURE_DAYS = 14          # … with fewer than 14 days known, the estimate is marked "rough" …
@@ -99,7 +114,6 @@ STICKY_SLOTS = {"overdue": 3, "time": 3, "due": 2, "anytime": 1}   # places per 
 STICKY_MAX = 9                  # at most 9 entries: places a group leaves free go to the others by rank
 STICKY_HOME_MAX = 20            # the home screen widget: as many as fit its size (scrolls), same groups and order
 #                                 of its due day (0 = at that hour, 24 = the evening before, 168 = a week before)
-LEADERBOARD_RATE_DAYS = 30      # leaderboard: completion rate over the last 30 days
 BADGE_NEWS_MAX = 5              # new badges not shown yet: the newest 5 by name (toast, notification), the rest only counted
 REVIEW_PERIODS = {"week": 7, "month": 30, "half_year": 182, "year": 365}   # statistics: look-backs in days
 STATS_WEEKS = 52                # statistics: one bar per week for the last 52 weeks
@@ -123,6 +137,8 @@ PROJECT_MILESTONES_MAX = 12     # the time until the deadline in 1 to 12 equal p
 PROJECT_DELETED_DAYS = 7        # a deleted task still counts for the goal of its section, but at most 7 days long
 PROJECT_BONUS = 0.5             # finishing a project pays half of what all its tasks paid once more
 PROJECT_EARLY_MAX = 0.5         # early boost: + the share of the time that was left, at most +50 %
+PROJECT_EARLY_PACE = 1.0        # … in full only with at least 1 star of tasks per day up to the first deadline; a looser deadline
+                                # gets that share of it (20 stars in 60 days: a third), else the loosest deadline paid best
 PROJECT_LATE_PER_DAY = 5        # delay penalty: every overdue day -5 % on bonus and critical hit …
 PROJECT_EXTEND = ((30, 5), (7, 10), (None, 25))   # … and moving the deadline later: more than 30 days left -5 %,
                                                   # more than 7 days -10 %, otherwise -25 % plus one attack
@@ -198,6 +214,7 @@ ENC_LIBRARIAN = (0.10, 7, 2)    # +10 % XP for 7 days, on quests of weight 2 and
 ENC_CAULDRON_DAYS = 3           # cursed cauldron: 3 days of double boss damage for double gold
 ENC_MAP = (3, 0.75, 40)         # treasure map: 3 days with at least 75 % done → a boss find + 40 gold
 ENC_LETTER = (90, 7, 0.3)       # letter from your past self: after 90 days, once; beat your 4-week rate
+ENC_LETTER_TARGET_MAX = 95      # … but at most this rate, else a perfect past (100 %) could never be beaten
                                 # within 7 days → 30 % of a level's XP
 ENC_BOUNTY = 1.0                # bounty: the overdue to-do pays once more (double) on the day you take it
 ENC_HIT = 0.6                   # robber and rival: a slider hit from 0.6 (the edge of the zone) counts

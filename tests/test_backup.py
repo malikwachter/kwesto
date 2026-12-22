@@ -2,10 +2,11 @@
 import json
 import sys
 import unittest
-from datetime import date, datetime, timedelta
+from datetime import datetime, timedelta
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "app"))
+import fast_hash  # noqa: E402,F401  (cheap password hash, see there)
 
 import accounts  # noqa: E402
 import backup  # noqa: E402
@@ -26,6 +27,7 @@ class TestBackup(unittest.TestCase):
         self.ben = accounts.create(self.db, "Ben", "secret456")
         self.now = MONDAY
         game.settle(self.db, self.anna, self.now)
+        self.db.execute("UPDATE player SET trial_day = NULL")   # Monday must have its battle (no trial day)
         # A little game: a good habit with its firm plan, a to-do with a checklist, one day settled.
         self.habit = game.add_quest(self.db, self.anna, self.now, "Read", "habit")
         game.add_quest(self.db, self.anna, self.now, "Read", "daily", habit_id=self.habit)
@@ -54,8 +56,10 @@ class TestBackup(unittest.TestCase):
     def test_every_game_table_is_exported(self):
         """A new table in db.py must go into backup.py too, otherwise a backup silently misses it."""
         tables = {r["name"] for r in self.db.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
-        # accounts, counters, site (imprint/privacy) and sessions (logins) belong to the server, not to one player's game
-        self.assertEqual(tables - {"accounts", "counters", "site", "sessions"}, set(backup.OWN_TABLES + backup.QUEST_TABLES))
+        # accounts, counters, site (imprint/privacy) and sessions (logins) belong to the server, not to one player's game.
+        # queued_taps only stops an offline tap from counting twice: an imported game has none waiting.
+        self.assertEqual(tables - {"accounts", "counters", "site", "sessions", "queued_taps"},
+                         set(backup.OWN_TABLES + backup.QUEST_TABLES))
 
     def test_no_secrets_in_the_file(self):
         accounts.new_ha_token(self.db, self.anna, "secret123")
@@ -86,13 +90,16 @@ class TestBackup(unittest.TestCase):
         self.assertEqual(game.game_id(self.db, self.anna), made)
 
     def test_round_trip_keeps_the_game(self):
+        self.db.execute("UPDATE player SET trial_day = '2026-12-09'")   # a file must not carry a trial day
         text = self.export()
         before = game.player(self.db, self.anna)
         game.add_quest(self.db, self.anna, self.now, "Added after the backup", "todo")
         messages = self.import_(text)
         self.assertEqual(messages, [game.msg("msg.imported")])
-        same = lambda row: {k: v for k, v in dict(row).items() if k != "game_id"}   # an import is a new game: new id
+        # An import is a new game (new id), but no first day (no trial day)
+        same = lambda row: {k: v for k, v in dict(row).items() if k not in ("game_id", "trial_day")}
         self.assertEqual(same(game.player(self.db, self.anna)), same(before))
+        self.assertIsNone(game.player(self.db, self.anna)["trial_day"])
         quests = self.quests(self.anna)
         self.assertNotIn(("todo", "Added after the backup"), quests)
         self.assertEqual(quests["daily", "Read"]["habit_id"], quests["habit", "Read"]["id"])   # the plan still finds its habit
@@ -194,16 +201,13 @@ class TestBackup(unittest.TestCase):
         self.assertEqual(until("calendar"), game.day_plus(today, game.CAL_HARVEST[1] - 1))
         self.assertEqual(until("encounters"), game.day_plus(today, game.ENC_BARD[1] - 1))
 
-    def test_another_account_gets_new_ids_and_a_fresh_leaderboard(self):
+    def test_another_account_gets_new_ids(self):
         """Anna's file in Ben's account: the quest ids are Anna's, so Ben's copies get new ones,
-        and the battle's attacks point at Ben's quests. The signature is Anna's: Ben's leaderboard
-        starts over today (no test account any more)."""
+        and the battle's attacks point at Ben's quests. The signature is Anna's: no test account for that."""
         game.settle(self.db, self.ben, self.now)
         messages = self.import_(self.export(), uid=self.ben, password="secret456")
-        self.assertIn(game.msg("msg.imported_ranked"), messages)
         self.assertIn(game.msg("msg.imported_other_account"), messages)   # the preview couldn't tell
         self.assertFalse(accounts.get(self.db, self.ben)["test_account"])
-        self.assertEqual(accounts.get(self.db, self.ben)["ranked_from"], "2026-12-08")
         anna, ben = self.quests(self.anna), self.quests(self.ben)
         self.assertEqual(ben.keys(), anna.keys())
         self.assertNotEqual(ben["habit", "Read"]["id"], anna["habit", "Read"]["id"])
@@ -215,6 +219,64 @@ class TestBackup(unittest.TestCase):
                                     " WHERE q.user_id = ?", (self.ben,)).fetchall()
         self.assertEqual([c["text"] for c in checklist], ["forms"])
         self.assertEqual(len(self.quests(self.anna)), 6)   # Anna's game is untouched
+
+    def test_a_lists_label_filter_follows_the_labels_new_ids(self):
+        """The saved list views hold label ids. The import gives the labels new ones, so the filter is
+        mapped: left as it was, it pointed at nothing, or at another label that got the old number."""
+        game.add_label(self.db, self.anna, "First", 1)
+        bug = game.add_label(self.db, self.anna, "Bug", 3)
+        view = accounts.list_default("todo") | {"labels": [0, bug, 999]}   # 999: a label deleted since
+        accounts.set_prefs(self.db, self.anna, {"lists": {"todo": view}})
+        game.delete_label(self.db, self.anna, game.labels_view(self.db, self.anna)[0]["id"])   # ids shift in the file's order
+        self.import_(self.export(settings=True))
+        [label] = game.labels_view(self.db, self.anna)
+        self.assertNotEqual(label["id"], bug)
+        saved = accounts.prefs(accounts.get(self.db, self.anna))["lists"]["todo"]
+        self.assertEqual(saved["labels"], [0, label["id"]])
+
+    def test_a_file_without_settings_empties_the_label_filters(self):
+        """The old game's labels are gone: a filter left alone would point at nothing, or later at a
+        new label that gets the old number."""
+        bug = game.add_label(self.db, self.anna, "Bug", 3)
+        view = accounts.list_default("todo") | {"labels": [0, bug], "sort": "title"}
+        accounts.set_prefs(self.db, self.anna, {"lists": {"todo": view}})
+        self.import_(self.export())
+        saved = accounts.prefs(accounts.get(self.db, self.anna))["lists"]["todo"]
+        self.assertEqual((saved["labels"], saved["sort"]), ([], "title"))   # only the filter goes
+
+    def test_too_many_labels_are_cut_not_refused(self):
+        """A hand-made file: more labels than LABELS_MAX, a name twice, more than LABELS_PER_QUEST on a
+        quest. Cut like a text that is too long, so the page's limits hold after an import too."""
+        content = json.loads(self.export())
+        walk = next(q["id"] for q in content["tables"]["quests"] if q["title"] == "Walk")
+        names = ["Bug", "bug"] + [f"L{i}" for i in range(30)]
+        content["tables"]["labels"] = [{"id": i + 1, "name": name, "color": 1, "position": i} for i, name in enumerate(names)]
+        content["tables"]["quest_labels"] = [{"quest_id": walk, "label_id": i, "position": i} for i in (1, 2, 3, 4, 5, 32)]
+        self.import_(json.dumps(content), uid=self.ben, password="secret456")
+        labels = game.labels_view(self.db, self.ben)
+        self.assertEqual(len(labels), game.LABELS_MAX)
+        self.assertEqual([l["name"] for l in labels[:3]], ["Bug", "L0", "L1"])
+        mine = game.quest_label_ids(self.db, self.quests(self.ben)["daily", "Walk"]["id"])
+        self.assertEqual(mine, [l["id"] for l in labels[:3]])   # Bug (once, "bug" is the same one), L0, L1
+        content["tables"]["quest_labels"] = [{"quest_id": walk, "label_id": 77, "position": 0}]   # points at no label
+        with self.assertRaises(game.GameError) as e:
+            self.import_(json.dumps(content), uid=self.ben, password="secret456")
+        self.assertEqual(e.exception.key, "error.import_bad_file")
+
+    def test_labels_travel_and_find_their_quests(self):
+        """In another account the labels get new ids, and each quest still has its own."""
+        bug = game.add_label(self.db, self.anna, "Bug", 3)
+        quests = self.quests(self.anna)
+        game.set_quest_labels(self.db, self.anna, quests["daily", "Walk"]["id"], [bug])
+        game.add_label(self.db, self.ben, "Ben's own", 1)   # so Anna's ids are taken in Ben's account
+        game.settle(self.db, self.ben, self.now)
+        self.import_(self.export(), uid=self.ben, password="secret456")
+        [label] = game.labels_view(self.db, self.ben)   # an import replaces the whole game, his own label too
+        self.assertEqual((label["name"], label["color"]), ("Bug", 3))
+        self.assertNotEqual(label["id"], bug)
+        walk = self.quests(self.ben)["daily", "Walk"]["id"]
+        self.assertEqual(game.quest_label_ids(self.db, walk), [label["id"]])
+        self.assertEqual(game.quest_label_ids(self.db, quests["daily", "Walk"]["id"]), [bug])   # Anna's untouched
 
     def with_settled_until(self, value):
         """Anna's file with an edited last settled day (as a broken or crafted file might have it)."""
@@ -332,13 +394,9 @@ class TestBackup(unittest.TestCase):
         accounts.delete(self.db, self.ben)
         self.assertEqual(where(bens), "other_account")
 
-    def test_own_trusted_file_keeps_the_leaderboard(self):
-        self.import_(self.export())
-        self.assertIsNone(accounts.get(self.db, self.anna)["ranked_from"])
-
-    def test_made_up_past_is_worth_nothing_on_the_leaderboard(self):
+    def test_changed_file_is_taken_without_time_travel(self):
         """A file changed by hand: level 50, a streak of 400, perfect days and a beaten boss in the
-        future, time travel. The game takes it, the leaderboard shows none of it."""
+        future, time travel. The game takes it (it is the player's own business), the time travel not."""
         content = json.loads(self.export())
         content["tables"]["player"][0].update(level=50, streak=400, best_streak=400)
         content["tables"]["days"].append({"day": "2026-12-20", "planned": 3, "done": 3, "pause": 0})
@@ -355,40 +413,9 @@ class TestBackup(unittest.TestCase):
         self.assertEqual(account["time_offset"], 0)                       # no time travel without TEST
         self.assertEqual(game.player(self.db, self.anna)["level"], 50)    # the game is the player's own business
         self.assertIsNone(self.db.execute("SELECT 1 FROM days WHERE user_id = ? AND day >= '2026-12-08'",
+                                          (self.anna,)).fetchone())       # made-up days from the import day on
+        self.assertIsNone(self.db.execute("SELECT 1 FROM bosses WHERE user_id = ? AND start_day >= '2026-12-08'",
                                           (self.anna,)).fetchone())
-        today = date(2026, 12, 8)
-        me = next(r for r in game.leaderboard(self.db, self.anna, today) if r["me"])
-        self.assertEqual((me["level"], me["streak"], me["best_streak"], me["bosses"], me["rate"], me["since"]),
-                         (0, 0, 0, 0, None, "2026-12-08"))
-        # Five days later with the streak kept up: only those five days count, and the level gained.
-        later = today + timedelta(days=5)
-        game.set_player(self.db, self.anna, level=52, streak=405)
-        game.note_ranked_best(self.db, self.anna, 405, later)
-        me = next(r for r in game.leaderboard(self.db, self.anna, later) if r["me"])
-        self.assertEqual((me["level"], me["streak"], me["best_streak"]), (2, 5, 5))
-
-    def test_the_leaderboard_mark_cannot_be_washed_off(self):
-        """A made-up level-99 file marks the account as moved. Exporting it then gives a file this server
-        signed; a hand-edited level-1 file in between must not lower the level the leaderboard counts from,
-        or the signed file brings 98 levels "since the import"."""
-        made_up = json.loads(self.export())
-        made_up["tables"]["player"][0].update(level=99, xp=0)
-        self.import_(json.dumps(made_up))
-        signed = self.export()   # trusted from now on: own account, own server
-        low = json.loads(self.export())
-        low["tables"]["player"][0].update(level=1, xp=0)
-        self.import_(json.dumps(low))
-        self.import_(signed)
-        today = game.today_of(self.db, self.anna, self.now)
-        me = next(r for r in game.leaderboard(self.db, self.anna, today) if r["me"])
-        self.assertEqual((me["level"], me["since"]), (0, today.isoformat()))
-        # An own file from before the mark was written into files: a moved account starts over from today.
-        old = json.loads(signed)
-        del old["account"]["ranked"], old["signature"]
-        old["signature"] = backup.signature(KEY, self.anna, old)
-        self.import_(json.dumps(old))
-        me = next(r for r in game.leaderboard(self.db, self.anna, today) if r["me"])
-        self.assertEqual((me["level"], me["since"]), (0, today.isoformat()))
 
     def test_test_account_stays_test(self):
         self.db.execute("UPDATE accounts SET test_account = 1 WHERE id = ?", (self.anna,))
@@ -558,6 +585,14 @@ class TestBackup(unittest.TestCase):
         self.assertEqual(accounts.prefs(ben)["font"], "large")
         self.assertEqual(ben["custom_css"], "h1 { color: gold }")
         self.assertEqual(ben["timezone"], "")
+        # A file from a newer server may hold a display setting this one doesn't know: only that one is left out.
+        content["settings"]["prefs"] |= {"hover_cards": True, "font": "huge", "calm": True}
+        messages = self.import_(json.dumps(content), uid=self.ben, password="secret456")
+        kept = accounts.prefs(accounts.get(self.db, self.ben))
+        self.assertTrue(kept["calm"])
+        self.assertEqual(kept["font"], "large")   # the old value stays when the new one is unknown
+        self.assertNotIn("hover_cards", kept)
+        self.assertIn(game.msg("msg.import_setting_skipped", setting="display"), messages)
         # Files from before the own CSS existed have no custom_css: Ben's stays as it is.
         del content["settings"]["custom_css"]
         self.import_(json.dumps(content), uid=self.ben, password="secret456")

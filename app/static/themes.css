@@ -32,6 +32,7 @@ html[data-theme="light"] {   /* parchment, like an old treasure map */
   --heat1: #a9d4a6;
   --heat2: #6fb889;
   --heat3: #3f9e66;
+  --label6: #b5560f; --label7: #a8326f; --label-ink: #ffffff;   /* parchment: darker colors, light text */
   --scheme: light;
 }
 html[data-theme="contrast"] {   /* high contrast: black, white, strong yellow and green */
@@ -161,6 +162,9 @@ html[data-theme="handheld"] {   /* handheld: four tones only, light */
   --px-tones: #2a0e10 #6e1f25 #c4503f #f3d6c1;   /* pixel pictures in these four tones too (sprites.js) */
   /* only the four tones, so the calendar shows three steps (busiest = --green) */
   --heat0: #f3d6c1; --heat1: #c4503f; --heat2: #c4503f; --heat3: #6e1f25; --scheme: light;
+  /* labels in the four tones: they differ by name, hardly by color */
+  --label1: #6e1f25; --label2: #c4503f; --label3: #2a0e10; --label4: #6e1f25; --label5: #c4503f; --label6: #2a0e10;
+  --label7: #6e1f25; --label8: #c4503f; --label-ink: #f3d6c1;
 }
 html[data-theme="siegel"] {   /* seal: parchment, wax red and dark ink */
   --night: #efe1c6; --panel: #faf1de; --panel-light: #e6d3ad; --border: #3b1e15;
@@ -169,6 +173,7 @@ html[data-theme="siegel"] {   /* seal: parchment, wax red and dark ink */
   --dots: rgba(59, 30, 21, .06); --backdrop: rgba(59, 30, 21, .6); --rare: #d3dcea; --epic: #e0d0e6;
   --scene: #d9c49f; --sky: #cfdde6; --ground: #c7a978; --zone: rgba(44, 110, 99, .45);
   --heat0: #e6d3ad; --heat1: #e3b5a8; --heat2: #cf7f7d; --heat3: #b44a52; --scheme: light;
+  --label6: #b5560f; --label7: #a8326f; --label-ink: #ffffff;   /* dark wax colors, light text */
 }
 html[data-theme="kohle"] {   /* charcoal: true black, thin lines instead of surfaces */
   --night: #000000; --panel: #000000; --panel-light: #1a0b0e; --border: #000000; --line: #3a1a20;

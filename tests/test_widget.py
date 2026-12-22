@@ -245,6 +245,24 @@ class TestReminders(Basics):
         self.assertEqual((len(home["items"]), home["more"]), (game.STICKY_HOME_MAX, 25 - game.STICKY_HOME_MAX))
         self.assertEqual([e["title"] for e in home["items"][:game.STICKY_MAX]], [t for t, _ in self.sticky_rows()])
 
+    def test_habits_widget(self):
+        """The widget "habits": only when asked; good habits first, then by weight; this week's count."""
+        self.assertNotIn("habits", self.answer())
+        smoke = game.add_quest(self.db, UID, self.now, "Smoke", "habit", 3, bad=True)
+        self.db.execute("UPDATE quests SET week_goal = 5 WHERE id = ?", (smoke,))   # a new limit waits for next week
+        read = game.add_quest(self.db, UID, self.now, "Read", "habit", 1)
+        walk = game.add_quest(self.db, UID, self.now, "Walk", "habit", 2)
+        game.tap_habit(self.db, UID, self.now, walk)
+        game.tap_habit(self.db, UID, self.now, walk)
+        game.tap_habit(self.db, UID, self.now, smoke)
+        habits = game.reminders(self.db, UID, self.now, {}, habits=True)["habits"]
+        self.assertFalse(habits["closed"])
+        self.assertEqual([(h["id"], h["bad"], h["taps"], h["week"]) for h in habits["items"]],
+                         [(walk, False, 2, 1), (read, False, 0, 0), (smoke, True, 1, 1)])   # days for good, taps for bad
+        self.assertEqual(habits["items"][2]["goal"], 5)
+        game.close_day(self.db, UID, self.now)
+        self.assertTrue(game.reminders(self.db, UID, self.now, {}, habits=True)["habits"]["closed"])
+
     def test_today_is_always_there(self):
         today = game.reminders(self.db, UID, self.now, {})["today"]   # every switch off
         self.assertEqual(today, {"day": "2026-12-07", "until": 20 * 3600})   # Monday 8:00, day change 4:00

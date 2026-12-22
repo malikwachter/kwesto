@@ -6,6 +6,11 @@ services:
     image: ghcr.io/malikwachter/kwesto:latest
     container_name: kwesto
     restart: unless-stopped
+    # Hardening: Kwesto only writes to /data; no extra rights inside the container
+    read_only: true
+    tmpfs: [/tmp]   # SQLite's temporary files (large imports); Podman adds it by itself, Docker does not
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
     ports:
       - "127.0.0.1:8080:8080"     # only this machine; a reverse proxy with HTTPS goes in front
     volumes:

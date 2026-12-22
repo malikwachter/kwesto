@@ -11,9 +11,10 @@ no import cycles (a module half loaded while another one needs it):
     core        errors, messages, game day and week, player, equipment, XP, drops, input basics
     projects    projects, milestones, deadlines
     badges      achievements and the news of new ones
+    labels      the player's own labels on quests (order only, no game effect)
     quests      creating, editing, checking off quests; habits; checklists
     shop        using items, shop, rewards
-    statistics  statistics page and leaderboard
+    statistics  statistics page
     chronicle   the archive of the chronicle
     calendar    moon, seasons, festivals, New Year's resolution, anniversary, seasonal goods
     battle      boss, pet, the battle
@@ -44,12 +45,14 @@ from .knobs import *  # noqa: F401,F403
 from .core import *  # noqa: F401,F403
 from .projects import *  # noqa: F401,F403
 from .badges import *  # noqa: F401,F403
+from .labels import *  # noqa: F401,F403
 from .quests import *  # noqa: F401,F403
 from .shop import *  # noqa: F401,F403
 from .statistics import *  # noqa: F401,F403
 from .chronicle import *  # noqa: F401,F403
 from .calendar import *  # noqa: F401,F403
 from .battle import *  # noqa: F401,F403
+from .practice import *  # noqa: F401,F403
 from .encounters import *  # noqa: F401,F403
 from .day import *  # noqa: F401,F403
 from .phases import *  # noqa: F401,F403

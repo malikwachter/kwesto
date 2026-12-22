@@ -127,8 +127,15 @@ class TestCalendar(Basics):
         row = self.db.execute("SELECT data FROM calendar WHERE user_id = ? AND key = 'resolution'", (UID,)).fetchone()
         return json.loads(row["data"]).get("result")
 
+    def play_january(self, planned=1):
+        """A settled day for each of the resolution's 30 days, with `planned` quests due."""
+        for i in range(30):
+            self.db.execute("INSERT INTO days (user_id, day, planned, done, pause, gold) VALUES (?, ?, ?, ?, 0, 0)",
+                            (UID, game.day_plus("2027-01-01", i), planned, planned))
+
     def test_resolution_kept_brings_a_boss_find(self):
         row = self.start_resolution()
+        self.play_january()
         self.assertEqual((row["day"], row["until"]), ("2027-01-01", "2027-01-30"))
         self.assertEqual(game.calendar_view(self.db, UID, "2027-01-12")["resolution"]["day"], 12)
         before = len(self.items())
@@ -158,6 +165,7 @@ class TestCalendar(Basics):
 
     def test_a_saved_streak_keeps_the_resolution(self):
         self.start_resolution()
+        self.play_january()
         game.set_player(self.db, UID, streak=5)
         game.add_item(self.db, UID, self.now, "joker", equipped=True)
         plan = {"streak": {"done": 0, "needed": 1, "met": False, "percent": 50}}
@@ -167,11 +175,22 @@ class TestCalendar(Basics):
 
     def test_too_many_pause_days_lose_the_resolution(self):
         self.start_resolution()
+        self.play_january()
         for i in range(11):
             self.db.execute("INSERT INTO pauses (user_id, day) VALUES (?, ?)", (UID, game.day_plus("2027-01-10", i)))
         game.calendar_morning(self.db, UID, "2027-01-30", self.now)
         self.assertEqual(self.result(), "lost")
         self.assertEqual(self.events("event.cal.resolution_paused"), [{"days": 19, "need": 20}])
+
+    def test_days_with_nothing_due_do_not_count_as_played(self):
+        """No dailies, no dated to-dos: no day can break, but nothing was played either (L14)."""
+        self.start_resolution()
+        self.play_january(planned=0)
+        before = len(self.items())
+        game.calendar_morning(self.db, UID, "2027-01-30", self.now)
+        self.assertEqual(self.result(), "lost")
+        self.assertEqual(len(self.items()), before)
+        self.assertEqual(self.events("event.cal.resolution_paused"), [{"days": 0, "need": 20}])
 
     # ----------------------------------------------------------------- anniversary
     def test_anniversary_once_a_year(self):

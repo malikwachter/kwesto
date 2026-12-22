@@ -4,7 +4,7 @@ milestones, check days and the hourglass.
 from datetime import date
 
 from .knobs import (CRIT_BASE, CRIT_MAX, CRIT_MIN_ACTIVE_DAYS, CRIT_PER_DAY, CRIT_PER_WEIGHT,
-                    HOURGLASS_DAYS, PROJECT_BONUS, PROJECT_DELETED_DAYS, PROJECT_EARLY_MAX,
+                    HOURGLASS_DAYS, PROJECT_BONUS, PROJECT_DELETED_DAYS, PROJECT_EARLY_MAX, PROJECT_EARLY_PACE,
                     PROJECT_EXTEND, PROJECT_EXTEND_ATTACK_DAYS, PROJECT_LATE_PER_DAY,
                     PROJECT_MAX_ATTACKS, PROJECT_MILESTONES_MAX, REMIND_BEFORE_HOURS)
 from .core import (add_gold, clean_int, counts_on, day_plus, event, GameError, give_xp, msg,
@@ -63,23 +63,27 @@ def raid_hp(tasks):
             "hp_max": sum(t["weight"] for t in tasks)}
 
 
-def deadline_factor(p, day):
+def deadline_factor(db, p, day):
     """Early boost minus delay penalty: 1.2 = finished early (+20 %), 0.85 = 15 % penalty. Never below 0.
     The boost grows with the share of the time that was still left (20 % left = +20 %), measured
     against the earliest deadline (extending brings nothing). Only for a deadline set from the start:
-    a far deadline added to an almost finished project would be a free boost."""
+    a far deadline added to an almost finished project would be a free boost.
+    And only in full for a deadline that asked for some pace (PROJECT_EARLY_PACE stars per day): otherwise
+    a deadline far out, finished quickly, always paid the most, so the loosest deadline was the best one."""
     boost = 0.0
     if p["due"] and p["first_due"]:
         total, left = days_until(p["created_day"], p["first_due"]), days_until(day, p["first_due"])
         if total > 0 and left > 0:
-            boost = min(PROJECT_EARLY_MAX, left / total)
+            tasks = finished_tasks(db, p) if p["done_day"] else project_tasks(db, p["id"])
+            pace = min(1.0, sum(t["weight"] for t in tasks) / (total * PROJECT_EARLY_PACE))
+            boost = min(PROJECT_EARLY_MAX, left / total) * pace
     return max(0.0, 1 + boost - p["late"] / 100)
 
 
 def project_bonus(db, uid, p, day):
     """The bonus for finishing: PROJECT_BONUS of what all tasks paid, times the deadline factor."""
     weight = sum(t["weight"] for t in project_tasks(db, p["id"]))
-    return pay(db, uid, day, weight, PROJECT_BONUS * deadline_factor(p, day))
+    return pay(db, uid, day, weight, PROJECT_BONUS * deadline_factor(db, p, day))
 
 
 def finished_tasks(db, p):
@@ -103,7 +107,7 @@ def crit_factor(db, p):
     if active < CRIT_MIN_ACTIVE_DAYS:
         return 0
     size = CRIT_BASE + CRIT_PER_WEIGHT * sum(t["weight"] for t in done) + CRIT_PER_DAY * active
-    return round(min(CRIT_MAX, size * deadline_factor(p, p["done_day"])), 2)
+    return round(min(CRIT_MAX, size * deadline_factor(db, p, p["done_day"])), 2)
 
 
 def update_project(db, uid, now, project_id, messages, adding=False):

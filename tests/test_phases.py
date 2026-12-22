@@ -95,8 +95,10 @@ class TestEffect(Basics):
 
     def test_tonights_battle_hits_softer_or_harder(self):
         normal = self.hp_lost(None)
+        self.tearDown()   # a fresh game for each kind: close the old database before the next one opens
         self.setUp()
         rest = self.hp_lost("rest")
+        self.tearDown()
         self.setUp()
         boost = self.hp_lost("boost")
         self.assertAlmostEqual(rest, normal * 0.75, delta=1)

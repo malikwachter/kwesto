@@ -16,7 +16,7 @@ from .core import (battle_deadline_hour, day_change_hour, day_plus, pay, pet, pl
 from .projects import (check_days, days_until, deadline_day, project_bonus, project_tasks,
                        remind_before_max, shortfall)
 from .badges import badge_news
-from .quests import habit_taps, is_work, scheduled_on, tapped_days, work_ended
+from .quests import habit_items, habit_taps, is_work, scheduled_on, tapped_days, work_ended
 from .shop import goal_view
 from .battle import is_sad, open_battle
 from .encounters import open_encounter
@@ -91,12 +91,13 @@ class Reminders:
     def battle(self):
         """Battle waiting (before its deadline) and the battle result (just after it). An open battle has
         its deadline stored. Today's doesn't exist before the day is closed, but its deadline is clear
-        already: tomorrow at the account's hour (no battle after a pause day)."""
+        already: tomorrow at the account's hour (no battle after a pause day, nor after a new game's
+        trial day: prepare_day makes none)."""
         deadlines = []
         b = open_battle(self.db, self.uid)
         if b:
             deadlines.append((b["day"], datetime.fromisoformat(b["deadline"])))
-        if self.today in self.running:
+        if self.today in self.running and self.player["trial_day"] != self.today:
             deadlines.append((self.today, self.on(self.tomorrow, battle_deadline_hour(self.db, self.uid))))
         for day, deadline in deadlines:
             self.add("battle", day, deadline - timedelta(hours=REMIND_BATTLE_BEFORE), until=deadline)
@@ -380,7 +381,7 @@ def hero_card(db, uid, now):
                      "sad": is_sad(pt, today)} if pt else None)}
 
 
-def reminders(db, uid, now, settings, home=False, hero=False, boss=False):
+def reminders(db, uid, now, settings, home=False, hero=False, boss=False, habits=False):
     """The reminders of the next REMIND_AHEAD_HOURS for the Android app, which plans them on the phone.
     The server works out every time (day change, battle deadline and pause days per account), so the app
     knows no game rule. settings = the account's prefs: which kinds are on, and the hours.
@@ -403,7 +404,9 @@ def reminders(db, uid, now, settings, home=False, hero=False, boss=False):
     "calendar": always what the calendar says about today (calendar_card).
     "paused": always, whether today is a pause day (planned or paused in the game today).
     "phase": {"kind": "rest" | "boost", "until": last day} while Schonzeit/Schwungzeit runs today, else missing
-    (an older server never sends it: the app reads missing as none)."""
+    (an older server never sends it: the app reads missing as none).
+    habits = the app has a home screen widget "habits": {"closed": today is closed (no taps), "items": every
+    habit (habit_item)} under "habits", else missing (so the app knows an older server by it too)."""
     r = Reminders(db, uid, now, settings)
     r.battle()
     r.evening_and_dailies()
@@ -425,21 +428,24 @@ def reminders(db, uid, now, settings, home=False, hero=False, boss=False):
             "encounter": encounter_card(db, uid, r),
             "encounter_notify": bool(settings.get("remind_encounter")),
             "calendar": calendar_card(db, uid, r.today),
-            "boss": boss_card(db, uid, r) if boss else None}
+            "boss": boss_card(db, uid, r) if boss else None,
+            **({"habits": {"closed": player(db, uid)["settled_until"] >= r.today,
+                           "items": habit_items(db, uid, r.today)}} if habits else {})}
 
 
 def boss_card(db, uid, r):
     """Today's boss for the app's widget "boss & encounter", only to read (no boss is made here: None
     before the game made the first one). threatened_hits = the quests still open today that would attack
     in tonight's battle (day_balance), battle_until = seconds to that battle (the day change). On a pause
-    day and once today is closed ("close day") nothing threatens: 0 and None. paused = today is a pause day,
-    so the widget can say so (a closed day looks the same otherwise)."""
+    day, on a new game's trial day (no battle that night) and once today is closed ("close day") nothing
+    threatens: 0 and None, like the page's boss card. paused = today is a pause day, so the widget can say
+    so (a closed day looks the same otherwise)."""
     b = db.execute("SELECT * FROM bosses WHERE user_id = ? AND status = 'active' ORDER BY id DESC LIMIT 1",
                    (uid,)).fetchone()
     if not b:
         return None
     paused = r.today not in r.days
-    quiet = r.closed or paused
+    quiet = r.closed or paused or r.player["trial_day"] == r.today
     return {"key": b["key"], "hp": b["hp"], "hp_max": b["hp_max"], "paused": paused,
             "threatened_hits": 0 if quiet else len(day_balance(db, uid, r.today)[0]),
             "battle_until": None if quiet else r.seconds(r.on(r.tomorrow, r.change))}

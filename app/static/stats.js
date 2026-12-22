@@ -1,10 +1,8 @@
-// Kwesto – the interface, part 5 of 8: the statistics page.
+// Kwesto – the interface: the statistics page.
 
 // ------------------------------------------------------------------ Statistics
 // Its own address (/api/stats): a whole year of data is only fetched while this page is open.
 let ST = null;               // last statistics from the server
-// deno-lint-ignore prefer-const -- changed in another file (lint sees one file at a time)
-let boardSort = "bosses";    // leaderboard column to sort by (tap a column title)
 // deno-lint-ignore prefer-const -- changed in another file (lint sees one file at a time)
 let reviewPeriod = "week";   // look-back shown: week, month, half_year or year
 
@@ -12,6 +10,7 @@ async function loadStats() {
   try {
     ST = await api("/api/stats");
     drawStats();
+    maybeTour("stats");   // drawn only now: its tour could not start when the tab opened (tour.js)
   } catch (e) { toast(e.message, "error"); }
 }
 
@@ -20,12 +19,12 @@ function drawStats() {
   const l = ST.life, tot = ST.totals, st = ST.streak;
   const kpi = (value, label) => `<div class="kpi"><b>${value}</b><span>${label}</span></div>`;
   $("#page-stats").innerHTML = `
-    <div class="card wide">
+    <div class="card wide" data-tour="activity">
       <h2>${t("stats.activity")}</h2>
       ${drawHeatmap(ST.heatmap)}
       <p class="muted">${esc(t("stats.activity_hint", { days: ST.heatmap.active_days, stars: ST.heatmap.stars }))}</p>
     </div>
-    <div class="card">
+    <div class="card" data-tour="numbers">
       <h2>${t("stats.numbers")}</h2>
       <div class="kpis">
         ${kpi(tot.done, t("stats.done_total"))}
@@ -56,8 +55,7 @@ function drawStats() {
     ${drawMoodStats(ST.mood)}
     ${drawLogbook("boss", ST.bosses.logbook)}
     ${drawLogbook("item", ST.items.logbook)}
-    ${drawLogbook("encounter", ST.encounters.logbook)}
-    ${drawBoard(ST.leaderboard)}`;
+    ${drawLogbook("encounter", ST.encounters.logbook)}`;
   // The newest weeks are on the right: on a narrow phone start there.
   const scroller = $("#page-stats .heat-scroll");
   if (scroller) scroller.scrollLeft = scroller.scrollWidth;
@@ -123,7 +121,7 @@ function drawRhythm(weeks, wd) {
       <div class="bars weeks">${weekBars}</div>
       <h3>${t("stats.weekdays")}</h3>
       <div class="bars weekdays">${dayBars}</div>
-      <p class="muted">${wd.best === null ? t("stats.weekday_wait", { n: 3 })
+      <p class="muted">${wd.best === null ? t("stats.weekday_wait", { n: S.limits.weekday_min_days })
         : t("stats.weekday_best", { weekday: weekdayName(wd.best + 1) })}</p>
     </div>`;
 }
@@ -174,29 +172,3 @@ function drawLogbook(kind, entries) {
       <div class="grid">${slots}</div>
     </div>`;
 }
-
-// Only names and numbers of the others. Tap a column title to sort by it.
-function drawBoard(rows) {
-  const cols = [["level", "Lv"], ["streak", icon("fire")], ["best_streak", icon("trophy")], ["bosses", icon("monster")], ["projects", icon("finish")], ["rate", "%"]];
-  const sorted = [...rows].sort((a, b) => (b[boardSort] ?? -1) - (a[boardSort] ?? -1) || a.name.localeCompare(b.name));
-  const others = rows.filter((r) => !r.me).length;
-  const head = cols.map(([key, label]) =>
-    `<th><button class="sort ${key === boardSort ? "active" : ""}" data-action="board-sort" data-id="${key}" title="${t("stats.col_" + key)}">${label}</button></th>`).join("");
-  // Moved from another server (r.since): the server counts only from that day; level = levels gained since.
-  const moved = (r) => r.since ? ` <span title="${esc(t("stats.moved", { date: fmtDate(r.since) }))}">${icon("moved")}</span>` : "";
-  const cell = (r, key) => key === "level" && r.since ? `+${r.level}` : r[key] ?? "–";
-  const body = sorted.map((r, i) => `<tr class="${r.me ? "me" : ""}"><td>${i + 1}</td><td class="name">${esc(r.name)}${moved(r)}</td>
-      ${cols.map(([key]) => `<td>${cell(r, key)}</td>`).join("")}</tr>`).join("");
-  return `<div class="card wide">
-      <h2>${t("stats.leaderboard")}</h2>
-      ${others ? `<div class="board-scroll"><table class="board"><thead><tr><th>#</th><th>${t("stats.col_name")}</th>${head}</tr></thead>
-        <tbody>${body}</tbody></table></div>` : `<p class="muted">${t("stats.board_alone")}</p>`}
-      <p class="muted">${t(S.account.test_account ? "stats.board_test" : S.account.on_leaderboard ? "stats.board_hint" : "stats.board_hidden", { days: 30 })}</p>
-    </div>`;
-}
-
-// The cards in groups, each with a heading. Order: what people change most often first
-// (looks, then game rules), one-time things after (account, backup), tinkering and admin last.
-// On a phone it's one long list from top to bottom. On wide screens the groups go row by row,
-// left to right (1 2 / 3 4 / 5), so the two most important groups are both at the top.
-// New settings get a card in the group they belong to.

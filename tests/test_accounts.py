@@ -1,5 +1,4 @@
-"""Tests for accounts and for upgrading old databases. Run with:  python3 -m unittest discover tests"""
-import sqlite3
+"""Tests for accounts (settings: test_prefs.py; upgrading old databases: test_db.py). Run with:  python3 -m unittest discover tests"""
 import sys
 import tempfile
 import time
@@ -9,6 +8,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "app"))
+import fast_hash  # noqa: E402,F401  (cheap password hash, see there)
 
 import accounts  # noqa: E402
 import db as database  # noqa: E402
@@ -42,25 +42,6 @@ class TestAccounts(unittest.TestCase):
 
     def test_no_admin_without_password(self):
         self.assertIsNone(accounts.ensure_first_admin(self.db, ""))
-
-    def test_time_zone(self):
-        uid = accounts.create(self.db, "Anna", "secret123")
-        for zone in ("Mars/Base", 42):
-            with self.assertRaises(game.GameError):
-                accounts.set_clock(self.db, uid, zone=zone)
-        accounts.clock("Pacific/Auckland")   # the real clock works with a real zone
-        # A fixed fake clock: the server says 2:00, the zone says 5:00. The game day would jump
-        # from Monday (before 4:00) to Tuesday, so the change waits for the next game day.
-        night = {"": datetime(2026, 12, 8, 2, 0), "Asia/Tokyo": datetime(2026, 12, 8, 5, 0)}
-        with mock.patch.object(accounts, "clock", night.get):
-            self.assertTrue(accounts.set_clock(self.db, uid, zone="Asia/Tokyo"))
-            self.assertEqual(accounts.get(self.db, uid)["timezone"], "")
-        day = {"": datetime(2026, 12, 8, 10, 0), "Asia/Tokyo": datetime(2026, 12, 8, 13, 0)}
-        with mock.patch.object(accounts, "clock", day.get):
-            account = accounts.apply_clock(self.db, accounts.get(self.db, uid))   # the next request takes it
-            self.assertEqual(account["timezone"], "Asia/Tokyo")
-            self.assertEqual(accounts.now(account), day["Asia/Tokyo"])
-            self.assertFalse(accounts.set_clock(self.db, uid, zone=""))   # empty = back to the server's clock
 
     def test_log_in(self):
         uid = accounts.create(self.db, "Anna", "secret123")
@@ -109,91 +90,6 @@ class TestAccounts(unittest.TestCase):
         self.assertTrue(accounts.may(tester, "user"))
         self.assertTrue(accounts.may(tester, "tester"))
         self.assertFalse(accounts.may(tester, "admin"))
-
-    def test_language(self):
-        uid = accounts.create(self.db, "Anna", "secret123")
-        accounts.set_language(self.db, uid, "de")
-        self.assertEqual(accounts.view(accounts.get(self.db, uid))["language"], "de")
-        with self.assertRaises(game.GameError):
-            accounts.set_language(self.db, uid, "xx")
-
-    def test_display_prefs_live_in_the_account(self):
-        uid = accounts.create(self.db, "Anna", "secret123")
-        prefs = lambda: accounts.view(accounts.get(self.db, uid))["prefs"]
-        self.assertIsNone(prefs())   # never saved: the browser may hand over its old ones
-        accounts.set_prefs(self.db, uid, {"font": "large", "done": "fold"})
-        accounts.set_prefs(self.db, uid, {"confirm_delete": False})   # a second change keeps the first
-        self.assertEqual(prefs() | {"lists": None}, {"lists": None, "start": "quests", "font": "large", "calm": False, "vibrate": True, "rail": False,
-                                   "done": "fold", "confirm_delete": False, "weight": 2, "milestones": 1,
-                                   "sort": "weight", "theme": "glut", "bars": "standard", "css": True, "date": "auto", "clock": "24",
-                               "remind_battle": True, "remind_result": True, "remind_badge": True, "remind_evening": True, "remind_hour": 21,
-                               "remind_daily": True, "remind_due": True, "remind_week_goal": True, "remind_hp": True,
-                               "remind_overdue": True, "remind_encounter": True, "remind_goal": True, "remind_morning": False, "remind_morning_hour": 8,
-                               "remind_review": False, "remind_sticky": False, "remind_promote": False})
-        # glut, auto and 24 are the defaults: a color scheme nobody chose yet shows Glut (the new standard)
-        accounts.set_prefs(self.db, uid, {"weight": 3, "sort": "title", "theme": "contrast"})
-        self.assertEqual((prefs()["weight"], prefs()["sort"], prefs()["theme"]), (3, "title", "contrast"))
-        accounts.set_prefs(self.db, uid, {"date": "iso", "clock": "12"})
-        self.assertEqual((prefs()["date"], prefs()["clock"]), ("iso", "12"))
-        accounts.set_prefs(self.db, uid, {"vibrate": False})   # on by default, the player can switch it off
-        self.assertIs(prefs()["vibrate"], False)
-        for theme in ("forest", "glut", "ocean", "rubin", "verlies", "arcade", "handheld", "siegel", "kohle"):   # the extra schemes are accepted like the first four
-            accounts.set_prefs(self.db, uid, {"theme": theme})
-            self.assertEqual(prefs()["theme"], theme)
-        accounts.set_prefs(self.db, uid, {"bars": "icons"})
-        self.assertEqual(prefs()["bars"], "icons")
-        self.assertEqual(self.error(accounts.set_prefs, uid, {"bars": "dots"}), "error.invalid_input")
-        # Old "lava" (from a backup or an old browser) is saved as Glut, and the default is Glut too.
-        accounts.set_prefs(self.db, uid, {"theme": "lava"})
-        self.assertEqual(prefs()["theme"], "glut")
-        self.assertEqual(accounts.PREFS["theme"][0], "glut")
-        # Unknown names, wrong values and wrong types (1 instead of true) are refused, and then nothing is saved.
-        for bad in ({"colour": "red"}, {"font": "huge"}, {"calm": 1}, {"weight": 4}, {"weight": "3"}, {"weight": True},
-                    {"sort": "random"}, {"theme": "pink"}, {"font": "small", "start": "x"}, ["font"],
-                    {"date": "ymd"}, {"clock": 12}, {"vibrate": 0}, {"milestones": 13}, {"milestones": "4"}):
-            self.assertEqual(self.error(accounts.set_prefs, uid, bad), "error.invalid_input")
-        self.assertEqual(prefs()["font"], "large")
-
-    def test_list_views(self):
-        """⇅ and ⏷ above each quest list: saved per list, the others stay; checked like every pref."""
-        uid = accounts.create(self.db, "Anna", "secret123")
-        lists = lambda: accounts.view(accounts.get(self.db, uid))["prefs"]["lists"]
-        accounts.set_prefs(self.db, uid, {"sort": "created"})   # saved before lists existed
-        self.assertEqual(lists()["todo"], {"sort": "created", "rev": False, "stars": [1, 2, 3], "today": False, "only": []})
-        daily = {"sort": "streak", "rev": True, "stars": [3], "today": True, "only": ["checklist"]}
-        accounts.set_prefs(self.db, uid, {"lists": {"daily": daily}})
-        self.assertEqual(lists()["daily"], daily)
-        self.assertEqual(lists()["habit"]["sort"], "created")   # the others keep the old order
-        accounts.set_prefs(self.db, uid, {"sort": "title"})       # the old setting no longer moves them
-        self.assertEqual(lists()["daily"]["sort"], "streak")
-        good = {"sort": "weight", "rev": False, "stars": [1, 2, 3], "today": False, "only": []}
-        for bad in ({"moon": good}, {"daily": good | {"sort": "random"}}, {"habit": good | {"sort": "urgency"}},
-                    {"habit": good | {"only": ["checklist"]}}, {"todo": good | {"stars": [4]}},
-                    {"todo": good | {"stars": [1, 1]}}, {"todo": good | {"stars": [True]}}, {"todo": good | {"rev": 1}},
-                    {"todo": {"sort": "weight"}}, {"todo": good | {"extra": 1}}, ["daily"]):
-            self.assertEqual(self.error(accounts.set_prefs, uid, {"lists": bad}), "error.invalid_input", bad)
-        self.assertEqual(lists()["daily"], daily)
-        # Sort by a daily's own time: only dailies have one.
-        accounts.set_prefs(self.db, uid, {"lists": {"daily": good | {"sort": "time"}}})
-        self.assertEqual(lists()["daily"]["sort"], "time")
-        self.assertEqual(self.error(accounts.set_prefs, uid, {"lists": {"todo": good | {"sort": "time"}}}), "error.invalid_input")
-
-    def test_custom_css(self):
-        uid = accounts.create(self.db, "Anna", "secret123")
-        css = lambda: accounts.view(accounts.get(self.db, uid))["custom_css"]
-        self.assertEqual(css(), "")   # none yet
-        accounts.set_custom_css(self.db, uid, "  .card { border-radius: 0 }\n")
-        self.assertEqual(css(), ".card { border-radius: 0 }")   # spaces around are trimmed
-        accounts.set_prefs(self.db, uid, {"css": False})   # switched off: the text stays
-        self.assertEqual(css(), ".card { border-radius: 0 }")
-        # Too long or not text is refused, and the old CSS stays.
-        for bad in ("x" * (accounts.CUSTOM_CSS_MAX + 1), None, 5, ["a"]):
-            self.assertEqual(self.error(accounts.set_custom_css, uid, bad), "error.invalid_input")
-        self.assertEqual(css(), ".card { border-radius: 0 }")
-        accounts.set_custom_css(self.db, uid, "x" * accounts.CUSTOM_CSS_MAX)   # exactly the limit is fine
-        accounts.set_custom_css(self.db, uid, "   ")   # empty = none
-        self.assertEqual(css(), "")
-        self.assertIsNone(accounts.get(self.db, uid)["custom_css"])
 
     def error(self, function, *args):
         """Runs the function, expects a GameError and returns its key."""
@@ -454,80 +350,20 @@ class TestAccounts(unittest.TestCase):
                 db.close()
 
 
-class TestUpgrade(unittest.TestCase):
-    """A database from the time before accounts: one player, keys without user_id."""
+class TestHashCost(unittest.TestCase):
+    """The password hash stores its cost, so it can be raised later without breaking stored hashes."""
 
-    def test_old_game_becomes_account_1(self):
-        path = Path(tempfile.mkdtemp()) / "old.db"
-        old = sqlite3.connect(path)
-        old.executescript("""
-            CREATE TABLE player (id INTEGER PRIMARY KEY CHECK (id = 1), level INTEGER NOT NULL DEFAULT 1,
-                xp INTEGER NOT NULL DEFAULT 0, gold INTEGER NOT NULL DEFAULT 0, hp INTEGER NOT NULL DEFAULT 100,
-                streak INTEGER NOT NULL DEFAULT 0, best_streak INTEGER NOT NULL DEFAULT 0,
-                best_level INTEGER NOT NULL DEFAULT 1, settled_until TEXT NOT NULL, died_on TEXT);
-            INSERT INTO player (id, level, gold, settled_until) VALUES (1, 5, 77, '2026-12-08');
-            CREATE TABLE days (day TEXT PRIMARY KEY, planned REAL NOT NULL, done REAL NOT NULL,
-                pause INTEGER NOT NULL DEFAULT 0);
-            INSERT INTO days VALUES ('2026-12-08', 4, 3, 0);
-            CREATE TABLE rewards (id INTEGER PRIMARY KEY, title TEXT NOT NULL, price INTEGER NOT NULL);
-            INSERT INTO rewards (title, price) VALUES ('Pizza', 50);
-        """)
-        old.close()
+    def test_new_hash_carries_todays_cost(self):
+        with mock.patch.object(accounts, "SCRYPT", fast_hash.REAL_SCRYPT):   # the real one, not the tests' cheap one
+            stored = accounts.hash_password("secret123")
+            self.assertTrue(stored.startswith("scrypt$16$8$1$"), stored)
+            self.assertTrue(accounts.password_ok("secret123", stored))
+            self.assertFalse(accounts.password_ok("secret124", stored))
+            self.assertFalse(accounts.needs_rehash(stored))
 
-        db = database.connect(path)
-        self.assertEqual(dict(game.player(db, 1))["level"], 5)
-        self.assertEqual(db.execute("SELECT user_id FROM days").fetchone()["user_id"], 1)
-        self.assertEqual(db.execute("SELECT user_id FROM rewards").fetchone()["user_id"], 1)
-        self.assertNotIn("old_player", [r[0] for r in db.execute("SELECT name FROM sqlite_master")])
-        db.close()
-        database.connect(path).close()   # a second start changes nothing and does not fail
-
-    def test_old_session_keys_become_sessions(self):
-        """Before the session list every account had one key, carried by all its cookies. The update
-        turns it into a session once, so those cookies keep working and nobody is logged out."""
-        path = Path(tempfile.mkdtemp()) / "before-sessions.db"
-        old = sqlite3.connect(path)
-        old.executescript("""
-            CREATE TABLE accounts (id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE COLLATE NOCASE,
-                password TEXT NOT NULL, role TEXT NOT NULL DEFAULT 'user', language TEXT,
-                session_key TEXT NOT NULL DEFAULT '');
-            INSERT INTO accounts (name, password, role, session_key) VALUES ('admin', 'x$y', 'admin', '0123456789abcdef');
-            INSERT INTO accounts (name, password, role) VALUES ('fresh', 'x$y', 'user');
-        """)
-        old.close()
-        db = database.connect(path)
-        session = sessions.find(db, 1, "0123456789abcdef", "Firefox/133.0 (X11; Linux)")
-        self.assertIsNotNone(session)
-        self.assertEqual(accounts.get(db, 1)["session_key"], "")   # the old key is gone from the account
-        self.assertEqual(db.execute("SELECT device FROM sessions").fetchone()[0], "Firefox · Linux")   # learned on first use
-        self.assertNotIn("0123456789abcdef", str([tuple(r) for r in db.execute("SELECT * FROM sessions")]))
-        db.close()
-        db = database.connect(path)   # a second start takes nothing over twice
-        self.assertEqual(db.execute("SELECT COUNT(*) FROM sessions").fetchone()[0], 1)
-        db.close()
-
-    def test_quests_table_learns_habits_and_keeps_its_rows(self):
-        """Before habits the CHECK allowed only daily/todo. The table is rebuilt, nothing gets lost."""
-        path = Path(tempfile.mkdtemp()) / "before-habits.db"
-        old = sqlite3.connect(path)
-        old.executescript(database.SCHEMA.replace("'todo', 'habit', 'project'", "'todo'").replace(
-            "pending      TEXT,", "pending      TEXT").replace(
-            "    bad          INTEGER NOT NULL DEFAULT 0          -- habits only: 1 = a bad habit (tapping it costs), 0 = a good one\n", ""))
-        old.execute("INSERT INTO quests (id, title, kind, created_day, streak) VALUES (7, 'Read', 'daily', '2026-12-01', 4)")
-        old.execute("INSERT INTO completions (quest_id, day) VALUES (7, '2026-12-01')")
-        old.commit()
-        old.close()
-
-        db = database.connect(path)
-        q = db.execute("SELECT * FROM quests WHERE id = 7").fetchone()
-        self.assertEqual((q["title"], q["streak"], q["bad"]), ("Read", 4, 0))
-        self.assertEqual(db.execute("SELECT COUNT(*) FROM completions WHERE quest_id = 7").fetchone()[0], 1)
-        self.assertEqual(db.execute("PRAGMA foreign_key_check").fetchall(), [])
-        db.execute("INSERT INTO quests (title, kind, created_day) VALUES ('Water', 'habit', '2026-12-09')")
-        db.execute("INSERT INTO quests (title, kind, created_day) VALUES ('Move', 'project', '2026-12-11')")
-        db.close()
-        database.connect(path).close()   # a second start changes nothing and does not fail
-
-
-if __name__ == "__main__":
-    unittest.main()
+    def test_old_hash_still_works_and_asks_for_renewal(self):
+        salt = b"0123456789abcdef"
+        old = f"{salt.hex()}${accounts.scrypt('secret123', salt, **accounts.OLD_SCRYPT).hex()}"
+        self.assertTrue(accounts.password_ok("secret123", old))
+        self.assertFalse(accounts.password_ok("wrong", old))
+        self.assertTrue(accounts.needs_rehash(old))

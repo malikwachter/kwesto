@@ -6,7 +6,10 @@ import json
 import rhythm
 from items import ACHIEVEMENTS, ITEMS, achievement_step_ok
 
-from .knobs import HINT_FIRST_QUALITY, HP_MAX, PREVIEW_DAYS, QUICK_ADD_MAX
+from .knobs import (BATTLE_DEADLINE_HOURS, BOSS_DAYS, DAY_CHANGE_HOURS, HINT_FIRST_QUALITY, HP_MAX,
+                    LABEL_COLORS, LABEL_NAME_MAX, LABELS_MAX, LABELS_PER_QUEST,
+                    PREVIEW_DAYS, PROJECT_MILESTONES_MAX, QUICK_ADD_MAX, REMIND_BEFORE_HOURS, REMIND_TIME_STEP,
+                    STATS_WEEKDAY_MIN_DAYS)
 from .core import (day_change_hour, day_plus, difficulty_on, equipped_joker, GameError,
                    is_pause, pet, planned, player, protection_percent, read_plan, today_of, attack_value,
                    week_start_view, xp_needed)
@@ -14,9 +17,10 @@ from .projects import (check_days, crit_factor, days_until, deadline_day, deadli
                        milestone_goal, milestones_of, next_check, overdue, project_tasks, raid_hp,
                        shortfall)
 from .badges import achievement_list, achievement_tier, badge_news
+from .labels import labels_view
 from .quests import (check_quest, checklist_rows, clean_title, habit_taps, is_done, is_work,
                      item_done, scheduled_on, tapped_days, week_taps, with_parent, work_ended)
-from .shop import goal_view, rewards_view
+from .shop import goal_view, rewards_view, sell_price
 from .battle import (active_boss, boss_view, care, fatigue, is_sad, make_hint, max_damage,
                      open_battle)
 from .day import day_balance, pause_quota, streak_quests, streak_status, week_check_day, week_goal_missing
@@ -73,6 +77,10 @@ def visible_quests(db, uid, today):
                       " ORDER BY kind, weight DESC, id", (uid,)).fetchall()
     # A finished project disappears the next day like a to-do. Until then its done tasks stay in its view.
     shown_projects = {q["id"] for q in rows if q["kind"] == "project" and not (q["done_day"] and q["done_day"] < today)}
+    labels = {}   # quest id -> its label ids in their order, one query for all
+    for r in db.execute("SELECT ql.quest_id, ql.label_id FROM quest_labels ql JOIN quests q ON q.id = ql.quest_id"
+                        " WHERE q.user_id = ? ORDER BY ql.position", (uid,)):
+        labels.setdefault(r[0], []).append(r[1])
     for q in rows:
         if q["kind"] in ("todo", "project") and q["done_day"] and q["done_day"] < today \
                 and q["project_id"] not in shown_projects:
@@ -88,7 +96,7 @@ def visible_quests(db, uid, today):
             d["has_work"] = any(is_work(r) for r in rows if r["project_id"] == q["id"])
             d["deadline"] = deadline_day(db, uid, q["due"]) if q["due"] else None   # moved past pause days
             d["milestones"] = milestones_of(q)   # an older project may hold more than fit
-            d["factor"] = round(deadline_factor(q, today), 2)   # early boost and delay penalty, as of today
+            d["factor"] = round(deadline_factor(db, q, today), 2)   # early boost and delay penalty, as of today
             d["crit"] = crit_factor(db, q) if q["done_day"] else None
             check = next_check(db, q, today) if not q["done_day"] else None
             # The next milestone (not the deadline itself, that one is shown anyway) with its goal as of today.
@@ -112,6 +120,7 @@ def visible_quests(db, uid, today):
             and (q["due"] if q["kind"] == "todo" else d["deadline"]) == today
         d["checklist"] = [{"id": r["id"], "text": r["text"], "done": item_done(q, r["done_day"], today)}
                           for r in checklist_rows(db, q["id"])]
+        d["labels"] = labels.get(q["id"], [])
         d["pending"] = json.loads(q["pending"]) if q["pending"] else None   # changes from tomorrow on
         if d["pending"] and "rhythm" in d["pending"]:
             d["pending"]["rhythm_parts"] = rhythm.describe(d["pending"]["rhythm"])
@@ -120,7 +129,14 @@ def visible_quests(db, uid, today):
 
 
 def inventory_view(rows):
-    return [dict(r) | {"info": ITEMS[r["item"]]} for r in rows]
+    """One line per piece, without the item's details: those come once in the state's "items",
+    else a long inventory repeats them hundreds of times."""
+    return [{k: r[k] for k in ("id", "item", "durability", "equipped")} for r in rows]
+
+
+def items_view():
+    """What every item is (type, rarity, effect …) plus what one piece sells for."""
+    return {k: v | {"sell": sell_price(k)} for k, v in ITEMS.items()}
 
 
 def event_view(e):
@@ -130,6 +146,25 @@ def event_view(e):
     if e["key"] == "event.achievement" and achievement_step_ok(params.get("badge"), params.get("step")):
         params["tier"] = achievement_tier(params["badge"], params["step"])
     return {"time": e["time"], "key": e["key"], "params": params}
+
+
+def limits_view():
+    """The numbers of knobs.py the page needs to draw its choices (hours, reminder steps, …). Sent with the
+    state, so the page never keeps a copy that can go stale: change a knob, and the page follows."""
+    return {
+        "remind_step": REMIND_TIME_STEP,                  # minutes between two reminder times of a daily
+        "remind_before": list(REMIND_BEFORE_HOURS),       # hours a to-do's reminder may come before its day
+        "milestones_max": PROJECT_MILESTONES_MAX,         # a project's deadline in 1 to this many parts
+        "weekday_min_days": STATS_WEEKDAY_MIN_DAYS,       # best weekday: settled days each weekday needs
+        "day_change_hours": list(DAY_CHANGE_HOURS),       # hours the day may end at
+        "deadline_hours": list(BATTLE_DEADLINE_HOURS),    # hours the battle deadline may be at
+        "quick_max": QUICK_ADD_MAX,                       # "several at once": quests in one go
+        "label_colors": LABEL_COLORS,                     # labels: colors to choose from, …
+        "labels_max": LABELS_MAX,                         # … labels per account, …
+        "labels_per_quest": LABELS_PER_QUEST,             # … labels on one quest, …
+        "label_name_max": LABEL_NAME_MAX,                 # … and characters of a label's name
+        "boss_days": BOSS_DAYS,                           # days a boss stays (the tour, if none is there)
+    }
 
 
 def state(db, uid, now):
@@ -161,7 +196,7 @@ def state(db, uid, now):
         "closed": closed,
         # What the boss says on the quest page, counted like tonight's battle (and the app's boss widget):
         # open = quests that would attack, due = everything due today (done or not). Nothing on a closed or pause day.
-        "boss_threat": ({"open": 0, "due": 0} if closed or is_pause(db, uid, today)
+        "boss_threat": ({"open": 0, "due": 0} if closed or is_pause(db, uid, today) or p["trial_day"] == today
                         else {"open": len(balance[0]), "due": len(balance[0]) + len(balance[1])}),
         "player": p,
         "pet": pt,
@@ -169,14 +204,18 @@ def state(db, uid, now):
         "battle_open": b is not None,
         "battle_deadline": b["deadline"] if b else None,
         "quests": visible_quests(db, uid, today),
-        "inventory": inventory_view(db.execute("SELECT * FROM inventory WHERE user_id = ? ORDER BY item", (uid,))),
+        "labels": labels_view(db, uid),
+        "inventory": inventory_view(db.execute("SELECT * FROM inventory WHERE user_id = ? ORDER BY item, id", (uid,))),
+        "items": items_view(),
         "shop": [{"key": k, **v} for k, v in ITEMS.items() if "price" in v],
         **dict(zip(("rewards", "savings"), rewards_view(db, uid, today))),
         "pauses": [r["day"] for r in db.execute("SELECT day FROM pauses WHERE user_id = ? AND day > ? ORDER BY day",
                                                  (uid, today))],
         "pause_quota": pause_quota(db, uid, today),
         "pause_today": is_pause(db, uid, today),
-        "quick_max": QUICK_ADD_MAX,   # "several at once": the form cuts the preview here, the server checks again
+        "trial_today": p["trial_day"] == today,   # first day of a new game: no battle tonight
+        "quick_max": QUICK_ADD_MAX,   # until v0.13 for a page still cached from v0.11: it is in limits now
+        "limits": limits_view(),
         "phase": phases,
         "mood": mood_view(db, uid, now, phases),
         **encounter_view(db, uid, today),
@@ -217,9 +256,9 @@ def battle_view(db, uid, now):
         "player": {"hp": p["hp"], "hp_max": HP_MAX, "level": p["level"], "fatigue": round(fatigue(p["hp"]), 2)},
         "boss": {k: v for k, v in boss_view(boss).items() if k in ("key", "image", "hp", "hp_max")},
         "pet": ({"name": pt["name"], "species": pt["species"], "sad": is_sad(pt, b["day"])} if pt else None),
-        "items": [i for i in inventory_view(db.execute("SELECT * FROM inventory WHERE user_id = ?", (uid,)))
-                  if i["info"]["type"] == "consumable"
-                  and i["info"]["effect"] not in ("joker", "deadline", "gold", "warmth")],
+        "items": inventory_view(r for r in db.execute("SELECT * FROM inventory WHERE user_id = ?", (uid,))
+                                if ITEMS[r["item"]]["type"] == "consumable"
+                                and ITEMS[r["item"]]["effect"] not in ("joker", "deadline", "gold", "warmth")),
     }
 
 

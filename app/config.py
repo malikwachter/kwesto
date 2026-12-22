@@ -17,14 +17,21 @@ import re
 import secrets
 from pathlib import Path
 
+# Everything the server writes (database, its -wal/-shm files, key, nightly copies) is readable only
+# for the user it runs as: the database holds password hashes and two-factor secrets.
+os.umask(0o077)
+
 DATA = Path(os.environ.get("KW_DATA", "data"))
 PASSWORD = os.environ.get("KW_PASSWORD", "")
 HA_TOKEN = os.environ.get("KW_HA_TOKEN", "")
+HA_TOKEN_MIN = 32                  # shorter shared tokens are refused: easy to guess
+HA_TOKEN_SHORT = 0 < len(HA_TOKEN) < HA_TOKEN_MIN   # main() in server.py logs it as an error
+if HA_TOKEN_SHORT:
+    HA_TOKEN = ""                  # as if not set: Home Assistant only works with the tokens made in ⚙
 HA_USER = os.environ.get("KW_HA_USER", "admin")
 PORT = int(os.environ.get("KW_PORT", "8080"))
 COOKIE_SECURE = os.environ.get("KW_COOKIE_SECURE", "1") == "1"
 TRUST_PROXY = os.environ.get("KW_TRUST_PROXY", "0") == "1"
-HA_TOKEN_MIN = 32                  # shorter tokens get a warning at the start
 # Kwesto is under the AGPL: everyone who uses it over the network may get its source code. The page
 # links there (login page and ⚙). Whoever runs a changed version sets KW_SOURCE_URL to their own code.
 SOURCE_URL_DEFAULT = "https://github.com/malikwachter/kwesto"

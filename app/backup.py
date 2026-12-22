@@ -6,10 +6,10 @@ so a file can be imported into an account with another name.
 
 Protection against editing: the server signs the file with an HMAC (like the login cookie), made
 with a key only this server knows, plus the account id. Importing is always allowed, but if the
-signature does not fit (edited file, another server, another account), the account becomes a
-test account: out of the leaderboard, like with the dev mode. Real signatures that other servers
-could check would need a package (Ed25519), and on a self-hosted server they would not stop the
-owner anyway.
+signature does not fit (edited file, another server, another account), days and bosses dated from the
+import day on are dropped, running effects are cut to their normal length and time travel is dropped.
+Real signatures that other servers could check would need a package (Ed25519), and on a self-hosted
+server they would not stop the owner anyway.
 
 Backwards compatible on purpose: a file only holds rows and columns. Columns a file lacks get the
 database's default, things this server doesn't know (a table, a column, an item from another
@@ -45,21 +45,23 @@ NUMBER_MAX = 10**9
 # Numbers the game itself keeps in a range: out of range is moved into it instead of refused, like a
 # too long text is cut (see fit). So a later version may lower a limit and old backups still work.
 CLAMPED = {("player", "hp"): (0, game.HP_MAX),
-           ("quests", "milestones"): (1, game.PROJECT_MILESTONES_MAX)}
+           ("quests", "milestones"): (1, game.PROJECT_MILESTONES_MAX),
+           ("labels", "color"): (1, game.LABEL_COLORS)}
 
 # Tables with a user_id column. The order matters for the import: quests first, the
 # tables below point at them.
 OWN_TABLES = ["player", "quests", "days", "pauses", "battles", "bosses", "pet", "inventory",
-              "rewards", "discoveries", "achievements", "events", "encounters", "calendar", "phases", "moods"]   # older files lack the newer ones: fine
+              "rewards", "discoveries", "achievements", "events", "encounters", "calendar", "phases", "moods", "labels"]   # older files lack the newer ones: fine
 # Tables that belong to a quest (quest_id) instead of an account.
-QUEST_TABLES = ["completions", "checklist", "habit_taps"]
+QUEST_TABLES = ["completions", "checklist", "habit_taps", "quest_labels"]
 # Their own id is only a number in this database: on import they get new ones.
-NEW_IDS = ["quests", "checklist", "bosses", "inventory", "rewards", "events", "encounters", "calendar", "phases"]
+NEW_IDS = ["quests", "checklist", "bosses", "inventory", "rewards", "events", "encounters", "calendar", "phases", "labels"]
 # Texts the player typed: cleaned like in the app (see fit). (table, column) -> (longest, may be empty)
 TEXTS = {("quests", "title"): (game.TITLE_MAX, False),
          ("quests", "note"): (game.NOTE_MAX, True),
          ("checklist", "text"): (game.CHECKLIST_TEXT_MAX, False),
-         ("rewards", "title"): (game.REWARD_TITLE_MAX, False)}
+         ("rewards", "title"): (game.REWARD_TITLE_MAX, False),
+         ("labels", "name"): (game.LABEL_NAME_MAX, False)}
 
 
 def signature(key, uid, content):
@@ -121,8 +123,9 @@ def export(db, uid, now, key, with_settings):
         # In the order they were written (rowid): an index (db.upgrade) would otherwise hand them out sorted
         # by key, and the import gives new ids in file order, so the chronicle would come back mixed up.
         rows = db.execute(f"SELECT * FROM {table} WHERE user_id = ? ORDER BY rowid", (uid,)).fetchall()
-        # game_id stays out: it names this game on this server, an import is a new game (game.game_id)
-        tables[table] = [{k: r[k] for k in r.keys() if k not in ("user_id", "game_id")} for r in rows]
+        # game_id stays out: it names this game on this server, an import is a new game (game.game_id).
+        # trial_day too: an import is no first day, and a file must not be able to skip a battle.
+        tables[table] = [{k: r[k] for k in r.keys() if k not in ("user_id", "game_id", "trial_day")} for r in rows]
     for table in QUEST_TABLES:
         rows = db.execute(f"SELECT t.* FROM {table} t JOIN quests q ON q.id = t.quest_id"
                           " WHERE q.user_id = ? ORDER BY t.rowid", (uid,)).fetchall()
@@ -133,11 +136,9 @@ def export(db, uid, now, key, with_settings):
         "kind": "all" if with_settings else "game",
         "exported": now.isoformat(timespec="minutes"),
         "day": game.today_of(db, uid, now).isoformat(),
-        # Part of the game, so it always travels: a test account stays one, a moved account stays moved
-        # (ranked: where its leaderboard starts, see game.start_ranking; None = never moved).
-        "account": {"test_account": account["test_account"], "time_offset": account["time_offset"],
-                    "ranked": {"from": account["ranked_from"], "level": account["ranked_level"],
-                               "best": account["ranked_best"]} if account["ranked_from"] else None},
+        # Part of the game, so it always travels: a test account stays one. (Files up to v0.11 also hold
+        # "ranked", the leaderboard's move mark: ignored since the leaderboard is gone.)
+        "account": {"test_account": account["test_account"], "time_offset": account["time_offset"]},
         "tables": tables,
     }
     if with_settings:
@@ -153,7 +154,6 @@ def settings_of(db, account):
         "language": account["language"],
         "prefs": accounts.prefs(account),
         "custom_css": account["custom_css"] or "",
-        "on_leaderboard": bool(account["on_leaderboard"]),
         "battle_deadline_hour": account["battle_deadline_hour"],
         "difficulty": account["difficulty_next"] or account["difficulty"],
         "week_start": game.week_eras(db, uid)[-1][1],
@@ -273,16 +273,15 @@ def import_file(db, uid, now, key, text, password):
     account = accounts.require_password(db, uid, password)
     content, facts = read(db, uid, now, key, text, others=True)
     trial_run(db, uid, now, content, facts, account)
-    test, moved = replace_game(db, uid, now, content, facts, account)
+    test, label_ids = replace_game(db, uid, now, content, facts, account)
+    accounts.drop_label_filters(db, uid)   # the old game's label ids; the file's settings set theirs below
     messages = [game.msg("msg.imported")]
     if facts["origin"] == "other_account":   # the preview couldn't tell (see origin)
         messages.append(game.msg("msg.imported_other_account"))
     if test and not account["test_account"]:
         messages.append(game.msg("msg.imported_test"))
-    if moved:
-        messages.append(game.msg("msg.imported_ranked"))
     if facts["settings"]:
-        messages += apply_settings(db, uid, now, content["settings"])
+        messages += apply_settings(db, uid, now, content["settings"], label_ids)
     return messages
 
 
@@ -315,19 +314,19 @@ def trial_run(db, uid, now, content, facts, account):
 
 
 def replace_game(db, uid, now, content, facts, account):
-    """Puts the file's game in place of the account's game. Returns (test, moved): the account is
-    a test account now / its leaderboard starts over from today."""
+    """Puts the file's game in place of the account's game. Returns (test, label_ids): the account is
+    a test account now / the labels' ids in the file and here (see write_tables)."""
     delete_game(db, uid)
     try:
-        write_tables(db, uid, content["tables"])
+        label_ids = write_tables(db, uid, content["tables"])
     except (sqlite3.Error, ValueError, TypeError, KeyError, AttributeError):
         raise game.GameError("error.import_bad_file") from None   # the server rolls everything back
     game.badges_seen(db, uid)   # the file's badges are no news: one toast for each would be a flood
     data = content.get("account") if isinstance(content.get("account"), dict) else {}
     offset = data.get("time_offset", 0)
     # A test account (dev mode here, or the file says so) stays one. A file this server can't check
-    # does NOT make a test account any more (that punished honest moves to another server):
-    # the leaderboard just starts over from today (game.start_ranking).
+    # does NOT make a test account (that punished honest moves to another server): it only loses what
+    # is dated from today on (game.drop_from_import_day) and its running effects are cut (game.cap_running).
     test = account["test_account"] or bool(data.get("test_account"))
     moved = not facts["trusted"] and not test
     # Time travel only for test accounts: otherwise a changed file could set the clock ahead.
@@ -336,34 +335,25 @@ def replace_game(db, uid, now, content, facts, account):
     travelled = now + timedelta(minutes=offset - account["time_offset"])   # a test file's own clock
     game.drop_odd_phases(db, uid, game.today_of(db, uid, travelled).isoformat())
     if moved:
-        game.start_ranking(db, uid, game.today_of(db, uid, now))
+        game.drop_from_import_day(db, uid, game.today_of(db, uid, now))
         game.cap_running(db, uid, game.today_of(db, uid, now).isoformat())
-    elif not test:
-        restore_ranking(db, uid, now, data, account)
     game.event(db, uid, now, "event.imported", day=facts["day"], test=test)
     db.commit()
-    return test, moved
-
-
-def restore_ranking(db, uid, now, data, account):
-    """A trusted file brings back the leaderboard mark it was exported with. Without this, a signed
-    file of a made-up game washed the mark off: an edited low-level file in between re-based the
-    level, the signed file then counted every level above it as gained here. An own file from before
-    the mark travelled (no "ranked"): a moved account starts over from today, an unmoved one stays."""
-    if "ranked" not in data:
-        if account["ranked_from"]:
-            game.start_ranking(db, uid, game.today_of(db, uid, now))
-        return
-    ranked = data["ranked"] if isinstance(data["ranked"], dict) else {}
-    db.execute("UPDATE accounts SET ranked_from = ?, ranked_level = ?, ranked_best = ? WHERE id = ?",
-               (ranked.get("from"), ranked.get("level"), ranked.get("best") or 0, uid))
+    return test, label_ids
 
 
 def write_tables(db, uid, tables):
+    """Writes the file's rows. Returns the labels' ids, old (in the file) -> new (here): the saved list
+    filters of the settings point at them too (apply_prefs).
+    Labels keep the game's limits (LABELS_MAX, LABELS_PER_QUEST, one per name) by cutting, not refusing,
+    like texts that are too long: a second label of a name becomes the first one, labels and a quest's
+    labels above the limit are left out."""
     quest_ids = {}   # old id from the file -> new id here
+    label_ids = {}   # the same for labels: a quest's labels point at them
+    label_names, labels_cut, labels_of = {}, set(), {}   # name -> new id; old ids left out; new quest id -> its label ids
     plans = []
     for table in ["quests"] + [t for t in OWN_TABLES + QUEST_TABLES if t != "quests"]:
-        known = set(columns(db, table)) - {"user_id", "game_id"}   # game_id: a new one (game.game_id)
+        known = set(columns(db, table)) - {"user_id", "game_id", "trial_day"}   # game_id: a new one (game.game_id)
         whole = whole_number_columns(db, table)
         for row in tables.get(table, []):
             if unknown_key(table, row):
@@ -389,13 +379,31 @@ def write_tables(db, uid, tables):
                 values["pending"] = clean_pending(values.get("pending"), values.get("bad"))
             if table in QUEST_TABLES:
                 values["quest_id"] = quest_ids[values["quest_id"]]   # KeyError: points at no quest
+                if table == "quest_labels":
+                    if values["label_id"] in labels_cut:
+                        continue
+                    values["label_id"] = label_ids[values["label_id"]]   # KeyError: points at no label
+                    mine = labels_of.setdefault(values["quest_id"], set())
+                    if values["label_id"] in mine or len(mine) >= game.LABELS_PER_QUEST:
+                        continue
+                    mine.add(values["label_id"])
             else:
                 values["user_id"] = uid
+            if table == "labels":
+                name = values["name"].lower()
+                if name in label_names:   # the same name twice: one label
+                    label_ids[old_id] = label_names[name]
+                    continue
+                if len(label_names) >= game.LABELS_MAX:
+                    labels_cut.add(old_id)
+                    continue
             names = ", ".join(values)   # only names from the database itself, never from the file
             cursor = db.execute(f"INSERT INTO {table} ({names}) VALUES ({', '.join('?' * len(values))})",
                                 list(values.values()))
             if table == "quests":
                 quest_ids[old_id] = cursor.lastrowid
+            if table == "labels":
+                label_ids[old_id] = label_names[name] = cursor.lastrowid
             if table == "battles":
                 plans.append(values["day"])
     # A good habit's plan and a project's tasks point at another quest: now that every quest has its new id.
@@ -448,6 +456,7 @@ def write_tables(db, uid, tables):
         params = json.loads(row["params"])
         params["id"] = quest_ids.get(params.get("id"))
         db.execute("UPDATE events SET params = ? WHERE id = ?", (json.dumps(params), row["id"]))
+    return label_ids
 
 
 def whole_number_columns(db, table):
@@ -475,7 +484,7 @@ def check_value(value, whole):
 def check_levels(table, values):
     """The hero and the pet as a real game leaves them: level at least 1, and less XP than the next
     level needs (give_xp levels up until it is so). A file that breaks this was changed by hand:
-    refused, not repaired, so a made-up level never counts on the leaderboard. Gold may be below 0
+    refused, not repaired. Gold may be below 0
     since FORMAT 4 (a debt, see game.add_gold): a made-up debt only hurts its maker."""
     level, xp = values.get("level", 1), values.get("xp", 0)
     needed = game.xp_needed(level) if table == "player" else 100 * level   # the pet: see give_xp
@@ -569,16 +578,37 @@ def apply_mood(db, uid, now, value):
         game.set_suggest(db, uid, kind, value.get(kind) is not False)
 
 
-def apply_settings(db, uid, now, settings):
+def apply_prefs(db, uid, value, messages, label_ids):
+    """The display settings one by one: a file from a newer server may hold a setting (or a choice) this
+    server doesn't know. That one is left out and named once; all the others are still taken over.
+    A list's label filter holds label ids: the import gave the labels new ones (label_ids, old -> new),
+    so the filter follows. An id the file's game doesn't have goes; 0 = "without label" stays."""
+    if not isinstance(value, dict):
+        raise game.GameError("error.invalid_input")
+    if isinstance(value.get("lists"), dict):
+        def moved(view):
+            if not isinstance(view, dict) or not isinstance(view.get("labels"), list):
+                return view   # an older file's view without a filter, or a broken one (refused below)
+            ids = [0 if i == 0 else label_ids.get(i) for i in view["labels"] if type(i) is int]
+            return view | {"labels": list(dict.fromkeys(i for i in ids if i is not None))}
+        value = value | {"lists": {name: moved(view) for name, view in value["lists"].items()}}
+    if value.get("theme") == "lava":   # old backups still say lava: Glut now (like set_prefs)
+        value = value | {"theme": "glut"}
+    kept = {k: v for k, v in value.items() if accounts.allowed_pref(k, v)}
+    accounts.set_prefs(db, uid, kept)
+    if len(kept) < len(value):
+        messages.append(game.msg("msg.import_setting_skipped", setting="display"))
+
+
+def apply_settings(db, uid, now, settings, label_ids):
     """Every setting goes through its usual setter, with its usual checks and delays (difficulty and
     week start from tomorrow or next week, the clock when the game day allows). One that is refused
     (e.g. a time zone this server doesn't know) stays as it was and is named in a message."""
     # name in the file: (its label in the app, "settings.<label>" in i18n-<language>.js; the setter)
     setters = {
         "language": ("language", lambda v: accounts.set_language(db, uid, v)),
-        "prefs": ("display", lambda v: accounts.set_prefs(db, uid, v)),
+        "prefs": ("display", lambda v: apply_prefs(db, uid, v, messages, label_ids)),   # key by key, see there
         "custom_css": ("custom_css", lambda v: accounts.set_custom_css(db, uid, v)),   # missing in older files
-        "on_leaderboard": ("leaderboard", lambda v: accounts.set_leaderboard(db, uid, v)),
         "battle_deadline_hour": ("battle_deadline", lambda v: game.set_battle_deadline(db, uid, v)),
         "difficulty": ("difficulty", lambda v: game.set_difficulty(db, uid, now, v)),
         "week_start": ("week_start", lambda v: game.set_week_start(db, uid, now, v)),

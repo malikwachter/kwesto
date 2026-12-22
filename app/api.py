@@ -105,26 +105,40 @@ def api_battle_turn(db, uid, now, data, g):
     return game.player_battle_turn(db, uid, now, data.get("action"), data.get("quality", 0), data.get("item"))
 
 
+def api_practice(db, uid, now, data, g):
+    return {"battle": game.practice_view(db, uid, now)}
+
+
+def api_practice_turn(db, uid, now, data, g):
+    return game.practice_turn(db, uid, now, data.get("turn"), data.get("quality"), data.get("hp"))
+
+
 def api_badges_seen(db, uid, now, data, g):
     """The page showed the new badges as toasts, or the app as a notification: no news any more."""
     game.badges_seen(db, uid, data.get("steps"))
 
 
 def api_quest_new(db, uid, now, data, g, source="app"):
+    labels = game.clean_quest_labels(db, uid, data["labels"]) if "labels" in data else None   # before: all or nothing
     new_id = game.add_quest(db, uid, now, data.get("title"), data.get("kind", "todo"), data.get("weight", 2),
                             data.get("rhythm") or "* * *", data.get("due"), source, data.get("start"),
                             data.get("checklist"), bool(data.get("bad")), data.get("habit_id"),
                             data.get("week_goal"), data.get("project_id"), data.get("milestones"), data.get("work_of"),
                             data.get("note"), reminder_of(data))
+    if labels:
+        game.set_quest_labels(db, uid, new_id, labels)
     return {"id": new_id}
 
 
 def api_quest_many(db, uid, now, data, g):
     """Several quests at once from the form's "one per line" ({lines: [{title, weight}], …the form's fields})."""
+    labels = game.clean_quest_labels(db, uid, data["labels"]) if "labels" in data else None
     ids = game.add_quests(db, uid, now, data.get("lines"), data.get("kind", "todo"),
                           rhythm_expr=data.get("rhythm") or "* * *", due=data.get("due"), start=data.get("start"),
                           bad=bool(data.get("bad")), week_goal=data.get("week_goal"), project_id=data.get("project_id"),
                           habit_id=data.get("habit_id"), work_of=data.get("work_of"), reminder=reminder_of(data))
+    if labels:
+        game.set_labels_of(db, uid, ids, labels)
     return {"ids": ids}
 
 
@@ -152,6 +166,15 @@ def api_rhythm(db, uid, now, data, g):
             "upcoming": [d.isoformat() for d in dates]}
 
 
+def same_game(db, uid, data):
+    """A tick or tap the app queued offline names the game it was made in ("game", the id from
+    /api/widget; an older app sends none). After an import or a new game every quest has a new id, and
+    an old id may belong to another quest now: what waited from the old game is refused, before any
+    quest is looked up."""
+    if data.get("game") is not None and data["game"] != game.game_id(db, uid):
+        raise game.GameError("error.other_game")
+
+
 def api_check(db, uid, now, data, g):
     """Without data it toggles (the page). The app's notification sends {"done": true, "day": "…"}:
     only ever checks off, and only on the notification's game day. With "queued": true (a click the app
@@ -161,24 +184,47 @@ def api_check(db, uid, now, data, g):
         raise game.GameError("error.invalid_input")
     if data.get("queued") and done is True and day:
         # Queued offline by the app: counts for its own day, also after the day change (game.check_late).
+        same_game(db, uid, data)
         return {"messages": game.check_late(db, uid, now, int(g[0]), day)}
     return {"messages": game.check_quest(db, uid, now, int(g[0]), done, day)}
 
 
 def api_tap(db, uid, now, data, g):
-    """Habits: +1 tap for today, or with {"undo": true} one tap back."""
-    return {"messages": game.tap_habit(db, uid, now, int(g[0]), bool(data.get("undo")))}
+    """Habits: +1 tap for today, or with {"undo": true} one tap back. "habit" = the habit afterwards
+    (game.habit_item), so the app's habit widget redraws without asking again.
+    Queued offline by the app: {"queued": true, "day", "tap": its id} counts for its own day (game.tap_late)."""
+    if data.get("queued"):
+        same_game(db, uid, data)
+        messages = game.tap_late(db, uid, now, int(g[0]), data.get("day"), data.get("tap"))
+    else:
+        messages = game.tap_habit(db, uid, now, int(g[0]), bool(data.get("undo")))
+    return {"messages": messages, "habit": game.tapped_habit(db, uid, now, int(g[0]))}
 
 
 def api_edit(db, uid, now, data, g):
     if "project_id" in data:   # all or nothing: a move that would fail stops the edit too
         game.check_move(db, uid, now, int(g[0]), data["project_id"])
+    labels = game.clean_quest_labels(db, uid, data["labels"]) if "labels" in data else None   # the same for labels
     game.edit_quest(db, uid, now, int(g[0]), data.get("title"), data.get("weight", 2),
                     data.get("rhythm"), data.get("due"), data.get("checklist"), data.get("week_goal"),
                     data.get("milestones"), data.get("note"), data.get("hourglass") is True, reminder_of(data))
+    if labels is not None:     # before a move, so the copy takes them along
+        game.set_labels_of(db, uid, [int(g[0])], labels)
     if "project_id" in data:   # only to-dos and tasks send it: moving into, between or out of projects
         new_id, messages = game.move_quest(db, uid, now, int(g[0]), data["project_id"])
         return {"id": new_id, "messages": messages}
+
+
+def api_label_new(db, uid, now, data, g):
+    return {"id": game.add_label(db, uid, data.get("name"), data.get("color"))}
+
+
+def api_label_edit(db, uid, now, data, g):
+    game.edit_label(db, uid, int(g[0]), data.get("name"), data.get("color"))
+
+
+def api_label_delete(db, uid, now, data, g):
+    game.delete_label(db, uid, int(g[0]))
 
 
 def api_check_item(db, uid, now, data, g):
@@ -200,6 +246,10 @@ def api_item_use(db, uid, now, data, g):
 
 def api_item_equip(db, uid, now, data, g):
     game.equip(db, uid, now, int(g[0]))
+
+
+def api_item_sell(db, uid, now, data, g):
+    return {"messages": [game.sell(db, uid, now, g[0], data.get("all") is True)]}
 
 
 def api_shop_buy(db, uid, now, data, g):
@@ -265,8 +315,6 @@ def api_settings(db, uid, now, data, g):
     if "custom_css" in data or "prefs" in data:   # the "stylish" badge: right away, a setting has no game day
         acc = accounts.get(db, uid)
         game.check_style(db, uid, now, bool(acc["custom_css"]) and accounts.prefs_or_default(acc)["css"])
-    if "leaderboard" in data:
-        accounts.set_leaderboard(db, uid, data["leaderboard"])
     if "battle_deadline" in data:
         game.set_battle_deadline(db, uid, data["battle_deadline"])
     if "difficulty" in data:
@@ -280,7 +328,7 @@ def api_settings(db, uid, now, data, g):
         game.set_suggest(db, uid, kind, on)
     if "week_start" in data:
         game.set_week_start(db, uid, now, data["week_start"])
-    if "day_change" in data or "timezone" in data:   # waits for the next game day if it would move today's
+    if "day_change" in data or "timezone" in data:   # waits for the next game day
         if accounts.set_clock(db, uid, data.get("day_change"), data.get("timezone")):
             return {"messages": [game.msg("msg.clock_planned")]}
 
@@ -309,7 +357,9 @@ def api_signup_setting(db, uid, now, data, g):
 def api_account_new(db, uid, now, data, g):
     accounts.require_password(db, uid, data.get("admin_password"))
     new_id = accounts.create(db, data.get("name"), data.get("password"), data.get("role", "user"))
-    game.settle(db, new_id, now)   # creates the hero right away
+    # Creates the hero right away, on the new account's own clock: `now` is the admin's, whose time zone
+    # or dev mode's time travel would put the new game's first day (its trial day) on another date.
+    game.settle(db, new_id, accounts.now(accounts.get(db, new_id)))
     log.info("account created: %r (%s) by %r", name_of(db, new_id), accounts.get(db, new_id)["role"], name_of(db, uid))
     return {"id": new_id}
 
@@ -427,7 +477,10 @@ def api_dev_enable(db, uid, now, data, g):
 
 def api_dev_tool(db, uid, now, data, g):
     log.info("dev tool %r used by %r", g[0], name_of(db, uid))
-    return {"messages": game.dev_tool(db, uid, now, g[0], data.get("item"), data.get("step"))}
+    messages = game.dev_tool(db, uid, now, g[0], data.get("item"), data.get("step"))
+    if g[0] == "reset":   # the labels went with the game: the saved list filters must not point at them
+        accounts.drop_label_filters(db, uid)
+    return {"messages": messages}
 
 
 def api_export(db, uid, now, data, g):
@@ -454,6 +507,7 @@ def api_course_preview(db, uid, now, data, g):
     """Fetches a course page and lists its lessons. Changes nothing (like /api/import/check).
     The fetch may take seconds: it runs after the lock ("_after_lock"), so nobody else waits for it."""
     name = name_of(db, uid)
+    courses.count_preview(uid)   # inside the lock: quick, and two requests at once can't both slip past
 
     def fetch_outside_lock():
         found = courses.preview(data.get("url"))
@@ -479,20 +533,28 @@ def api_course_create(db, uid, now, data, g):
         url = lesson.get("url")
         tasks.append((game.clean_title(lesson.get("title")), game.clean_weight(lesson.get("weight", 1)),
                       url if isinstance(url, str) and url.startswith(("http://", "https://")) else None))
+    labels = game.clean_quest_labels(db, uid, data["labels"]) if "labels" in data else None   # the project's own
     # The course page goes into the project's note, unless the player wrote one
     note = data.get("note") or (data.get("url") if isinstance(data.get("url"), str) else None)
     project_id = game.add_quest(db, uid, now, data.get("title"), "project", data.get("weight", 2),
                                 due=data.get("due"), milestones=data.get("milestones"), note=note)
     for title, weight, url in tasks:
         game.add_quest(db, uid, now, title, "todo", weight, project_id=project_id, note=url)
+    if labels:
+        game.set_quest_labels(db, uid, project_id, labels)
     return {"id": project_id, "tasks": len(tasks)}
 
 
 def api_widget(db, uid, now, data, g):
     """For the Android app: its reminders, with ?home=1 the list for its widget "right now",
-    with ?hero=1 the values for its widget "hero", with ?boss=1 the boss for its widget "boss & encounter"."""
+    with ?hero=1 the values for its widget "hero", with ?boss=1 the boss for its widget "boss & encounter",
+    with ?habits=1 the habits for its widget "habits".
+    "game" = the game's id (game.game_id), new after an import or a new game: the app then drops what it
+    kept for the old one (the habit widgets' choices, ticks and taps still waiting), since every quest
+    has a new id."""
     return game.reminders(db, uid, now, accounts.prefs_or_default(accounts.get(db, uid)),
-                          home=data.get("home") == "1", hero=data.get("hero") == "1", boss=data.get("boss") == "1")
+                          home=data.get("home") == "1", hero=data.get("hero") == "1", boss=data.get("boss") == "1",
+                          habits=data.get("habits") == "1") | {"game": game.game_id(db, uid)}
 
 
 def api_ha_status(db, uid, now, data, g):
@@ -559,6 +621,8 @@ ROUTES = [
     ("POST", r"/api/news/seen", api_news_seen, "app"),
     ("GET", r"/api/battle", api_battle, "app"),
     ("POST", r"/api/battle/turn", api_battle_turn, "app"),
+    ("GET", r"/api/practice", api_practice, "app"),
+    ("POST", r"/api/practice/turn", api_practice_turn, "app"),
     ("POST", r"/api/badges/seen", api_badges_seen, "app"),
     ("POST", r"/api/quests", api_quest_new, "app"),
     ("POST", r"/api/quests/many", api_quest_many, "app"),
@@ -574,7 +638,11 @@ ROUTES = [
     ("POST", r"/api/suggestion", api_suggestion, "app"),
     ("POST", r"/api/items/(\d{1,18})/use", api_item_use, "app"),
     ("POST", r"/api/items/(\d{1,18})/equip", api_item_equip, "app"),
+    ("POST", r"/api/items/(\w+)/sell", api_item_sell, "app"),   # by item key: one kind, not one piece
     ("POST", r"/api/shop/(\w+)/buy", api_shop_buy, "app"),
+    ("POST", r"/api/labels", api_label_new, "app"),
+    ("POST", r"/api/labels/(\d{1,18})", api_label_edit, "app"),
+    ("POST", r"/api/labels/(\d{1,18})/delete", api_label_delete, "app"),
     ("POST", r"/api/rewards", api_reward_new, "app"),
     ("POST", r"/api/rewards/(\d{1,18})/buy", api_reward_buy, "app"),
     ("POST", r"/api/rewards/(\d{1,18})/delete", api_reward_delete, "app"),

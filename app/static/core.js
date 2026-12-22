@@ -1,13 +1,15 @@
-// Kwesto – the interface, part 1 of 8: what every page needs. Fetches the state from the server
+// Kwesto – the interface, the first page script: what every page needs. Fetches the state from the server
 // (/api/state) and draws it: draw() calls the draw functions of every page.
-// The interface is split into classic scripts by page, loaded in this order (index.html):
-// core.js, quests.js, quest-form.js, hero.js, stats.js, settings.js, about.js, app.js.
+// The interface is split into classic scripts by page or area, loaded in the order of index.html
+// (app.js last; the list with what each file does is in docs/development.md).
 // They share one global scope: a name from one file works in the others. Code that runs while a
 // file loads may only use names of files above it; functions run later, when all are loaded.
 // All visible texts come from i18n.js via t("key").
 
 const $ = (sel) => document.querySelector(sel);
 let S = null;          // last state from the server
+// deno-lint-ignore prefer-const -- changed in another file (lint sees one file at a time)
+let logouts = 0;       // counted by showLogin(): an answer still on its way then belongs to nobody any more
 // deno-lint-ignore prefer-const -- changed in another file (lint sees one file at a time)
 let selectedItem = null;
 // deno-lint-ignore prefer-const -- changed in another file (lint sees one file at a time)
@@ -19,6 +21,7 @@ async function api(path, data) {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data),
   };
   const response = await fetch(path, options);
+  if (data === undefined) storedAt = Number(response.headers.get("X-Kwesto-Stored")) || null;
   const json = await response.json().catch(() => ({}));
   if (response.status === 401 && !path.startsWith("/api/login")) {
     forgetStored();
@@ -33,11 +36,30 @@ async function api(path, data) {
   return json;
 }
 
+// When the last GET answer was stored by the service worker (ms since 1970), null for a live one.
+let storedAt = null;
+
+// The page started from stored data (no network): a slim bar over the header says so and since when,
+// in the look of the Android app's bar. Inside the app that bar shows already, so the page leaves it out.
+function showOffline(since) {
+  const bar = $("#offline-bar");
+  bar.hidden = !since || Boolean(APP);
+  if (bar.hidden) return;
+  const then = new Date(since);
+  const local = new Date(since - then.getTimezoneOffset() * 60000).toISOString();   // the device's clock, as "YYYY-MM-DDTHH:MM"
+  const today = then.toDateString() === new Date().toDateString();
+  bar.querySelector("span").textContent = t("offline.since", { time: (today ? "" : fmtDate(local) + " ") + fmtTime(local) });
+}
+
 // The service worker (sw.js) keeps the last answers of the game pages for offline starts. They
 // belong to one account: thrown away on log out, log in and 401. caches exists only on https or localhost.
 function forgetStored() {
   return globalThis.caches?.delete("kw-api").catch(() => {});
 }
+
+// What an item is (type, rarity, effect, picture, sell price): the state sends it once in "items",
+// the inventory only names the key.
+const itemDef = (key) => S.items[key];
 
 // Runs an action, shows the messages and reloads afterwards.
 async function run(path, data = {}) {
@@ -51,8 +73,11 @@ async function run(path, data = {}) {
 }
 
 async function load() {
-  const before = S;
-  S = await api("/api/state");
+  const before = S, visit = logouts;
+  const state = await api("/api/state");
+  if (visit !== logouts) return;   // logged out meanwhile: don't draw the old account over the login page
+  S = state;
+  showOffline(storedAt);
   // The language saved in the account wins over the browser's, so it follows you to every device.
   // The weekday buttons follow both the language and the week start (⚙ Settings).
   const language = S.account.language && S.account.language !== LANG;
@@ -65,6 +90,7 @@ async function load() {
     // device): the page still draws, with the list from the last load, and the texts are fetched next time.
     const [list, legal] = await Promise.all([api("/api/accounts").catch(() => null),
       legalTexts ? null : api("/api/legal").catch(() => null)]);
+    if (visit !== logouts) return;
     S.accounts = list ? list.accounts : before?.accounts;
     S.signup = list ? list.signup : before?.signup;   // open sign-up switched on (only the admin sees it)
     if (legal) {
@@ -137,7 +163,22 @@ function meter(value, max, kind, text) {
   const row = Array.from({ length: 10 }, (_, i) => sprite(shape, 2, "", i < full ? on : off)).join("");
   return `<div class="icons ${kind}" role="img" aria-label="${esc(text)}" title="${esc(text)}">${row}</div>`;
 }
-const stars = (w) => `<span class="stars">${icon("star").repeat(w)}</span>`;
+// role="img" with a name: the stars are pictures only, a screen reader says "easy" / "medium" / "hard"
+// (without the ★ that tPlain keeps, or it reads "medium black star black star")
+const stars = (w) => `<span class="stars" role="img" aria-label="${esc(tPlain("weight." + w).replace(/★/g, "").trim())}">${icon("star").repeat(w)}</span>`;
+
+// Labels (game/labels.py): the player's own colored tags. The color is a number 1-8, each color scheme
+// says what it looks like (--label1 … --label8 in style.css and themes.css), so every scheme keeps them readable.
+const labelOf = (id) => (S.labels || []).find((l) => l.id === id);
+const questLabels = (q) => (q.labels || []).map(labelOf).filter(Boolean);
+const labelTag = (l, extra = "") => `<span class="label${extra}" style="--l: var(--label${l.color})">${esc(l.name)}</span>`;
+const labelTags = (q) => questLabels(q).map((l) => labelTag(l)).join("");
+// Compact rows show only a small square per label; the name is its tooltip, and what a screen reader says.
+const labelDots = (q) => {
+  const dots = questLabels(q).map((l) =>
+    `<i class="label-dot" style="--l: var(--label${l.color})" role="img" aria-label="${esc(l.name)}" title="${esc(l.name)}"></i>`);
+  return dots.length ? `<span class="label-dots">${dots.join("")}</span>` : "";
+};
 const petName = (p) => p.name || t("pet." + p.species);
 // Finds a quest, item or account by its id. Number() because ids from data-id arrive as text.
 const byId = (list, id) => list.find((x) => x.id === Number(id));
@@ -218,10 +259,11 @@ PHONE.addEventListener("change", () => document.querySelectorAll("dialog.sheet[o
 // style.css needs to know how tall header and tab bar are (they change with font size and wrapping)
 const barSizes = new ResizeObserver(() => {
   const root = document.documentElement.style;
-  root.setProperty("--header-h", $("#header").offsetHeight + "px");
+  root.setProperty("--header-h", $("#offline-bar").offsetHeight + $("#header").offsetHeight + "px");   // the bar sits above it
   root.setProperty("--tabs-h", $("#tabs").offsetHeight + "px");
 });
 barSizes.observe($("#header"));
+barSizes.observe($("#offline-bar"));
 barSizes.observe($("#tabs"));
 
 // ------------------------------------------------------------------ Unsaved changes
@@ -369,7 +411,7 @@ let doneOpen = false;         // the folded done quests stay open while you work
 function loadPrefs() {
   let saved = {};
   try { saved = JSON.parse(localStorage.getItem(PREFS_STORAGE)) || {}; } catch { /* blocked or broken: defaults */ }
-  return { start: "quests", font: "normal", calm: false, vibrate: true, rail: false, done: "fold", confirm_delete: true, weight: 2, milestones: 1, sort: "weight", theme: "glut", bars: "standard", css: true, date: "auto", clock: "24", remind_battle: true, remind_result: true, remind_badge: true, remind_evening: true, remind_hour: 21, remind_daily: true, remind_due: true, remind_week_goal: true, remind_hp: true, remind_overdue: true, remind_encounter: true, remind_goal: true, remind_morning: false, remind_morning_hour: 8, remind_review: false, remind_sticky: false, remind_promote: false, ...saved };
+  return { start: "quests", font: "normal", calm: false, vibrate: true, sound: false, rail: false, done: "fold", confirm_delete: true, weight: 2, milestones: 1, sort: "weight", theme: "glut", bars: "standard", css: true, date: "auto", clock: "24", remind_battle: true, remind_result: true, remind_badge: true, remind_evening: true, remind_hour: 21, remind_daily: true, remind_due: true, remind_week_goal: true, remind_hp: true, remind_overdue: true, remind_encounter: true, remind_goal: true, remind_morning: false, remind_morning_hour: 8, remind_review: false, remind_sticky: false, remind_promote: false, bag: "all", tour: [], ...saved };
 }
 
 function cachePrefs() {
@@ -381,9 +423,15 @@ function cachePrefs() {
 
 // After every load(): the account's settings win. An account that never saved any gets the ones
 // this browser remembered from before they lived in the account (once, then the account has them).
+// Not the tour: which pages were explained belongs to a person, and the browser may remember the last
+// one who was logged in here. Left out, the server starts a new account with every tour open.
 function takePrefs(saved, css) {
   if (saved) Object.assign(prefs, saved);
-  else api("/api/settings", { prefs }).catch(() => {});
+  else {
+    prefs.tour = [];
+    const { tour: _tour, ...mine } = prefs;
+    api("/api/settings", { prefs: mine }).catch(() => {});
+  }
   ownCss.text = css;
   cachePrefs();
   applyPrefs();
@@ -397,6 +445,7 @@ function savePref(key, value) {
   if (key === "date" || key === "clock") draw();   // dates and times are on every page
   if (key === "theme") draw();   // pictures everywhere: a scheme may limit their tones (--px-tones)
   else if (key === "bars") drawHeader();
+  if (key === "bag") drawHero();
   api("/api/settings", { prefs: { [key]: value } }).catch((err) => toast(err.message, "error"));
 }
 
@@ -415,7 +464,7 @@ function drawTabIcons() {
   document.querySelectorAll("[data-icon]").forEach((i) => (i.innerHTML = icon(i.dataset.icon, Number(i.dataset.size) || 2)));   // fixed small icons in index.html
 }
 
-function openTab(page) {
+function openTab(page, withTour = true) {
   // "help" is a page but no start page (not in PAGES, which the settings offer as start pages).
   const tab = document.querySelector(`#tabs button[data-page="${PAGES.includes(page) || page === "help" ? page : "quests"}"]`);
   document.querySelectorAll("#tabs button").forEach((b) => b.classList.toggle("active", b === tab));
@@ -430,10 +479,12 @@ function openTab(page) {
   if (tab.dataset.page === "help") loadHelp();
   if (tab.dataset.page === "chronicle") loadArchive();
   if (tab.dataset.page === "settings") loadSessions();
+  if (withTour) maybeTour(tab.dataset.page);   // the first visit of a page explains it (tour.js)
 }
 
 // ------------------------------------------------------------------ Drawing
 function draw() {
+  if (!S) return;   // logged out (a refused action showed the login): nothing to draw, and the login stays
   // Unsaved drafts (see DRAFTS) survive the redraw: remember them, put them into the new fields below.
   const kept = DRAFTS.map((d) => d.el()).map((el) => ({ el, values: isDirty(el) ? fieldValues(el) : null }));
   // A chosen file can't be put into a new file field (its value can't be set), and the phone's file
@@ -479,7 +530,7 @@ function drawHeader() {
     <div><small>${t("hud.streak")}</small>x${p.streak}</div></div>`;
   $("#header").innerHTML = `
     <div class="avatar">${sprite("hero", 2)}</div>
-    <div class="stats">${hud}<span>LV ${p.level}</span><span class="gold">${icon("coin")} ${p.gold}</span>${streakBadge(p)}${badges()}</div>
+    <div class="stats">${hud}<span>LV ${p.level}</span><span class="gold">${icon("coin")}<span class="sr">${t("hud.gold")}</span> ${p.gold}</span>${streakBadge(p)}${badges()}</div>
     ${meter(p.hp, p.hp_max, "hp", `HP ${p.hp}/${p.hp_max}`)}
     ${meter(p.xp, p.xp_needed, "xp", `XP ${p.xp}/${p.xp_needed}`)}`;
 }
@@ -497,7 +548,7 @@ function streakBadge(p) {
   const st = S.streak_today;
   const today = st.needed ? (st.met ? icon("tick") : `${st.done}/${st.needed}`) : "";
   const extra = [today, st.joker ? icon("joker") : ""].filter(Boolean).join(" ");
-  return `<span class="streak ${st.met ? "met" : ""}" title="${t("streak.hint", { needed: st.needed, percent: st.percent })}">${icon("fire")} ${p.streak}${extra ? ` <small>${extra}</small>` : ""}</span>`;
+  return `<span class="streak ${st.met ? "met" : ""}" title="${t("streak.hint", { needed: st.needed, percent: st.percent })}">${icon("fire")}<span class="sr">${t("hud.streak")}</span> ${p.streak}${extra ? ` <small>${extra}</small>` : ""}</span>`;
 }
 
 // A line in a dialog box (boss card, pet box): "Name: „…“". Each situation has two lines; the date picks one,

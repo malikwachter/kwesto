@@ -221,12 +221,10 @@ class TestStatsAndPrivacy(Logbook):
         database.delete_game(self.db, UID)
         self.assertIsNone(self.db.execute("SELECT 1 FROM moods").fetchone())
 
-    def test_not_in_widget_or_leaderboard(self):
+    def test_not_in_the_widget(self):
         self.on()
         self.past([1] * 14)
         self.assertNotIn("mood", game.reminders(self.db, UID, self.now, {}))
-        for row in game.stats(self.db, UID, self.now)["leaderboard"]:
-            self.assertNotIn("mood", row)
 
     def test_backup_carries_it_and_checks_rows(self):
         self.assertIn("moods", backup.OWN_TABLES)

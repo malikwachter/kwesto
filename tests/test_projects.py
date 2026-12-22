@@ -398,20 +398,34 @@ class TestProjects(Basics):
 
         def counted():
             """Everything that counts: the game's numbers, days, battles, streaks, done days.
-            Only the statistics' nemesis loses its title (it shows the quest's title of today)."""
+            Only titles go: the statistics' nemesis and the battles' plans and logs lose them."""
             stats = re.sub(r'("nemesis": \{"title": )"[^"]*"', r'\1"…"', json.dumps(game.stats(self.db, UID, self.now)))
             return (stats, dict(game.player(self.db, UID)),
                     [tuple(r) for r in self.db.execute("SELECT * FROM days ORDER BY day")],
-                    [tuple(r) for r in self.db.execute("SELECT * FROM battles ORDER BY day")],
+                    [(r["day"], r["status"], r["deadline"], blank(r["plan"]), blank(r["state"]))
+                     for r in self.db.execute("SELECT * FROM battles ORDER BY day")],
                     [tuple(r) for r in self.db.execute("SELECT * FROM completions ORDER BY quest_id, day")],
                     [tuple(r) for r in self.db.execute(
                         "SELECT id, kind, weight, done_day, deleted_from, streak, best_streak FROM quests ORDER BY id")])
+        def blank(value, key=None):
+            """A stored battle (JSON text) with every title blanked, as erasing leaves it."""
+            if isinstance(value, str) and key is None:
+                return blank(json.loads(value), "")
+            if isinstance(value, dict):
+                return {k: blank(v, k) for k, v in value.items()}
+            if isinstance(value, list):
+                return [blank(v, key) for v in value]
+            return "" if isinstance(value, str) and key in game.TITLE_KEYS else value
         before = counted()
+        texts = lambda: "".join(r[0] + r[1] for r in self.db.execute("SELECT plan, state FROM battles")) + \
+            "".join(r[0] for r in self.db.execute("SELECT params FROM events"))  # noqa: E731
         events = self.db.execute("SELECT count(*) FROM events").fetchone()[0]
         for quest_id in (pid, water, todo):
             game.purge_quest(self.db, UID, self.now, quest_id)
         self.assertEqual(counted(), before)
-        self.assertEqual(self.db.execute("SELECT count(*) FROM events").fetchone()[0], events)   # the chronicle stays
+        self.assertEqual(self.db.execute("SELECT count(*) FROM events").fetchone()[0], events)   # no entry goes
+        for title in ("Move", "Water", "Taxes", "Secret plan"):
+            self.assertNotIn(title, texts())   # not in old battles or the chronicle either
         # Texts gone, also of what went along (tasks, "keep working on", the habit's plan)
         rows = self.db.execute("SELECT title, note, purged FROM quests").fetchall()
         self.assertEqual({(r["title"], r["note"], r["purged"]) for r in rows}, {("", None, "2026-12-09")})
@@ -458,22 +472,6 @@ class TestProjects(Basics):
             game.close_day(self.db, UID, self.now)
         self.assertEqual(self.chronicle("event.milestone_met") + self.chronicle("event.milestone_missed"), [])
 
-    def test_leaderboard_counts_projects_once_final_and_after_a_move_only_new_ones(self):
-        self.db.execute("INSERT INTO accounts (id, name, password) VALUES (?, 'Anna', 'x')", (UID,))
-        _, (a, b) = self.project()
-        self.check(a), self.check(b)
-
-        def projects():
-            return game.stats(self.db, UID, self.now)["leaderboard"][0]["projects"]
-        self.assertEqual(projects(), 0)   # today it can still be taken back
-        self.later(days=1)
-        self.assertEqual(projects(), 1)
-        game.start_ranking(self.db, UID, game.today_of(self.db, UID, self.now))   # as after importing a changed file
-        _, (c,) = self.project(tasks=1)
-        self.check(c)   # finished on the import day: could come from the file, does not count
-        self.later(days=1)
-        self.assertEqual(projects(), 0)
-
     def test_a_late_check_off_keeps_the_critical_hit(self):
         """The plan's crits are taken once (crit_used). Resettling the day after a late tick asked again and
         got nothing, so the hit was gone for good."""
@@ -499,12 +497,17 @@ class TestProjects(Basics):
         self.assertEqual(self.plan("2026-12-07")["crits"], [])
 
     def test_early_boost_grows_with_the_time_left(self):
-        pid, (a, b) = self.project(due="2026-12-17")   # 10 days
+        pid, (a, b) = self.project(due="2026-12-11")   # 4 days for 2 tasks of 2 stars: 1 star a day
         p = self.row(pid)
-        self.assertEqual(game.deadline_factor(p, "2026-12-15"), 1.2)   # 2 of 10 days left
-        self.assertEqual(game.deadline_factor(p, "2026-12-07"), 1.5)   # capped at +50 %
+        self.assertEqual(game.deadline_factor(self.db, p, "2026-12-10"), 1.25)   # 1 of 4 days left
+        self.assertEqual(game.deadline_factor(self.db, p, "2026-12-07"), 1.5)    # capped at +50 %
         self.check(a)
         self.assertIn(game.msg("msg.project_done", title="Move", xp=30, gold=12), self.check(b))
+
+    def test_a_loose_deadline_does_not_pay_the_full_boost(self):
+        """L17: 4 stars of tasks with 40 days to go asks 0.1 stars a day: a tenth of the boost."""
+        pid, _ = self.project(due="2027-01-16")   # 40 days
+        self.assertEqual(game.deadline_factor(self.db, self.row(pid), "2026-12-08"), 1.05)   # 0.5 × 0.1
 
     def test_extending_costs_more_the_closer_the_deadline(self):
         pid, _ = self.project(due="2026-12-27")   # 20 days left
@@ -517,7 +520,7 @@ class TestProjects(Basics):
         self.assertEqual((self.row(pid)["late"], self.row(pid)["extended_day"]), (35, "2026-12-07"))
         game.close_day(self.db, UID, self.now)
         self.assertEqual(self.project_attacks("2026-12-07"), 1)
-        self.assertEqual(game.deadline_factor(self.row(pid), "2026-12-08"), 0.65)   # no deadline: no boost
+        self.assertEqual(game.deadline_factor(self.db, self.row(pid), "2026-12-08"), 0.65)   # no deadline: no boost
 
     def attacks_on(self, pid, day):
         return game.project_attacks(self.db, self.row(pid), day)
