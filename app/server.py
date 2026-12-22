@@ -40,7 +40,6 @@ import changes
 import db as database
 import game
 import legal
-import limits
 import sessions
 import snapshots
 
@@ -63,6 +62,10 @@ snapshots.before_upgrade(DB_FILE)   # a new version may change the tables at onc
 DB = database.connect(DB_FILE)
 snapshots.remember_version(DB)
 LOCK = threading.Lock()            # only one request at a time touches the database
+# A password check costs about 64 MB for a moment (accounts.SCRYPT) and the login runs it outside LOCK,
+# so many logins at once would add up without a limit. At most this many run together, the others wait
+# their turn. (Every other password check runs inside LOCK, one at a time anyway.)
+HASHING = threading.BoundedSemaphore(4)
 
 
 @contextmanager
@@ -413,9 +416,10 @@ class Handler(BaseHTTPRequestHandler):
         if locked:
             log.warning("login refused, name is locked: %r ip=%s", shown, ip)
             return self.error(429, "error.too_many_logins", minutes=LOGIN_LOCK_SECONDS // 60)
-        uid = accounts.check_login(account, data.get("password"))   # scrypt: others may work meanwhile
-        # An old hash gets today's cost (accounts.SCRYPT), also made here outside the lock
-        new_hash = accounts.hash_password(data["password"]) if uid and accounts.needs_rehash(account["password"]) else None
+        with HASHING:
+            uid = accounts.check_login(account, data.get("password"))   # scrypt: others may work meanwhile
+            # An old hash gets today's cost (accounts.SCRYPT), also made here outside the lock
+            new_hash = accounts.hash_password(data["password"]) if uid and accounts.needs_rehash(account["password"]) else None
         session = second = None
         if uid:
             with database_turn():
