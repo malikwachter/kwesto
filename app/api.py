@@ -357,7 +357,9 @@ def api_signup_setting(db, uid, now, data, g):
 def api_account_new(db, uid, now, data, g):
     accounts.require_password(db, uid, data.get("admin_password"))
     new_id = accounts.create(db, data.get("name"), data.get("password"), data.get("role", "user"))
-    game.settle(db, new_id, now)   # creates the hero right away
+    # Creates the hero right away, on the new account's own clock: `now` is the admin's, whose time zone
+    # or dev mode's time travel would put the new game's first day (its trial day) on another date.
+    game.settle(db, new_id, accounts.now(accounts.get(db, new_id)))
     log.info("account created: %r (%s) by %r", name_of(db, new_id), accounts.get(db, new_id)["role"], name_of(db, uid))
     return {"id": new_id}
 
