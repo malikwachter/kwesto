@@ -66,6 +66,7 @@ function drawQuests() {
         : S.closed ? `<button class="btn grey" disabled>${t("quests.day_closed", { hour: S.day_change_hour })}</button>`
                  : `<button class="btn grey" data-action="close-day">${t("quests.close_day")}</button>`}
     </div>`;
+  swallowLater();
 }
 
 // The date line of a to-do or project: overdue, due today (the server decides both) or just the date.
@@ -155,6 +156,7 @@ function habitList(all) {
 // the quests below move up. After that the list's filter decides, as for every daily not due today: with
 // "also show dailies not due today" on it stays, greyed, and there is no clock.
 const LATER_HOLD = 3000, LATER_CLOCK = 1100;   // ms: the message, then the clock (the times in style.css)
+const LATER_CLOSE = 720, LATER_STEPS = 8, LATER_BLOCK = 10;   // the circle: ms, pictures, px per block of its edge
 const laterShow = new Map();   // quest id → { day, since }
 const isCalm = () => document.documentElement.classList.contains("calm") || matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -180,6 +182,33 @@ const laterRow = (name, row) => (q) => {
   return `<div class="later ${passesFilter(name, listView(name), q) ? "stays" : ""}" style="--late:-${Math.round(performance.now() - later.since)}ms">
     ${row(q)}<span class="later-msg" role="status">${esc(text)}</span><span class="later-clock">${icon("clock", 5)}</span></div>`;
 };
+
+// A circle around the middle of a w × h box, drawn in blocks like a pixel image, as a clip-path.
+function blockCircle(w, h, radius) {
+  const b = LATER_BLOCK, cx = Math.round(w / 2), cy = Math.round(h / 2), right = [], left = [];
+  for (let row = -Math.ceil(radius / b); row < Math.ceil(radius / b); row++) {
+    const y = (row + .5) * b;   // the middle of this row of blocks
+    const half = Math.round(Math.sqrt(Math.max(0, radius * radius - y * y)) / b) * b;
+    if (!half) continue;
+    right.push([cx + half, cy + row * b], [cx + half, cy + (row + 1) * b]);
+    left.push([cx - half, cy + row * b], [cx - half, cy + (row + 1) * b]);
+  }
+  const points = [...right, ...left.reverse()];
+  return points.length ? `polygon(${points.map(([x, y]) => `${x}px ${y}px`).join(", ")})` : "polygon(0 0, 0 0, 0 0)";
+}
+
+// Closes the block circle over the rows that wait for their clock. In JS, not CSS: the blocks need the row's size.
+// "step-end" holds every picture until the next one, nothing glides.
+function swallowLater() {
+  if (isCalm()) return;
+  document.querySelectorAll("#page-quests .later:not(.stays) > .quest").forEach((el) => {
+    const w = el.offsetWidth, h = el.offsetHeight, from = Math.hypot(w, h) / 2;
+    const frames = Array.from({ length: LATER_STEPS + 1 }, (_, i) =>
+      ({ clipPath: i ? blockCircle(w, h, from * (1 - i / LATER_STEPS)) : "none", easing: "step-end" }));
+    const since = performance.now() - laterShow.get(Number(el.dataset.id)).since;
+    el.animate(frames, { delay: LATER_HOLD - since, duration: LATER_CLOSE, fill: "forwards" });
+  });
+}
 
 // Draws the quests anew and lets everything that moved up slide there from its old place.
 function drawQuestsSliding() {
