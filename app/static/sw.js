@@ -6,7 +6,7 @@
 // answer carries the header X-Kwesto-Stored (when it was stored, ms since 1970), so the page knows it
 // is not live. Everything else under /api/ (settings, sessions, admin, Home Assistant, all POSTs)
 // always goes to the network. The page empties API_CACHE on log out and log in; this file on a 401.
-const VERSION = "kw-260";
+const VERSION = "kw-261";
 const API_CACHE = "kw-api";
 const STORED_API = /^\/api\/(logged-in|state|stats|week|widget|help|archive(\/\d+)?)$/;
 const FILES = ["/", "/index.html", "/style.css", "/pages.css", "/themes.css", "/theme.js", "/i18n.js", "/i18n-en.js", "/i18n-de.js", "/core.js", "/quests.js", "/quest-form.js", "/labels.js", "/hero.js", "/encounters.js", "/mood.js", "/calendar.js", "/stats.js", "/help.js", "/settings.js", "/settings-page.js", "/about.js", "/list-order.js", "/smart-view.js", "/account.js", "/tour.js", "/app.js", "/battle-fx.js", "/battle.js", "/sprites.js", "/markdown.js",
