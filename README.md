@@ -40,6 +40,7 @@ Running it for others? The admin can switch on open sign-up and add an imprint a
 ### Podman Quadlet (recommended)
 
 Runs as a systemd service and updates itself.
+Everything is rootless: Podman runs under your own user, and so does Kwesto inside the container (never as root), with a read-only file system and no extra rights.
 
 ```bash
 mkdir -p ~/.local/share/kwesto/data ~/.config/containers/systemd
