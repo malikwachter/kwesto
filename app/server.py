@@ -482,8 +482,8 @@ class Handler(BaseHTTPRequestHandler):
     def file(self, path):
         if path == "/":
             path = "/index.html"
-        target = (STATIC / path.lstrip("/")).resolve()
-        if STATIC not in target.parents or not target.is_file():   # no escaping from static/
+        target = STATIC_FILES.get(path)
+        if target is None or not target.is_file():   # not on the list, or deleted since the start
             # 404, not index.html: a scanner shouldn't see every path as "exists", and a missing
             # picture or script shouldn't arrive as a page. The app only ever opens "/" itself.
             return self.respond(404, b"Not found", "text/plain")
@@ -501,6 +501,18 @@ def is_text(content_type):
     """Text answers can be packed with gzip; images are packed already."""
     return content_type.startswith(("text/", "application/json", "application/javascript",
                                     "application/manifest+json", "image/svg+xml"))
+
+
+def static_files():
+    """{address: file} of everything in static/, e.g. "/icons/icon-192.png". A request is only looked up
+    here, its address never becomes a file path: "/../server.py" is simply not on the list, so there
+    is nothing to escape from. A link that leads out of static/ isn't listed either."""
+    return {"/" + file.relative_to(STATIC).as_posix(): file for file in STATIC.rglob("*")
+            if file.is_file() and file.resolve().is_relative_to(STATIC)}
+
+
+# Made once at the start: an edited file is served at once, a new one after a restart.
+STATIC_FILES = static_files()
 
 
 # Static files as bytes and gzipped, by path: read and packed once, not at every request. The key holds

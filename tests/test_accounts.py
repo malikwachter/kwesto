@@ -134,6 +134,8 @@ class TestAccounts(unittest.TestCase):
             "Mozilla/5.0 (Linux; Android 16; wv) Chrome/140.0.0.0 KwestoAndroid/0.3.0 (Pixel 8)": "Kwesto App · Pixel 8",
             "Mozilla/5.0 (Linux; Android 16; wv) Chrome/140.0.0.0 KwestoAndroid/0.3.0 (<b>x</b>)": "Kwesto App · Android",
             "Mozilla/5.0 (Linux; Android 16; wv) Chrome/140.0.0.0 KwestoAndroid/0.3.0 ( )": "Kwesto App · Android",
+            "Chrome/140.0.0.0 KwestoAndroid/0.7.0-debug (SM-S911B)": "Kwesto App · SM-S911B",
+            "KwestoAndroid/" + "1" * 41 + " (Pixel 8)": "Kwesto App · Android",   # no version is that long
             "curl/8.0": "", "": "", None: "",
         }
         for agent, name in agents.items():

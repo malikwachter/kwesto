@@ -37,7 +37,9 @@ SYSTEMS = [("Android", "Android"), ("iPhone", "iOS"), ("iPad", "iPadOS"), ("Wind
 # The Android app (from v0.3.0) adds the phone's model: "KwestoAndroid/0.3.0 (Pixel 8)". Only plain
 # letters, digits and a few signs are taken: the string comes from outside, and a model name never needs more.
 # Anything else, or an older app without it, gives the system name ("Kwesto App · Android") as before.
-APP_MODEL = re.compile(r"KwestoAndroid/\S+ \(([A-Za-z0-9 ._+-]{1,30})\)")
+# The version has a fixed longest length and no "(": with an open-ended \S+ a string full of
+# "KwestoAndroid/" made the search start over and over again.
+APP_MODEL = re.compile(r"KwestoAndroid/[^\s(]{1,40} \(([A-Za-z0-9 ._+-]{1,30})\)")
 
 
 def lifetime():
