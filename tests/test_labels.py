@@ -76,6 +76,14 @@ class TestLabels(Basics):
         new_id, _ = game.move_quest(self.db, UID, self.now, todo, project)
         self.assertEqual(game.quest_label_ids(self.db, new_id), [bug])
 
+    def test_a_copy_from_the_archive_keeps_its_labels(self):
+        bug = game.add_label(self.db, UID, "Bug", 1)
+        todo = game.add_quest(self.db, UID, self.now, "Fix", "todo")
+        game.set_quest_labels(self.db, UID, todo, [bug])
+        game.check_quest(self.db, UID, self.now, todo)
+        self.later(days=1)                                         # done yesterday: in the archive
+        self.assertEqual(game.archived_copy(self.db, UID, self.now, todo)["labels"], [bug])
+
     def test_erasing_a_quest_takes_its_labels_too(self):
         bug = game.add_label(self.db, UID, "Bug", 2)
         todo = game.add_quest(self.db, UID, self.now, "Fix", "todo")

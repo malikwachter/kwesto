@@ -11,6 +11,7 @@ from .knobs import ARCHIVE_SEARCH_MAX, ARCHIVE_SIZE, ID_MAX
 from .core import clean_int, clean_text, day_plus, GameError, today_of
 from .projects import active_days, crit_factor, days_until, finished_tasks
 from .quests import checklist_rows
+from .labels import quest_label_ids
 
 
 # ---------------------------------------------------------------------------
@@ -144,7 +145,8 @@ def archived_copy(db, uid, now, quest_id):
     if q["kind"] == "project":
         raise GameError("error.quest_not_found")
     return {k: q[k] for k in ("id", "kind", "title", "weight", "rhythm", "due", "week_goal", "note")} | {
-        "bad": bool(q["bad"]), "checklist": [{"text": c["text"]} for c in checklist_rows(db, q["id"])]}
+        "bad": bool(q["bad"]), "checklist": [{"text": c["text"]} for c in checklist_rows(db, q["id"])],
+        "labels": quest_label_ids(db, q["id"])}   # like "duplicate" in the quest list; deleted labels are gone from it
 
 
 def purge_quest(db, uid, now, quest_id):
