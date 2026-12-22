@@ -15,6 +15,7 @@ import legal  # noqa: E402
 class TestLegal(unittest.TestCase):
     def setUp(self):
         self.db = database.connect(":memory:")
+        self.addCleanup(self.db.close)
 
     def test_nothing_shown_at_first(self):
         self.assertEqual(legal.texts(self.db), {})

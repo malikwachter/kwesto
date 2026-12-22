@@ -55,6 +55,7 @@ class TestChanges(unittest.TestCase):
 class TestNewsInTheAccount(unittest.TestCase):
     def setUp(self):
         self.db = database.connect(":memory:")
+        self.addCleanup(self.db.close)
 
     def news(self, uid):
         return [e["version"] for e in accounts.view(accounts.get(self.db, uid))["news"]]

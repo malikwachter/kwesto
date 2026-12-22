@@ -308,18 +308,21 @@ def main(argv=None):
         sys.exit("--days must be between 7 and 730.")   # up to two years: the long-term test
     Path(args.data).mkdir(parents=True, exist_ok=True)
     db = database.connect(Path(args.data) / "kwesto.db")
-    if accounts.find(db, args.name):
-        sys.exit(f"The account {args.name!r} exists already: pick another --name.")
-    uid = accounts.create(db, args.name, password, check_password=False)
-    db.execute("UPDATE accounts SET language = ? WHERE id = ?", (args.lang, uid))
-    db.commit()
-    player = Player(db, uid, args.lang, args.seed, datetime.now().date())
-    # The game begins on the first day of the history, not today.
-    game.create_if_new(db, uid, player.at(player.today - timedelta(days=args.days), MORNING))
-    player.play(args.days)
-    p = game.player(db, uid)
-    print(f"{args.name}: level {p['level']}, {p['gold']} gold, {p['hp']} HP, "
-          f"{len(player.quests())} quests over {args.days} days.")
+    try:
+        if accounts.find(db, args.name):
+            sys.exit(f"The account {args.name!r} exists already: pick another --name.")
+        uid = accounts.create(db, args.name, password, check_password=False)
+        db.execute("UPDATE accounts SET language = ? WHERE id = ?", (args.lang, uid))
+        db.commit()
+        player = Player(db, uid, args.lang, args.seed, datetime.now().date())
+        # The game begins on the first day of the history, not today.
+        game.create_if_new(db, uid, player.at(player.today - timedelta(days=args.days), MORNING))
+        player.play(args.days)
+        p = game.player(db, uid)
+        print(f"{args.name}: level {p['level']}, {p['gold']} gold, {p['hp']} HP, "
+              f"{len(player.quests())} quests over {args.days} days.")
+    finally:
+        db.close()   # also when it stops early (the name exists already)
 
 
 if __name__ == "__main__":
