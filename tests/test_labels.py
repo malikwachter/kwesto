@@ -42,7 +42,7 @@ class TestLabels(Basics):
         game.set_quest_labels(self.db, UID, quest, [ids[2], ids[0], ids[2]])   # twice counts once, the order stays
         self.assertEqual(game.quest_label_ids(self.db, quest), [ids[2], ids[0]])
         self.assertEqual(self.error(game.set_quest_labels, self.db, UID, quest, ids), "error.labels_per_quest")
-        for bad in ("1", [True], [str(ids[0])], None):
+        for bad in ("1", [True], [str(ids[0])], None, [10**30], [0]):   # 10**30: too big for the database to look up
             self.assertEqual(self.error(game.set_quest_labels, self.db, UID, quest, bad), "error.invalid_input", bad)
         other = UID + 1   # another player (the base makes no account rows: the game only needs the id)
         foreign = game.add_label(self.db, other, "Ben's", 1)

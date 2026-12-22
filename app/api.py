@@ -137,8 +137,8 @@ def api_quest_many(db, uid, now, data, g):
                           rhythm_expr=data.get("rhythm") or "* * *", due=data.get("due"), start=data.get("start"),
                           bad=bool(data.get("bad")), week_goal=data.get("week_goal"), project_id=data.get("project_id"),
                           habit_id=data.get("habit_id"), work_of=data.get("work_of"), reminder=reminder_of(data))
-    for quest_id in ids if labels else []:
-        game.set_quest_labels(db, uid, quest_id, labels)
+    if labels:
+        game.set_labels_of(db, uid, ids, labels)
     return {"ids": ids}
 
 
@@ -193,13 +193,12 @@ def api_tap(db, uid, now, data, g):
 def api_edit(db, uid, now, data, g):
     if "project_id" in data:   # all or nothing: a move that would fail stops the edit too
         game.check_move(db, uid, now, int(g[0]), data["project_id"])
-    if "labels" in data:       # the same for labels
-        game.clean_quest_labels(db, uid, data["labels"])
+    labels = game.clean_quest_labels(db, uid, data["labels"]) if "labels" in data else None   # the same for labels
     game.edit_quest(db, uid, now, int(g[0]), data.get("title"), data.get("weight", 2),
                     data.get("rhythm"), data.get("due"), data.get("checklist"), data.get("week_goal"),
                     data.get("milestones"), data.get("note"), data.get("hourglass") is True, reminder_of(data))
-    if "labels" in data:       # before a move, so the copy takes them along
-        game.set_quest_labels(db, uid, int(g[0]), data["labels"])
+    if labels is not None:     # before a move, so the copy takes them along
+        game.set_labels_of(db, uid, [int(g[0])], labels)
     if "project_id" in data:   # only to-dos and tasks send it: moving into, between or out of projects
         new_id, messages = game.move_quest(db, uid, now, int(g[0]), data["project_id"])
         return {"id": new_id, "messages": messages}

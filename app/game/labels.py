@@ -1,7 +1,7 @@
 """Labels: the player's own colored categories ("Bug", "Paperwork") for quests of every kind.
 Pure order for the lists' filter: no game effect anywhere (battle, pay, statistics, Home Assistant).
 """
-from .knobs import LABEL_COLORS, LABEL_NAME_MAX, LABELS_MAX, LABELS_PER_QUEST
+from .knobs import ID_MAX, LABEL_COLORS, LABEL_NAME_MAX, LABELS_MAX, LABELS_PER_QUEST
 from .core import clean_int, clean_text, GameError, own_quest
 
 
@@ -57,7 +57,8 @@ def delete_label(db, uid, label_id):
 def clean_quest_labels(db, uid, label_ids):
     """A quest's labels as the form sends them: a list of own label ids, at most LABELS_PER_QUEST.
     Checked before a quest is made, so a wrong list makes no quest at all."""
-    if not isinstance(label_ids, list) or any(isinstance(i, bool) or not isinstance(i, int) for i in label_ids):
+    # ID_MAX: a bigger number is no id, and SQLite could not even look it up (OverflowError)
+    if not isinstance(label_ids, list) or any(type(i) is not int or not 0 < i <= ID_MAX for i in label_ids):
         raise GameError("error.invalid_input")
     ids = list(dict.fromkeys(label_ids))   # the same one twice counts once, the order stays
     if len(ids) > LABELS_PER_QUEST:
@@ -69,11 +70,16 @@ def clean_quest_labels(db, uid, label_ids):
 
 def set_quest_labels(db, uid, quest_id, label_ids):
     """Replaces a quest's labels. Right away, also for today: labels change nothing in the game."""
-    ids = clean_quest_labels(db, uid, label_ids)
-    own_quest(db, uid, quest_id)
-    db.execute("DELETE FROM quest_labels WHERE quest_id = ?", (quest_id,))
-    db.executemany("INSERT INTO quest_labels (quest_id, label_id, position) VALUES (?, ?, ?)",
-                   [(quest_id, label_id, i) for i, label_id in enumerate(ids)])
+    set_labels_of(db, uid, [quest_id], clean_quest_labels(db, uid, label_ids))
+
+
+def set_labels_of(db, uid, quest_ids, ids):
+    """The same labels (checked already: clean_quest_labels) on several own quests, saved once."""
+    for quest_id in quest_ids:
+        own_quest(db, uid, quest_id)
+        db.execute("DELETE FROM quest_labels WHERE quest_id = ?", (quest_id,))
+        db.executemany("INSERT INTO quest_labels (quest_id, label_id, position) VALUES (?, ?, ?)",
+                       [(quest_id, label_id, i) for i, label_id in enumerate(ids)])
     db.commit()
 
 
