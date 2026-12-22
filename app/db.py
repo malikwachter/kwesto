@@ -11,6 +11,7 @@ import hashlib
 import os
 import sqlite3
 import time
+from pathlib import Path
 
 SCHEMA = """
 -- Who may log in. The password is stored only as a hash (see accounts.py).
@@ -355,7 +356,11 @@ def owner_only(path):
     not: os.umask in config.py). It holds password hashes and two-factor secrets, so: owner only."""
     if str(path) == ":memory:":
         return
-    for name in (str(path), f"{path}-wal", f"{path}-shm"):
+    # Copies too (snapshots.py: nightly ones in backups/, the one kept from before an upgrade): made
+    # before v0.12 they hold the same secrets with the old rights.
+    folder = Path(path).parent
+    copies = [*folder.glob("*.db"), *(folder / "backups").glob("*.db")]
+    for name in (str(path), f"{path}-wal", f"{path}-shm", *map(str, copies)):
         try:
             os.chmod(name, 0o600)
         except FileNotFoundError:

@@ -455,11 +455,14 @@ class TestFileRights(unittest.TestCase):
         """It holds password hashes and two-factor secrets. A file made before v0.12 gets fixed too."""
         folder = tempfile.mkdtemp()
         path = Path(folder) / "kwesto.db"
-        path.touch()
-        path.chmod(0o644)
+        copies = [Path(folder) / "pre-upgrade-v0.11.0.db", Path(folder) / "backups" / "kwesto-2026-12-01.db"]
+        copies[1].parent.mkdir()
+        for file in (path, *copies):   # copies from before v0.12 hold the same secrets
+            file.touch()
+            file.chmod(0o644)
         db = database.connect(path)
         try:
-            for name in (path, Path(f"{path}-wal")):
+            for name in (path, Path(f"{path}-wal"), *copies):
                 self.assertEqual(name.stat().st_mode & 0o777, 0o600, name)
         finally:
             db.close()
