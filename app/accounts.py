@@ -183,8 +183,9 @@ def check_login(account, password):
         account, password = None, ""   # can never be right, but takes the same time
     ok = password_ok(password, account["password"] if account else DUMMY_HASH)
     if account and needs_rehash(account["password"]):
-        # An old hash is checked faster than an unknown name's DUMMY_HASH. Without this extra work
-        # the time would tell that the name exists.
+        # An old hash alone is checked much faster than an unknown name's DUMMY_HASH, which would tell
+        # that the name exists. With this extra work it takes longer instead: still a difference, but a
+        # small one, and only until this account logs in once (then its hash has today's cost).
         password_ok(password, DUMMY_HASH)
     return account["id"] if account and ok else None
 
@@ -380,5 +381,4 @@ def now(account):
 # accounts.<name>. Next version: callers import the new modules themselves, then these lines go.
 # ---------------------------------------------------------------------------
 from second_factor import *  # noqa: E402,F401,F403
-from second_factor import FAILED_CODES  # noqa: E402,F401  (one dict, two names: .clear() reaches both)
 from prefs import *  # noqa: E402,F401,F403

@@ -13,6 +13,12 @@ import game
 from game import GameError
 from accounts import LANGUAGES, get, get_or_fail, now
 
+# What accounts.py takes over with its star import: this module's own names, not what it imports itself.
+__all__ = ["PREFS", "LISTS", "TOUR", "CUSTOM_CSS_MAX", "allowed_pref", "list_default", "VIEW_KEYS",
+           "VIEW_LATER", "allowed_view", "allowed_lists", "lists_of", "prefs", "prefs_or_default",
+           "set_prefs", "news_seen", "set_custom_css", "set_language", "set_clock", "clock_settings",
+           "apply_clock"]
+
 
 # Display settings: name -> allowed values, the first one is the default. They change nothing in the game,
 # but live in the account so a phone and a desktop look the same. Must match PAGES in static/core.js.
@@ -78,6 +84,9 @@ LISTS = {
 # that reads as ["skip"] (help can start the tour again).
 TOUR = ("quests", "hero", "shop", "chronicle", "stats", "settings", "skip")
 CUSTOM_CSS_MAX = 20_000   # characters of own CSS: room for a whole color scheme, small enough for every answer
+VIEW_KEYS = {"sort", "rev", "stars", "today", "only"}   # every view has these …
+VIEW_LATER = {"labels": [], "compact": False}           # … and these since v0.12 (older pages don't send them)
+
 
 def allowed_pref(key, value):
     """True if value is one of the choices. The type must match too: in Python 1 == True,
@@ -96,23 +105,16 @@ def list_default(name, old_sort="weight"):
             "stars": [1, 2, 3], "today": False, "only": []} | VIEW_LATER
 
 
-VIEW_KEYS = {"sort", "rev", "stars", "today", "only"}   # every view has these …
-VIEW_LATER = {"labels": [], "compact": False}           # … and these since v0.12 (older pages don't send them)
-
-
 def allowed_view(name, view):
     """One list's view as the browser sends it: every field present (the newer ones may be missing),
     every value known. A label id the account no longer has is fine: the page ignores it."""
     rules = LISTS[name]
-    if isinstance(view, dict) and VIEW_KEYS <= set(view) <= VIEW_KEYS | set(VIEW_LATER):
-        view = VIEW_LATER | view
-        labels = view["labels"]
-        if not (isinstance(view["compact"], bool) and isinstance(labels, list) and len(labels) <= game.LABELS_MAX + 1
-                and all(type(i) is int and 0 <= i < 10**18 for i in labels) and len(set(labels)) == len(labels)):
-            return False
-    else:
+    if not isinstance(view, dict) or not VIEW_KEYS <= set(view) <= VIEW_KEYS | set(VIEW_LATER):
         return False
-    return (isinstance(view, dict)
+    view = VIEW_LATER | view
+    labels = view["labels"]
+    return (isinstance(view["compact"], bool) and isinstance(labels, list) and len(labels) <= game.LABELS_MAX + 1
+            and all(type(i) is int and 0 <= i < 10**18 for i in labels) and len(set(labels)) == len(labels)
             and view["sort"] in rules["sorts"] and isinstance(view["rev"], bool) and isinstance(view["today"], bool)
             and isinstance(view["stars"], list) and all(type(s) is int and s in (1, 2, 3) for s in view["stars"])
             and len(set(view["stars"])) == len(view["stars"])

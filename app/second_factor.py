@@ -11,6 +11,10 @@ from game import GameError
 import totp
 from accounts import LOCK_SECONDS, MAX_FAILS, get_or_fail, require_password
 
+# What accounts.py takes over with its star import: this module's own names, not what it imports itself.
+__all__ = ["totp_setup", "totp_enable", "totp_new_recovery", "new_recovery_codes", "totp_disable",
+           "recovery_left", "FAILED_CODES", "second_factor", "require_code", "check_code"]
+
 
 # Optional for every account. Set up in ⚙: password, then scan the QR code, then type the first code
 # (only then is it switched on: a mistyped secret can't lock anybody out). An admin can switch it off

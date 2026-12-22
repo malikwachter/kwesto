@@ -7,9 +7,9 @@ so a file can be imported into an account with another name.
 Protection against editing: the server signs the file with an HMAC (like the login cookie), made
 with a key only this server knows, plus the account id. Importing is always allowed, but if the
 signature does not fit (edited file, another server, another account), days and bosses dated from the
-import day on are dropped, running effects are cut to their normal length and time travel is dropped. Real signatures that other servers
-could check would need a package (Ed25519), and on a self-hosted server they would not stop the
-owner anyway.
+import day on are dropped, running effects are cut to their normal length and time travel is dropped.
+Real signatures that other servers could check would need a package (Ed25519), and on a self-hosted
+server they would not stop the owner anyway.
 
 Backwards compatible on purpose: a file only holds rows and columns. Columns a file lacks get the
 database's default, things this server doesn't know (a table, a column, an item from another

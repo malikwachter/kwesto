@@ -581,7 +581,7 @@ class TestServer(unittest.TestCase):
         limits.SIGNUPS.clear()
 
     def test_9_two_factor_login(self):
-        totp = server.accounts.totp
+        import totp   # after the path is set (top of this file)
         limits.FAILED_LOGINS.clear()
         self.log_in()
         self.request("/api/accounts", {"name": "twofa", "password": "secret123", "role": "user", **ADMIN})
