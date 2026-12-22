@@ -30,6 +30,8 @@ PREFS = {
     "vibrate": (True, False),          # short vibration patterns (boss hit, critical hit, level-up), phones only
     "sound": (False, True),            # a tone while the battle pointer is in the zone: aiming without looking
     "rail": (False, True),             # desktop sidebar folded to icons
+    "smart": (False, True),            # quest page: one order for everything (smart-view.js) instead of a list per kind
+    "compact": (False, True),          # quest page: one line per quest, in every list and the smart view
     "done": ("fold", "normal", "end"),  # done quests: folded behind one line / where they are / at the end
     "confirm_delete": (True, False),   # ask before deleting a quest
     "weight": (2, 1, 3),               # weight a new quest starts with in the form
@@ -70,7 +72,10 @@ PREFS = {
 # only: filters that keep just the quests with a checklist / a note / overdue ones.
 # today: dailies only, also show the ones not due today (hidden by default).
 # labels: only quests with one of these labels (ids; 0 = without any label), empty = no label filter.
-# compact: one line per quest. labels and compact came with v0.12: a view without them gets them empty/off.
+# labels came with v0.12: a view without them gets them empty.
+# compact: one line per quest, per list only in v0.12. Since v0.13 the pref "compact" counts for all of them; the
+# field stays accepted (pages and backups from before still send it).
+# "smart" is the smart view: it has its own order, only its filter counts.
 # Must match LIST_SORTS and LIST_ONLY in static/core.js.
 LISTS = {
     "daily": {"sorts": ("weight", "created", "title", "urgency", "streak", "progress", "time"), "only": ("checklist", "note")},
@@ -78,6 +83,7 @@ LISTS = {
     "habit": {"sorts": ("weight", "created", "title", "streak"), "only": ("note",)},
     "project": {"sorts": ("weight", "created", "title", "urgency", "progress"), "only": ("note", "overdue")},
     "task": {"sorts": ("weight", "created", "title", "progress"), "only": ("checklist", "note")},
+    "smart": {"sorts": ("weight",), "only": ("checklist", "note", "overdue")},
 }
 # The first-visit tour of each page (tour.js), saved as the pref "tour": the pages whose tour was seen,
 # or ["skip"] after "skip the tour". An account from before the tour has none saved: it knows the game, so
@@ -148,6 +154,9 @@ def prefs(account):
     if account["prefs"] is None:
         return None
     saved = json.loads(account["prefs"])
+    if "compact" not in saved:   # from before v0.13, where each list had its own: on if they all were compact
+        lists = lists_of(saved)
+        saved["compact"] = all(lists[name]["compact"] for name in ORDER)
     return {key: saved[key] if allowed_pref(key, saved.get(key)) else choices[0] for key, choices in PREFS.items()} \
         | {"lists": lists_of(saved), "order": saved["order"] if allowed_pref("order", saved.get("order")) else list(ORDER),
            "tour": saved["tour"] if allowed_pref("tour", saved.get("tour")) else ["skip"]}

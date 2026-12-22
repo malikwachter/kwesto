@@ -108,6 +108,8 @@ the sidebar appears on the left.
 | `.archive-search`, `.archive-more` | the archive's search field and its "Load more" button |
 | `.day-bar`, `.day-add`, `.day-close` | the bar with "+ Quest" and "Close day" (from 1400px both buttons stand in `.quest-tools` below the boss) |
 | `#account-dialog`, `.identicon`, `#menu-account`, `#side-account` | the account popup, an account's picture (its color is `fill`) and the two buttons that open the popup |
+| `.day-view`, `.view-line` | the view button next to "+ Quest", and a list's line in its menu |
+| `.smart`, `.smart-rows`, `.smart-head`, `.habit-strip` | the smart view: around its boxes, the quests in a box (`--smart-columns` next to each other), a group's heading (`.over`, `.time`, `.due` …) and the row of habits |
 | `.grip`, `.card.held` | the handle to drag a list (mouse only) and the list while it is dragged |
 | `.list-head`, `.list-tools`, `.tool-btn` | a quest list's heading with its ⇅ sort and ⏷ filter buttons; `.tool-btn.active` (dot: filter changed) |
 | `#list-menu`, `.menu-item`, `.hidden-line` | the sort/filter menu, its choices (`.menu-item.active`) and the line below a list saying how many the filter hides |

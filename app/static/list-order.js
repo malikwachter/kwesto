@@ -1,5 +1,5 @@
 // Kwesto – the interface: the order of the lists on the quest page (dailies, to-dos, projects, habits).
-// Changed in a list's ⇅ menu, with a mouse by its grip, or with the arrow keys on the grip. Saved in the
+// Changed in the view menu (smart-view.js), with a mouse by its grip, or with the arrow keys on the grip. Saved in the
 // account (pref "order", checked by prefs.py), so phone and desktop show the same.
 
 const LIST_ORDER = ["daily", "todo", "project", "habit"];
@@ -43,14 +43,6 @@ function moveList(name, by) {
   drawQuests();
   slideLists(before);
   return true;
-}
-
-// The two buttons in the ⇅ menu
-function placeButtons(name) {
-  const shown = shownLists(), at = shown.indexOf(name);
-  if (at < 0) return "";   // a project's tasks: only one list there
-  const button = (by, key, off) => `<button type="button" class="btn small grey" data-action="list-move" data-list="${name}" data-by="${by}" ${off ? "disabled" : ""}>${t(key)}</button>`;
-  return `<h3>${t("list.place")}</h3><div class="row">${button(-1, "list.forward", at === 0)}${button(1, "list.backward", at === shown.length - 1)}</div>`;
 }
 
 // The grip among the list's tools: only for a mouse (pages.css), seen while the mouse is over the list

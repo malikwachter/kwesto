@@ -102,6 +102,8 @@ async function load() {
   const before = S, visit = logouts;
   const state = await api("/api/state");
   if (visit !== logouts) return;   // logged out meanwhile: don't draw the old account over the login page
+  // When the server's clock (state.now) was read: now, or when the service worker stored the answer
+  state.now_at = storedAt || Date.now();
   S = state;
   showOffline(storedAt);
   // The language saved in the account wins over the browser's, so it follows you to every device.
@@ -421,10 +423,12 @@ const LIST_SORTS = {
   habit: ["weight", "created", "title", "streak"],
   project: ["weight", "created", "title", "urgency", "progress"],
   task: ["weight", "created", "title", "progress"],
+  smart: ["weight"],   // the smart view has its own order (smart-view.js), only its filter is saved here
 };
 const LIST_ONLY = {
   daily: ["checklist", "note"], todo: ["checklist", "note", "overdue"], habit: ["note"],
   project: ["note", "overdue"], task: ["checklist", "note"],
+  smart: ["checklist", "note", "overdue"],
 };
 const SORT_DOWN = ["weight", "streak", "progress"];   // most first; the others start with the smallest (oldest, A, soonest)
 const DATE_LOOKS = ["auto", "dmy", "mdy", "iso"];   // the same lists as accounts.PREFS "date" and "clock"
@@ -438,7 +442,7 @@ let doneOpen = false;         // the folded done quests stay open while you work
 function loadPrefs() {
   let saved = {};
   try { saved = JSON.parse(localStorage.getItem(PREFS_STORAGE)) || {}; } catch { /* blocked or broken: defaults */ }
-  return { start: "quests", font: "normal", calm: false, vibrate: true, sound: false, rail: false, done: "fold", confirm_delete: true, weight: 2, milestones: 1, sort: "weight", order: ["daily", "todo", "project", "habit"], theme: "glut", bars: "standard", css: true, date: "auto", clock: "24", remind_battle: true, remind_result: true, remind_badge: true, remind_evening: true, remind_hour: 21, remind_daily: true, remind_due: true, remind_week_goal: true, remind_hp: true, remind_overdue: true, remind_encounter: true, remind_goal: true, remind_morning: false, remind_morning_hour: 8, remind_review: false, remind_sticky: false, remind_promote: false, bag: "all", tour: [], ...saved };
+  return { start: "quests", font: "normal", calm: false, vibrate: true, sound: false, rail: false, done: "fold", confirm_delete: true, weight: 2, milestones: 1, sort: "weight", order: ["daily", "todo", "project", "habit"], smart: false, compact: false, theme: "glut", bars: "standard", css: true, date: "auto", clock: "24", remind_battle: true, remind_result: true, remind_badge: true, remind_evening: true, remind_hour: 21, remind_daily: true, remind_due: true, remind_week_goal: true, remind_hp: true, remind_overdue: true, remind_encounter: true, remind_goal: true, remind_morning: false, remind_morning_hour: 8, remind_review: false, remind_sticky: false, remind_promote: false, bag: "all", tour: [], ...saved };
 }
 
 function cachePrefs() {

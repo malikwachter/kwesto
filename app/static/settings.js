@@ -92,6 +92,7 @@ function drawDisplay() {
       <label class="field-line">${t("settings.date")} <select data-pref="date">${dates}</select></label>
       <label class="field-line">${t("settings.time")} <select data-pref="clock">${clocks}</select></label>
       <h3>${t("settings.lists")}</h3>
+      <button type="button" class="btn small grey" data-action="view-open">${t("view.title")}</button>
       <label class="field-line">${t("settings.done")} <select data-pref="done">${done}</select></label>
       <label class="check-line"><input type="checkbox" data-pref="confirm_delete" ${prefs.confirm_delete ? "checked" : ""}> ${t("settings.confirm_delete")}</label>
       <h3>${t("settings.weight")}</h3>

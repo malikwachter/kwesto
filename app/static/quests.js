@@ -60,14 +60,14 @@ function drawQuests() {
         ${say(t("boss." + b.key), "boss.say_" + bossSays, { n: openToday })}
       </div>
       <div class="row quest-tools">
-        ${addButton}
+        <div class="add-line">${addButton}${viewButton()}</div>
         <button class="btn" data-action="week">${esc(t("week.open"))}</button>
         <button class="btn" data-action="search">${esc(t("search.open"))}</button>
         ${closeButton}
       </div>
     </div>
-    ${listOrder().map((name) => cards[name]).join("")}
-    <div class="row wide day-bar">${addButton}${closeButton}</div>`;
+    ${prefs.smart ? smartCards() : listOrder().map((name) => cards[name]).join("")}
+    <div class="row wide day-bar">${addButton}${viewButton()}${closeButton}</div>`;
   swallowLater();
 }
 
@@ -133,7 +133,7 @@ const questTitle = (q) => isWork(q) ? t("work.title", { title: q.title }) : q.ti
 // one line ("fold"). Folded, not hidden: a tick set by mistake can still be taken back.
 // `row` draws one entry: a quest row by default, the project list passes its cards.
 function questList(name, all, empty, row = questRow) {
-  if (listView(name).compact) row = row === questRow ? compactQuest : compactProject;
+  if (prefs.compact) row = row === questRow ? compactQuest : compactProject;
   const { list, hidden } = viewList(name, all);
   const more = hiddenLine(name, hidden);
   const open = list.filter((q) => !q.done);
@@ -150,7 +150,7 @@ function questList(name, all, empty, row = questRow) {
 function habitList(all) {
   const { list, hidden } = viewList("habit", all);
   if (!list.length && !hidden) return `<p class="muted list-empty">${t("quests.no_habits")}</p>`;
-  return list.map(listView("habit").compact ? compactHabit : habitRow).join("") + hiddenLine("habit", hidden);
+  return list.map(prefs.compact ? compactHabit : habitRow).join("") + hiddenLine("habit", hidden);
 }
 
 // ------------------------------------------------------------------ A new daily that isn't due today
@@ -237,8 +237,8 @@ let revealId = null;   // the search's target is shown even when the filter woul
 
 function listView(name) {
   const old = LIST_SORTS[name].includes(prefs.sort) ? prefs.sort : "weight";
-  // labels and compact came later (v0.12): a view saved before has neither
-  return { labels: [], compact: false, ...(prefs.lists?.[name] || { sort: old, rev: false, stars: [1, 2, 3], today: false, only: [] }) };
+  // labels came later (v0.12): a view saved before has none
+  return { labels: [], ...(prefs.lists?.[name] || { sort: old, rev: false, stars: [1, 2, 3], today: false, only: [] }) };
 }
 // Label ids of a deleted label stay in a saved view until it is changed again: they filter nothing.
 const viewLabels = (v) => v.labels.filter((id) => id === 0 || labelOf(id));
@@ -270,7 +270,7 @@ function sortValue(name, sort, q) {
 const keepQuest = (name, v, q) => q.id === revealId || laterShow.has(q.id) || passesFilter(name, v, q);
 function passesFilter(name, v, q) {
   if (!v.stars.includes(q.weight)) return false;
-  if (name === "daily" && !v.today && !q.due_today) return false;
+  if (q.kind === "daily" && !q.due_today && !(name === "daily" && v.today)) return false;   // the smart view has none of them
   const labels = viewLabels(v);   // one of them is enough; 0 = a quest without any label
   const own = questLabels(q).map((l) => l.id);
   if (labels.length && !labels.some((id) => id === 0 ? !own.length : own.includes(id))) return false;
@@ -299,7 +299,7 @@ function listHead(name, title) {
   return `<div class="list-head"><h2>${title}</h2>
     <span class="list-tools">
       ${gripButton(name, title)}
-      <button type="button" class="tool-btn" data-action="list-sort" data-list="${name}" title="${t("list.sort")}" aria-label="${t("list.sort")}">${icon("sort")}</button>
+      ${name === "smart" ? "" : `<button type="button" class="tool-btn" data-action="list-sort" data-list="${name}" title="${t("list.sort")}" aria-label="${t("list.sort")}">${icon("sort")}</button>`}
       <button type="button" class="tool-btn ${filterChanged(name, v) ? "active" : ""}" data-action="list-filter" data-list="${name}" title="${t("list.filter")}" aria-label="${t("list.filter")}">${icon("filter")}</button>
     </span></div>`;
 }
@@ -307,30 +307,36 @@ function listHead(name, title) {
 const hiddenLine = (name, n) => n
   ? `<button type="button" class="hidden-line" data-action="list-filter" data-list="${name}">${t("list.hidden", { n })}</button>` : "";
 
-// The small menu below ⇅ or ⏷. It stays open while choosing; a tap outside or Esc closes it.
-let listMenu = null;   // { name, kind: "sort" | "filter" }
+// The small menu of ⇅, ⏷ and the view button. It stays open while choosing; a tap outside or Esc closes it.
+let listMenu = null;   // { name, kind: "sort" | "filter" | "view", at: where its button is }
 function openListMenu(button, kind) {
-  listMenu = { name: button.dataset.list, kind };
+  listMenu = { name: button.dataset.list, kind, at: button.getBoundingClientRect() };
   drawListMenu();
-  const box = $("#list-menu");
-  box.showModal();
-  const r = button.getBoundingClientRect();
-  const width = box.offsetWidth;
-  box.style.left = Math.max(8, Math.min(innerWidth - width - 8, r.right - width)) + "px";
-  box.style.top = Math.min(r.bottom + 6, innerHeight - box.offsetHeight - 8) + "px";
+  $("#list-menu").showModal();
+  placeListMenu();
+}
+
+// Below its button, or above it when there is no room (the view button of the bar at the bottom)
+function placeListMenu() {
+  const box = $("#list-menu"), r = listMenu.at, height = box.offsetHeight;
+  const below = r.bottom + 6 + height <= innerHeight - 8, above = r.top - 6 - height;
+  box.style.left = Math.max(8, Math.min(innerWidth - box.offsetWidth - 8, r.right - box.offsetWidth)) + "px";
+  box.style.top = (below ? r.bottom + 6 : above >= 8 ? above : Math.max(8, innerHeight - height - 8)) + "px";
 }
 
 function drawListMenu() {
   const { name, kind } = listMenu;
+  if (kind === "view") {
+    $("#list-menu-body").innerHTML = viewMenu();
+    if ($("#list-menu").open) placeListMenu();   // it got higher or lower
+    return;
+  }
   const v = listView(name);
   const body = kind === "sort"
     ? `<h3>${t("list.sort")}</h3>
       ${LIST_SORTS[name].map((s) => `<button type="button" class="menu-item ${s === v.sort ? "active" : ""}" data-action="list-sort-pick" data-sort="${s}">
         <span>${t("sort." + s)}</span>${s === v.sort ? `<small>${t(`sort.${s}_${v.rev ? 1 : 0}`)} ${icon(v.rev ? "up" : "down")}</small>` : ""}</button>`).join("")}
-      <p class="muted">${t("list.sort_hint")}</p>
-      <h3>${t("list.view")}</h3>
-      <div class="choice small">${[false, true].map((c) => `<label><input type="radio" name="list-compact" data-list-compact="${c}" ${v.compact === c ? "checked" : ""}><span>${t(c ? "list.compact" : "list.normal")}</span></label>`).join("")}</div>
-      ${placeButtons(name)}`
+      <p class="muted">${t("list.sort_hint")}</p>`
     : `<h3>${t("list.filter")}</h3>
       <div class="choice small">${[1, 2, 3].map((w) => `<label><input type="checkbox" data-list-star="${w}" ${v.stars.includes(w) ? "checked" : ""}><span>${icon("star").repeat(w)}</span></label>`).join("")}</div>
       ${name === "daily" ? `<label class="check-line"><input type="checkbox" data-list-today ${v.today ? "checked" : ""}> ${t("list.today")}</label>` : ""}
@@ -354,12 +360,13 @@ const listViews = () => Object.fromEntries(Object.keys(LIST_SORTS).map((n) => [n
 $("#list-menu").addEventListener("click", (e) => { if (e.target === e.currentTarget) e.currentTarget.close(); });   // tap beside it
 $("#list-menu").addEventListener("close", () => (listMenu = null));
 $("#list-menu").addEventListener("change", (e) => {
-  const { name } = listMenu, v = listView(name), d = e.target.dataset;
+  const d = e.target.dataset;
+  if (d.view) return changeView(d.view, e.target.value === "true");
+  const { name } = listMenu, v = listView(name);
   if (d.listStar) {
     const w = Number(d.listStar);
     setListView(name, { ...v, stars: e.target.checked ? [...v.stars, w].sort() : v.stars.filter((x) => x !== w) });
   } else if ("listToday" in d) setListView(name, { ...v, today: e.target.checked });
-  else if (d.listCompact) setListView(name, { ...v, compact: d.listCompact === "true" });
   else if (d.listLabel) {
     const id = Number(d.listLabel), labels = viewLabels(v);
     setListView(name, { ...v, labels: e.target.checked ? [...labels, id] : labels.filter((x) => x !== id) });
@@ -545,7 +552,7 @@ function habitRow(q) {
   </div>`;
 }
 
-// ------------------------------------------------------------------ Compact view (⇅ "compact")
+// ------------------------------------------------------------------ Compact view (pref "compact", view menu)
 // One 40px line per quest: box, title, label dots, stars, small signs for note and checklist.
 // The rest of the info is in the edit form, a tap on the row opens it like on the card.
 // action: what a tap on the row does ("edit", with its tooltip; a project row opens the project instead).

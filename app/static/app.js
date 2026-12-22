@@ -405,7 +405,9 @@ document.addEventListener("click", async (e) => {
     case "close-day-off": toast(el.title); break;
     case "account": openAccount(); break;
     case "account-settings": openAccountSettings(); break;
-    case "list-move": $("#list-menu").close(); moveList(el.dataset.list, Number(el.dataset.by)); break;
+    case "view-menu": openListMenu(el, "view"); break;
+    case "view-move": viewMove(el.dataset.list, Number(el.dataset.by)); break;
+    case "view-open": await openViewMenu(); break;
     case "battle": Battle.open(); break;
     case "practice": Battle.practice(); break;
     case "tour-again": savePref("tour", []); openTab("quests"); break;   // every page explains itself again

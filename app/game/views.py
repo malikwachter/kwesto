@@ -200,6 +200,7 @@ def state(db, uid, now):
     phases = phase_status(db, uid, today)   # for "phase" and the mood's suggestion: about six queries, once
     return {
         "today": today,
+        "now": now.isoformat(timespec="minutes"),   # the account's clock: the smart view compares dailies' times with it
         "day_change_hour": day_change_hour(db, uid),
         "difficulty": difficulty_on(db, uid, today),
         "difficulty_tomorrow": difficulty_on(db, uid, day_plus(today, 1)),   # differs = a change is planned

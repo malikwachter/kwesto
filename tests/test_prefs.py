@@ -1,5 +1,6 @@
 """Tests for the account settings (prefs.py): display prefs, list views, own CSS, language, clock.
 Run with:  python3 -m unittest discover tests"""
+import json
 import sys
 import unittest
 from unittest import mock
@@ -66,7 +67,7 @@ class TestPrefs(unittest.TestCase):
                                "remind_daily": True, "remind_due": True, "remind_week_goal": True, "remind_hp": True,
                                "remind_overdue": True, "remind_encounter": True, "remind_goal": True, "remind_morning": False, "remind_morning_hour": 8,
                                "remind_review": False, "remind_sticky": False, "remind_promote": False, "tour": [],
-                               "order": ["daily", "todo", "project", "habit"]})
+                               "order": ["daily", "todo", "project", "habit"], "smart": False, "compact": False})
         # glut, auto and 24 are the defaults: a color scheme nobody chose yet shows Glut (the new standard)
         accounts.set_prefs(self.db, uid, {"weight": 3, "sort": "title", "theme": "contrast"})
         self.assertEqual((prefs()["weight"], prefs()["sort"], prefs()["theme"]), (3, "title", "contrast"))
@@ -126,6 +127,25 @@ class TestPrefs(unittest.TestCase):
         accounts.set_prefs(self.db, uid, {"lists": {"daily": good | {"sort": "time"}}})
         self.assertEqual(lists()["daily"]["sort"], "time")
         self.assertEqual(self.error(accounts.set_prefs, uid, {"lists": {"todo": good | {"sort": "time"}}}), "error.invalid_input")
+
+    def test_smart_view_and_compact(self):
+        """Smart view and compact count for the whole quest page; the old switch per list only decides how it starts."""
+        uid = accounts.create(self.db, "Anna", "secret123")
+        prefs = lambda: accounts.view(accounts.get(self.db, uid))["prefs"]
+        accounts.set_prefs(self.db, uid, {"smart": True, "compact": True})
+        self.assertEqual((prefs()["smart"], prefs()["compact"]), (True, True))
+        for bad in ({"smart": 1}, {"compact": "yes"}, {"smart": None}):
+            self.assertEqual(self.error(accounts.set_prefs, uid, bad), "error.invalid_input", bad)
+        view = {"sort": "weight", "rev": False, "stars": [3], "today": False, "only": ["overdue"], "labels": []}
+        accounts.set_prefs(self.db, uid, {"lists": {"smart": view}})   # its filter is saved like a list's
+        self.assertEqual(prefs()["lists"]["smart"]["only"], ["overdue"])
+        self.assertEqual(self.error(accounts.set_prefs, uid, {"lists": {"smart": view | {"sort": "title"}}}), "error.invalid_input")
+        # Saved before v0.13, with the switch per list: compact only if every list was
+        for lists, expected in ((("daily", "todo", "project", "habit"), True), (("daily", "todo"), False)):
+            old = {"lists": {name: view | {"only": [], "compact": True} for name in lists}}
+            self.db.execute("UPDATE accounts SET prefs = ? WHERE id = ?", (json.dumps(old), uid))
+            self.assertIs(prefs()["compact"], expected)
+            self.assertIs(prefs()["smart"], False)
 
     def test_custom_css(self):
         uid = accounts.create(self.db, "Anna", "secret123")

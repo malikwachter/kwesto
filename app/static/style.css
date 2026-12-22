@@ -287,7 +287,8 @@ main { padding: 1rem; padding-bottom: 6rem; max-width: 640px; margin: 0 auto; }
 .quest-tools { margin-bottom: 1rem; }
 /* "+ Quest" and "close day" stay in view. In the bar (.day-bar) up to 1400px, from there among the tools
    below the boss (pages.css): each place hides its own pair. */
-.quest-tools :is(.day-add, .day-close) { display: none; }
+.quest-tools :is(.day-add, .day-view, .day-close) { display: none; }
+.btn.day-view { flex: none; width: 3.4rem; padding-inline: 0; }
 .day-close .glyph { color: var(--gold); }
 .battle-call {
   background: var(--red); color: var(--light); border: var(--pixel) solid var(--border); box-shadow: var(--shadow);
@@ -658,6 +659,27 @@ dialog .card { display: grid; gap: .8rem; margin: 0; }
 /* Empty lists are equally high, with their text in the middle */
 #page-quests > .card:not(.wide):has(> .list-empty) { min-height: 9.5rem; display: grid; grid-template-rows: auto 1fr; }
 #page-quests > .card:not(.wide) > .list-empty { place-self: center; max-width: 18rem; margin: 0; text-align: center; }
+/* Smart view (smart-view.js): boxes with groups of quests, side by side from 720px (pages.css). The rows' gap is
+   the space between them, so the rows have no margin of their own. */
+.smart-rows { display: grid; grid-template-columns: repeat(var(--smart-columns, 1), minmax(0, 1fr)); gap: .5rem; }
+.smart-rows:has(> .compact) { gap: .25rem .5rem; }
+.smart-rows > :is(.quest, .later) { margin: 0; }
+.smart-head {
+  grid-column: 1 / -1; display: flex; align-items: center; gap: .5rem; margin: .5rem 0 0; font-size: .8rem;
+  letter-spacing: .04em; text-transform: uppercase; color: var(--text);
+}
+.smart-head:first-child { margin-top: 0; }
+.smart-head::after { content: ""; flex: 1; height: 2px; background: var(--border); }
+.smart-head small { color: var(--muted); }
+.smart-head.over { color: var(--red); }
+.smart-head:is(.time, .due) { color: var(--gold); }
+.smart .list-empty { margin: 1rem 0; text-align: center; }
+.smart .done-fold { margin-top: .6rem; }
+.smart .done-fold .smart-rows { margin-top: .5rem; }
+/* The habits as a narrow row of buttons: swiped on a phone, more lines where there is room */
+.habit-strip { display: flex; gap: .4rem; margin-bottom: .7rem; padding-bottom: .2rem; overflow-x: auto; scrollbar-width: none; }
+.habit-strip .quest { flex: none; max-width: 17rem; margin: 0; padding-right: .6rem; }
+.habit-strip .stars { display: none; }
 .hidden-line {
   display: block; width: 100%; margin-top: .4rem; padding: .3rem; font: inherit; font-size: .8rem; cursor: pointer;
   color: var(--muted); background: none; border: 2px dashed var(--panel-light); text-align: center;
@@ -667,6 +689,8 @@ dialog .card { display: grid; gap: .8rem; margin: 0; }
 #list-menu .card { margin: 0; display: grid; gap: .45rem; }
 #list-menu h3 { margin: 0; }
 #list-menu .choice { margin: 0; }
+.view-line { display: flex; align-items: center; gap: .4rem; }
+.view-line span { flex: 1; }
 .menu-item {
   display: grid; gap: .1rem; width: 100%; padding: .45rem .6rem;
   font: inherit; text-align: left; cursor: pointer; color: var(--text); background: var(--night); border: 2px solid var(--border);
