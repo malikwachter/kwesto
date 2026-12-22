@@ -8,10 +8,10 @@ from items import ENCOUNTERS
 
 from .knobs import (CATCH_UP_PAY, HABIT_REWARDED_TAPS, HP_MAX, REMIND_AHEAD_HOURS, REMIND_BATTLE_BEFORE,
                     REMIND_EVENING_HOURS, REMIND_HP_LOW, REMIND_LATE_MINUTES, REMIND_MORNING_HOURS,
-                    REMIND_OVERDUE_DAYS, REMIND_RESULT_AFTER, REMIND_REVIEW_HOUR,
+                    REMIND_OVERDUE_DAYS, REMIND_RESULT_AFTER,
                     REMIND_WEEK_GOAL_DAYS, REMIND_WEEK_GOAL_HOUR, STICKY_AHEAD_HOURS,
                     STICKY_HOME_MAX, STICKY_MAX, STICKY_SLOTS, WEEK_GOAL_BONUS, ENC_STAY_DAYS)
-from .core import (battle_deadline_hour, day_change_hour, day_plus, pay, pet, planned, player,
+from .core import (battle_deadline_hour, day_change_hour, day_plus, game_day, pay, pet, planned, player,
                    today_of, week_of, week_start, xp_needed)
 from .projects import (check_days, days_until, deadline_day, project_bonus, project_tasks,
                        remind_before_max, shortfall)
@@ -23,6 +23,7 @@ from .encounters import open_encounter
 from .calendar import calendar_view
 from .day import day_balance, streak_quests, streak_status, week_goal_missing
 from .phases import phase_status
+from .statistics import rate, settled_days
 from .views import due_of, open_today, visible_quests
 
 
@@ -168,11 +169,12 @@ class Reminders:
                     self.add("overdue", day, self.on(day, self.morning), 1, q)
 
     def week(self):
-        """Weekly goal tight (only when every day left is needed) and the week review on its last day."""
+        """Weekly goal tight (only when every day left is needed) and the review of the week before, on a week's first morning."""
         for day in self.days:
             first, last = week_of(self.db, self.uid, day)
-            if day == last:
-                self.add("review", day, self.on(day, REMIND_REVIEW_HOUR), 1, **self.review(first))
+            review = self.review(first) if day == first else None
+            if review:
+                self.add("review", day, self.on(day, self.morning), 1, **review)
             if day != day_plus(last, -REMIND_WEEK_GOAL_DAYS):
                 continue
             paused = self.db.execute("SELECT count(*) FROM pauses WHERE user_id = ? AND day BETWEEN ? AND ?",
@@ -189,14 +191,34 @@ class Reminders:
                     self.add("week_goal", day, self.on(day, REMIND_WEEK_GOAL_HOUR), 1, q)
 
     def review(self, first):
-        """The week so far: weights done of planned (settled days only, the battle decides the others),
-        the streak and the boss."""
-        row = self.db.execute("SELECT sum(planned), sum(done) FROM days WHERE user_id = ? AND day >= ?"
-                              " AND pause = 0", (self.uid, first)).fetchone()
+        """The numbers of the week before `first` (the first day of a week), None when nothing of it counts.
+        All days are settled by then, whether their battle was fought or not. Planned for tomorrow, the last day
+        still runs: it counts as it stands now, and the app asks again before it shows anything.
+        Bosses count on the day they fell, like on the statistics page: one beaten in the last day's battle after
+        the new week began belongs to the new week. rate_before = the week before that, None if the game
+        did not run for all of it."""
+        start, last = week_of(self.db, self.uid, day_plus(first, -1))
+        settled = settled_days(self.db, self.uid)
+        if last in self.running:
+            settled[last] = day_balance(self.db, self.uid, last)[2:4]
+        share = lambda a, b: rate([v for day, v in settled.items() if a <= day <= b])
+        now = share(start, last)
+        if now is None:
+            return None
+        before = week_of(self.db, self.uid, day_plus(start, -1))
+        began = self.db.execute("SELECT min(day) FROM days WHERE user_id = ?", (self.uid,)).fetchone()[0]
+        # Dailies and to-dos ticked, a project's tasks too. Its "keep working on" daily ticks itself: not twice.
+        quests = self.db.execute("SELECT (SELECT count(*) FROM completions c JOIN quests q ON q.id = c.quest_id"
+                                 " WHERE q.user_id = ? AND q.project_id IS NULL AND c.day BETWEEN ? AND ?)"
+                                 " + (SELECT count(*) FROM quests WHERE user_id = ? AND kind = 'todo' AND done_day BETWEEN ? AND ?)",
+                                 (self.uid, start, last, self.uid, start, last)).fetchone()[0]
+        fallen = [game_day(datetime.fromisoformat(r["time"]), self.change).isoformat() for r in self.db.execute(
+            "SELECT time FROM events WHERE user_id = ? AND key = 'event.boss_defeated'", (self.uid,))]
         boss = self.db.execute("SELECT key, hp, hp_max FROM bosses WHERE user_id = ? AND status = 'active'"
                                " ORDER BY id DESC LIMIT 1", (self.uid,)).fetchone()
-        return {"rate": round(100 * row[1] / row[0]) if row[0] else None, "streak": self.player["streak"],
-                "boss": dict(boss) if boss else None}
+        return {"rate": now, "rate_before": share(*before) if began and began <= before[0] else None,
+                "quests": quests, "bosses": sum(start <= day <= last for day in fallen),
+                "streak": self.player["streak"], "boss": dict(boss) if boss else None}
 
     def morning_kinds(self):
         """In the morning: HP low, and the overview of the day (quests, deadlines, battle waiting)."""

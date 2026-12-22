@@ -104,7 +104,6 @@ REMIND_EVENING_HOURS = (21, 18, 19, 20, 22, 23)   # "close the day?": the accoun
 REMIND_MORNING_HOURS = (8, 6, 7, 9, 10, 11)       # morning overview, HP low, project overdue: after every day change (6:00 at most)
 REMIND_WEEK_GOAL_HOUR = 16      # "weekly goal tight": at 16:00 …
 REMIND_WEEK_GOAL_DAYS = 2       # … 2 days before the week's last day, only if every day left is needed
-REMIND_REVIEW_HOUR = 18         # week review: on the week's last day at 18:00
 REMIND_HP_LOW = 30              # "HP low": in the morning below 30 of HP_MAX
 REMIND_OVERDUE_DAYS = 3         # an overdue project: after 3 days without a done task, then every 3 days
 REMIND_BEFORE_HOURS = (0, 1, 2, 4, 24, 48, 72, 168)   # a to-do's or project's reminder: hours before the evening hour

@@ -165,12 +165,50 @@ class TestReminders(Basics):
         game.tap_habit(self.db, UID, self.now, h)
         self.assertEqual(self.times("week_goal"), [])   # 2 missing, 3 days left: no hurry yet
 
-    def test_week_review_on_the_last_day(self):
-        self.later(days=6, hours=1)   # Sunday 2026-12-13 9:00
+    def test_week_review_on_the_first_morning(self):
+        """The finished week, on the new week's first day at the morning hour. The game starts on Monday 2026-12-07."""
+        q = game.add_quest(self.db, UID, self.now, "Sports", "daily", 2)
+        for _ in range(3):   # Monday to Wednesday done, then two weeks with nothing
+            game.check_quest(self.db, UID, self.now, q)
+            self.later(days=1)
+        self.later(days=3)   # Sunday 2026-12-13 8:00: planned for tomorrow, today counts as it stands
         review = self.found("review")
-        self.assertEqual(review[0]["at"], "2026-12-13T18:00:00")
-        self.assertEqual(set(review[0]["info"]), {"rate", "streak", "boss"})
+        self.assertEqual([(e["day"], e["at"]) for e in review], [("2026-12-14", "2026-12-14T08:00:00")])
+        self.assertEqual((review[0]["info"]["rate"], review[0]["info"]["quests"]), (43, 3))   # 3 of 7
+        game.check_quest(self.db, UID, self.now, q)
+        self.assertEqual(self.found("review")[0]["info"]["rate"], 57)
+        self.assertEqual(self.times("review", remind_morning_hour=10), [("review", "2026-12-14T10:00:00", 1)])
         self.assertEqual(self.found("review", remind_review=False), [])
+        self.later(days=1)   # Monday 8:00: Sunday is settled, its battle still open
+        self.assertIsNotNone(game.open_battle(self.db, UID))
+        info = self.found("review")[0]["info"]
+        self.assertEqual(set(info), {"rate", "rate_before", "quests", "bosses", "streak", "boss"})
+        self.assertEqual((info["rate"], info["rate_before"], info["quests"]), (57, None, 4))   # no week before it
+        self.later(days=1)
+        self.assertEqual(self.found("review"), [])   # Tuesday: over
+        self.later(days=6)   # Monday 2026-12-21
+        info = self.found("review")[0]["info"]
+        self.assertEqual((info["rate"], info["rate_before"], info["quests"]), (0, 57, 0))
+
+    def test_week_review_counts_bosses_and_follows_the_week_start(self):
+        self.db.execute("INSERT INTO accounts (id, name, password) VALUES (?, 'nora', 'x')", (UID,))   # keeps the week start
+        game.add_quest(self.db, UID, self.now, "Sports", "daily", 2)
+        for time in ("2026-12-07T03:00", "2026-12-07T09:00", "2026-12-13T12:00", "2026-12-14T03:00", "2026-12-14T05:00"):
+            self.db.execute("INSERT INTO events (user_id, time, key, params) VALUES (?, ?, 'event.boss_defeated', '{}')", (UID, time))
+        game.set_week_start(self.db, UID, self.now, 6)   # from Monday the 14th on, a bridge week until Saturday
+        self.later(days=7)
+        self.assertEqual(self.found("review")[0]["info"]["bosses"], 3)   # the day changes at 4:00
+        self.later(days=6)   # Sunday 2026-12-20
+        self.assertEqual([e["day"] for e in self.found("review")], ["2026-12-20"])
+
+    def test_no_week_review_without_a_settled_day_or_on_a_pause_day(self):
+        self.later(days=7)
+        self.assertEqual(self.found("review"), [])   # nothing was due all week
+        game.add_quest(self.db, UID, self.now, "Sports", "daily", 2)
+        self.later(days=6)
+        self.assertEqual(len(self.found("review")), 1)
+        game.set_pause(self.db, UID, self.now, "2026-12-21")
+        self.assertEqual(self.found("review"), [])
 
     def test_hp_low_and_morning_overview(self):
         # Nothing waits today (no quest, no battle open): no overview. Tomorrow's battle of today does.

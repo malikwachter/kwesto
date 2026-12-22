@@ -60,8 +60,8 @@ PREFS = {
     "remind_encounter": (True, False),   # a random encounter waits (the boss widget shows it anyway)
     "remind_goal": (True, False),      # enough gold for the reward saved for
     "remind_morning": (False, True),   # overview of the day, in the morning
-    "remind_morning_hour": game.REMIND_MORNING_HOURS,   # … at this hour (also HP low and overdue)
-    "remind_review": (False, True),    # week review on the week's last day
+    "remind_morning_hour": game.REMIND_MORNING_HOURS,   # … at this hour (also HP low, overdue and the week review)
+    "remind_review": (False, True),    # review of the finished week, on the new week's first morning
     "remind_sticky": (False, True),    # quiet lasting notification with the quests open today
     "remind_promote": (False, True),   # … highlighted in the status bar (Android 16, only if the app can)
 }
