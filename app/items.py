@@ -78,6 +78,7 @@ DROP_TABLES = {
     "level": {"common": 55, "rare": 35, "epic": 10},
     "streak": {"common": 45, "rare": 40, "epic": 15},
     "boss": {"common": 30, "rare": 50, "epic": 20},
+    "star": {"rare": 60, "epic": 40},   # the shooting star, the rarest encounter: nothing common
 }
 
 # A drop at these streak lengths.
@@ -121,8 +122,6 @@ ENCOUNTERS = {
     "spring": dict(kind="help", image="enc_spring"),
     "smith": dict(kind="help", image="enc_smith", person=True),
     "veteran": dict(kind="help", image="enc_veteran", person=True),
-    "kobold": dict(kind="help", image="enc_kobold"),
-    "librarian": dict(kind="help", image="enc_librarian", person=True),
     "playmate": dict(kind="pet", image="enc_playmate"),
     "dig": dict(kind="pet", image="enc_dig"),
     "healer": dict(kind="trade", image="enc_healer", person=True),
@@ -134,6 +133,8 @@ ENCOUNTERS = {
     "bard": dict(kind="bonus", image="enc_bard", person=True),
     "star": dict(kind="bonus", image="enc_star"),
     "letter": dict(kind="bonus", image="enc_letter"),
+    "kobold": dict(kind="bonus", image="enc_kobold"),   # these two reward doing well: no "help", so also in hardcore
+    "librarian": dict(kind="bonus", image="enc_librarian", person=True),
     "cauldron": dict(kind="challenge", image="enc_cauldron"),
     "robber": dict(kind="challenge", image="enc_robber", person=True),
     "rival": dict(kind="challenge", image="enc_rival", person=True),
