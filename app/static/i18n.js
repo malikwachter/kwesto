@@ -88,7 +88,7 @@ function itemText(key, info) {
   return t(`item.${key}.text`, info);
 }
 
-// How dates and times look (⚙ Display, accounts.PREFS "date" and "clock"). core.js fills it in
+// How dates and times look (⚙ Display, PREFS in prefs.py "date" and "clock"). core.js fills it in
 // from the account; the defaults are how Kwesto always looked.
 const TIME_LOOK = { date: "auto", clock: "24" };
 

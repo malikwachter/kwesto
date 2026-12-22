@@ -35,11 +35,11 @@ CREATE TABLE IF NOT EXISTS accounts (
     difficulty_next TEXT,                          -- a change waiting for its day (NULL = none) …
     difficulty_from TEXT,                          -- … which is this game day
     week_starts     TEXT,                          -- JSON [[first day, weekday], …] of week-start changes, NULL = Monday
-    prefs           TEXT,                          -- JSON {"font": "large", …} display settings (accounts.PREFS), NULL = never saved
-    custom_css      TEXT,                          -- the player's own CSS (accounts.set_custom_css), NULL = none
+    prefs           TEXT,                          -- JSON {"font": "large", …} display settings (prefs.PREFS), NULL = never saved
+    custom_css      TEXT,                          -- the player's own CSS (prefs.set_custom_css), NULL = none
     news_seen       TEXT,                          -- last version whose news the player closed ("0.4.0", changes.py), NULL = none yet
     last_active     INTEGER,                       -- unix time of the last use of any login (sessions.py), NULL = unknown
-    clock_next      TEXT,                          -- JSON {"day_change_hour": 5, "timezone": "…"} waiting for the next game day (accounts.set_clock)
+    clock_next      TEXT,                          -- JSON {"day_change_hour": 5, "timezone": "…"} waiting for the next game day (prefs.set_clock)
     ranked_from     TEXT,                          -- unused since v0.12 (was the leaderboard's move mark), kept for old databases
     ranked_level    INTEGER,                       -- unused since v0.12
     ranked_best     INTEGER NOT NULL DEFAULT 0,    -- unused since v0.12

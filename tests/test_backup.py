@@ -12,6 +12,7 @@ import accounts  # noqa: E402
 import backup  # noqa: E402
 import db as database  # noqa: E402
 import game  # noqa: E402
+import prefs  # noqa: E402
 from items import BOSSES  # noqa: E402
 
 KEY = b"this server's secret"
@@ -240,23 +241,23 @@ class TestBackup(unittest.TestCase):
         mapped: left as it was, it pointed at nothing, or at another label that got the old number."""
         game.add_label(self.db, self.anna, "First", 1)
         bug = game.add_label(self.db, self.anna, "Bug", 3)
-        view = accounts.list_default("todo") | {"labels": [0, bug, 999]}   # 999: a label deleted since
-        accounts.set_prefs(self.db, self.anna, {"lists": {"todo": view}})
+        view = prefs.list_default("todo") | {"labels": [0, bug, 999]}   # 999: a label deleted since
+        prefs.set_prefs(self.db, self.anna, {"lists": {"todo": view}})
         game.delete_label(self.db, self.anna, game.labels_view(self.db, self.anna)[0]["id"])   # ids shift in the file's order
         self.import_(self.export(settings=True))
         [label] = game.labels_view(self.db, self.anna)
         self.assertNotEqual(label["id"], bug)
-        saved = accounts.prefs(accounts.get(self.db, self.anna))["lists"]["todo"]
+        saved = prefs.prefs(accounts.get(self.db, self.anna))["lists"]["todo"]
         self.assertEqual(saved["labels"], [0, label["id"]])
 
     def test_a_file_without_settings_empties_the_label_filters(self):
         """The old game's labels are gone: a filter left alone would point at nothing, or later at a
         new label that gets the old number."""
         bug = game.add_label(self.db, self.anna, "Bug", 3)
-        view = accounts.list_default("todo") | {"labels": [0, bug], "sort": "title"}
-        accounts.set_prefs(self.db, self.anna, {"lists": {"todo": view}})
+        view = prefs.list_default("todo") | {"labels": [0, bug], "sort": "title"}
+        prefs.set_prefs(self.db, self.anna, {"lists": {"todo": view}})
         self.import_(self.export())
-        saved = accounts.prefs(accounts.get(self.db, self.anna))["lists"]["todo"]
+        saved = prefs.prefs(accounts.get(self.db, self.anna))["lists"]["todo"]
         self.assertEqual((saved["labels"], saved["sort"]), ([], "title"))   # only the filter goes
 
     def test_too_many_labels_are_cut_not_refused(self):
@@ -587,23 +588,23 @@ class TestBackup(unittest.TestCase):
         self.assertEqual(len(self.quests(self.anna)), 6)
 
     def test_settings_travel_in_the_all_kind(self):
-        accounts.set_language(self.db, self.anna, "en")
-        accounts.set_prefs(self.db, self.anna, {"font": "large"})
+        prefs.set_language(self.db, self.anna, "en")
+        prefs.set_prefs(self.db, self.anna, {"font": "large"})
         game.set_battle_deadline(self.db, self.anna, 20)
-        accounts.set_custom_css(self.db, self.anna, "h1 { color: gold }")
+        prefs.set_custom_css(self.db, self.anna, "h1 { color: gold }")
         self.assertNotIn('"settings"', self.export())
         content = json.loads(self.export(settings=True))
         content["settings"]["timezone"] = "Mars/Base"   # unknown here: skipped and named
         self.import_(json.dumps(content), uid=self.ben, password="secret456")
         ben = accounts.get(self.db, self.ben)
         self.assertEqual((ben["language"], ben["battle_deadline_hour"]), ("en", 20))
-        self.assertEqual(accounts.prefs(ben)["font"], "large")
+        self.assertEqual(prefs.prefs(ben)["font"], "large")
         self.assertEqual(ben["custom_css"], "h1 { color: gold }")
         self.assertEqual(ben["timezone"], "")
         # A file from a newer server may hold a display setting this one doesn't know: only that one is left out.
         content["settings"]["prefs"] |= {"hover_cards": True, "font": "huge", "calm": True}
         messages = self.import_(json.dumps(content), uid=self.ben, password="secret456")
-        kept = accounts.prefs(accounts.get(self.db, self.ben))
+        kept = prefs.prefs(accounts.get(self.db, self.ben))
         self.assertTrue(kept["calm"])
         self.assertEqual(kept["font"], "large")   # the old value stays when the new one is unknown
         self.assertNotIn("hover_cards", kept)

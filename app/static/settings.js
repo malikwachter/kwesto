@@ -102,7 +102,7 @@ function drawDisplay() {
 }
 
 // Own CSS: saved with a button, not while typing, so a half-written rule can't hide the box you type in.
-// The switch (prefs.css) turns it off without losing the text. 20000 = accounts.CUSTOM_CSS_MAX.
+// The switch (prefs.css) turns it off without losing the text. 20000 = CUSTOM_CSS_MAX in prefs.py.
 function drawOwnCss() {
   return `
     <div class="card">
@@ -220,7 +220,7 @@ async function importFile(form) {
 
 // Difficulty and battle deadline live in the account too. A new difficulty only counts from
 // tomorrow (the server decides), so the card shows what is planned next to today's level.
-// The Android app's notifications: one switch per kind (accounts.PREFS remind_*), in the same groups as
+// The Android app's notifications: one switch per kind (PREFS in prefs.py remind_*), in the same groups as
 // the app's notification channels. They live in the account, so a browser shows them too, but only the
 // app sends. "Advanced" (sound, importance …) is Android's own channel screen: only an app that can open it.
 const REMIND_GROUPS = {
@@ -231,7 +231,7 @@ const REMIND_GROUPS = {
 };
 // Shown only if the app says it can do it (kwestoApp.promote: Android 16's highlighted notifications).
 const REMIND_APP_ONLY = { remind_promote: "promote" };
-const REMIND_HOURS = { remind_hour: [18, 19, 20, 21, 22, 23], remind_morning_hour: [6, 7, 8, 9, 10, 11] };   // accounts.PREFS
+const REMIND_HOURS = { remind_hour: [18, 19, 20, 21, 22, 23], remind_morning_hour: [6, 7, 8, 9, 10, 11] };   // PREFS in prefs.py
 
 function drawReminders() {
   const line = (key) => REMIND_HOURS[key]

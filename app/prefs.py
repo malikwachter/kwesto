@@ -1,8 +1,5 @@
 """Account settings: display prefs (PREFS), the order and filter of each quest list (LISTS),
 the page tour, own CSS, language and the account's clock (day change, battle deadline, zone).
-
-Split out of accounts.py in v0.12. accounts.py imports everything from here at its end, so
-accounts.prefs() and the like keep working; import accounts, not this module directly.
 """
 import json
 import zoneinfo
@@ -11,13 +8,7 @@ from datetime import timedelta
 import changes
 import game
 from game import GameError
-from accounts import LANGUAGES, get, get_or_fail, now
-
-# What accounts.py takes over with its star import: this module's own names, not what it imports itself.
-__all__ = ["PREFS", "LISTS", "TOUR", "ORDER", "CUSTOM_CSS_MAX", "allowed_pref", "list_default", "VIEW_KEYS",
-           "VIEW_LATER", "allowed_view", "allowed_lists", "lists_of", "prefs", "prefs_or_default",
-           "set_prefs", "drop_label_filters", "news_seen", "set_custom_css", "set_language", "set_clock", "clock_settings",
-           "apply_clock"]
+import accounts   # and accounts.py imports this module: fine, as neither uses the other while loading
 
 
 # Display settings: name -> allowed values, the first one is the default. They change nothing in the game,
@@ -175,7 +166,7 @@ def set_prefs(db, uid, changes):
     if not isinstance(changes, dict) or not all(allowed_pref(k, v) for k, v in changes.items()):
         raise GameError("error.invalid_input")
     # Never saved before: a new account (it gets the tour, see TOUR), unless the change says otherwise
-    saved = prefs(get(db, uid)) or {"tour": []}
+    saved = prefs(accounts.get(db, uid)) or {"tour": []}
     if "lists" in changes:   # one list at a time is enough: the others stay as they were
         changes = changes | {"lists": (saved.get("lists") or lists_of(saved)) | changes["lists"]}
     db.execute("UPDATE accounts SET prefs = ? WHERE id = ?", (json.dumps(saved | changes), uid))
@@ -185,7 +176,7 @@ def set_prefs(db, uid, changes):
 def drop_label_filters(db, uid):
     """The game was replaced (import, dev reset): its labels are gone, and the saved list views still
     filter by their ids. A new label can get such an id again, so the filters are emptied."""
-    saved = prefs(get(db, uid))
+    saved = prefs(accounts.get(db, uid))
     if saved and isinstance(saved.get("lists"), dict):
         views = {name: view | {"labels": []} if isinstance(view, dict) else view
                  for name, view in saved["lists"].items()}
@@ -211,7 +202,7 @@ def set_custom_css(db, uid, text):
 
 
 def set_language(db, uid, language):
-    if language not in LANGUAGES:
+    if language not in accounts.LANGUAGES:
         raise GameError("error.bad_language")
     db.execute("UPDATE accounts SET language = ? WHERE id = ?", (language, uid))
     db.commit()
@@ -225,7 +216,7 @@ def set_clock(db, uid, hour=None, zone=None):
     day change) would stretch the running day on demand, an instant relief without a quota. Planned
     for tomorrow it is relief in advance, like a pause day. Returns True if it waits (always, unless
     it changes nothing). Picking the current values again cancels a waiting change."""
-    account = get_or_fail(db, uid)
+    account = accounts.get_or_fail(db, uid)
     new = clock_settings(account)
     if hour is not None:
         if type(hour) is not int or hour not in game.DAY_CHANGE_HOURS:   # bool is an int too, so no isinstance
@@ -239,10 +230,10 @@ def set_clock(db, uid, hour=None, zone=None):
         db.execute("UPDATE accounts SET clock_next = NULL WHERE id = ?", (uid,))
         db.commit()
         return False
-    tomorrow = game.game_day(now(account), account["day_change_hour"]) + timedelta(days=1)
+    tomorrow = game.game_day(accounts.now(account), account["day_change_hour"]) + timedelta(days=1)
     db.execute("UPDATE accounts SET clock_next = ? WHERE id = ?", (json.dumps(new | {"from": tomorrow.isoformat()}), uid))
     db.commit()
-    return apply_clock(db, get(db, uid))["clock_next"] is not None
+    return apply_clock(db, accounts.get(db, uid))["clock_next"] is not None
 
 
 def clock_settings(account):
@@ -259,14 +250,14 @@ def apply_clock(db, account):
     if not account["clock_next"]:
         return account
     new = clock_settings(account)
-    today = game.game_day(now(account), account["day_change_hour"])
+    today = game.game_day(accounts.now(account), account["day_change_hour"])
     # "from": the first game day it may count on. Changes from before v0.12 have none: they only wait
     # for both clocks to show the same day, as they did then.
     waits_for = json.loads(account["clock_next"]).get("from")
     if (waits_for and today.isoformat() < waits_for) \
-            or today != game.game_day(now(dict(account) | new), new["day_change_hour"]):
+            or today != game.game_day(accounts.now(dict(account) | new), new["day_change_hour"]):
         return account
     db.execute("UPDATE accounts SET day_change_hour = ?, timezone = ?, clock_next = NULL WHERE id = ?",
                (new["day_change_hour"], new["timezone"], account["id"]))
     db.commit()
-    return get(db, account["id"])
+    return accounts.get(db, account["id"])

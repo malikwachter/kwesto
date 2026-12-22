@@ -53,7 +53,7 @@ from files above it. Lint checks each file alone, so a `let` that another file c
 | `app/game/statistics.py`, `chronicle.py`, `views.py` | read only: statistics, the archive, the state for the page and Home Assistant | new numbers to show |
 | `app/game/widget.py`, `dev.py` | reminders and widgets of the Android app (`GET /api/widget`); dev mode | – |
 | `app/db.py` | database tables (SQLite), upgrades of older databases: one step per version in `UPGRADES` (`to_v0_11` …) | new columns/tables: in `SCHEMA` and in the step of the coming version |
-| `app/accounts.py` | accounts, roles, password hashes, sign-up, Home Assistant token. Still imports the two below at its end (until v0.13), so `accounts.<name>` keeps working | roles, account rules |
+| `app/accounts.py` | accounts, roles, password hashes, sign-up, Home Assistant token | roles, account rules |
 | `app/second_factor.py` | two-factor login: switching it on and off, recovery codes, checking a code | two-factor rules |
 | `app/prefs.py` | account settings: display prefs, list views, tour, own CSS, language, the account's clock | new settings |
 | `app/totp.py` | two-factor codes (TOTP, RFC 6238) and recovery codes: only the math | – |

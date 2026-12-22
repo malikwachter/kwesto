@@ -1,5 +1,5 @@
 """Accounts: who may log in, with which role, passwords, sign-up, Home Assistant tokens.
-Two-factor login lives in second_factor.py, the settings in prefs.py (both imported at the end).
+Two-factor login lives in second_factor.py, the settings in prefs.py.
 
 Roles (each one may do everything the one before it may):
   user    plays the game
@@ -19,6 +19,8 @@ import zoneinfo
 from datetime import datetime, timedelta
 
 import changes
+import prefs
+import second_factor
 from db import delete_game
 from game import GameError
 import sessions
@@ -276,7 +278,7 @@ def new_ha_token(db, uid, password, code=None):
     only its hash is stored. The password (and with two-factor login a code) is asked for, so a
     stolen cookie can't make itself a lasting way in."""
     require_password(db, uid, password)
-    require_code(db, uid, code)
+    second_factor.require_code(db, uid, code)
     token = HA_TOKEN_PREFIX + secrets.token_urlsafe(HA_TOKEN_BYTES)
     db.execute("UPDATE accounts SET ha_token = ?, ha_token_used = NULL WHERE id = ?", (ha_token_hash(token), uid))
     db.commit()
@@ -354,10 +356,10 @@ def view(account):
             "test_account": bool(account["test_account"]),
             "ha_token": bool(account["ha_token"]), "ha_token_used": account["ha_token_used"],
             "day_change_hour": account["day_change_hour"], "timezone": account["timezone"],
-            "battle_deadline_hour": account["battle_deadline_hour"], "prefs": prefs(account),
+            "battle_deadline_hour": account["battle_deadline_hour"], "prefs": prefs.prefs(account),
             "custom_css": account["custom_css"] or "",
-            "totp": bool(account["totp_secret"]), "totp_recovery_left": recovery_left(account),
-            "clock_next": clock_settings(account) if account["clock_next"] else None,
+            "totp": bool(account["totp_secret"]), "totp_recovery_left": second_factor.recovery_left(account),
+            "clock_next": prefs.clock_settings(account) if account["clock_next"] else None,
             "version": changes.CURRENT, "news": changes.unseen(account["news_seen"])}
 
 
@@ -373,12 +375,3 @@ def now(account):
     """The account's game time: its time zone's clock plus the dev mode's time travel (0 for normal
     accounts). Every request uses this instead of datetime.now(), so both reach every rule."""
     return clock(account["timezone"]) + timedelta(minutes=account["time_offset"])
-
-
-# ---------------------------------------------------------------------------
-# Moved out in v0.12 (two-factor login, settings). Imported here at the end, after everything
-# above exists, so both modules can use accounts' functions and old code can still say
-# accounts.<name>. Next version: callers import the new modules themselves, then these lines go.
-# ---------------------------------------------------------------------------
-from second_factor import *  # noqa: E402,F401,F403
-from prefs import *  # noqa: E402,F401,F403

@@ -40,6 +40,8 @@ import changes
 import db as database
 import game
 import legal
+import prefs
+import second_factor
 import sessions
 import snapshots
 
@@ -370,7 +372,7 @@ class Handler(BaseHTTPRequestHandler):
                         log.warning("forbidden: %r (%s) tried %r ip=%s", account["name"], account["role"],
                                     path[:200], self.log_ip())
                         return self.error(403, f"error.{who}_only")
-                account = accounts.apply_clock(DB, account)  # a waiting day change or time zone, once its day has come
+                account = prefs.apply_clock(DB, account)  # a waiting day change or time zone, once its day has come
                 now = accounts.now(account)                  # with the dev mode's time travel
                 game.settle(DB, account["id"], now)          # settle past days first
                 # A function that only does something returns nothing: then the answer is just {"ok": true}.
@@ -429,13 +431,13 @@ class Handler(BaseHTTPRequestHandler):
                     # With two-factor login the code comes along, in the same request as the password.
                     # Until it is right the try stays counted: guessing codes locks the name like
                     # guessing passwords (the page sends the password again with the code).
-                    second = accounts.second_factor(DB, now_stored, data.get("code"))
+                    second = second_factor.second_factor(DB, now_stored, data.get("code"))
                     if second in ("ok", "recovery"):
                         if new_hash:
                             accounts.rehash(DB, uid, new_hash)
                         session = create_session(DB, uid, self.headers.get("User-Agent"))
                         FAILED_LOGINS.pop(who, None)
-                        left = accounts.recovery_left(accounts.get(DB, uid))
+                        left = second_factor.recovery_left(accounts.get(DB, uid))
         if session:
             log.info("login%s: %r ip=%s", " with a recovery code" if second == "recovery" else "", shown, ip)
             extra = {"recovery_left": left} if second == "recovery" else {}

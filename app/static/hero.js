@@ -70,7 +70,7 @@ function badgeCard(list) {
     </div>`;
 }
 
-// The bag's tabs (accounts.PREFS "bag"): all, or one group.
+// The bag's tabs (PREFS in prefs.py "bag"): all, or one group.
 const BAG_TABS = ["all", "gear", "use", "decor"];
 const BAG_ORDER = { gear: 0, use: 1, decor: 2 };
 

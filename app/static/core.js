@@ -407,7 +407,7 @@ function showHint(el) {
 }
 
 // ------------------------------------------------------------------ Display settings
-// They change nothing in the game, but live in the account (accounts.PREFS on the server),
+// They change nothing in the game, but live in the account (PREFS in prefs.py on the server),
 // so phone and desktop look the same. This browser keeps a copy in localStorage: the text size
 // is right from the first moment, before the account has answered.
 const PREFS_STORAGE = "kw-prefs";   // key in localStorage
@@ -416,7 +416,7 @@ const PREFS_STORAGE = "kw-prefs";   // key in localStorage
 const TAB_STORAGE = "kw-tab";
 const PAGES = ["quests", "hero", "shop", "chronicle", "stats", "settings"];
 const DONE_MODES = ["normal", "end", "fold"];
-// What each quest list can be ordered and filtered by (⇅ and ⏷ above it). Same as accounts.LISTS.
+// What each quest list can be ordered and filtered by (⇅ and ⏷ above it). Same as LISTS in prefs.py.
 const LIST_SORTS = {
   daily: ["weight", "created", "title", "urgency", "streak", "progress", "time"],   // time: only dailies have one
   todo: ["weight", "created", "title", "urgency", "progress"],
@@ -431,7 +431,7 @@ const LIST_ONLY = {
   smart: ["checklist", "note", "overdue"],
 };
 const SORT_DOWN = ["weight", "streak", "progress"];   // most first; the others start with the smallest (oldest, A, soonest)
-const DATE_LOOKS = ["auto", "dmy", "mdy", "iso"];   // the same lists as accounts.PREFS "date" and "clock"
+const DATE_LOOKS = ["auto", "dmy", "mdy", "iso"];   // the same lists as PREFS in prefs.py "date" and "clock"
 const CLOCKS = ["24", "12"];
 // FONT_SIZES, THEMES and applyLook() come from theme.js, which runs earlier in <head>.
 const prefs = loadPrefs();

@@ -1,7 +1,7 @@
 // Kwesto – the interface: the tour for new players. The first visit of a page points at its most
 // important parts, one at a time: the rest of the page dims, a gold frame marks the part, a bubble
 // explains it ("coach marks"). The pages whose tour was seen are saved in the account (pref "tour",
-// accounts.TOUR on the server); "skip" ends all of them. Help can start them again.
+// TOUR in prefs.py on the server); "skip" ends all of them. Help can start them again.
 
 // Per page, in order. at: what to point at (CSS selector); a step whose part is not on the page
 // (e.g. no projects yet) is left out. before: runs first (opens the settings group it shows).

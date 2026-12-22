@@ -231,7 +231,7 @@ function drawQuestsSliding() {
 
 // ------------------------------------------------------------------ Order and filter of the lists
 // Every list (dailies, to-dos, habits, projects, a project's tasks) has its own order and filter,
-// saved in the account (prefs.lists, checked by accounts.LISTS), so phone and desktop show the same.
+// saved in the account (prefs.lists, checked by LISTS in prefs.py), so phone and desktop show the same.
 // Until a list is changed it starts from the old single order setting (prefs.sort).
 let revealId = null;   // the search's target is shown even when the filter would hide it
 
