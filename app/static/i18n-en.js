@@ -741,7 +741,7 @@ STRINGS.en = {
   "tour.practice": "Practice fight",
   "tour.again": "Show the tour again",
   "tour.quests_boss_title": "Your boss",
-  "tour.quests_boss": "It stays for 7 days. Every quest you do gives you strength for the battle the next morning. Beat it in time, or it flees.",
+  "tour.quests_boss": "It stays for {days} days. Every quest you do gives you strength for the battle the next morning. Beat it in time, or it flees.",
   "tour.quests_new_title": "New quest",
   "tour.quests_new": "Dailies come back by their rhythm, to-dos once, habits you tap whenever they happen.",
   "tour.quests_lists_title": "Your lists",

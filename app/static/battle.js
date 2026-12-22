@@ -116,8 +116,9 @@ const Battle = {
   },
 
   close() {
+    const fought = this.running;   // halt() lets the screen sleep again itself, once is enough
     this.halt();
-    this.awake(false);
+    if (!fought) this.awake(false);
     $("#battle").hidden = true;
     $("#battle-live").textContent = "";
     load();

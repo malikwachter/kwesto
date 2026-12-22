@@ -8,7 +8,9 @@
 // practice: the step offers the practice fight (battle.js). Texts: tour.<key> and tour.<key>_title.
 const TOURS = {
   quests: [
-    { at: "#page-quests .boss-card", key: "quests_boss" },
+    // The first boss of a new game stays a day longer (the trial day), so the number comes from the boss.
+    { at: "#page-quests .boss-card", key: "quests_boss",
+      params: () => ({ days: S.boss ? Math.round((new Date(S.boss.end_day) - new Date(S.boss.start_day)) / 864e5) + 1 : S.limits.boss_days }) },
     { at: '#page-quests [data-action="new"]', key: "quests_new" },
     { at: '#page-quests [data-tour="lists"]', key: "quests_lists" },
     { at: "#header", key: "quests_header" },
@@ -73,7 +75,7 @@ function tourStep() {
   $("#tour .tour-bubble").innerHTML = `
     <span class="tour-count">${t("tour.count", { n: i + 1, of: steps.length })}</span>
     <strong id="tour-title">${esc(t(`tour.${key}_title`))}</strong>
-    <p>${t("tour." + key)}</p>
+    <p>${t("tour." + key, step.params?.() ?? {})}</p>
     <div class="tour-buttons">
       <button class="link" data-tour-do="skip">${t("tour.skip")}</button>
       <span>

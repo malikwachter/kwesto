@@ -6,7 +6,7 @@ import json
 import rhythm
 from items import ACHIEVEMENTS, ITEMS, achievement_step_ok
 
-from .knobs import (BATTLE_DEADLINE_HOURS, DAY_CHANGE_HOURS, HINT_FIRST_QUALITY, HP_MAX,
+from .knobs import (BATTLE_DEADLINE_HOURS, BOSS_DAYS, DAY_CHANGE_HOURS, HINT_FIRST_QUALITY, HP_MAX,
                     LABEL_COLORS, LABEL_NAME_MAX, LABELS_MAX, LABELS_PER_QUEST,
                     PREVIEW_DAYS, PROJECT_MILESTONES_MAX, QUICK_ADD_MAX, REMIND_BEFORE_HOURS, REMIND_TIME_STEP,
                     STATS_WEEKDAY_MIN_DAYS)
@@ -163,6 +163,7 @@ def limits_view():
         "labels_max": LABELS_MAX,                         # … labels per account, …
         "labels_per_quest": LABELS_PER_QUEST,             # … labels on one quest, …
         "label_name_max": LABEL_NAME_MAX,                 # … and characters of a label's name
+        "boss_days": BOSS_DAYS,                           # days a boss stays (the tour, if none is there)
     }
 
 

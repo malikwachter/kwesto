@@ -733,7 +733,7 @@ STRINGS.de = {
   "tour.practice": "Übungskampf",
   "tour.again": "Einführung noch einmal",
   "tour.quests_boss_title": "Dein Boss",
-  "tour.quests_boss": "Er bleibt 7 Tage. Jede erledigte Quest gibt dir Kraft für den Kampf am nächsten Morgen. Schaffst du ihn nicht rechtzeitig, flieht er.",
+  "tour.quests_boss": "Er bleibt {days} Tage. Jede erledigte Quest gibt dir Kraft für den Kampf am nächsten Morgen. Schaffst du ihn nicht rechtzeitig, flieht er.",
   "tour.quests_new_title": "Neue Quest",
   "tour.quests_new": "Dailies kommen nach ihrem Rhythmus wieder, To-dos einmal, Gewohnheiten tippst du an, so oft sie passieren.",
   "tour.quests_lists_title": "Deine Listen",
