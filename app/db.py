@@ -103,6 +103,7 @@ CREATE TABLE IF NOT EXISTS quests (
     remind_time  TEXT,                               -- dailies only: reminder time "HH:MM" on the account's clock (empty = none)
     remind_on    INTEGER NOT NULL DEFAULT 0,         -- dailies only: 1 = the Android app reminds at remind_time
     remind_before INTEGER,                           -- to-dos and projects only: reminder hours before the evening hour of the due day (empty = none)
+    catch_up     INTEGER NOT NULL DEFAULT 0,         -- dailies only: 1 = missed, it comes back until it is done (catch_ups)
     on_time      INTEGER                             -- projects only: 1 = no milestone missed so far, 0 = one was; empty = from before achievements (never counts)
 );
 
@@ -122,6 +123,16 @@ CREATE TABLE IF NOT EXISTS completions (
     day      TEXT NOT NULL,
     bonus_xp   INTEGER NOT NULL DEFAULT 0,   -- streak bonus given, so unchecking takes back exactly that
     bonus_gold INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (quest_id, day)
+);
+
+-- Missed dates of dailies with the option "catch up later if missed" (game.catch_up_of). day = the missed
+-- game day. Doing it later is a row in completions. until = from this game day on it is gone without being
+-- done (let go, or the option was switched off); empty = open until it is done or its next date comes.
+CREATE TABLE IF NOT EXISTS catch_ups (
+    quest_id INTEGER NOT NULL REFERENCES quests(id),
+    day      TEXT NOT NULL,
+    until    TEXT,
     PRIMARY KEY (quest_id, day)
 );
 
@@ -552,8 +563,14 @@ def to_v0_12(db):
     add_column(db, "player", "trial_day TEXT")   # NULL: a game from before has had its first day long ago
 
 
+def to_v0_13(db):
+    """v0.13.0: dailies that come back when missed (the table catch_ups comes from SCHEMA)."""
+    add_column(db, "quests", "catch_up INTEGER NOT NULL DEFAULT 0")   # off: old dailies behave as before
+
+
 # In the order of the versions. Versions without a change to the tables have no step.
-UPGRADES = [to_v0_1, to_v0_2, to_v0_3, to_v0_4, to_v0_5, to_v0_7, to_v0_8, to_v0_9, to_v0_10, to_v0_11, to_v0_12]
+UPGRADES = [to_v0_1, to_v0_2, to_v0_3, to_v0_4, to_v0_5, to_v0_7, to_v0_8, to_v0_9, to_v0_10, to_v0_11, to_v0_12,
+            to_v0_13]
 
 
 def every_start(db):
@@ -627,7 +644,7 @@ def rebuild_quests(db):
 def delete_game(db, uid):
     """Deletes one account's whole game (dev mode reset, deleting an account). The account itself stays.
     completions, checklist and habit_taps first: they point at quests, so they must go before the quests do."""
-    for table in ("completions", "checklist", "habit_taps", "quest_labels"):
+    for table in ("completions", "catch_ups", "checklist", "habit_taps", "quest_labels"):
         db.execute(f"DELETE FROM {table} WHERE quest_id IN (SELECT id FROM quests WHERE user_id = ?)", (uid,))
     for table in GAINED_USER_ID + REBUILT_WITH_USER_ID + ["discoveries", "achievements", "encounters", "calendar", "phases", "moods",
                                                          "queued_taps", "labels"]:

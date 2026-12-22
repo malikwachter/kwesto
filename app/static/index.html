@@ -291,6 +291,8 @@
           <p class="muted" data-i18n-html="new.cron_help"></p>
         </div>
         <p class="muted" id="rhythm-preview"></p>
+        <!-- Missed, it comes back every day until it is done (game.catch_up_of). Greyed out for a rhythm without a free day. -->
+        <label class="check-line" id="catch-up-field"><input type="checkbox" name="catch_up"> <span data-i18n="new.catch_up"></span></label>
         <!-- A daily's own time of day, and on top of it a notification from the Android app (game.clean_reminder).
              A time before the day change is the same game day's night. -->
         <label class="field-line"><span data-i18n="new.remind_time"></span> <span class="time-field">
@@ -378,6 +380,8 @@
         <button type="button" class="btn grey" data-action="close-dialog" data-i18n="cancel"></button>
         <button class="btn" value="ok" id="quest-form-ok" data-i18n="create"></button>
       </div>
+      <!-- Only for a missed daily that came back: also on its card, but the compact view has no room for it there. -->
+      <button type="button" class="btn grey" id="quest-let-go" data-action="let-go" data-i18n="quest.let_go" hidden></button>
       <button type="button" class="btn red" id="quest-delete" data-action="delete-quest" data-i18n="quest.delete" hidden></button>
     </form>
   </dialog>

@@ -124,6 +124,7 @@ TURNS_PERFECT_DAY = 0.1         # perfect day: 10 % of the quests as turns, roun
 STREAK_MIN_SHARE = 0.35         # streak: a day counts with 35 % of the due quests done (by count, rounded up, at least 1)
 QUEST_STREAK_BONUS = 0.05       # a daily's own streak: +5 % XP and gold per day …
 QUEST_STREAK_BONUS_MAX = 0.5    # … up to +50 %
+CATCH_UP_PAY = 0.75             # a missed daily done later pays 75 % (no streak bonus): worth it, but less than on time
 HABIT_REWARDED_TAPS = 3         # a good habit pays XP and gold for the first 3 taps a day (no farming)
 HABIT_BAD_MAX_ATTACKS = 3       # a bad habit attacks once per tap in the evening battle, at most 3 times a day
 WEEK_GOAL_MAX = 6               # a good habit's weekly goal: 1 to 6 days a week (every day = plan it as a daily)

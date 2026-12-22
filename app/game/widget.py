@@ -6,7 +6,7 @@ from datetime import date, datetime, time, timedelta
 
 from items import ENCOUNTERS
 
-from .knobs import (HABIT_REWARDED_TAPS, HP_MAX, REMIND_AHEAD_HOURS, REMIND_BATTLE_BEFORE,
+from .knobs import (CATCH_UP_PAY, HABIT_REWARDED_TAPS, HP_MAX, REMIND_AHEAD_HOURS, REMIND_BATTLE_BEFORE,
                     REMIND_EVENING_HOURS, REMIND_HP_LOW, REMIND_LATE_MINUTES, REMIND_MORNING_HOURS,
                     REMIND_OVERDUE_DAYS, REMIND_RESULT_AFTER, REMIND_REVIEW_HOUR,
                     REMIND_WEEK_GOAL_DAYS, REMIND_WEEK_GOAL_HOUR, STICKY_AHEAD_HOURS,
@@ -16,7 +16,7 @@ from .core import (battle_deadline_hour, day_change_hour, day_plus, pay, pet, pl
 from .projects import (check_days, days_until, deadline_day, project_bonus, project_tasks,
                        remind_before_max, shortfall)
 from .badges import badge_news
-from .quests import habit_items, habit_taps, is_work, scheduled_on, tapped_days, work_ended
+from .quests import catch_up_of, habit_items, habit_taps, is_work, scheduled_on, tapped_days, work_ended
 from .shop import goal_view
 from .battle import is_sad, open_battle
 from .encounters import open_encounter
@@ -123,10 +123,15 @@ class Reminders:
                 continue
             for day in self.running:
                 p = planned(rows[q["id"]], day)   # a rhythm changed from tomorrow on counts tomorrow
-                if not scheduled_on(p, day) or (is_work(q) and work_ended(self.db, q, day)) \
+                if not (scheduled_on(p, day) or self.catches_up(q)) or (is_work(q) and work_ended(self.db, q, day)) \
                         or (day == self.today and q["done"]):
                     continue
                 self.add("daily", day, self.clock(day, q["remind_time"]), 1, q, checkable=True)
+
+    def catches_up(self, q):
+        """A missed daily that came back and is still open: it stays every day until it is done, so it counts
+        tomorrow too (its next regular date then stands for itself, see game.catch_up_of)."""
+        return bool(q["catch_up_open"]) and not q["done"]
 
     def deadlines(self):
         """A to-do's or project's own reminder, remind_before hours before the evening hour of its
@@ -202,7 +207,7 @@ class Reminders:
                 self.add("hp", day, at, 1, hp=self.player["hp"], hp_max=HP_MAX)
             due = [q for q in self.quests if q["kind"] in ("todo", "project") and not q["done"] and due_of(q)
                    and due_of(q) <= day]
-            dailies = [q for q in self.quests if q["kind"] == "daily" and scheduled_on(q, day)
+            dailies = [q for q in self.quests if q["kind"] == "daily" and (scheduled_on(q, day) or self.catches_up(q))
                        and not (day == self.today and q["done"])]
             battle = bool(b and b["deadline"] > at.isoformat()) or (day == self.tomorrow and self.today in self.running)
             if not (due or dailies or battle):
@@ -277,7 +282,10 @@ class Reminders:
                  "days": None, "reason": None,
                  # what can be checked off right here: a daily (not a project's own, it ticks itself) or a to-do
                  "check": q["id"] if q["kind"] == "todo" or (q["kind"] == "daily" and not is_work(q)) else None}
-            if q["kind"] == "daily":
+            if q["catch_up_open"]:   # missed and still open: like a to-do past its date, whatever its time of day
+                e["reason"], e["days"] = "catch_up", days_until(q["catch_up_open"]["since"], self.today)
+                groups["overdue"].append(e)
+            elif q["kind"] == "daily":
                 if not q["remind_time"]:
                     groups["anytime"].append(e)
                     continue
@@ -330,7 +338,7 @@ def earned_today(db, uid, day):
                         " WHERE q.user_id = ? AND c.day = ?", (uid, day)):
         add((q["bonus_xp"], q["bonus_gold"]))
         if not is_work(q):
-            add(pay(db, uid, day, q["weight"]))
+            add(pay(db, uid, day, q["weight"], CATCH_UP_PAY if catch_up_of(db, q, day) else 1.0))
     for q in db.execute("SELECT * FROM quests WHERE user_id = ? AND kind IN ('todo', 'project') AND done_day = ?",
                         (uid, day)):
         add(pay(db, uid, day, q["weight"]) if q["kind"] == "todo" else project_bonus(db, uid, q, day))

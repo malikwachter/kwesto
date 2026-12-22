@@ -166,6 +166,15 @@ class TestServer(ServerCase):
         status, body, _ = self.request("/api/help")
         self.assertEqual((status, json.loads(body)["streak_share"]), (200, 35))
 
+    def test_catch_up_option_and_let_go(self):
+        self.log_in()
+        new = json.loads(self.request("/api/quests", {"title": "Laundry", "kind": "daily", "rhythm": "* * 1", "catch_up": True})[1])
+        quest = next(q for q in json.loads(self.request("/api/state")[1])["quests"] if q["id"] == new["id"])
+        self.assertEqual((quest["catch_up"], quest["catch_up_open"]), (1, None))
+        self.assertEqual(self.request(f"/api/quests/{new['id']}/let-go", {})[0], 400)   # nothing open to let go
+        self.assertTrue(json.loads(self.request("/api/rhythm", {"expression": "* * 1"})[1])["gaps"])
+        self.request(f"/api/quests/{new['id']}/delete", {})
+
     def test_3_errors_are_keys(self):
         self.log_in()
         status, body, _ = self.request("/api/quests", {"title": "", "kind": "todo"})

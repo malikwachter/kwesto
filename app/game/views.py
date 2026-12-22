@@ -2,6 +2,7 @@
 the battle view and what Home Assistant may read and do.
 """
 import json
+from datetime import date
 
 import rhythm
 from items import ACHIEVEMENTS, ITEMS, achievement_step_ok
@@ -18,7 +19,7 @@ from .projects import (check_days, crit_factor, days_until, deadline_day, deadli
                        shortfall)
 from .badges import achievement_list, achievement_tier, badge_news
 from .labels import labels_view
-from .quests import (check_quest, checklist_rows, clean_title, habit_taps, is_done, is_work,
+from .quests import (catch_up_of, check_quest, checklist_rows, clean_title, habit_taps, is_done, is_work,
                      item_done, scheduled_on, tapped_days, week_taps, with_parent, work_ended)
 from .shop import goal_view, rewards_view, sell_price
 from .battle import (active_boss, boss_view, care, fatigue, is_sad, make_hint, max_damage,
@@ -71,6 +72,13 @@ def week_preview(db, uid, now):
     return {"days": list(result.values())}
 
 
+def next_date(q, today):
+    """A daily's next regular date after today, with a rhythm planned from tomorrow on. None: not within 2 years."""
+    tomorrow = day_plus(today, 1)
+    dates = rhythm.upcoming(planned(q, tomorrow)["rhythm"], date.fromisoformat(tomorrow), 1)
+    return dates[0].isoformat() if dates else None
+
+
 def visible_quests(db, uid, today):
     result = []
     rows = db.execute("SELECT * FROM quests WHERE user_id = ? AND deleted_from IS NULL"
@@ -110,11 +118,16 @@ def visible_quests(db, uid, today):
             d["week_days"] = week_taps(db, q, today) if q["bad"] else tapped_days(db, q, today)
             d["has_plan"] = db.execute("SELECT 1 FROM quests WHERE habit_id = ? AND deleted_from IS NULL",
                                        (q["id"],)).fetchone() is not None
-        d["due_today"] = q["kind"] == "todo" or scheduled_on(q, today)
+        # A missed daily that came back: since = the missed day, next = its next regular date (it replaces this one)
+        since = catch_up_of(db, q, today)
+        d["catch_up_open"] = {"since": since, "next": next_date(q, today)} if since else None
+        d["due_today"] = q["kind"] == "todo" or bool(since) or scheduled_on(q, today)
         d["rhythm_parts"] = rhythm.describe(q["rhythm"]) if q["kind"] == "daily" else None
         d["starts_later"] = q["kind"] == "daily" and (q["start_day"] or "") > today
         d["overdue"] = q["kind"] in ("todo", "project") and not d["done"] and bool(q["due"]) \
             and q["due"] < today and (q["kind"] == "todo" or d["deadline"] < today)
+        if since:   # attacks every evening like an overdue to-do, and looks like one
+            d["overdue"] = not d["done"]
         # Due today: last chance before it counts as overdue (a project's deadline skips pause days)
         d["due_is_today"] = q["kind"] in ("todo", "project") and not d["done"] and bool(q["due"]) \
             and (q["due"] if q["kind"] == "todo" else d["deadline"]) == today

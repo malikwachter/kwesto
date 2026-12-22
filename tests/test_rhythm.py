@@ -52,6 +52,11 @@ class TestRhythm(unittest.TestCase):
             with self.assertRaises(rhythm.RhythmError, msg=wrong):
                 rhythm.check(wrong)
 
+    def test_gaps(self):
+        for expr, gaps in (("* * *", False), ("* * 1-7", False), ("* * 1-5", True), ("every 2 2026-12-07", True),
+                           ("* 12,1,2 *", True), ("1 * 1", True)):
+            self.assertEqual(rhythm.has_gaps(expr, self.MON), gaps, expr)
+
     def test_same_days(self):
         self.assertTrue(rhythm.same_days("every 3 2026-12-01", "every 3 2026-12-10"))    # 9 days = 3 steps
         self.assertFalse(rhythm.same_days("every 3 2026-12-01", "every 3 2026-12-11"))

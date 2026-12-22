@@ -390,6 +390,11 @@ document.addEventListener("click", async (e) => {
       else if (answer === "save" && await saveQuest()) startCopy(q, typed);
       break;
     }
+    case "let-go": {   // on the card (its own id) or in the edit form
+      const q = byId(S.quests, el.dataset.id ? id : editId);
+      if (q) await letGo(q);
+      break;
+    }
     case "delete-quest": {   // the red button in the edit form
       // A project takes its tasks and its daily with it: that deserves its own question.
       const question = byId(S.quests, editId)?.kind === "project" ? "confirm.delete_project" : "confirm.delete";

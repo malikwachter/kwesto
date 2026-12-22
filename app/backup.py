@@ -53,7 +53,7 @@ CLAMPED = {("player", "hp"): (0, game.HP_MAX),
 OWN_TABLES = ["player", "quests", "days", "pauses", "battles", "bosses", "pet", "inventory",
               "rewards", "discoveries", "achievements", "events", "encounters", "calendar", "phases", "moods", "labels"]   # older files lack the newer ones: fine
 # Tables that belong to a quest (quest_id) instead of an account.
-QUEST_TABLES = ["completions", "checklist", "habit_taps", "quest_labels"]
+QUEST_TABLES = ["completions", "catch_ups", "checklist", "habit_taps", "quest_labels"]
 # Their own id is only a number in this database: on import they get new ones.
 NEW_IDS = ["quests", "checklist", "bosses", "inventory", "rewards", "events", "encounters", "calendar", "phases", "labels"]
 # Texts the player typed: cleaned like in the app (see fit). (table, column) -> (longest, may be empty)
@@ -377,6 +377,9 @@ def write_tables(db, uid, tables):
                 values["habit_id"] = values["project_id"] = None   # set below, when all quests have their new ids
                 check_rhythms(values)
                 values["pending"] = clean_pending(values.get("pending"), values.get("bad"))
+            if table == "catch_ups":   # the page counts days with it: a broken date refuses the file
+                values["day"] = date.fromisoformat(values["day"]).isoformat()
+                values["until"] = values.get("until") and date.fromisoformat(values["until"]).isoformat()
             if table in QUEST_TABLES:
                 values["quest_id"] = quest_ids[values["quest_id"]]   # KeyError: points at no quest
                 if table == "quest_labels":

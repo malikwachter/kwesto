@@ -427,7 +427,10 @@ function questRow(q) {
   const parts = [];
   if (q.kind === "daily") {
     if (q.starts_later) parts.push(t("quest.from", { date: fmtDate(q.start_day) }));
-    parts.push(rhythmText(q.rhythm_parts));
+    if (q.catch_up_open) {   // missed and back again: since when, and when it comes anyway
+      parts.push(t("quest.open_since", { date: fmtDate(q.catch_up_open.since) }));
+      if (q.catch_up_open.next) parts.push(t("quest.again", { date: fmtDate(q.catch_up_open.next) }));
+    } else parts.push(rhythmText(q.rhythm_parts));
     if (q.remind_time) parts.push(t("quest.remind_at", { time: fmtHour(Number(q.remind_time.slice(0, 2)), q.remind_time.slice(3)) }));
   } else if (!q.project_id) {   // a project's task has no date of its own, the project's deadline counts
     parts.push(q.due ? dueText(q, q.due) : t("quest.no_date"));
@@ -450,8 +453,51 @@ function questRow(q) {
       <div class="meta">${meta}</div>
       ${noteButton(q)}
       ${q.checklist.length ? checklistButton(q) : ""}
+      ${q.catch_up_open && !q.done ? `<button type="button" class="btn small grey" data-action="let-go" data-id="${q.id}">${t("quest.let_go")}</button>` : ""}
     </div>
   </div>`;
+}
+
+// ------------------------------------------------------------------ Letting go of a missed daily
+async function letGo(q) {
+  if (prefs.confirm_delete && !await ask(t("confirm.let_go", { title: q.title }))) return;
+  try {
+    await api(`/api/quests/${q.id}/let-go`, {});
+  } catch (e) { return toast(e.message, "error"); }
+  dialog.close();
+  const row = $(`#page-quests .quest[data-id="${q.id}"]`);
+  if (row && !isCalm()) {
+    await trapdoor(row);
+    // The rest of the list slides up first; the new state from the server redraws it right after.
+    const now = byId(S.quests, q.id);
+    if (now) Object.assign(now, { catch_up_open: null, due_today: false, overdue: false });
+    drawQuestsSliding();
+    await new Promise((done) => setTimeout(done, 250));
+  }
+  await load().catch((e) => toast(e.message, "error"));
+}
+
+// A hole opens under the row, the row hops once and drops in, the hole closes. In visible steps of whole
+// blocks (4 px), like the pixel images. What is below the row's old bottom edge is cut off: it is in the hole.
+const TRAP_MS = 1100, TRAP_STEPS = 14, TRAP_BLOCK = 4;
+function trapdoor(row) {
+  const w = row.offsetWidth, h = row.offsetHeight, snap = (n) => Math.round(n / TRAP_BLOCK) * TRAP_BLOCK;
+  const hole = document.createElement("div");
+  hole.className = "trap-hole";
+  hole.innerHTML = [.62, .84, .96, 1, .96, .84, .62].map((part) => `<i style="width:${snap(w * part / 2) * 2}px"></i>`).join("");
+  row.after(hole);
+  hole.style.top = `${row.offsetTop + h - 14}px`;
+  hole.style.left = `${row.offsetLeft}px`;
+  hole.style.width = `${w}px`;
+  row.classList.add("falling");
+  const play = (el, picture) => el.animate(Array.from({ length: TRAP_STEPS + 1 }, (_, i) =>
+    ({ ...picture(Math.min(i, TRAP_STEPS - 1)), easing: "step-end" })), { duration: TRAP_MS, fill: "forwards" });
+  const open = [.2, .6, 1, 1, 1, 1, 1, 1, 1, 1, .7, .3, 0, 0];
+  play(hole, (i) => ({ transform: `scaleX(${open[i]})` }));
+  return play(row, (i) => {
+    const down = i < 3 ? 0 : i === 3 ? -8 : Math.min(h, snap((i - 3) ** 2 * Math.max(5, h / 30)));
+    return { transform: `translateY(${down}px)`, clipPath: `inset(-4px -4px ${down > 0 ? down : -4}px -4px)`, opacity: down >= h ? 0 : 1 };
+  }).finished.finally(() => hole.remove());
 }
 
 // A habit looks like a quest card, but instead of a check box it has a tap button (+ or −)

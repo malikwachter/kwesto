@@ -473,6 +473,11 @@ main { padding: 1rem; padding-bottom: 6rem; max-width: 640px; margin: 0 auto; }
 }
 /* The quest a search hit leads to blinks twice in gold (no blinking with "calm", see above) */
 .quest.found { animation: found .6s 2; }
+/* The trapdoor of "let go" (trapdoor in quests.js): the hole lies above the rows below, but under the falling one */
+.trap-hole { position: absolute; z-index: 1; pointer-events: none; }
+.trap-hole > i { display: block; height: 4px; margin: 0 auto; background: #000; }
+.card:has(> .trap-hole) { position: relative; }
+.quest.falling { position: relative; z-index: 2; pointer-events: none; }
 @keyframes found { 50% { box-shadow: 0 0 0 4px var(--gold); } }
 #archive-body > * + * { margin-top: .6rem; }
 #archive-dialog .row { border-top: 1px solid var(--line); padding-top: .8rem; }

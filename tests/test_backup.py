@@ -61,6 +61,21 @@ class TestBackup(unittest.TestCase):
         self.assertEqual(tables - {"accounts", "counters", "site", "sessions", "queued_taps"},
                          set(backup.OWN_TABLES + backup.QUEST_TABLES))
 
+    def test_open_catch_up_quest_comes_along(self):
+        """A missed daily that came back is still open in the imported game, under the quest's new id."""
+        qid = game.add_quest(self.db, self.anna, self.now, "Laundry", "daily", rhythm_expr="* * 2", catch_up=True)
+        self.now += timedelta(days=1)
+        game.settle(self.db, self.anna, self.now)
+        text = self.export()
+        self.import_(text, self.ben, "secret456")
+        laundry = next(q for q in game.visible_quests(self.db, self.ben, "2026-12-09") if q["title"] == "Laundry")
+        self.assertNotEqual(laundry["id"], qid)
+        self.assertEqual((laundry["catch_up"], laundry["catch_up_open"]["since"]), (1, "2026-12-08"))
+        broken = json.loads(text)
+        broken["tables"]["catch_ups"][0]["day"] = "soon"
+        with self.assertRaises(game.GameError):
+            self.import_(json.dumps(broken), self.ben, "secret456")
+
     def test_no_secrets_in_the_file(self):
         accounts.new_ha_token(self.db, self.anna, "secret123")
         text = self.export(settings=True)

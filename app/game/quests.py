@@ -7,11 +7,11 @@ from datetime import date, timedelta
 
 import rhythm
 
-from .knobs import (CHECKLIST_MAX_ITEMS, CHECKLIST_TEXT_MAX, ENC_BOUNTY, HABIT_BAD_MAX_ATTACKS,
+from .knobs import (CATCH_UP_PAY, CHECKLIST_MAX_ITEMS, CHECKLIST_TEXT_MAX, ENC_BOUNTY, HABIT_BAD_MAX_ATTACKS,
                     HABIT_REWARDED_TAPS, ID_MAX, NOTE_MAX, QUEST_STREAK_BONUS,
                     QUEST_STREAK_BONUS_MAX, QUICK_ADD_MAX, REMIND_BEFORE_HOURS, RHYTHM_MAX,
                     TITLE_MAX, WEEK_GOAL_BONUS, WEEK_GOAL_MAX, WEEK_LIMIT_MAX)
-from .core import (add_gold, clean_int, clean_text, day_change_hour, day_plus, GameError, give_xp, is_pause, msg,
+from .core import (add_gold, clean_int, clean_text, counts_on, day_change_hour, day_plus, GameError, give_xp, is_pause, msg,
                    next_week_start, own_quest, pay, pending_changes, player, refuse_if_paused_today, running_encounter, today_of,
                    visible_only, week_of, week_start)
 from .projects import clean_milestones, milestones_max, open_project, set_deadline, update_project
@@ -140,14 +140,15 @@ def clean_reminder(kind, project_id, wanted):
 
 def add_quest(db, uid, now, title, kind, weight=2, rhythm_expr="* * *", due=None, source="app", start=None,
               checklist=None, bad=False, habit_id=None, week_goal=None, project_id=None, milestones=None,
-              work_of=None, note=None, reminder=None, commit=True):
+              work_of=None, note=None, reminder=None, commit=True, catch_up=False):
     """Creates a quest. commit=False: the caller commits (add_quests, so a failure takes back every line). Every quest can carry a `note` (see clean_note), even a habit's plan. Dailies get a rhythm (see rhythm.py) and a date from which
     they count and cause damage when missed. Habits are good or bad (`bad`) and are tapped, not checked.
     With `habit_id` the daily becomes the firm plan of that habit (see plan_parent).
     With `work_of` it becomes the "keep working on" daily of that project (see work_parent).
     A good habit can get a `week_goal`; it starts with the next week (see clean_week_goal).
     A project holds to-dos (`project_id` on the to-do) and has an optional deadline (`due`).
-    `reminder` is a dict with the reminder columns (see clean_reminder), None = no reminder."""
+    `reminder` is a dict with the reminder columns (see clean_reminder), None = no reminder.
+    catch_up: a daily that comes back when missed (see catch_up_of)."""
     today = today_of(db, uid, now).isoformat()
     work_id = None
     if habit_id is not None:
@@ -196,12 +197,13 @@ def add_quest(db, uid, now, title, kind, weight=2, rhythm_expr="* * *", due=None
     pending = json.dumps({"week_goal": goal, "week_from": next_week_start(db, uid, today)}) if goal else None
     cur = db.execute(
         "INSERT INTO quests (user_id, title, kind, weight, rhythm, start_day, due, created_day, source, bad, habit_id,"
-        " pending, project_id, first_due, milestones, note, remind_time, remind_on, remind_before, on_time)"
-        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        " pending, project_id, first_due, milestones, note, remind_time, remind_on, remind_before, on_time, catch_up)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         (uid, title, kind, weight, rhythm_expr, start, due or None, today, source, int(bad), habit_id, pending,
          project["id"] if project else work_id, (due or None) if kind == "project" else None,
          min(clean_milestones(milestones), milestones_max(today, due)) if kind == "project" else 1, note,
-         remind["remind_time"], remind["remind_on"], remind["remind_before"], 1 if kind == "project" else None))
+         remind["remind_time"], remind["remind_on"], remind["remind_before"], 1 if kind == "project" else None,
+         int(bool(catch_up) and kind == "daily" and habit_id is None and work_id is None)))
     set_checklist(db, cur.lastrowid, checklist)
     if commit:
         db.commit()
@@ -293,6 +295,51 @@ def scheduled_on(quest, day):
     return rhythm.matches(quest["rhythm"], date.fromisoformat(day))
 
 
+def catch_up_of(db, q, day):
+    """The missed game day this daily makes up for on `day`, or None. A daily with the option "catch up
+    later if missed" comes back the day after a missed date and stays until it is done, let go or its next
+    date replaces it. While it is open it counts like an overdue to-do: one attack every evening.
+    Also true on the day it gets done (like an overdue to-do), so it is a hit then and can be unticked.
+    Never for a habit's plan (the habit can be tapped any day) or a project's own daily (the project has dates)."""
+    if q["kind"] != "daily" or q["habit_id"] or q["project_id"] or scheduled_on(q, day):
+        return None
+    row = db.execute("SELECT day, until FROM catch_ups WHERE quest_id = ? AND day < ? ORDER BY day DESC LIMIT 1",
+                     (q["id"], day)).fetchone()
+    if not row or (row["until"] and row["until"] <= day):
+        return None
+    # Done since then: caught up on another day, late from the offline app, or on a regular date after it
+    if db.execute("SELECT 1 FROM completions WHERE quest_id = ? AND day >= ? AND day < ?",
+                  (q["id"], row["day"], day)).fetchone():
+        return None
+    return row["day"]
+
+
+def note_missed(db, uid, day):
+    """At the day change: dailies with the option that were due on `day` and not done can be caught up from
+    the next day on. On a pause day too: nothing was missed there, but the laundry still lies around."""
+    for q in db.execute("SELECT * FROM quests WHERE user_id = ? AND kind = 'daily' AND catch_up = 1", (uid,)).fetchall():
+        if not q["habit_id"] and not q["project_id"] and counts_on(q, day) and scheduled_on(q, day) and not is_done(db, q, day):
+            db.execute("INSERT OR IGNORE INTO catch_ups (quest_id, day) VALUES (?, ?)", (q["id"], day))
+
+
+def end_catch_up(db, q, today):
+    """The open catch-up quest goes at once, without an attack tonight. False if there is none (or it is done)."""
+    day = catch_up_of(db, q, today)
+    if not day or is_done(db, q, today):
+        return False
+    db.execute("UPDATE catch_ups SET until = ? WHERE quest_id = ? AND day = ?", (today, q["id"], day))
+    return True
+
+
+def let_go(db, uid, now, quest_id):
+    """The player gives up one catch-up quest: no pay, no attack tonight. The daily itself goes on.
+    Unlike deleting it counts at once, on purpose: the missed day itself was paid for already."""
+    q = own_quest(db, uid, quest_id)
+    if not end_catch_up(db, q, today_of(db, uid, now).isoformat()):
+        raise GameError("error.no_catch_up")
+    db.commit()
+
+
 def is_done(db, quest, day):
     if quest["kind"] in ("todo", "project"):
         return quest["done_day"] is not None
@@ -341,15 +388,16 @@ def check_quest(db, uid, now, quest_id, done=None, day=None):
         # (less on a pause day) and let an overdue to-do dodge every battle: ticked at night, unticked at dawn.
         raise GameError("error.day_over")
     bonus_xp = bonus_gold = 0
+    late = catch_up_of(db, q, today)
     if q["kind"] == "daily":
         if player(db, uid)["settled_until"] >= today:
             raise GameError("error.day_closed", hour=day_change_hour(db, uid))
-        if not scheduled_on(q, today):
+        if not scheduled_on(q, today) and not late:
             raise GameError("error.not_due_today")
         if q["habit_id"]:   # checking a habit's plan is one tap on the habit (its reward, its streak)
             return tap_habit(db, uid, now, q["habit_id"], undo=not target)
         if target:
-            bonus_xp, bonus_gold = streak_bonus(db, uid, today, q)
+            bonus_xp, bonus_gold = (0, 0) if late else streak_bonus(db, uid, today, q)
             db.execute("INSERT INTO completions (quest_id, day, bonus_xp, bonus_gold) VALUES (?, ?, ?, ?)",
                        (q["id"], today, bonus_xp, bonus_gold))
         else:
@@ -367,7 +415,7 @@ def check_quest(db, uid, now, quest_id, done=None, day=None):
     note_uncheck(db, uid, now, today, q["id"], target)
 
     sign = 1 if target else -1
-    xp, gold = pay(db, uid, today, q["weight"])
+    xp, gold = pay(db, uid, today, q["weight"], CATCH_UP_PAY if late else 1.0)
     if target:   # base and streak bonus as two messages, so you see what the streak brings
         messages.append(msg("msg.quest_done", xp=xp, gold=gold))
         if bonus_xp or bonus_gold:
@@ -578,7 +626,7 @@ def delete_quest(db, uid, now, quest_id):
 
 
 def edit_quest(db, uid, now, quest_id, title, weight, rhythm_expr=None, due=None, checklist=None, week_goal=None,
-               milestones=None, note=None, hourglass=False, reminder=None):
+               milestones=None, note=None, hourglass=False, reminder=None, catch_up=None):
     """Changes a quest. The title changes right away (harmless: tonight's battle reads it anyway),
     and so does the note (it does nothing in the game). note=None keeps it, "" removes it.
     Weight, rhythm and due date only count from tomorrow on. The battle is set up from the
@@ -589,7 +637,8 @@ def edit_quest(db, uid, now, quest_id, title, weight, rhythm_expr=None, due=None
     the next week starts: lowering a goal or raising a limit on Saturday would take the sting out of the running week.
     week_goal=None keeps the goal, 0 removes it from the next week on.
     Reminders change right away (they do nothing in the game): `reminder` holds only the keys to change,
-    a key left out keeps its value (an older app that knows nothing of them changes nothing)."""
+    a key left out keeps its value (an older app that knows nothing of them changes nothing).
+    catch_up (None keeps it) counts at once too: switching it off lets an open catch-up quest go (let_go)."""
     q = own_quest(db, uid, quest_id)
     if q["habit_id"] or is_work(q):   # title and weight come from the habit or project, only the rhythm is its own
         title, weight, checklist = q["title"], q["weight"], None
@@ -618,6 +667,10 @@ def edit_quest(db, uid, now, quest_id, title, weight, rhythm_expr=None, due=None
     db.execute("UPDATE quests SET title = ?, pending = ?, note = ?, remind_time = ?, remind_on = ?, remind_before = ?"
                " WHERE id = ?", (clean_title(title), json.dumps(changes) if changes else None, note,
                                  remind["remind_time"], remind["remind_on"], remind["remind_before"], q["id"]))
+    if catch_up is not None and q["kind"] == "daily" and not q["habit_id"] and not q["project_id"]:
+        db.execute("UPDATE quests SET catch_up = ? WHERE id = ?", (int(bool(catch_up)), q["id"]))
+        if not catch_up:
+            end_catch_up(db, q, today_of(db, uid, now).isoformat())
     if q["kind"] == "project":
         set_deadline(db, uid, now, q, due or None, milestones, hourglass)
     else:   # The checklist changes right away: it is only a help, the battle only looks at the quest itself.
@@ -714,7 +767,7 @@ def check_item(db, uid, now, item_id):
     if q["kind"] == "daily":   # same locks as for ticking the daily itself
         if player(db, uid)["settled_until"] >= today:
             raise GameError("error.day_closed", hour=day_change_hour(db, uid))
-        if not scheduled_on(q, today):
+        if not scheduled_on(q, today) and not catch_up_of(db, q, today):
             raise GameError("error.not_due_today")
     was = item_done(q, row["done_day"], today)
     db.execute("UPDATE checklist SET done_day = ? WHERE id = ?", (None if was else today, row["id"]))

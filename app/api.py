@@ -124,7 +124,7 @@ def api_quest_new(db, uid, now, data, g, source="app"):
                             data.get("rhythm") or "* * *", data.get("due"), source, data.get("start"),
                             data.get("checklist"), bool(data.get("bad")), data.get("habit_id"),
                             data.get("week_goal"), data.get("project_id"), data.get("milestones"), data.get("work_of"),
-                            data.get("note"), reminder_of(data))
+                            data.get("note"), reminder_of(data), catch_up=data.get("catch_up") is True)
     if labels:
         game.set_quest_labels(db, uid, new_id, labels)
     return {"id": new_id, "later": game.first_day_later(db, new_id, game.today_of(db, uid, now).isoformat())}
@@ -136,7 +136,8 @@ def api_quest_many(db, uid, now, data, g):
     ids = game.add_quests(db, uid, now, data.get("lines"), data.get("kind", "todo"),
                           rhythm_expr=data.get("rhythm") or "* * *", due=data.get("due"), start=data.get("start"),
                           bad=bool(data.get("bad")), week_goal=data.get("week_goal"), project_id=data.get("project_id"),
-                          habit_id=data.get("habit_id"), work_of=data.get("work_of"), reminder=reminder_of(data))
+                          habit_id=data.get("habit_id"), work_of=data.get("work_of"), reminder=reminder_of(data),
+                          catch_up=data.get("catch_up") is True)
     if labels:
         game.set_labels_of(db, uid, ids, labels)
     # All lines share the rhythm and the start, so one day stands for all of them
@@ -165,7 +166,8 @@ def api_rhythm(db, uid, now, data, g):
         dates = rhythm.upcoming(expression, first)
     except rhythm.RhythmError as e:
         return {"valid": False, "error": e.key, "params": e.params}
-    return {"valid": True, "parts": rhythm.describe(expression),
+    # gaps: is there a day it is not due? Without one nothing can be caught up (the next date always replaces it)
+    return {"valid": True, "parts": rhythm.describe(expression), "gaps": rhythm.has_gaps(expression, first),
             "upcoming": [d.isoformat() for d in dates]}
 
 
@@ -210,7 +212,8 @@ def api_edit(db, uid, now, data, g):
     labels = game.clean_quest_labels(db, uid, data["labels"]) if "labels" in data else None   # the same for labels
     game.edit_quest(db, uid, now, int(g[0]), data.get("title"), data.get("weight", 2),
                     data.get("rhythm"), data.get("due"), data.get("checklist"), data.get("week_goal"),
-                    data.get("milestones"), data.get("note"), data.get("hourglass") is True, reminder_of(data))
+                    data.get("milestones"), data.get("note"), data.get("hourglass") is True, reminder_of(data),
+                    data["catch_up"] is True if "catch_up" in data else None)
     if labels is not None:     # before a move, so the copy takes them along
         game.set_labels_of(db, uid, [int(g[0])], labels)
     if "project_id" in data:   # only to-dos and tasks send it: moving into, between or out of projects
@@ -232,6 +235,10 @@ def api_label_delete(db, uid, now, data, g):
 
 def api_check_item(db, uid, now, data, g):
     return {"messages": game.check_item(db, uid, now, int(g[0]))}
+
+
+def api_let_go(db, uid, now, data, g):
+    game.let_go(db, uid, now, int(g[0]))
 
 
 def api_delete(db, uid, now, data, g):
@@ -633,6 +640,7 @@ ROUTES = [
     ("POST", r"/api/quests/(\d{1,18})/check", api_check, "app"),
     ("POST", r"/api/quests/(\d{1,18})/tap", api_tap, "app"),
     ("POST", r"/api/quests/(\d{1,18})/edit", api_edit, "app"),
+    ("POST", r"/api/quests/(\d{1,18})/let-go", api_let_go, "app"),
     ("POST", r"/api/quests/(\d{1,18})/delete", api_delete, "app"),
     ("POST", r"/api/checklist/(\d{1,18})/check", api_check_item, "app"),
     ("POST", r"/api/close-day", api_close_day, "app"),

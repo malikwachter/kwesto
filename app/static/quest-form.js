@@ -241,6 +241,9 @@ function openQuestForm(q, habit = null, project = null, work = null) {
   // Reminders change right away like the note, so the saved values (not pending ones) go in.
   const own = q && !habit && !work ? q : null;
   f.remind_on.checked = !!own?.remind_on;
+  f.catch_up.checked = !!own?.catch_up;
+  rhythmGaps = true;   // until the preview says otherwise
+  $("#quest-let-go").hidden = !own?.catch_up_open || own.done;
   f.remind_time.value = own?.remind_time || "";
   remindWish = own?.remind_before ?? null;   // filled into its list by updateForm, which knows the limit
   milestonesWish = Number(f.milestones.value) || 1;
@@ -283,7 +286,7 @@ function startCopy(q, values = null) {
   if (f.due.value && f.due.value < S.today) f.due.value = "";   // an overdue original: a new quest can't be due in the past
   setKey($("#quest-form-title"), "copy.title");
   setKey($("#quest-form-ok"), "create");
-  for (const id of ["#quest-id", "#edit-hint", "#quest-delete", "#quest-duplicate", "#quest-plan", "#move-field", "#hourglass-field",
+  for (const id of ["#quest-id", "#edit-hint", "#quest-delete", "#quest-let-go", "#quest-duplicate", "#quest-plan", "#move-field", "#hourglass-field",
     "#multi-field"]) {
     $(id).hidden = true;
   }
@@ -296,6 +299,9 @@ function startCopy(q, values = null) {
   markSaved(f);
 }
 
+// Does the rhythm have a day it is not due? Without one a missed daily can't come back: the next date is always there first.
+let rhythmGaps = true;
+
 function updateForm() {
   const f = questForm;
   updateMulti();
@@ -307,6 +313,8 @@ function updateForm() {
   // A daily notifies only with a time of its own.
   $("#remind-before-field").hidden = $("#due-field").hidden || !f.due.value;
   const edited = S.quests.find((q) => q.id === editId);
+  $("#catch-up-field").hidden = planMode || !!edited?.habit_id;   // a habit can be tapped any day, a project has its own dates
+  f.catch_up.disabled = f.rmode.value === "daily" || !rhythmGaps;
   if (project) {   // fewer milestones while the deadline is close, the wished number again when it moves away
     f.milestones.max = milestonesMax(edited, f.due.value);
     f.milestones.value = String(Math.min(milestonesWish, Number(f.milestones.max)));
@@ -361,6 +369,10 @@ async function preview() {
     const r = await api("/api/rhythm", { expression: expressionFromButtons(), start: startValue(),
                                          remind_time: editId ? null : questForm.remind_time.value });   // over already: from tomorrow on
     el.classList.toggle("error", !r.valid);
+    if (r.valid) {
+      rhythmGaps = r.gaps !== false;   // an older server doesn't say it
+      questForm.catch_up.disabled = !rhythmGaps;
+    }
     el.textContent = r.valid
       ? `${rhythmText(r.parts)} · ${t("preview.next", { dates: r.upcoming.map(fmtDate).join(", ") || t("preview.none") })}`
       : t(r.error, r.params);
@@ -409,6 +421,8 @@ async function saveQuest() {
     remind_on: daily && !!f.remind_time.value && f.remind_on.checked,
     remind_before: dated && !$("#remind-before-field").hidden && f.remind_before.value !== "" ? Number(f.remind_before.value) : null,
   };
+  // Greyed out it still sends the wish: it does nothing then, but is there again with another rhythm
+  if (daily && !$("#catch-up-field").hidden) values.catch_up = f.catch_up.checked;
   if (editId && !$("#move-field").hidden) values.project_id = Number(f.move.value) || null;
   if (editId && project && f.hourglass.checked) values.hourglass = true;
   if (multiOn()) {   // one quest per line, the rest of the form for all of them (game.add_quests)

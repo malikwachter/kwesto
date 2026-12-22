@@ -7,7 +7,7 @@ All numbers are tuning knobs in `app/game/knobs.py` or in `app/items.py`.
 
 | Kind | When due | If missed |
 |---|---|---|
-| **Daily** | according to its rhythm, from its "Starts" day | one boss attack at the end of the day |
+| **Daily** | according to its rhythm, from its "Starts" day | one boss attack at the end of the day (with "Catch up later if missed": **every day** until done, see below) |
 | **To-do with a date** | from the due date on | **one boss attack every day** until done |
 | **To-do without a date** | never | no attack, but completing it gives a hit |
 | **Habit** (good or bad) | never, tap it as often as it happens | not tapping costs nothing |
@@ -126,6 +126,18 @@ Weekday 1 = Monday … 7 = Sunday (0 works too). If day **and** weekday are both
 - Note (optional, in the new/edit form): free text in Markdown for links and details, on every quest including projects, their tasks and plans (each has its own). The buttons above the field write headings, bold, italic, struck text, links, lists, task lists, quotes, code and lines (Ctrl+B, Ctrl+I, Ctrl+K work too); drag the field's corner and the form grows with it. The 📝 button on the card (next to the clipboard) opens the note, shown formatted; its bar shows how much of the allowed length is used. Only links starting with http:// or https:// can be clicked. A note does nothing in the game and changes right away.
 - **Search** (🔍 below the boss): looks through the titles and notes of all active quests, upper and lower case alike: dailies (also when not due today), to-dos (also the ones done today), projects and their tasks, habits. What is only in the archive is not found here (the archive in 📜 has its own search). Tapping a hit leads to it: a project or a project's task opens the project, anything else blinks in the list (a folded done list opens). The search only reads, nothing can be ticked in it.
 - **Week preview** (📅 below the boss): the next 7 days from tomorrow on, as planned today. Per day: project milestones and deadlines (with the goal and the tasks done so far), to-do deadlines, weekly goals settled that day (days tapped so far), and how many dailies are due (unfold for their titles). Changes that count from tomorrow (rhythm, due date, weekly goal) are already in it; a pause day shows as a pause, and a deadline on it moves to the next day. It foretells no attacks: which tasks will be missing changes every day.
+
+### Catching up a missed daily
+
+A daily can get the option **"Catch up later if missed"** (off by default), for things that still wait after their day, like the laundry. Missed, it comes back the next day and stays until it is done, let go or its next regular date replaces it (never both at once). The rhythm itself does not change.
+
+- **The missed day stays missed:** its attack and the lost quest streak are not taken back.
+- **Open, it attacks every evening**, like an overdue to-do.
+- **Done later, it pays 75 %** XP and gold, without a streak bonus. It is a hit in that day's battle and counts for the 35 % of the profile streak 🔥, both like an overdue to-do. Its own quest streak only goes on with the next regular date.
+- **Pause days:** a date on a pause day comes back too, on the first day after the pause, and attacks from that evening on. The quest streak stays, because nothing was missed.
+- **Let go** (button on the card and in the edit form): this one is gone at once, without an attack tonight and without pay. The daily goes on with its next date. Switching the option off does the same with an open one.
+- A rhythm without a free day (every day) can't have it: the next date is always there first. Neither can habit plans (the habit can be tapped any day) and "keep working on" dailies (the project has its own dates).
+- Its reminder time rings on the catch-up days too. After "close day" it is locked like every daily.
 
 ## Game day and daily battle
 
