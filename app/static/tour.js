@@ -126,6 +126,12 @@ function tourEnd(skip = false) {
   savePref("tour", skip ? ["skip"] : [...prefs.tour.filter((p) => p !== page), page]);
 }
 
+// Logged out in the middle of a tour: it goes without being saved as seen (nobody is there to save for).
+function tourDrop() {
+  tour = null;
+  $("#tour")?.remove();
+}
+
 document.addEventListener("click", (e) => {
   const el = e.target.closest("[data-tour-do]");
   if (!el || !tour) return;

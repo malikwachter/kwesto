@@ -9,6 +9,8 @@
 const $ = (sel) => document.querySelector(sel);
 let S = null;          // last state from the server
 // deno-lint-ignore prefer-const -- changed in another file (lint sees one file at a time)
+let logouts = 0;       // counted by showLogin(): an answer still on its way then belongs to nobody any more
+// deno-lint-ignore prefer-const -- changed in another file (lint sees one file at a time)
 let selectedItem = null;
 // deno-lint-ignore prefer-const -- changed in another file (lint sees one file at a time)
 let selectedBadge = null;   // key of the seal tapped on the hero page
@@ -55,11 +57,11 @@ function forgetStored() {
   return globalThis.caches?.delete("kw-api").catch(() => {});
 }
 
-// Runs an action, shows the messages and reloads afterwards.
 // What an item is (type, rarity, effect, picture, sell price): the state sends it once in "items",
 // the inventory only names the key.
 const itemDef = (key) => S.items[key];
 
+// Runs an action, shows the messages and reloads afterwards.
 async function run(path, data = {}) {
   try {
     const r = await api(path, data);
@@ -71,8 +73,10 @@ async function run(path, data = {}) {
 }
 
 async function load() {
-  const before = S;
-  S = await api("/api/state");
+  const before = S, visit = logouts;
+  const state = await api("/api/state");
+  if (visit !== logouts) return;   // logged out meanwhile: don't draw the old account over the login page
+  S = state;
   showOffline(storedAt);
   // The language saved in the account wins over the browser's, so it follows you to every device.
   // The weekday buttons follow both the language and the week start (⚙ Settings).
@@ -86,6 +90,7 @@ async function load() {
     // device): the page still draws, with the list from the last load, and the texts are fetched next time.
     const [list, legal] = await Promise.all([api("/api/accounts").catch(() => null),
       legalTexts ? null : api("/api/legal").catch(() => null)]);
+    if (visit !== logouts) return;
     S.accounts = list ? list.accounts : before?.accounts;
     S.signup = list ? list.signup : before?.signup;   // open sign-up switched on (only the admin sees it)
     if (legal) {
@@ -418,8 +423,14 @@ function cachePrefs() {
 // After every load(): the account's settings win. An account that never saved any gets the ones
 // this browser remembered from before they lived in the account (once, then the account has them).
 function takePrefs(saved, css) {
+// Not the tour: which pages were explained belongs to a person, and the browser may remember the last
+// one who was logged in here. Left out, the server starts a new account with every tour open.
   if (saved) Object.assign(prefs, saved);
-  else api("/api/settings", { prefs }).catch(() => {});
+  else {
+    prefs.tour = [];
+    const { tour: _tour, ...mine } = prefs;
+    api("/api/settings", { prefs: mine }).catch(() => {});
+  }
   ownCss.text = css;
   cachePrefs();
   applyPrefs();
@@ -473,6 +484,7 @@ function openTab(page, withTour = true) {
 // ------------------------------------------------------------------ Drawing
 function draw() {
   // Unsaved drafts (see DRAFTS) survive the redraw: remember them, put them into the new fields below.
+  if (!S) return;   // logged out (a refused action showed the login): nothing to draw, and the login stays
   const kept = DRAFTS.map((d) => d.el()).map((el) => ({ el, values: isDirty(el) ? fieldValues(el) : null }));
   // A chosen file can't be put into a new file field (its value can't be set), and the phone's file
   // picker hides the page, whose return redraws it. So the import form with a file in it is kept as it is.

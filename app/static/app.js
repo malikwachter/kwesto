@@ -8,9 +8,13 @@ function showLogin() {
   // The old state goes: a jump link (/#go=new) would otherwise draw the last account's page and open
   // its form over the login. Open popups close for the same reason (they sit outside #app).
   S = null;
+  logouts++;
+  tourDrop();
   document.querySelectorAll("dialog[open]").forEach((box) => box.close());
   $("#app").hidden = true;
   $("#battle").hidden = true;
+  Battle.halt();   // hidden is not stopped: pointer, battle sound and the app's "keep awake" would go on
+  EncounterFight.stop();
   $("#login").hidden = false;
   showSignup(false, false);
   showCodeStep(false);

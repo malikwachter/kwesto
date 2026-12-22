@@ -108,9 +108,15 @@ const Battle = {
   // after each of these (tellApp(): about.js; in a browser nothing happens).
   awake(on = true) { tellApp({ type: "keep-awake", on }); },
 
-  close() {
+  // Stops what runs with the battle: the pointer, the sound, the app's "keep awake".
+  halt() {
+    if (this.running) this.awake(false);
     this.running = false;
     AimSound.stop();
+  },
+
+  close() {
+    this.halt();
     this.awake(false);
     $("#battle").hidden = true;
     load();

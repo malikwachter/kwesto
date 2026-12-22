@@ -318,7 +318,7 @@ globalThis.kwestoQueueDone = (r) => {
   if (!r || !waitingSync.has(r.id)) return;
   waitingSync.delete(r.id);
   if (!r.ok && r.error) toast(t(r.error, r.params), "error");
-  load().catch(() => drawQuests());   // still no network: at least the mark goes
+  load().catch(() => { if (S) drawQuests(); });   // still no network: at least the mark goes
 };
 
 // After each page load the app hands over the ticks it still keeps: [{id, day}, …]. waitingSync lives only
