@@ -167,8 +167,47 @@ def late_habit_tap(db, uid, now, q, day):
             week_goal_tap(db, uid, now, q, day, False, messages)
     else:
         messages.append(msg("msg.habit_no_reward", max=HABIT_REWARDED_TAPS))
+    if before == 0:   # the day's first tap changes what that day was: tapped or not, clean or not
+        late_habit_streak(db, uid, q, day, today_of(db, uid, now).isoformat())
+        if not q["bad"]:
+            # Like a late tick (check_late): the day's statistics follow, and its battle while nobody touched
+            # it. The habit's plan for that day counts as done by the tap, so its attack leaves the battle.
+            plans = [p["id"] for p in db.execute("SELECT * FROM quests WHERE habit_id = ? AND user_id = ?", (q["id"], uid))
+                     if counts_on(p, day) and scheduled_on(p, day)]
+            for plan_id in plans or [None]:
+                resettle_day(db, uid, day, plan_id)
     event(db, uid, now, "event.late_tapped", title=q["title"], day=day)
     return messages
+
+
+def late_habit_streak(db, uid, q, day, today):
+    """A habit's own streak after the first late tap of `day`, as if the tap had come on time. Only streaks
+    that count days: with a weekly goal or limit they count weeks (week_goal_tap, settle_week_goals).
+    Good habit: the settlement of `day` set it to 0. If every day since was tapped, it is the days since
+    + `day` + the run of tapped days before it, like a late tick gives a daily its streak back. Only while
+    the streak is exactly the days since: the jester may have given it back already, never twice.
+    The run before is counted from the stored taps (a habit's old streak is stored nowhere).
+    Bad habit: `day` was no clean day, so the clean streak can only be the days after it."""
+    if q["week_goal"]:
+        return
+    since, kept, x = 0, True, day_plus(day, 1)
+    while x < today:   # the settled days after `day`; pause days leave every streak alone
+        if not is_pause(db, uid, x):
+            since += 1
+            kept = kept and habit_taps(db, q["id"], x) > 0
+        x = day_plus(x, 1)
+    if q["bad"]:
+        db.execute("UPDATE quests SET streak = MIN(streak, ?) WHERE id = ?", (since, q["id"]))
+        return
+    before, x = 0, day_plus(day, -1)
+    while x >= q["created_day"] and (is_pause(db, uid, x) or habit_taps(db, q["id"], x) > 0):
+        before += not is_pause(db, uid, x)
+        x = day_plus(x, -1)
+    if kept and q["streak"] == since:
+        days = since + 1 + before
+        db.execute("UPDATE quests SET streak = ?, best_streak = MAX(best_streak, ?) WHERE id = ?", (days, days, q["id"]))
+    elif not kept:   # a later miss broke it anyway: `day` only lengthens the old run
+        db.execute("UPDATE quests SET best_streak = MAX(best_streak, ?) WHERE id = ?", (before + 1, q["id"]))
 
 
 def add_late_attacks(db, uid, day, q, count):
@@ -193,33 +232,38 @@ def add_late_attacks(db, uid, day, q, count):
     return True
 
 
-def resettle_day(db, uid, day, quest_id):
-    """After a late check-off: that day's balance again. The statistics always follow; the battle only
-    while untouched (no turn yet), so a fight never changes under the player's hands. Returns True if
-    the quest's attack left the battle."""
+def resettle_day(db, uid, day, quest_id=None):
+    """After a late check-off or habit tap: that day's balance again. The statistics always follow; the
+    battle only while untouched (no turn yet), so a fight never changes under the player's hands. There
+    the quest's attack leaves, and what was done late fills the budget like done on time (also a hit that
+    never attacked: a to-do without a date, a habit's tap). Returns True if the quest's attack left the battle."""
     attacks, hits, planned, done = day_balance(db, uid, day)
     db.execute("UPDATE days SET planned = ?, done = ? WHERE user_id = ? AND day = ?", (planned, done, uid, day))
     b = db.execute("SELECT * FROM battles WHERE user_id = ? AND day = ? AND status = 'open'", (uid, day)).fetchone()
     if not b:
         return False
     plan, st = read_plan(b), json.loads(b["state"])
-    if st["turn_i"] or st["attack_i"] or not any(a.get("quest_id") == quest_id for a in plan["attacks"]):
+    if st["turn_i"] or st["attack_i"]:
         return False
-    if not attacks and not hits:   # nothing left to fight about: as if the day had had no battle
-        db.execute("DELETE FROM battles WHERE user_id = ? AND day = ?", (uid, day))
-        return True
+    spared = quest_id is not None and any(a.get("quest_id") == quest_id for a in plan["attacks"])
+    if not attacks and not hits:
+        if spared:   # nothing left to fight about: as if the day had had no battle
+            db.execute("DELETE FROM battles WHERE user_id = ? AND day = ?", (uid, day))
+        return spared
     # The stored attacks keep their order and the streaks from before the reset (for the jester),
     # minus the quest's. Their shares follow the new planned weight.
-    plan["attacks"] = [dict(a, share=a["weight"] / planned) for a in plan["attacks"] if a.get("quest_id") != quest_id]
+    left = [a for a in plan["attacks"] if not spared or a.get("quest_id") != quest_id]
+    plan["attacks"] = [dict(a, share=a["weight"] / planned) for a in left]
     plan.update(planned=planned, budget=sum(q["weight"] for q in hits), done=[q["title"] for q in hits],
                 turns=len(plan["attacks"]) or math.ceil(len(hits) * TURNS_PERFECT_DAY),
                 # The stored crits stay: project_crits hands each out once (crit_used), asking again gave none
                 crits=plan.get("crits") or (project_crits(db, uid, day) if hits else []),
                 streak=streak_status(streak_quests(attacks), streak_quests(hits)))
-    st["hint"] = None   # the pet's prediction may have named the attack that is gone now
+    if spared:
+        st["hint"] = None   # the pet's prediction may have named the attack that is gone now
     db.execute("UPDATE battles SET plan = ?, state = ? WHERE user_id = ? AND day = ?",
                (json.dumps(plan), json.dumps(st), uid, day))
-    return True
+    return spared
 
 
 def day_balance(db, uid, day):

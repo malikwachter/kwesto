@@ -139,7 +139,80 @@ class TestLateTap(Basics):
         self.tap(self.walk, "t3")
         self.assertEqual(self.tap(self.walk, "t4"), ["msg.late_tapped", "msg.habit_no_reward"])
         self.assertEqual(self.taps(self.walk), 4)
-        self.assertEqual(self.attacks(), ["A"])                    # a good tap never changes the battle
+        self.assertEqual(self.attacks(), ["A"])                    # a good tap adds no attack and takes none away
+
+    def plan(self, day=MONDAY):
+        return json.loads(self.db.execute("SELECT plan FROM battles WHERE user_id = ? AND day = ?", (UID, day)).fetchone()["plan"])
+
+    def streaks(self, qid):
+        return tuple(self.db.execute("SELECT streak, best_streak FROM quests WHERE id = ?", (qid,)).fetchone())
+
+    def days_row(self, day=MONDAY):
+        return tuple(self.db.execute("SELECT planned, done FROM days WHERE user_id = ? AND day = ?", (UID, day)).fetchone())
+
+    def test_good_tap_fills_the_untouched_battles_budget(self):
+        self.later(days=1)
+        self.assertEqual(self.plan()["budget"], 0)
+        self.tap(self.walk, "t1")
+        plan = self.plan()
+        self.assertEqual((plan["budget"], plan["done"]), (2, ["Walk"]))   # like tapped on time
+        self.tap(self.walk, "t2")
+        self.assertEqual(self.plan()["budget"], 2)                 # once a day, however often tapped
+        self.click_through_battle()
+        self.later(days=1)                                         # Wednesday: Tuesday's battle is open
+        self.click_through_battle()
+        self.tap(self.walk, "t3", TUESDAY)
+        self.assertEqual(self.plan(TUESDAY)["budget"], 0)          # a fought battle stays as it was
+
+    def test_good_tap_takes_the_plans_attack_out(self):
+        """A habit's plan counts as done once the habit was tapped that day: tapped late, its attack
+        leaves the untouched battle and the day's statistics follow, like a late tick on a daily."""
+        game.add_quest(self.db, UID, self.now, "Walk", "daily", 2, habit_id=self.walk)
+        self.later(days=1)
+        self.assertEqual(sorted(self.attacks()), ["A", "Walk"])
+        self.assertEqual(self.days_row(), (4, 0))
+        self.tap(self.walk, "t1")
+        self.assertEqual(self.attacks(), ["A"])
+        self.assertEqual(self.days_row(), (4, 2))
+        self.assertEqual(self.plan()["budget"], 2)
+        self.tap(self.walk, "t2")                                  # a second tap changes nothing more
+        self.assertEqual((self.attacks(), self.days_row()), (["A"], (4, 2)))
+
+    def test_good_taps_streak_comes_back(self):
+        for _ in range(3):                                         # Monday to Wednesday tapped
+            game.tap_habit(self.db, UID, self.now, self.walk)
+            self.later(days=1)
+        self.later(days=1)                                         # Friday: Thursday was not tapped
+        self.assertEqual(self.streaks(self.walk), (0, 3))
+        self.tap(self.walk, "t1", "2026-12-10")
+        self.assertEqual(self.streaks(self.walk), (4, 4))          # 3 before + Thursday
+        self.tap(self.walk, "t2", "2026-12-10")
+        self.assertEqual(self.streaks(self.walk), (4, 4))          # only the day's first tap
+
+    def test_good_taps_streak_stays_broken_after_a_later_miss(self):
+        game.tap_habit(self.db, UID, self.now, self.walk)          # Monday
+        self.later(days=3)                                         # Thursday: Tuesday and Wednesday missed
+        self.tap(self.walk, "t1", TUESDAY)
+        self.assertEqual(self.streaks(self.walk), (0, 2))          # Wednesday's miss broke it; the old run was 2 long
+        game.tap_habit(self.db, UID, self.now, self.walk)
+        self.later(days=1)                                         # Friday: streak 1 from Thursday
+        self.tap(self.walk, "t2", "2026-12-09")
+        self.assertEqual(self.streaks(self.walk), (4, 4))          # Monday to Thursday without a gap now
+
+    def test_the_jesters_streak_is_not_given_twice(self):
+        self.later(days=1)                                         # Tuesday: Monday not tapped, streak 0
+        self.db.execute("UPDATE quests SET streak = 7, best_streak = 7 WHERE id = ?", (self.walk,))   # given back in battle
+        self.tap(self.walk, "t1")
+        self.assertEqual(self.streaks(self.walk), (7, 7))
+
+    def test_bad_tap_ends_the_clean_streak(self):
+        self.db.execute("UPDATE quests SET streak = 5, best_streak = 5 WHERE id = ?", (self.smoke,))
+        self.later(days=3)                                         # Thursday: 8 clean days
+        self.assertEqual(self.streaks(self.smoke), (8, 8))
+        self.tap(self.smoke, "t1", TUESDAY)
+        self.assertEqual(self.streaks(self.smoke)[0], 1)           # only Wednesday was clean after it
+        self.tap(self.smoke, "t2", "2026-12-09")
+        self.assertEqual(self.streaks(self.smoke)[0], 0)
 
     def test_week_goal_only_while_that_week_is_open(self):
         self.db.execute("UPDATE quests SET week_goal = 1 WHERE id = ?", (self.walk,))
