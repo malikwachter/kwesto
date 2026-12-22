@@ -203,6 +203,60 @@ class TestReminders(Basics):
         self.assertIsNone(self.answer(remind_result=False, remind_sticky=False)["last_auto_battle"])
         self.assertIsNone(self.answer(remind_sticky=False)["sticky"])
 
+    def test_battle_report(self):
+        """The numbers of the newest auto battle, frozen with it. Monday's battle runs on Tuesday at 12:00."""
+        def boss_hp(hp):   # Monday's boss, with this much HP left before the battle
+            self.db.execute("UPDATE bosses SET hp = ? WHERE status = 'active'", (hp,))
+        report = lambda: self.answer()["last_auto_battle"]["report"]
+        done, missed = (game.add_quest(self.db, UID, self.now, t, "daily", 2) for t in ("Sports", "Read"))
+        game.check_quest(self.db, UID, self.now, done)
+        game.active_boss(self.db, UID, "2026-12-07", self.now)
+        boss_hp(1000)
+        self.db.execute("UPDATE bosses SET hp_max = 1000")
+        self.later(days=1, hours=5)
+        r = report()
+        self.assertEqual((r["defeated"], r["boss_hp_max"], r["xp"], r["gold"], r["items"], r["level"], r["death"]),
+                         (False, 1000, 0, 0, 0, None, None))
+        self.assertGreater(r["dealt"], 0)
+        self.assertEqual(r["boss_hp"], 1000 - r["dealt"])
+        self.assertEqual((r["hp"], r["taken"] > 0), (game.HP_MAX - r["taken"], True))
+        self.assertIn(r["boss"], items.BOSSES)
+        game.set_player(self.db, UID, hp=5)
+        self.assertEqual(report(), r)   # the hero changed, the report does not
+        # Wednesday 13:00: the boss had 1 HP left, and the win brings a level
+        game.check_quest(self.db, UID, self.now, done)
+        boss_hp(1)
+        level = self.p()["level"]
+        game.set_player(self.db, UID, xp=game.xp_needed(level) - 1)
+        self.later(days=1)
+        r = report()
+        self.assertEqual((r["defeated"], r["boss_hp"], r["level"], r["death"]), (True, 0, level + 1, None))
+        self.assertEqual((r["xp"], r["gold"]), (game.BOSS_WIN_XP, game.BOSS_WIN_GOLD))
+        self.assertGreaterEqual(r["items"], 2)   # one from the boss, one for the new highest level
+        # Thursday 13:00: nothing done, 1 HP left
+        level = self.p()["level"]
+        game.set_player(self.db, UID, hp=1, gold=100)
+        self.later(days=1)
+        r = report()
+        self.assertEqual((r["defeated"], r["death"]), (False, {"level_before": level, "level": level - 1, "gold_lost": 50}))
+
+    def test_battle_report_needs_the_whole_battle(self):
+        """Turns fought by hand count too; a battle begun by an older version has no sums, so no report."""
+        for i in range(3):
+            game.add_quest(self.db, UID, self.now, f"Quest {i}", "daily", 2)
+        self.later(days=1)
+        first = game.battle_turn(self.db, UID, self.now, "attack", 1.0)
+        taken = sum(m["damage"] for m in first["messages"] if m["who"] == "boss")
+        self.assertGreater(taken, 0)
+        self.later(hours=5)
+        self.assertGreater(self.answer()["last_auto_battle"]["report"]["taken"], taken)
+        self.later(hours=19)   # Wednesday 8:00: Tuesday's battle, begun by a version without sums
+        game.battle_turn(self.db, UID, self.now, "attack", 1.0)
+        self.db.execute("UPDATE battles SET state = json_remove(state, '$.dealt', '$.taken') WHERE status = 'open'")
+        self.later(hours=5)
+        last = self.answer()["last_auto_battle"]
+        self.assertEqual((last["day"], last["report"]), ("2026-12-08", None))
+
     def sticky_rows(self):
         return [(e["title"], e["group"]) for e in self.answer()["sticky"]["items"]]
 

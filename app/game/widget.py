@@ -216,14 +216,16 @@ class Reminders:
                      deadlines=sum(1 for q in due if due_of(q) == day), battle=battle)
 
     def last_auto_battle(self):
-        """The newest auto battle, for "battle result": the app remembers the event id it has shown."""
+        """The newest auto battle, for "battle result": the app remembers the event id it has shown.
+        report = the battle's numbers (battle.battle_report), None for one from before v0.13."""
         e = self.db.execute("SELECT id, params FROM events WHERE user_id = ? AND key = 'event.auto_battle'"
                             " ORDER BY id DESC LIMIT 1", (self.uid,)).fetchone()
         if not e:
             return None
         day = json.loads(e["params"])["day"]
         b = self.db.execute("SELECT state FROM battles WHERE user_id = ? AND day = ?", (self.uid, day)).fetchone()
-        return {"event": e["id"], "day": day, "result": json.loads(b["state"]).get("result") if b else None,
+        state = json.loads(b["state"]) if b else {}
+        return {"event": e["id"], "day": day, "result": state.get("result"), "report": state.get("report"),
                 "hp": self.player["hp"], "hp_max": HP_MAX}
 
     def sticky(self, most=STICKY_MAX):
