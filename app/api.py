@@ -475,7 +475,10 @@ def api_dev_enable(db, uid, now, data, g):
 
 def api_dev_tool(db, uid, now, data, g):
     log.info("dev tool %r used by %r", g[0], name_of(db, uid))
-    return {"messages": game.dev_tool(db, uid, now, g[0], data.get("item"), data.get("step"))}
+    messages = game.dev_tool(db, uid, now, g[0], data.get("item"), data.get("step"))
+    if g[0] == "reset":   # the labels went with the game: the saved list filters must not point at them
+        accounts.drop_label_filters(db, uid)
+    return {"messages": messages}
 
 
 def api_export(db, uid, now, data, g):

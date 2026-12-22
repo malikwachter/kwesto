@@ -274,6 +274,7 @@ def import_file(db, uid, now, key, text, password):
     content, facts = read(db, uid, now, key, text, others=True)
     trial_run(db, uid, now, content, facts, account)
     test, label_ids = replace_game(db, uid, now, content, facts, account)
+    accounts.drop_label_filters(db, uid)   # the old game's label ids; the file's settings set theirs below
     messages = [game.msg("msg.imported")]
     if facts["origin"] == "other_account":   # the preview couldn't tell (see origin)
         messages.append(game.msg("msg.imported_other_account"))

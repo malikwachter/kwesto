@@ -271,6 +271,13 @@ class TestServer(ServerCase):
         state = json.loads(self.request("/api/state")[1])
         self.assertTrue(state["account"]["test_account"])
         self.assertEqual(state["dev"]["time_offset"], 24 * 60)
+        # The reset takes the labels along: a saved list filter must not keep pointing at their ids
+        bug = json.loads(self.request("/api/labels", {"name": "Bug", "color": 3})[1])["id"]
+        view = server.accounts.list_default("todo") | {"labels": [bug]}
+        self.assertEqual(self.request("/api/settings", {"prefs": {"lists": {"todo": view}}})[0], 200)
+        self.assertEqual(self.request("/api/dev/reset", {})[0], 200)
+        state = json.loads(self.request("/api/state")[1])
+        self.assertEqual((state["labels"], state["account"]["prefs"]["lists"]["todo"]["labels"]), ([], []))
 
     def test_9_export_import(self):
         self.log_in()

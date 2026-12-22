@@ -16,7 +16,7 @@ from accounts import LANGUAGES, get, get_or_fail, now
 # What accounts.py takes over with its star import: this module's own names, not what it imports itself.
 __all__ = ["PREFS", "LISTS", "TOUR", "CUSTOM_CSS_MAX", "allowed_pref", "list_default", "VIEW_KEYS",
            "VIEW_LATER", "allowed_view", "allowed_lists", "lists_of", "prefs", "prefs_or_default",
-           "set_prefs", "news_seen", "set_custom_css", "set_language", "set_clock", "clock_settings",
+           "set_prefs", "drop_label_filters", "news_seen", "set_custom_css", "set_language", "set_clock", "clock_settings",
            "apply_clock"]
 
 
@@ -165,6 +165,17 @@ def set_prefs(db, uid, changes):
         changes = changes | {"lists": (saved.get("lists") or lists_of(saved)) | changes["lists"]}
     db.execute("UPDATE accounts SET prefs = ? WHERE id = ?", (json.dumps(saved | changes), uid))
     db.commit()
+
+
+def drop_label_filters(db, uid):
+    """The game was replaced (import, dev reset): its labels are gone, and the saved list views still
+    filter by their ids. A new label can get such an id again, so the filters are emptied."""
+    saved = prefs(get(db, uid))
+    if saved and isinstance(saved.get("lists"), dict):
+        views = {name: view | {"labels": []} if isinstance(view, dict) else view
+                 for name, view in saved["lists"].items()}
+        db.execute("UPDATE accounts SET prefs = ? WHERE id = ?", (json.dumps(saved | {"lists": views}), uid))
+        db.commit()
 
 
 def news_seen(db, uid):

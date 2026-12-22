@@ -234,6 +234,16 @@ class TestBackup(unittest.TestCase):
         saved = accounts.prefs(accounts.get(self.db, self.anna))["lists"]["todo"]
         self.assertEqual(saved["labels"], [0, label["id"]])
 
+    def test_a_file_without_settings_empties_the_label_filters(self):
+        """The old game's labels are gone: a filter left alone would point at nothing, or later at a
+        new label that gets the old number."""
+        bug = game.add_label(self.db, self.anna, "Bug", 3)
+        view = accounts.list_default("todo") | {"labels": [0, bug], "sort": "title"}
+        accounts.set_prefs(self.db, self.anna, {"lists": {"todo": view}})
+        self.import_(self.export())
+        saved = accounts.prefs(accounts.get(self.db, self.anna))["lists"]["todo"]
+        self.assertEqual((saved["labels"], saved["sort"]), ([], "title"))   # only the filter goes
+
     def test_too_many_labels_are_cut_not_refused(self):
         """A hand-made file: more labels than LABELS_MAX, a name twice, more than LABELS_PER_QUEST on a
         quest. Cut like a text that is too long, so the page's limits hold after an import too."""
