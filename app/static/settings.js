@@ -328,14 +328,17 @@ function drawAppGroup() {
 // App lock (Android's own unlock on opening): per phone, so the app keeps it, not the account. Only
 // when the app reports it (an older app leaves "lock" out: no rows). The page never flips the switch
 // itself: turning it on asks to unlock once first, and the app answers with fresh capabilities.
+// The choices come from the app (lock.choices, app 0.6); this list is for an app that sends none.
 const APP_LOCK_AFTER = [0, 60, 300, 1800];   // seconds: immediately, 1, 5, 30 minutes
 
 function drawAppLock() {
   const lock = appCaps.lock;
   if (!lock || typeof lock !== "object") return "";
   const can = lock.can === true, on = can && lock.on === true;   // no screen lock on the phone: off and greyed
-  const after = APP_LOCK_AFTER.includes(lock.after) ? lock.after : 0;
-  const options = APP_LOCK_AFTER.map((s) => `<option value="${s}" ${s === after ? "selected" : ""}>${
+  const sent = Array.isArray(lock.choices) && lock.choices.length > 0 && lock.choices.every((s) => Number.isInteger(s) && s >= 0);
+  const choices = sent ? lock.choices : APP_LOCK_AFTER;
+  const after = choices.includes(lock.after) ? lock.after : choices[0];
+  const options = choices.map((s) => `<option value="${s}" ${s === after ? "selected" : ""}>${
     s ? t("settings.app_lock_min", { n: s / 60 }) : t("settings.app_lock_now")}</option>`).join("");
   return `<div class="card">
     <label class="check-line"><input type="checkbox" data-app-lock="on" ${on ? "checked" : ""} ${can ? "" : "disabled"}> ${t("settings.app_lock")}</label>
