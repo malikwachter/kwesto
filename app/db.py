@@ -10,6 +10,7 @@ and the quest belongs to an account.
 import hashlib
 import os
 import sqlite3
+import sys
 import time
 from pathlib import Path
 
@@ -360,11 +361,18 @@ def owner_only(path):
     # before v0.12 they hold the same secrets with the old rights.
     folder = Path(path).parent
     copies = [*folder.glob("*.db"), *(folder / "backups").glob("*.db")]
-    for name in (str(path), f"{path}-wal", f"{path}-shm", *map(str, copies)):
+    for name in (str(path), f"{path}-wal", f"{path}-shm"):
         try:
             os.chmod(name, 0o600)
         except FileNotFoundError:
             pass   # -shm/-wal exist only while the database is open in WAL mode
+    for copy in copies:
+        try:
+            os.chmod(copy, 0o600)
+        except OSError as error:
+            # A copy that belongs to someone else (put there by hand, restored as root) must not
+            # stop the start: the game runs without it. Say so, the admin can fix the rights.
+            print(f"Rights of {copy.name} not changed: {error.strerror}", file=sys.stderr)
 
 
 def columns(db, table):

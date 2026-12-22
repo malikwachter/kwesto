@@ -109,3 +109,24 @@ class TestFileRights(unittest.TestCase):
                 self.assertEqual(name.stat().st_mode & 0o777, 0o600, name)
         finally:
             db.close()
+
+    def test_a_copy_that_cannot_be_fixed_does_not_stop_the_start(self):
+        """A snapshot that belongs to someone else: chmod fails, the server still starts and says so."""
+        import contextlib, io, os
+        from unittest import mock
+        folder = tempfile.mkdtemp()
+        path = Path(folder) / "kwesto.db"
+        foreign = Path(folder) / "pre-upgrade-v0.11.0.db"
+        foreign.touch()
+        real = os.chmod
+
+        def chmod(name, mode):
+            if Path(name) == foreign:
+                raise PermissionError(1, "Operation not permitted")
+            real(name, mode)
+        said = io.StringIO()
+        with mock.patch("os.chmod", chmod), contextlib.redirect_stderr(said):
+            db = database.connect(path)
+        db.close()
+        self.assertIn(foreign.name, said.getvalue())
+        self.assertEqual(path.stat().st_mode & 0o777, 0o600)
