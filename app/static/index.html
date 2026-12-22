@@ -97,6 +97,8 @@
 
   <!-- Battle (full screen on top) -->
   <div id="battle" hidden></div>
+  <!-- The battle's newest log lines for screen readers: stays in place while #battle is redrawn (battle.js) -->
+  <div id="battle-live" class="sr-only" aria-live="polite"></div>
 
   <!-- .sheet: on a phone these popups fill the space between header and tab bar and leave both
        usable (showSheet in core.js). Elsewhere they are normal popups. -->

@@ -634,6 +634,9 @@ dialog .card { display: grid; gap: .8rem; margin: 0; }
 .chronicle time { color: var(--muted); margin-right: .5rem; }
 
 /* Toasts */
+/* Only for screen readers: on the page, but not to be seen. */
+.sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
 /* The tour for new players (tour.js): everything but the marked part dims (the frame's huge shadow),
    the bubble explains it. Above the page and its bars, below the toasts. */
 /* A modal <dialog> as big as the screen: it only holds frame and bubble, the dimming is the frame's shadow. */

@@ -19,32 +19,49 @@ function hitQuality(pos, zone) {
 // Web Audio makes the tone itself, so there is no sound file. Also used by encounters.js.
 const AimSound = {
   osc: null, gain: null,
-  play(pos, zone) {
+  loud: 0, pitch: 0,   // what was last set: a new value is only sent when it changed
+  // Browsers only let a page make sound from inside a tap. Called by every tap of a fight (opening it,
+  // each strike): makes the tone on the first one and wakes it if the browser started it asleep (Safari).
+  unlock() {
     if (!prefs.sound) return;   // prefs: core.js, loaded later but there before the first battle
     if (!this.osc) {
       try {
-        const ctx = new AudioContext();   // opened by a tap, so the browser allows sound
+        const ctx = new AudioContext();
         this.osc = ctx.createOscillator();
         this.gain = ctx.createGain();
         this.osc.type = "square";
         this.gain.gain.value = 0;
+        this.loud = this.pitch = 0;
         this.osc.connect(this.gain).connect(ctx.destination);
         this.osc.start();
       } catch { return; }   // no Web Audio: silent, the slider still works
     }
+    if (this.osc.context.state === "suspended") this.osc.context.resume().catch(() => {});
+  },
+  play(pos, zone) {
+    if (!prefs.sound) return;
+    if (!this.osc) this.unlock();   // a fight opened without a tap (jump link): silent until the first strike wakes it
+    if (!this.osc) return;
     const half = zone.width / 2, distance = Math.abs(pos - zone.middle);
     const now = this.osc.context.currentTime;
+    const loud = pos === null || distance > half || document.hidden ? 0 : 0.05;
     // setTargetAtTime glides over 10 ms: no clicks in the speaker when the value jumps
-    this.gain.gain.setTargetAtTime(pos === null || distance > half ? 0 : 0.05, now, 0.01);
-    this.osc.frequency.setTargetAtTime(330 + 660 * Math.max(0, 1 - distance / half), now, 0.01);
+    if (loud !== this.loud) this.gain.gain.setTargetAtTime(this.loud = loud, now, 0.01);
+    const pitch = Math.round(330 + 660 * Math.max(0, 1 - distance / half));
+    if (loud && pitch !== this.pitch) this.osc.frequency.setTargetAtTime(this.pitch = pitch, now, 0.01);
   },
-  mute() { if (this.osc) this.gain.gain.setTargetAtTime(0, this.osc.context.currentTime, 0.01); },
+  mute() {
+    if (this.osc && this.loud) this.gain.gain.setTargetAtTime(this.loud = 0, this.osc.context.currentTime, 0.01);
+  },
   stop() {
     if (!this.osc) return;
     this.osc.context.close();
     this.osc = null;
   },
 };
+// A hidden page (another tab, the phone's home screen, the Android app's lock screen) draws no frames, so
+// the pointer stands still and the tone would hang on its last note: quiet until the page is back.
+document.addEventListener("visibilitychange", () => { if (document.hidden) AimSound.mute(); });
 
 const Battle = {
   data: null,
@@ -54,6 +71,7 @@ const Battle = {
   lastHint: null,   // the hint the x-ray ray was last shown for
 
   async open() {
+    AimSound.unlock();   // still inside the tap that opened the battle
     try {
       const r = await api("/api/battle");
       if (!r.battle) { toast(t("error.no_battle")); return load(); }
@@ -73,6 +91,7 @@ const Battle = {
   // The practice fight against a training dummy (game/practice.py): the same screen, but the server
   // stores nothing, so this page keeps the round and the dummy's HP itself.
   async practice() {
+    AimSound.unlock();
     try {
       this.data = (await api("/api/practice")).battle;
       this.hitNo = 0;
@@ -100,6 +119,7 @@ const Battle = {
   // A new zone after every hit: different place, a bit narrower, pointer a bit faster. Gently, and only
   // down to a width of 0.14 and up to a speed of 1.3: long fights must stay hittable for everyone.
   newZone(hitNo) {
+    $("#battle-live").textContent = "";
     const width = Math.max(0.14, 0.24 - 0.012 * hitNo);
     this.zone = { middle: width / 2 + 0.05 + Math.random() * (0.9 - width), width };
     this.speed = Math.min(1.3, 0.9 + 0.05 * hitNo);
@@ -166,7 +186,7 @@ const Battle = {
           </div>
         </div>
       </div>
-      <div class="battle-log" id="b-log" aria-live="polite">${b.log.slice(-4).map((m) => `<p>${esc(tm(m))}</p>`).join("")
+      <div class="battle-log" id="b-log">${b.log.slice(-4).map((m) => `<p>${esc(tm(m))}</p>`).join("")
         || `<p>${t(b.practice ? "practice.intro" : b.perfect ? "battle.perfect" : "battle.intro", { turns: b.turns })}${b.budget ? "" : t("battle.no_budget")}</p>`}</div>
       <div class="battle-buttons">
         ${shieldItem ? `<p class="muted">${esc(t("battle.shield", { item: shieldItem }))}</p>` : ""}
@@ -196,6 +216,7 @@ const Battle = {
     try {
       const r = await api("/api/battle/turn", { action, quality, ...extra });
       await this.play(r.messages);
+    AimSound.unlock();
       if (r.over) return this.end(r);
       const fresh = await api("/api/battle");
       this.data = fresh.battle;
@@ -249,9 +270,15 @@ const Battle = {
       if (m.who === "info") {
         if (m.key === "battle.achievement") buzz("badge");   // 450 ms, over before the 900 ms wait ends
         await wait(900);
+    // For screen readers each line also goes into #battle-live (index.html), which stays in place: the
+    // log itself is drawn anew with the battle after every round, and a live region that is new may be
+    // read again or not at all.
+    const live = $("#battle-live");
+    live.textContent = "";
         continue;
       }
       if (m.who === "boss" && m.damage > 0) buzz("boss");   // buzz(): about.js, quiet if switched off in ⚙
+      live.insertAdjacentHTML("beforeend", `<p>${esc(tm(m))}</p>`);
       else if (m.crit) buzz("crit");
       await wait(BattleFx.show(m));
     }

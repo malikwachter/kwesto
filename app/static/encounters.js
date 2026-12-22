@@ -72,6 +72,7 @@ const EncounterFight = {
   pos: 0, direction: 1, speed: 0.9, zone: null, hits: [], need: 1, running: false,
 
   start() {
+    AimSound.unlock();   // inside the tap on "fight"
     this.need = S.encounter.key === "rival" ? 3 : 1;
     this.hits = [];
     this.newZone();
@@ -114,6 +115,7 @@ const EncounterFight = {
 
   async hit() {
     if (!this.running) return;
+    AimSound.unlock();
     this.hits.push(hitQuality(this.pos, this.zone));
     if (this.hits.length < this.need) { this.newZone(); return this.draw(); }
     this.stop();
