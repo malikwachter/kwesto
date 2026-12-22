@@ -379,8 +379,7 @@ async function checkQuest(id) {
   if (waitingSync.has(q.id)) return;
   try {
     const r = await api(`/api/quests/${id}/check`, {});
-    (r.messages || []).forEach((m) => toast(tm(m)));
-    if ((r.messages || []).some((m) => m.key === "msg.level_up")) buzz("level_up");
+    showMessages(r.messages || []);
     await load();
   } catch (e) {
     // fetch throws a TypeError only when no answer came at all; an answer with an error is a real refusal.

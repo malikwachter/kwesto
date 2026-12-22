@@ -65,11 +65,37 @@ const itemDef = (key) => S.items[key];
 async function run(path, data = {}) {
   try {
     const r = await api(path, data);
-    (r.messages || []).forEach((m) => toast(tm(m)));
-    if ((r.messages || []).some((m) => m.key === "msg.level_up")) buzz("level_up");
+    showMessages(r.messages || []);
     await load();
     return r;
   } catch (e) { toast(e.message, "error"); }
+}
+
+// The server's messages after an action. A reward for a quest calls the pet.
+function showMessages(messages) {
+  messages.forEach((m) => {
+    const el = toast(tm(m));
+    if (m.key === "msg.quest_done") petPeeks(el);
+  });
+  if (messages.some((m) => m.key === "msg.level_up")) buzz("level_up");
+}
+
+// The pet climbs onto the reward message and hops (style.css .peek). There is only one pet: while it still
+// sits on an earlier message, it just hops again there. A sad pet stays away, and so does every pet in calm mode.
+function petPeeks(el) {
+  if (!S?.pet || S.pet.sad || isCalm()) return;
+  const sitting = $("#toasts .peek .px");
+  if (sitting) return restart(sitting, "hop");
+  el.classList.add("with-pet");
+  el.insertAdjacentHTML("beforeend", `<span class="peek">${sprite(S.pet.species, 3)}</span>`);
+}
+
+// Plays the animation of a class from its start, also while it is still running. Reading the width
+// makes the browser notice that the class was gone.
+function restart(el, name) {
+  el.classList.remove(name);
+  void el.offsetWidth;
+  el.classList.add(name);
 }
 
 async function load() {
@@ -136,6 +162,7 @@ function toast(text, kind = "", picture = "") {
   if (picture) el.insertAdjacentHTML("afterbegin", picture);
   $("#toasts").append(el);
   setTimeout(() => el.remove(), 3500);
+  return el;
 }
 function bar(value, max, kind = "", text = "") {
   const p = Math.max(0, Math.min(100, (value / max) * 100));

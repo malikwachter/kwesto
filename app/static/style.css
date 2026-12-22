@@ -576,7 +576,26 @@ dialog .card { display: grid; gap: .8rem; margin: 0; }
 .bag-tabs { margin-bottom: .7rem; }
 
 .pet { display: grid; grid-template-columns: auto 1fr; gap: .3rem 1rem; align-items: center; }
-.pet .px { grid-row: span 4; }
+.pet > .px, .pet-pic { grid-row: span 4; }
+/* A tap on the pet (petTap in hero.js). --p: one pixel of the picture on the screen, so it moves in whole pixels. */
+.pet-pic { --p: 5px; position: relative; line-height: 0; cursor: pointer; touch-action: manipulation; }
+.pet-pic .stir { animation: pet-stir .5s step-end; }
+.hop { animation: pet-hop .54s step-end; }
+@keyframes pet-hop {
+  0%, 33%, 50%, 83% { transform: translateY(calc(var(--p) * -1)); }
+  17%, 67% { transform: translateY(calc(var(--p) * -2)); }
+  100% { transform: none; }
+}
+@keyframes pet-stir { 0%, 50% { transform: translateY(var(--p)); } 25%, 75%, 100% { transform: none; } }
+.love { position: absolute; left: calc(50% - 7px); top: -10px; opacity: 0; pointer-events: none; animation: love .64s calc(var(--n) * .13s) step-end; }
+.love:nth-of-type(2) { margin-left: -18px; }
+.love:nth-of-type(3) { margin-left: 18px; }
+@keyframes love {
+  0% { opacity: 1; transform: none; }
+  25% { opacity: 1; transform: translateY(-4px); }
+  50% { opacity: 1; transform: translateY(-8px); }
+  75% { opacity: .5; transform: translateY(-12px); }
+}
 /* Hero page: the big hero on a small dark stage */
 .hero-card { display: grid; grid-template-columns: auto 1fr; gap: 1rem 1.2rem; align-items: center; }
 .hero-stage {
@@ -698,6 +717,18 @@ dialog .card { display: grid; gap: .8rem; margin: 0; }
 }
 .toast.error { background: var(--red); color: var(--light); }
 .toast.with-picture { display: flex; align-items: center; gap: .6rem; }   /* a new badge: its seal before the text */
+/* The pet on a reward message (petPeeks in core.js): the message slides in, the pet climbs up behind it, then hops.
+   The box cuts off what is still behind the message; the margin makes room for it above. */
+.toast.with-pet { position: relative; margin-top: 34px; }
+.peek { --p: 3px; position: absolute; right: 12px; bottom: calc(100% + var(--pixel)); height: 42px; overflow: hidden; display: flex; align-items: flex-end; }
+.peek .px { animation: pet-climb .36s .25s step-end backwards, pet-hop .54s .65s step-end; }
+.peek .px.hop { animation: pet-hop .54s step-end; }
+@keyframes pet-climb {
+  0% { transform: translateY(36px); }
+  25% { transform: translateY(27px); }
+  50% { transform: translateY(18px); }
+  75% { transform: translateY(9px); }
+}
 @keyframes slide-in { from { transform: translateY(-20px); opacity: 0; } }
 
 /* Quest form: rhythm */

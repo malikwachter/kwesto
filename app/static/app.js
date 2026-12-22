@@ -426,6 +426,7 @@ document.addEventListener("click", async (e) => {
       break;
     }
     case "pause-today": if (await ask(t("confirm.pause_today"))) await run("/api/pauses", { from: S.today, on: true }); break;
+    case "pet-tap": petTap(el); break;
     case "pet-name": {
       const name = await ask(t("prompt.pet_name"), { level: "info", value: petName(S.pet) });
       if (name) await run("/api/pet/name", { name });
