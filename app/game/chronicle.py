@@ -168,16 +168,19 @@ def purge_quest(db, uid, now, quest_id):
     db.commit()
 
 
-# Where stored battles and chronicle entries keep a quest's title: a plan's attacks (title) and done quests
-# (done), the messages in a battle log or an entry's params (title, quest, project), the pet's guesses (candidates).
+# Where stored battles, chronicle entries and encounters keep a quest's title: a plan's attacks (title) and
+# done quests (done), the messages in a battle log or an entry's params (title, quest, project), the pet's
+# guesses (candidates), the bounty's to-do (title in an encounter's data).
 TITLE_KEYS = {"title", "done", "quest", "project", "candidates"}
 
 
 def erase_titles(db, uid, titles):
-    """Blanks these titles in the account's battles (plan and log) and chronicle entries: the page shows
-    "(erased)" for an empty title. Old entries hold only the text, not which quest it was, so it goes by
-    text: a title that another quest still carries stays, it is on show anyway."""
+    """Blanks these titles in the account's battles (plan and log), chronicle entries and encounters: the
+    page shows "(erased)" for an empty title. Old entries hold only the text, not which quest it was, so it
+    goes by text: a title that another quest still carries stays, it is on show anyway. The same for a
+    reward of that name: its "bought" entries use the same key (title) and would be blanked with it."""
     titles -= {r[0] for r in db.execute("SELECT title FROM quests WHERE user_id = ? AND purged IS NULL", (uid,))}
+    titles -= {r[0] for r in db.execute("SELECT title FROM rewards WHERE user_id = ?", (uid,))}
     titles.discard("")
     if not titles:
         return
@@ -192,7 +195,7 @@ def erase_titles(db, uid, titles):
         return "" if key in TITLE_KEYS and value in titles else value
 
     needles = {json.dumps(t)[1:-1] for t in titles} | titles   # stored text writes "ä" as \u00e4
-    for table, columns in (("battles", ("plan", "state")), ("events", ("params",))):
+    for table, columns in (("battles", ("plan", "state")), ("events", ("params",)), ("encounters", ("data",))):
         for row in db.execute(f"SELECT rowid AS rid, {', '.join(columns)} FROM {table} WHERE user_id = ?", (uid,)).fetchall():
             changed = {}
             for c in columns:

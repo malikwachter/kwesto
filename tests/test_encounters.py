@@ -262,6 +262,29 @@ class TestEncounters(Basics):
         game.check_quest(self.db, UID, self.now, q)
         self.assertEqual((self.p()["xp"], self.p()["gold"]), (xp, gold))
 
+    def test_erasing_the_todo_blanks_the_bountys_title(self):
+        """"Erase for good" reaches the title a bounty kept, but not a reward that carries the same name."""
+        q = game.add_quest(self.db, UID, self.now, "Call", "todo", weight=2, due="2026-12-09")
+        self.later(days=4)
+        game.arrive(self.db, UID, "2026-12-11", "bounty")
+        game.answer_encounter(self.db, UID, self.now, self.waiting("2026-12-11")["id"], "take")
+        game.check_quest(self.db, UID, self.now, q)
+        data = lambda: json.loads(self.db.execute("SELECT data FROM encounters WHERE key = 'bounty'").fetchone()["data"])
+        self.assertEqual(data()["title"], "Call")
+        self.later(days=1)                                         # done yesterday: in the archive now
+        game.purge_quest(self.db, UID, self.now, q)
+        self.assertEqual(data()["title"], "")
+        self.assertFalse(self.db.execute("SELECT 1 FROM events WHERE params LIKE '%Call%'").fetchone())
+
+        other = game.add_quest(self.db, UID, self.now, "Cinema", "todo")
+        game.check_quest(self.db, UID, self.now, other)
+        game.event(self.db, UID, self.now, "event.reward_bought", title="Cinema", price=5)
+        self.db.execute("INSERT INTO rewards (user_id, title, price) VALUES (?, 'Cinema', 5)", (UID,))
+        self.later(days=1)
+        game.purge_quest(self.db, UID, self.now, other)
+        self.assertTrue(self.db.execute("SELECT 1 FROM events WHERE key = 'event.reward_bought'"
+                                        " AND params LIKE '%Cinema%'").fetchone())
+
     def test_bounty_ignores_todos_made_with_a_past_date(self):
         self.later(days=3)
         game.add_quest(self.db, UID, self.now, "Old", "todo", due="2026-12-05")
