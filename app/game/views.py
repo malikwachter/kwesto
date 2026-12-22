@@ -7,6 +7,7 @@ import rhythm
 from items import ACHIEVEMENTS, ITEMS, achievement_step_ok
 
 from .knobs import (BATTLE_DEADLINE_HOURS, DAY_CHANGE_HOURS, HINT_FIRST_QUALITY, HP_MAX,
+                    LABEL_COLORS, LABEL_NAME_MAX, LABELS_MAX, LABELS_PER_QUEST,
                     PREVIEW_DAYS, PROJECT_MILESTONES_MAX, QUICK_ADD_MAX, REMIND_BEFORE_HOURS, REMIND_TIME_STEP,
                     STATS_WEEKDAY_MIN_DAYS)
 from .core import (day_change_hour, day_plus, difficulty_on, equipped_joker, GameError,
@@ -157,6 +158,11 @@ def limits_view():
         "weekday_min_days": STATS_WEEKDAY_MIN_DAYS,       # best weekday: settled days each weekday needs
         "day_change_hours": list(DAY_CHANGE_HOURS),       # hours the day may end at
         "deadline_hours": list(BATTLE_DEADLINE_HOURS),    # hours the battle deadline may be at
+        "quick_max": QUICK_ADD_MAX,                       # "several at once": quests in one go
+        "label_colors": LABEL_COLORS,                     # labels: colors to choose from, …
+        "labels_max": LABELS_MAX,                         # … labels per account, …
+        "labels_per_quest": LABELS_PER_QUEST,             # … labels on one quest, …
+        "label_name_max": LABEL_NAME_MAX,                 # … and characters of a label's name
     }
 
 
@@ -207,7 +213,7 @@ def state(db, uid, now):
         "pause_quota": pause_quota(db, uid, today),
         "pause_today": is_pause(db, uid, today),
         "trial_today": p["trial_day"] == today,   # first day of a new game: no battle tonight
-        "quick_max": QUICK_ADD_MAX,   # "several at once": the form cuts the preview here, the server checks again
+        "quick_max": QUICK_ADD_MAX,   # until v0.13 for a page still cached from v0.11: it is in limits now
         "limits": limits_view(),
         "phase": phases,
         "mood": mood_view(db, uid, now, phases),

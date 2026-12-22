@@ -443,7 +443,7 @@ async function saveQuest() {
 // The switch below the title turns it into a field for one quest per line. "*" to "***" at the end of a
 // line, after a space, gives that quest its stars ("Footnote*" keeps its star in the title), otherwise the form's stars count. A leading "- ", "• " or "1." (a list
 // copied from a note) is dropped, like in the course import. The server checks it all again.
-const quickMax = () => S.quick_max;   // the server's limit
+const quickMax = () => S.limits.quick_max;   // the server's limit
 const multiOn = () => !$("#multi-field").hidden && questForm.multi.checked;
 
 function multiLines(text = questForm.lines.value) {

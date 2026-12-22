@@ -836,6 +836,7 @@ STRINGS.en = {
   "label.new": "New label",
   "label.edit": "Change label",
   "label.name": "Name",
+  "label.color": "Color {n}",
   "label.delete": "Delete",
   "label.delete_ask": "Delete the label {name}? It goes from every quest, the quests stay.",
   "habit.limit": "{i:limit} {n}/{goal} this week",

@@ -36,6 +36,9 @@ class TestQuickAdd(Basics):
         self.assertEqual(limits["day_change_hours"], list(game.DAY_CHANGE_HOURS))
         self.assertEqual(limits["deadline_hours"], list(game.BATTLE_DEADLINE_HOURS))
         self.assertEqual(limits["weekday_min_days"], game.STATS_WEEKDAY_MIN_DAYS)
+        self.assertEqual(limits["quick_max"], game.QUICK_ADD_MAX)
+        self.assertEqual((limits["label_colors"], limits["labels_max"], limits["labels_per_quest"], limits["label_name_max"]),
+                         (game.LABEL_COLORS, game.LABELS_MAX, game.LABELS_PER_QUEST, game.LABEL_NAME_MAX))
 
     def test_dailies_share_the_rhythm(self):
         game.add_quests(self.db, UID, self.now, [{"title": "Stretch"}, {"title": "Water"}], "daily",

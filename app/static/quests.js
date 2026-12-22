@@ -381,9 +381,17 @@ function questRow(q) {
 // that can be pressed several times a day, and a small ↶ to take one tap back.
 // Good habits turn green once tapped, bad ones red. No line through the title: you may tap again.
 // A bad habit with a weekly limit turns red only above it: free taps attack nobody.
-function habitRow(q) {
+// Card and compact row share the color class and the tap button.
+function habitClasses(q) {
   const free = q.bad && q.week_goal && q.week_days <= q.week_goal;
-  const classes = ["quest", "stacked", q.taps && !free && (q.bad ? "slipped" : "tapped")].filter(Boolean).join(" ");
+  return ["quest", q.taps && !free && (q.bad ? "slipped" : "tapped")].filter(Boolean).join(" ");
+}
+// After "close day" today's taps are fixed (like dailies).
+const habitBox = (q) =>
+  `<button class="check" data-action="tap" data-id="${q.id}" title="${t("quest.tap")}" ${S.closed ? "disabled" : ""}>${q.bad ? "−" : "+"}</button>`;
+
+function habitRow(q) {
+  const classes = habitClasses(q) + " stacked";
   const parts = [t(q.bad ? "habit.bad" : "habit.good")];
   if (q.taps) parts.push(t("quest.taps", { n: q.taps }));
   if (q.has_plan) parts.push(t("habit.has_plan"));
@@ -398,11 +406,11 @@ function habitRow(q) {
   const [on, off] = q.bad ? ["habit.limit_from", "habit.limit_off_from"] : ["habit.goal_from", "habit.goal_off_from"];
   if ("week_goal" in p) parts.push(t(p.week_goal ? on : off, { date: fmtDate(p.week_from), goal: p.week_goal }));
   const meta = stars(q.weight) + " " + parts.map((p) => `<span>${esc(p)}</span>`).join(" · ") + withTags(q);
-  const locked = S.closed ? "disabled" : "";   // after "close day" today's taps are fixed (like dailies)
+  const locked = S.closed ? "disabled" : "";
   return `<div class="${classes}" data-action="edit" data-id="${q.id}" title="${t("quest.edit")}" tabindex="0">
     <div class="title">${esc(q.title)}</div>
     <div class="quest-line">
-      <button class="check" data-action="tap" data-id="${q.id}" title="${t("quest.tap")}" ${locked}>${q.bad ? "−" : "+"}</button>
+      ${habitBox(q)}
       <div class="meta">${meta}</div>
       ${q.taps ? `<button class="check undo" data-action="untap" data-id="${q.id}" title="${t("quest.untap")}" ${locked}>${icon("undo")}</button>` : ""}
       ${noteButton(q)}
@@ -413,9 +421,11 @@ function habitRow(q) {
 // ------------------------------------------------------------------ Compact view (⇅ "compact")
 // One 40px line per quest: box, title, label dots, stars, small signs for note and checklist.
 // The rest of the info is in the edit form, a tap on the row opens it like on the card.
-function compactLine(q, classes, box, extra = "") {
+// action: what a tap on the row does ("edit", with its tooltip; a project row opens the project instead).
+function compactLine(q, classes, box, extra = "", action = "edit") {
   const note = q.note ? `<button type="button" class="mini" data-action="note" data-id="${q.id}" title="${t("quest.note")}">${icon("note")}</button>` : "";
-  return `<div class="${classes} compact" data-action="edit" data-id="${q.id}" title="${t("quest.edit")}" tabindex="0">
+  const title = action === "edit" ? ` title="${t("quest.edit")}"` : "";
+  return `<div class="${classes} compact" data-action="${action}" data-id="${q.id}"${title} tabindex="0">
     ${box}<span class="title">${esc(questTitle(q))}</span>${labelDots(q)}${stars(q.weight)}${extra}${note}</div>`;
 }
 function compactQuest(q) {
@@ -424,16 +434,12 @@ function compactQuest(q) {
   return compactLine(q, questClasses(q), questBox(q), list);
 }
 function compactHabit(q) {
-  const free = q.bad && q.week_goal && q.week_days <= q.week_goal;
-  const classes = ["quest", q.taps && !free && (q.bad ? "slipped" : "tapped")].filter(Boolean).join(" ");
-  const box = `<button class="check" data-action="tap" data-id="${q.id}" title="${t("quest.tap")}" ${S.closed ? "disabled" : ""}>${q.bad ? "−" : "+"}</button>`;
-  return compactLine(q, classes, box, q.taps ? `<small class="muted">${t("quest.taps", { n: q.taps })}</small>` : "");
+  return compactLine(q, habitClasses(q), habitBox(q), q.taps ? `<small class="muted">${t("quest.taps", { n: q.taps })}</small>` : "");
 }
 // A project has no box: its row opens the project's view, like its card. Its progress takes the box's place.
 function compactProject(p) {
   const classes = ["quest", "project", p.done && "done", p.overdue && "overdue", p.due_is_today && "due-today"].filter(Boolean).join(" ");
-  return compactLine(p, classes, `<small class="progress">${p.tasks.done}/${p.tasks.total}</small>`)
-    .replace(`data-action="edit" data-id="${p.id}" title="${t("quest.edit")}"`, `data-action="open-project" data-id="${p.id}"`);
+  return compactLine(p, classes, `<small class="progress">${p.tasks.done}/${p.tasks.total}</small>`, "", "open-project");
 }
 
 // ------------------------------------------------------------------ Checklist

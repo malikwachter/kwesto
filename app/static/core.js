@@ -173,9 +173,10 @@ const labelOf = (id) => (S.labels || []).find((l) => l.id === id);
 const questLabels = (q) => (q.labels || []).map(labelOf).filter(Boolean);
 const labelTag = (l, extra = "") => `<span class="label${extra}" style="--l: var(--label${l.color})">${esc(l.name)}</span>`;
 const labelTags = (q) => questLabels(q).map((l) => labelTag(l)).join("");
-// Compact rows show only a small square per label; the name is its tooltip.
+// Compact rows show only a small square per label; the name is its tooltip, and what a screen reader says.
 const labelDots = (q) => {
-  const dots = questLabels(q).map((l) => `<i class="label-dot" style="--l: var(--label${l.color})" title="${esc(l.name)}"></i>`);
+  const dots = questLabels(q).map((l) =>
+    `<i class="label-dot" style="--l: var(--label${l.color})" role="img" aria-label="${esc(l.name)}" title="${esc(l.name)}"></i>`);
   return dots.length ? `<span class="label-dots">${dots.join("")}</span>` : "";
 };
 const petName = (p) => p.name || t("pet." + p.species);

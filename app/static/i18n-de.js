@@ -827,6 +827,7 @@ STRINGS.de = {
   "label.new": "Neues Label",
   "label.edit": "Label ändern",
   "label.name": "Name",
+  "label.color": "Farbe {n}",
   "label.delete": "Löschen",
   "label.delete_ask": "Label {name} löschen? Es verschwindet von allen Quests, die Quests bleiben.",
   "habit.limit": "{i:limit} {n}/{goal} diese Woche",
