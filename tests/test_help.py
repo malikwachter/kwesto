@@ -15,6 +15,8 @@ class TestHelp(Basics):
         self.assertEqual((h["streak_share"], h["boss_days"], h["pause_spont"], h["level_first"]), (35, 7, 3, 100))
         self.assertEqual((h["rest_damage"], h["rest_pay"], h["boost_damage"], h["boost_pay"]), (25, 15, 15, 15))
         self.assertEqual(h["streak_finds"].split(", ")[:3], ["3", "7", "14"])
+        self.assertEqual((h["sell_common"], h["sell_rare"], h["sell_epic"]), (10, 25, 60))
+        self.assertEqual((h["labels_per_quest"], h["labels_max"]), (game.LABELS_PER_QUEST, game.LABELS_MAX))
 
     def test_own_values_follow_the_settings(self):
         h = game.help_view(self.db, UID, self.now)

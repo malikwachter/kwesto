@@ -9,10 +9,10 @@ from items import ITEMS, STREAK_MILESTONES
 
 from .knobs import (AUTO_BATTLE_HIT, BOSS_DAYS, BOSS_WIN_GOLD, BOSS_WIN_XP, DAMAGE_FULL_MISSED_DAY,
                     DEATH_ITEM_LOSS_CHANCE, DIFFICULTIES, GOLD_PER_WEIGHT, HABIT_BAD_MAX_ATTACKS,
-                    HABIT_REWARDED_TAPS, HEAL_GOOD_DAY, PAUSE_MAX_DAYS_AHEAD, PAUSE_RANGE_MAX_DAYS,
+                    HABIT_REWARDED_TAPS, HEAL_GOOD_DAY, LABELS_MAX, LABELS_PER_QUEST, PAUSE_MAX_DAYS_AHEAD, PAUSE_RANGE_MAX_DAYS,
                     PAUSE_SPONTANEOUS_MAX, PAUSE_SPONTANEOUS_WINDOW, PET_BITES_PER_BATTLE, PHASE_DAYS,
                     PHASE_SPACING, PHASES, QUEST_STREAK_BONUS, QUEST_STREAK_BONUS_MAX, QUICK_ADD_MAX,
-                    SAD_FACTOR, STREAK_MIN_SHARE, TURNS_PERFECT_DAY, WEEK_GOAL_MAX, WEEK_GOAL_MAX_ATTACKS,
+                    SAD_FACTOR, SELL_PRICE, STREAK_MIN_SHARE, TURNS_PERFECT_DAY, WEEK_GOAL_MAX, WEEK_GOAL_MAX_ATTACKS,
                     WEEK_LIMIT_MAX, XP_LEVEL_STEP, XP_PER_WEIGHT)
 from .core import battle_deadline_hour, day_change_hour, difficulty_on, phase_factor, phase_on, today_of, xp_needed
 from .day import pause_quota
@@ -70,6 +70,9 @@ def help_view(db, uid, now):
         "level_step": XP_LEVEL_STEP,
         "potion_hp": potion["value"],
         "potion_price": potion["price"],
+        **{f"sell_{rarity}": price for rarity, price in SELL_PRICE.items()},   # selling a spare piece
+        "labels_max": LABELS_MAX,
+        "labels_per_quest": LABELS_PER_QUEST,
         "pause_ahead": PAUSE_MAX_DAYS_AHEAD,
         "pause_range": PAUSE_RANGE_MAX_DAYS,
         "pause_spont": PAUSE_SPONTANEOUS_MAX,
