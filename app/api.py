@@ -127,7 +127,7 @@ def api_quest_new(db, uid, now, data, g, source="app"):
                             data.get("note"), reminder_of(data))
     if labels:
         game.set_quest_labels(db, uid, new_id, labels)
-    return {"id": new_id}
+    return {"id": new_id, "later": game.first_day_later(db, new_id, game.today_of(db, uid, now).isoformat())}
 
 
 def api_quest_many(db, uid, now, data, g):
@@ -139,7 +139,8 @@ def api_quest_many(db, uid, now, data, g):
                           habit_id=data.get("habit_id"), work_of=data.get("work_of"), reminder=reminder_of(data))
     if labels:
         game.set_labels_of(db, uid, ids, labels)
-    return {"ids": ids}
+    # All lines share the rhythm and the start, so one day stands for all of them
+    return {"ids": ids, "later": game.first_day_later(db, ids[0], game.today_of(db, uid, now).isoformat())}
 
 
 def reminder_of(data):
@@ -154,6 +155,8 @@ def api_rhythm(db, uid, now, data, g):
     expression = data.get("expression", "")
     if not isinstance(expression, str) or not isinstance(start, str):
         raise game.GameError("error.invalid_input")
+    # Like add_quest: with a time that is over already, a new daily counts from tomorrow
+    start, expression = game.start_after_time(db, uid, now, start, expression, game.clean_remind_time(data.get("remind_time")))
     try:
         first = datetime.fromisoformat(start).date()
     except ValueError:
@@ -162,7 +165,7 @@ def api_rhythm(db, uid, now, data, g):
         dates = rhythm.upcoming(expression, first)
     except rhythm.RhythmError as e:
         return {"valid": False, "error": e.key, "params": e.params}
-    return {"valid": True, "parts": rhythm.describe(data["expression"]),
+    return {"valid": True, "parts": rhythm.describe(expression),
             "upcoming": [d.isoformat() for d in dates]}
 
 

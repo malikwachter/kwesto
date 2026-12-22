@@ -72,7 +72,7 @@ from files above it. Lint checks each file alone, so a `let` that another file c
 | `app/static/i18n.js` | looking up texts (`t()`), language choice, dates and times; `LANGUAGES` lists the languages | new languages (steps at the top of the file) |
 | `app/static/i18n-en.js`, `i18n-de.js` | **all visible texts**, one file per language (English is the reference) | wording |
 | `app/static/core.js` | interface, what every page needs: talking to the server (`api()`, `run()`, `load()`), helpers (`esc()`, `toast()`, `ask()`, bars), unsaved drafts (`DRAFTS`), display settings (`prefs`), `draw()` and the header | shared helpers, a new draft field, a new display setting |
-| `app/static/quests.js` | the quest list: dailies, to-dos, habits, projects, order and filter, checklist, note, search, week preview | how quests are shown |
+| `app/static/quests.js` | the quest list: dailies, to-dos, habits, projects, order and filter, checklist, note, search, week preview, "Saved for tomorrow" on a new daily not due today (`showLater`) | how quests are shown |
 | `app/static/quest-form.js` | the quest form (new and edit, rhythm, reminders, checklist), "several at once" (one quest per line, offered for a shared list) and the project from a course | new fields of a quest |
 | `app/static/labels.js` | labels in the page: the form's picker, the box to make, change and delete one (also from ⚙ Game), the label card in ⚙. Tags and dots are drawn by `labelTag`/`labelDots` in `core.js`, the lists' label filter and compact view are in `quests.js` | – |
 | `app/static/hero.js` | hero (inventory, badges), shop, chronicle and archive | those pages |

@@ -292,8 +292,10 @@
         </div>
         <p class="muted" id="rhythm-preview"></p>
         <!-- A daily's own time of day, and on top of it a notification from the Android app (game.clean_reminder).
-             The times are filled in by quest-form.js, from the day change on: a time before it is the same game day's night. -->
-        <label class="field-line"><span data-i18n="new.remind_time"></span> <select name="remind_time"></select></label>
+             A time before the day change is the same game day's night. -->
+        <label class="field-line"><span data-i18n="new.remind_time"></span> <span class="time-field">
+          <button type="button" class="x" data-action="time-clear"></button>
+          <input type="time" name="remind_time"></span></label>
         <label class="check-line"><input type="checkbox" name="remind_on"> <span data-i18n="new.remind_on"></span></label>
         <div id="start-fields">
         <h3 data-i18n="new.starts"></h3>

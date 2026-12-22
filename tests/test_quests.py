@@ -122,8 +122,35 @@ class TestEditQuest(Basics):
             with self.assertRaises(game.GameError):
                 game.edit_quest(self.db, UID, self.now, q, "Taxes", 2, note=bad)
 
+    def test_a_daily_for_a_time_already_over_counts_from_tomorrow(self):
+        """It is Monday 8:00, the game day changes at 4:00."""
+        def start(at, day=None, rhythm="* * *"):
+            q = self.quest(game.add_quest(self.db, UID, self.now, "Run", "daily", rhythm_expr=rhythm, start=day,
+                                          reminder={"remind_time": at}))
+            return q["start_day"], q["rhythm"]
+        self.assertEqual(start("07:59")[0], "2026-12-08")
+        self.assertEqual(start("08:00")[0], "2026-12-07")    # right now is not over yet
+        self.assertEqual(start("01:00")[0], "2026-12-07")    # the night at the end of today
+        self.assertEqual(start(None)[0], "2026-12-07")
+        self.assertEqual(start("07:00", "2026-12-10")[0], "2026-12-10")   # a chosen day stays
+        self.assertEqual(start("07:00", rhythm="every 3 2026-12-07"), ("2026-12-08", "every 3 2026-12-08"))
+        self.assertEqual(start("07:07", rhythm="* * 1"), ("2026-12-08", "* * 1"))
+
+    def test_changing_the_time_never_moves_a_daily_that_counts(self):
+        q = game.add_quest(self.db, UID, self.now, "Run", "daily")
+        game.edit_quest(self.db, UID, self.now, q, "Run", 2, "* * *", reminder={"remind_time": "07:00"})
+        self.assertEqual(self.quest(q)["start_day"], "2026-12-07")
+
+    def test_first_day_later(self):
+        def later(**kw):
+            return game.first_day_later(self.db, game.add_quest(self.db, UID, self.now, "Run", **kw), "2026-12-07")
+        self.assertIsNone(later(kind="daily"))
+        self.assertIsNone(later(kind="todo", due="2026-12-10"))
+        self.assertEqual(later(kind="daily", start="2026-12-09"), "2026-12-09")
+        self.assertEqual(later(kind="daily", rhythm_expr="* * 5"), "2026-12-11")   # Fridays, made on a Monday
+
     def test_reminder_settings_change_right_away_and_only_where_they_fit(self):
-        """A daily rings at a time (in 15 minute steps, the switch keeps the time), a to-do or project
+        """A daily rings at a time (to the minute, the switch keeps the time), a to-do or project
         some hours before its due day's evening. A task, a habit and an unknown value get none."""
         d = game.add_quest(self.db, UID, self.now, "Pills", "daily", reminder={"remind_time": "08:15", "remind_on": True})
         self.assertEqual((self.quest(d)["remind_time"], self.quest(d)["remind_on"]), ("08:15", 1))
@@ -144,7 +171,7 @@ class TestEditQuest(Basics):
         self.assertEqual((self.quest(p)["remind_before"], self.quest(p)["remind_time"]), (0, None))
         self.assertEqual([self.quest(q)["remind_before"] for q in (task, habit)], [None, None])
         self.assertEqual(self.quest(habit)["remind_on"], 0)
-        for bad in [{"remind_time": "8:15"}, {"remind_time": "08:10"}, {"remind_time": "24:00"}, {"remind_time": 815}]:
+        for bad in [{"remind_time": "8:15"}, {"remind_time": "08:60"}, {"remind_time": "24:00"}, {"remind_time": 815}]:
             with self.assertRaises(game.GameError):
                 game.edit_quest(self.db, UID, self.now, d, "Pills", 2, "* * *", reminder=bad)
         for bad in [{"remind_before": 3}, {"remind_before": "24"}, {"remind_before": True}, {"remind_before": -1}]:

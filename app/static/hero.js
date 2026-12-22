@@ -169,9 +169,9 @@ function drawShop() {
           <button class="x" data-action="reward-delete" data-id="${r.id}" title="${t("quest.delete")}" aria-label="${t("quest.delete")}">${icon("cross")}</button></div>`).join("")
         || `<p class="muted">${t("shop.rewards_empty")}</p>`}
       <form id="reward-form" class="row" style="margin-top:.8rem">
-        <input name="title" placeholder="${t("shop.reward_placeholder")}" required maxlength="60" style="flex:2">
-        <input name="price" type="number" min="1" max="100000" placeholder="${t("shop.gold_placeholder")}" required style="flex:1">
-        <button class="btn small" aria-label="${t("shop.reward_add")}">+</button>
+        <input name="title" placeholder="${t("shop.reward_placeholder")}" required maxlength="60" style="flex:2 1 0">
+        <input name="price" type="number" min="1" max="100000" placeholder="${t("shop.gold_placeholder")}" required style="flex:1 1 0">
+        <button class="btn small wide-btn">${t("shop.reward_add")}</button>
       </form>
       <small class="muted" id="reward-wait"></small>
     </div>

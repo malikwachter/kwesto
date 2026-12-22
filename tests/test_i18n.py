@@ -14,6 +14,7 @@ STATIC = APP / "static"
 sys.path.insert(0, str(APP))
 
 import accounts  # noqa: E402
+from items import ITEMS  # noqa: E402
 
 KEY = re.compile(r'^\s*"([\w.]+)":', re.M)        # a line like   "tab.quests": "Quests",
 BLANK = re.compile(r"\{(\w+)\}")                    # a blank like  {level}
@@ -73,6 +74,12 @@ class TranslationTest(unittest.TestCase):
             extra = sorted(set(entries) - set(self.english))
             self.assertEqual(missing, [], f"{lang}: keys missing")
             self.assertEqual(extra, [], f"{lang}: keys that English does not have (typo?)")
+
+    def test_item_texts_only_use_values_the_item_has(self):
+        # The wooden sword once showed "+{attack} damage": the item's value has another name.
+        for key, item in ITEMS.items():
+            text = f"item.{item['type']}.text" if item["type"] in ("weapon", "armor") else f"item.{key}.text"
+            self.assertLessEqual(self.english[text], set(item), key)
 
     def test_same_blanks_as_english(self):
         # "{level}" in English must stay "{level}" in German, otherwise the number is not filled in.

@@ -508,7 +508,7 @@ class TestBackup(unittest.TestCase):
         self.assertEqual({(q["remind_time"], q["remind_on"], q["remind_before"]) for q in self.quests(self.anna).values()},
                          {(None, 0, None)})
         rows = content["tables"]["quests"]
-        next(q for q in rows if q["title"] == "Walk").update(remind_time="07:10", remind_on=1)   # not a 15 minute step
+        next(q for q in rows if q["title"] == "Walk").update(remind_time="07:61", remind_on=1)   # no such time
         next(q for q in rows if q["title"] == "Move").update(remind_before=5)                  # not on the list
         next(q for q in rows if q["title"] == "Boxes").update(remind_before=24)                # a task has no due day
         next(q for q in rows if q["title"] == "Read" and q["kind"] == "habit").update(remind_time="08:00", remind_on=1)

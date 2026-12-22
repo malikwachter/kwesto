@@ -122,17 +122,6 @@ questForm.milestones.addEventListener("change", (e) => {
 });
 const option = (value, label, selected) => `<option value="${value}" ${selected ? "selected" : ""}>${esc(label)}</option>`;
 
-// "No time", then every 15 minutes of one game day, starting at the day change: a time before it is the
-// night of the same day, so the list runs in the order the day really goes (04:00 … 03:45).
-function remindTimeOptions(selected) {
-  const pad = (n) => String(n).padStart(2, "0");
-  return option("", t("remind.no_time"), !selected) + Array.from({ length: 24 * 60 / S.limits.remind_step }, (_, i) => {
-    const minutes = (S.day_change_hour * 60 + i * S.limits.remind_step) % (24 * 60);
-    const h = Math.floor(minutes / 60), m = pad(minutes % 60);
-    return option(`${pad(h)}:${m}`, fmtHour(h, m), `${pad(h)}:${m}` === selected);
-  }).join("");
-}
-
 // "Off", then how early: 0 = at the evening hour of that day, hours, days, a week; only up to `max`.
 // A choice above it shows as the longest one left.
 function remindBeforeOptions(selected, max = 168) {
@@ -252,7 +241,7 @@ function openQuestForm(q, habit = null, project = null, work = null) {
   // Reminders change right away like the note, so the saved values (not pending ones) go in.
   const own = q && !habit && !work ? q : null;
   f.remind_on.checked = !!own?.remind_on;
-  f.remind_time.innerHTML = remindTimeOptions(own?.remind_time);
+  f.remind_time.value = own?.remind_time || "";
   remindWish = own?.remind_before ?? null;   // filled into its list by updateForm, which knows the limit
   milestonesWish = Number(f.milestones.value) || 1;
   formItems = q ? q.checklist.map(({ id, text }) => ({ id, text })) : [];
@@ -325,6 +314,10 @@ function updateForm() {
   const max = project ? remindBeforeMax(edited, f.due.value, Number(f.milestones.value)) : 168;
   f.remind_before.innerHTML = remindBeforeOptions(remindWish, max);
   f.remind_on.disabled = !f.remind_time.value;
+  const clear = f.querySelector("[data-action=time-clear]");   // not every browser's time field can be emptied
+  clear.hidden = !f.remind_time.value;
+  clear.innerHTML = icon("cross");
+  clear.title = clear.ariaLabel = t("remind.clear_time");
   $("#deadline-hint").hidden = !(project && editId);   // only when there is a deadline to move
   $("#milestones-field").hidden = !project;
   $("#course-fields").hidden = !project || !!editId || copyMode;   // only a new project gets lessons
@@ -365,7 +358,8 @@ function updateForm() {
 async function preview() {
   const el = $("#rhythm-preview");
   try {
-    const r = await api("/api/rhythm", { expression: expressionFromButtons(), start: startValue() });
+    const r = await api("/api/rhythm", { expression: expressionFromButtons(), start: startValue(),
+                                         remind_time: editId ? null : questForm.remind_time.value });   // over already: from tomorrow on
     el.classList.toggle("error", !r.valid);
     el.textContent = r.valid
       ? `${rhythmText(r.parts)} · ${t("preview.next", { dates: r.upcoming.map(fmtDate).join(", ") || t("preview.none") })}`
@@ -389,7 +383,7 @@ new ResizeObserver(() => {
   const frame = ["paddingLeft", "paddingRight", "borderLeftWidth", "borderRightWidth"].reduce((sum, k) => sum + parseFloat(s[k]), 0);
   dialog.style.width = `min(94vw, max(420px, ${field.offsetWidth + frame}px))`;
 }).observe(questForm.note);
-questForm.addEventListener("input", (e) => { if (["expression", "every"].includes(e.target.name)) updateForm(); });
+questForm.addEventListener("input", (e) => { if (["expression", "every", "remind_time"].includes(e.target.name)) updateForm(); });
 questForm.addEventListener("submit", (e) => {
   e.preventDefault();
   saveQuest();
@@ -422,7 +416,7 @@ async function saveQuest() {
     if (!lines.length) { f.lines.focus(); return false; }
     const r = await run("/api/quests/many", { ...values, lines, kind: f.kind.value, start: daily ? startValue() : null,
                                               bad: f.bad.value === "1", project_id: taskOf });
-    if (r) { toast(t("multi.created", { n: r.ids.length })); dialog.close(); f.lines.value = ""; f.due.value = ""; }
+    if (r) { toast(t("multi.created", { n: r.ids.length })); dialog.close(); f.lines.value = ""; f.due.value = ""; showLater(r.ids, r.later); }
     return !!r;
   }
   const lessons = !editId && project && !$("#course-fields").hidden ? chosenLessons() : [];
@@ -431,11 +425,12 @@ async function saveQuest() {
     if (r) { toast(t("course.created", { n: r.tasks })); dialog.close(); f.title.value = ""; f.due.value = ""; clearCourse(); }
     return !!r;
   }
-  const r = editId
+  const editing = !!editId;
+  const r = editing
     ? await run(`/api/quests/${editId}/edit`, values)
     : await run("/api/quests", { ...values, kind: f.kind.value, start: daily ? startValue() : null,
                                  bad: f.bad.value === "1", habit_id: planOf, project_id: taskOf, work_of: workOf });
-  if (r) { dialog.close(); f.title.value = ""; f.due.value = ""; }
+  if (r) { dialog.close(); f.title.value = ""; f.due.value = ""; if (!editing) showLater([r.id], r.later); }
   return !!r;
 }
 

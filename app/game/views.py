@@ -8,7 +8,7 @@ from items import ACHIEVEMENTS, ITEMS, achievement_step_ok
 
 from .knobs import (BATTLE_DEADLINE_HOURS, BOSS_DAYS, DAY_CHANGE_HOURS, HINT_FIRST_QUALITY, HP_MAX,
                     LABEL_COLORS, LABEL_NAME_MAX, LABELS_MAX, LABELS_PER_QUEST,
-                    PREVIEW_DAYS, PROJECT_MILESTONES_MAX, QUICK_ADD_MAX, REMIND_BEFORE_HOURS, REMIND_TIME_STEP,
+                    PREVIEW_DAYS, PROJECT_MILESTONES_MAX, QUICK_ADD_MAX, REMIND_BEFORE_HOURS,
                     STATS_WEEKDAY_MIN_DAYS)
 from .core import (day_change_hour, day_plus, difficulty_on, equipped_joker, GameError,
                    is_pause, pet, planned, player, protection_percent, read_plan, today_of, attack_value,
@@ -149,10 +149,9 @@ def event_view(e):
 
 
 def limits_view():
-    """The numbers of knobs.py the page needs to draw its choices (hours, reminder steps, …). Sent with the
+    """The numbers of knobs.py the page needs to draw its choices (hours, milestones, …). Sent with the
     state, so the page never keeps a copy that can go stale: change a knob, and the page follows."""
     return {
-        "remind_step": REMIND_TIME_STEP,                  # minutes between two reminder times of a daily
         "remind_before": list(REMIND_BEFORE_HOURS),       # hours a to-do's reminder may come before its day
         "milestones_max": PROJECT_MILESTONES_MAX,         # a project's deadline in 1 to this many parts
         "weekday_min_days": STATS_WEEKDAY_MIN_DAYS,       # best weekday: settled days each weekday needs

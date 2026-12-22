@@ -107,7 +107,6 @@ REMIND_WEEK_GOAL_DAYS = 2       # … 2 days before the week's last day, only if
 REMIND_REVIEW_HOUR = 18         # week review: on the week's last day at 18:00
 REMIND_HP_LOW = 30              # "HP low": in the morning below 30 of HP_MAX
 REMIND_OVERDUE_DAYS = 3         # an overdue project: after 3 days without a done task, then every 3 days
-REMIND_TIME_STEP = 15           # a daily's reminder time: in steps of 15 minutes (the phone is a few minutes off anyway)
 REMIND_BEFORE_HOURS = (0, 1, 2, 4, 24, 48, 72, 168)   # a to-do's or project's reminder: hours before the evening hour
 STICKY_AHEAD_HOURS = 3          # "right now" (lasting notification): dailies whose time comes within 3 hours
 STICKY_SLOTS = {"overdue": 3, "time": 3, "due": 2, "anytime": 1}   # places per group, in order of rank

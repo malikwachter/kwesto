@@ -1,7 +1,7 @@
 """Tests for the game rules: Reminders and widgets of the Android app (GET /api/widget).
 Run with:  python3 -m unittest discover tests
 """
-
+from datetime import timedelta
 
 from game_base import UID, TOMORROW, Basics  # sets the path to app/ first
 import game  # noqa: E402
@@ -208,7 +208,8 @@ class TestReminders(Basics):
 
     def test_right_now_groups(self):
         """Monday 8:00: one group each, in the order of rank. The time counts without "notify" too."""
-        pills = game.add_quest(self.db, UID, self.now, "Pills", "daily", 2, reminder={"remind_time": "07:00"})
+        # Made at 6:00: a daily for a time already over would only count from tomorrow
+        pills = game.add_quest(self.db, UID, self.now - timedelta(hours=2), "Pills", "daily", 2, reminder={"remind_time": "07:00"})
         game.add_quest(self.db, UID, self.now, "Walk", "daily", 2, reminder={"remind_time": "09:30", "remind_on": True})
         late = game.add_quest(self.db, UID, self.now, "Late", "daily", 2, reminder={"remind_time": "21:15"})
         game.add_quest(self.db, UID, self.now, "Stretch", "daily", 1)

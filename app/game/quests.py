@@ -9,7 +9,7 @@ import rhythm
 
 from .knobs import (CHECKLIST_MAX_ITEMS, CHECKLIST_TEXT_MAX, ENC_BOUNTY, HABIT_BAD_MAX_ATTACKS,
                     HABIT_REWARDED_TAPS, ID_MAX, NOTE_MAX, QUEST_STREAK_BONUS,
-                    QUEST_STREAK_BONUS_MAX, QUICK_ADD_MAX, REMIND_BEFORE_HOURS, REMIND_TIME_STEP, RHYTHM_MAX,
+                    QUEST_STREAK_BONUS_MAX, QUICK_ADD_MAX, REMIND_BEFORE_HOURS, RHYTHM_MAX,
                     TITLE_MAX, WEEK_GOAL_BONUS, WEEK_GOAL_MAX, WEEK_LIMIT_MAX)
 from .core import (add_gold, clean_int, clean_text, day_change_hour, day_plus, GameError, give_xp, is_pause, msg,
                    next_week_start, own_quest, pay, pending_changes, player, refuse_if_paused_today, running_encounter, today_of,
@@ -73,15 +73,44 @@ def clean_rhythm(rhythm_expr, first):
 
 
 def clean_remind_time(value):
-    """A daily's reminder time, "HH:MM" on the account's clock in steps of REMIND_TIME_STEP. Empty = None."""
+    """A daily's reminder time, "HH:MM" on the account's clock. Empty = None."""
     if value in (None, ""):
         return None
     if not isinstance(value, str) or len(value) != 5 or value[2] != ":" or not (value[:2] + value[3:]).isdigit():
         raise GameError("error.bad_remind_time")
     hour, minute = int(value[:2]), int(value[3:])
-    if hour > 23 or minute > 59 or minute % REMIND_TIME_STEP:
+    if hour > 23 or minute > 59:
         raise GameError("error.bad_remind_time")
     return value
+
+
+def start_after_time(db, uid, now, start, rhythm_expr, at):
+    """(start, rhythm) of a new daily whose own time `at` is already over today: it counts from tomorrow.
+    Made at 18:00 for 7:00 it could only be missed today. Only for a new daily: changing the time of one
+    that counts already never moves it, or a late edit would be a way out of tonight's attack."""
+    today = today_of(db, uid, now).isoformat()
+    if start != today or at is None:
+        return start, rhythm_expr
+    change = day_change_hour(db, uid)
+    # Minutes since the day change: 1:00 is the night at the end of this game day, not its early morning
+    def minutes(hour, minute):
+        return (hour - change) % 24 * 60 + minute
+    if minutes(int(at[:2]), int(at[3:])) >= minutes(now.hour, now.minute):
+        return start, rhythm_expr
+    tomorrow = day_plus(today, 1)
+    parts = rhythm_expr.split() if isinstance(rhythm_expr, str) else []
+    if parts[:1] == ["every"] and parts[-1] == today:   # "every 3 days" counts from its first day
+        rhythm_expr = " ".join([*parts[:-1], tomorrow])
+    return tomorrow, rhythm_expr
+
+
+def first_day_later(db, qid, today):
+    """The first day a new daily is due, if that isn't today, else None (the page says "Saved for …")."""
+    q = db.execute("SELECT kind, rhythm, start_day FROM quests WHERE id = ?", (qid,)).fetchone()
+    if q["kind"] != "daily":
+        return None
+    days = rhythm.upcoming(q["rhythm"], date.fromisoformat(q["start_day"]), count=1)
+    return days[0].isoformat() if days and days[0].isoformat() > today else None
 
 
 def clean_remind_before(value):
@@ -143,11 +172,13 @@ def add_quest(db, uid, now, title, kind, weight=2, rhythm_expr="* * *", due=None
         if due and due < today:
             raise GameError("error.due_in_past")
     weight = clean_weight(weight)
+    remind = clean_reminder(kind, project_id, reminder or {})
     if kind == "daily":
         start = start or today
         date.fromisoformat(start)   # checks the format
         if start < today:
             raise GameError("error.start_in_past")
+        start, rhythm_expr = start_after_time(db, uid, now, start, rhythm_expr, remind["remind_time"])
         rhythm_expr = clean_rhythm(rhythm_expr, start)
         due = None
     else:
@@ -163,7 +194,6 @@ def add_quest(db, uid, now, title, kind, weight=2, rhythm_expr="* * *", due=None
     # The goal waits in `pending` like an edit: a week that has already begun never gets a goal.
     # A bad habit's limit too: free taps for a week that has already begun would be a way out of attacks.
     pending = json.dumps({"week_goal": goal, "week_from": next_week_start(db, uid, today)}) if goal else None
-    remind = clean_reminder(kind, project_id, reminder or {})
     cur = db.execute(
         "INSERT INTO quests (user_id, title, kind, weight, rhythm, start_day, due, created_day, source, bad, habit_id,"
         " pending, project_id, first_due, milestones, note, remind_time, remind_on, remind_before, on_time)"

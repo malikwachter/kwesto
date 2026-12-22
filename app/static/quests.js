@@ -135,7 +135,8 @@ function questList(name, all, empty, row = questRow) {
   const more = hiddenLine(name, hidden);
   const open = list.filter((q) => !q.done);
   const done = list.filter((q) => q.done);
-  if (!list.length) return hidden ? more : `<p class="muted">${empty}</p>`;
+  if (!list.length) return hidden ? more : `<p class="muted list-empty">${empty}</p>`;
+  row = laterRow(name, row);
   if (prefs.done === "normal") return list.map(row).join("") + more;
   if (prefs.done === "end" || !done.length) return [...open, ...done].map(row).join("") + more;
   return open.map(row).join("") + `<details class="done-fold" ${doneOpen ? "open" : ""}>
@@ -145,8 +146,56 @@ function questList(name, all, empty, row = questRow) {
 // Habits are tapped, never "done" for good: no folding, just order and filter.
 function habitList(all) {
   const { list, hidden } = viewList("habit", all);
-  if (!list.length && !hidden) return `<p class="muted">${t("quests.no_habits")}</p>`;
+  if (!list.length && !hidden) return `<p class="muted list-empty">${t("quests.no_habits")}</p>`;
   return list.map(listView("habit").compact ? compactHabit : habitRow).join("") + hiddenLine("habit", hidden);
+}
+
+// ------------------------------------------------------------------ A new daily that isn't due today
+// It shows in its place like an active one, with "Saved for tomorrow" on it, then a clock swallows it and
+// the quests below move up. After that the list's filter decides, as for every daily not due today: with
+// "also show dailies not due today" on it stays, greyed, and there is no clock.
+const LATER_HOLD = 3000, LATER_CLOCK = 1100;   // ms: the message, then the clock (the times in style.css)
+const laterShow = new Map();   // quest id → { day, since }
+const isCalm = () => document.documentElement.classList.contains("calm") || matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+function showLater(ids, day) {
+  if (!day) return;
+  const shown = ids.filter((id) => S.quests.some((q) => q.id === id));
+  shown.forEach((id) => laterShow.set(id, { day, since: performance.now() }));
+  drawQuests();
+  document.querySelector("#page-quests .later")?.scrollIntoView({ block: "nearest" });
+  const stay = document.querySelector("#page-quests .later.stays");
+  setTimeout(() => {
+    shown.forEach((id) => laterShow.delete(id));
+    if (S) drawQuestsSliding();
+  }, LATER_HOLD + (stay || isCalm() ? 0 : LATER_CLOCK));
+}
+
+// Draws the message and the clock over such a row. The list may be drawn again meanwhile: the animation
+// then goes on where it was, because it starts --late in the past.
+const laterRow = (name, row) => (q) => {
+  const later = laterShow.get(q.id);
+  if (!later) return row(q);
+  const text = later.day === tomorrow() ? t("later.tomorrow") : t("later.date", { date: fmtDate(later.day) });
+  return `<div class="later ${passesFilter(name, listView(name), q) ? "stays" : ""}" style="--late:-${Math.round(performance.now() - later.since)}ms">
+    ${row(q)}<span class="later-msg" role="status">${esc(text)}</span><span class="later-clock">${icon("clock", 5)}</span></div>`;
+};
+
+// Draws the quests anew and lets everything that moved up slide there from its old place.
+function drawQuestsSliding() {
+  const page = $("#page-quests"), top = (el) => el.getBoundingClientRect().top;
+  const rows = () => [...page.querySelectorAll(".quest[data-id]")];
+  const cardsBefore = [...page.children].map(top), before = new Map(rows().map((el) => [el.dataset.id, top(el)]));
+  drawQuests();
+  if (isCalm()) return;
+  const cards = [...page.children], moves = [];
+  const cardMove = new Map(cards.map((el, i) => [el, cards.length === cardsBefore.length ? cardsBefore[i] - top(el) : 0]));
+  cardMove.forEach((by, el) => moves.push([el, by]));
+  rows().forEach((el) => {   // a row moves with its card, so only the rest is its own way
+    if (before.has(el.dataset.id)) moves.push([el, before.get(el.dataset.id) - top(el) - (cardMove.get(cards.find((c) => c.contains(el))) || 0)]);
+  });
+  moves.filter(([, by]) => Math.abs(by) > 1).forEach(([el, by]) =>
+    el.animate([{ transform: `translateY(${by}px)` }, { transform: "none" }], { duration: 250, easing: "ease-out" }));
 }
 
 // ------------------------------------------------------------------ Order and filter of the lists
@@ -179,7 +228,7 @@ function sortValue(name, sort, q) {
     return (h < S.account.day_change_hour ? h + 24 : h) * 60 + m;
   }
   if (sort === "urgency") {
-    if (name === "daily") return q.due_today ? (q.done ? 1 : 0) : q.starts_later ? 3 : 2;   // open today first
+    if (name === "daily") return q.due_today || laterShow.has(q.id) ? (q.done ? 1 : 0) : q.starts_later ? 3 : 2;   // open today first
     if (name === "project") return q.milestone?.day || q.deadline || null;   // the next check day
     return q.due || null;
   }
@@ -187,8 +236,8 @@ function sortValue(name, sort, q) {
   return q.checklist.length ? q.checklist.filter((i) => i.done).length / q.checklist.length : null;
 }
 
-function keepQuest(name, v, q) {
-  if (q.id === revealId) return true;
+const keepQuest = (name, v, q) => q.id === revealId || laterShow.has(q.id) || passesFilter(name, v, q);
+function passesFilter(name, v, q) {
   if (!v.stars.includes(q.weight)) return false;
   if (name === "daily" && !v.today && !q.due_today) return false;
   const labels = viewLabels(v);   // one of them is enough; 0 = a quest without any label
@@ -332,7 +381,7 @@ globalThis.kwestoQueueWaiting = (list) => {
   if (S) drawQuests();
 };
 
-const questClasses = (q) => ["quest", q.done && "done", !q.due_today && "not-today", q.overdue && "overdue", q.due_is_today && "due-today"].filter(Boolean).join(" ");
+const questClasses = (q) => ["quest", q.done && "done", !q.due_today && !laterShow.has(q.id) && "not-today", q.overdue && "overdue", q.due_is_today && "due-today"].filter(Boolean).join(" ");
 const withTags = (q) => q.labels?.length && questLabels(q).length ? ` · <span class="labels">${labelTags(q)}</span>` : "";
 
 // The check box. A "keep working on" daily ticks itself with the project's tasks: its box leads to the project instead.

@@ -459,6 +459,7 @@ const ICONS = {
   finish: ["nwAwAwA", "nAwAwAw", "nwAwAwA", "nAwAwAw", "n......", "n......", "n......"],
   milestone: ["nrrr...", "nrrrrrr", "nrrrrrR", "nRR.RRR", "n......", "n......", "n......"],
   crit: ["r..r..r", ".roror.", ".oyyyo.", "roywyor", ".oyyyo.", ".roror.", "r..r..r"],
+  clock: [".YYYYY.", "YwwAwwY", "YwwAwwY", "YwwAAwY", "YwwwwwY", "YwwwwwY", ".YYYYY."],   // swallows a new daily not due today
   hourglass: ["nnnnnnn", ".a...a.", "..aya..", "...y...", "..aya..", ".ayyya.", "nnnnnnn"],
   repeat: ["..ggg..", ".g...g.", "g...ggg", ".G...g.", "GGG...G", ".G...G.", "..GGG.."],
   link: ["aaaa...", "a..aaaa", "a..a..a", "aaaa..a", "...aaaa"],

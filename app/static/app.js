@@ -374,6 +374,7 @@ document.addEventListener("click", async (e) => {
       setListView(listMenu.name, { ...v, sort: el.dataset.sort, rev: el.dataset.sort === v.sort && !v.rev });
       break;
     }
+    case "time-clear": questForm.remind_time.value = ""; updateForm(); break;
     case "list-reset": setListView(listMenu.name, { ...listView(listMenu.name), stars: [1, 2, 3], today: false, only: [], labels: [] }); break;
     case "course-load": await loadCourse(); break;
     case "course-paste": pasteCourse(); break;

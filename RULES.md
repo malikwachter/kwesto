@@ -14,7 +14,7 @@ All numbers are tuning knobs in `app/game/knobs.py` or in `app/items.py`.
 
 - Weight: easy ★ (1), medium ★★ (2), important ★★★ (3).
 - Checking off: +10 XP and +4 gold per weight level. Unchecking takes both back (your pet's share too). It works on the same game day only: a done to-do is final from the next day on.
-- **Starts:** when creating a daily you choose today, tomorrow or a date. From then on it counts and punishes when left open.
+- **Starts:** when creating a daily you choose today, tomorrow or a date. From then on it counts and punishes when left open. A daily made today with a time of its own that is already over (at 18:00 for 7:00) starts tomorrow by itself; a time before the day change is the night at the end of the day, so it is not over. Changing the time of a daily that already counts never moves its start.
 - **Several at once:** the switch below the title takes one quest per line (at most 50), `*` to `***` at the end of a line for its stars. Everything else in the form (kind, rhythm, due date, start, reminder) counts for all of them, each made by the same rules as one by one; a bad line makes none. Not for projects (they get their tasks from a course or one by one), and no note or checklist. A shared text with several lines (not a page title with its link) offers this before anything is made.
 
 ### Habits

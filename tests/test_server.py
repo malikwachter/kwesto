@@ -97,12 +97,13 @@ class TestServer(ServerCase):
         status, body, _ = self.request("/api/quests", {"title": "Pills", "kind": "daily",
                                                        "remind_time": "08:15", "remind_on": True})
         self.assertEqual(status, 200, body)
+        self.assertIn("later", json.loads(body))   # the day the page says "Saved for …", or null
         qid = json.loads(body)["id"]
         self.request(f"/api/quests/{qid}/edit", {"title": "Pills", "weight": 2, "rhythm": "* * *"})
         quest = next(q for q in json.loads(self.request("/api/state")[1])["quests"] if q["id"] == qid)
         self.assertEqual((quest["remind_time"], quest["remind_on"], quest["remind_before"]), ("08:15", 1, None))
         status, body, _ = self.request(f"/api/quests/{qid}/edit", {"title": "Pills", "weight": 2, "rhythm": "* * *",
-                                                                   "remind_time": "08:20"})
+                                                                   "remind_time": "08:60"})
         self.assertEqual((status, json.loads(body)["error"]), (400, "error.bad_remind_time"))
         status, body, _ = self.request("/api/quests", {"title": "Taxes", "kind": "todo", "remind_before": 5})
         self.assertEqual((status, json.loads(body)["error"]), (400, "error.bad_remind_before"))
