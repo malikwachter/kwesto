@@ -223,6 +223,7 @@ class TestServer(ServerCase):
     def test_4_queued_ticks_and_taps_name_their_game(self):
         """After an import or a new game an old quest id may be another quest: what the app queued in
         the old game is refused before any quest is looked up. Without "game" (older app) as before."""
+        self.log_in()   # the tests before talk as Home Assistant, without the cookie
         mine = json.loads(self.request("/api/widget")[1])["game"]
         tick = {"done": True, "day": "2026-01-01", "queued": True}
         tap = {"queued": True, "day": "2026-01-01", "tap": "t1"}
