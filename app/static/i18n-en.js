@@ -306,6 +306,7 @@ STRINGS.en = {
   "settings.app_widget_boss": "Boss & encounter",
   "settings.app_widget_habits": "Habits",
   "settings.app_widget_habit": "One habit",
+  "settings.app_widget_pet": "Pet",
   "settings.app_lock": "App lock",
   "settings.app_lock_after": "Lock again after",
   "settings.app_lock_now": "Immediately",

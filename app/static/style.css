@@ -129,6 +129,10 @@ input[type="checkbox"] { width: 1.3rem; height: 1.3rem; flex: none; padding: 0; 
 .widget-preview > span { display: flex; gap: .3rem; align-items: center; }
 .widget-preview .stroke { flex: 1; height: .35rem; background: var(--line); }   /* a quest's title, as a grey stroke */
 .widget-preview .widget-bars { flex: 1; display: grid; gap: .25rem; align-content: center; }
+/* The pet's meadow: sky and grass in the widget's own colors, whatever the scheme (as on the home screen) */
+.widget-preview .meadow { display: grid; justify-items: center; align-items: end; height: 2rem; padding-bottom: 3px; box-sizing: border-box;
+  background: linear-gradient(#7fb7d6 70%, #2fbf71 70%); }
+.widget-preview .meadow + b { text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.3; }
 .widget-preview .bar { height: 7px; border-width: 1px; margin: 0; }
 
 /* Display settings (only this browser, see applyPrefs in core.js) */

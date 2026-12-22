@@ -253,7 +253,7 @@ function drawReminders() {
 // The "App" group: only inside the Android app, once it told the page what it can (appCaps, about.js).
 // Every permission line has "Change", also when it is on: taking a permission back should be as easy as
 // giving it. A placed widget has no button, since only the home screen itself can remove it.
-const APP_WIDGETS = ["right_now", "hero", "boss", "habits", "habit"];   // an unknown key (a newer app) has no name here and is left out
+const APP_WIDGETS = ["right_now", "hero", "boss", "habits", "habit", "pet"];   // an unknown key (a newer app) has no name here and is left out
 
 // A tiny picture of each widget, drawn from the page's own parts so it follows the color scheme.
 const APP_WIDGET_PREVIEW = {
@@ -266,6 +266,8 @@ const APP_WIDGET_PREVIEW = {
   habits: () => `<b>${t("settings.app_widget_habits")}</b>
     <span><i class="stroke"></i>${icon("checkbox")}</span><span><i class="stroke"></i>${icon("checkbox")}</span>`,
   habit: () => `<span>${icon("checkbox")}<i class="stroke"></i></span>`,
+  // The player's own pet, or a fox while the egg has not hatched yet
+  pet: () => `<div class="meadow">${sprite(S.pet?.species || "fox", 2)}</div><b>${esc(S.pet ? petName(S.pet) : t("settings.app_widget_pet"))}</b>`,
 };
 
 // Daily backup into a folder the player picked on the phone (the app saves POST /api/export there).

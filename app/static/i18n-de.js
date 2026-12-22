@@ -305,6 +305,7 @@ STRINGS.de = {
   "settings.app_widget_boss": "Boss & Begegnung",
   "settings.app_widget_habits": "Gewohnheiten",
   "settings.app_widget_habit": "Eine Gewohnheit",
+  "settings.app_widget_pet": "Haustier",
   "settings.app_lock": "App-Sperre",
   "settings.app_lock_after": "Wieder sperren nach",
   "settings.app_lock_now": "Sofort",
