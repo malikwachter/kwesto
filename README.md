@@ -66,11 +66,12 @@ podman compose up -d        # or: docker compose up -d
 ```bash
 podman run -d --name kwesto --restart unless-stopped \
   -p 127.0.0.1:8080:8080 -v kwesto-data:/data \
+  --read-only --tmpfs /tmp --cap-drop all --security-opt no-new-privileges \
   -e KW_PASSWORD=your-password -e KW_TRUST_PROXY=1 \
   ghcr.io/malikwachter/kwesto:latest
 ```
 
-`docker` works the same way.
+`docker` works the same way. The third line is hardening: Kwesto only writes to `/data` and needs no extra rights.
 
 ## Configuration
 
