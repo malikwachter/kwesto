@@ -80,6 +80,9 @@
 /* The result card is alone on the battle screen: across all three grid rows, in their middle */
 .result { text-align: center; grid-row: 1 / -1; align-self: center; }
 .result h1 { font-size: 2rem; }
+/* Centred text in lines of about the same length: no line that breaks off after a word or two */
+.result p, .enc-card p, .battle-call, .center .card p { text-wrap: balance; }
+.own-line { display: block; }   /* a sentence that starts on its own line, balanced by itself */
 .sad-image { filter: grayscale(.8) brightness(.7); }
 
 /* ================================================================

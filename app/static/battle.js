@@ -249,7 +249,7 @@ const Battle = {
         $("#battle").innerHTML = `<div class="result card">
             <h1>${t("result.practice")}</h1>
             ${r.messages.filter((m) => m.who === "info").map((m) => `<p>${esc(tm(m))}</p>`).join("")}
-            <p>${t("practice.summary")}<br>${t("practice.summary_real")}</p>
+            <p>${t("practice.summary")}<span class="own-line">${t("practice.summary_real")}</span></p>
             <button class="btn big" data-battle="close">${t("battle.back")}</button>
           </div>`;
         return;
