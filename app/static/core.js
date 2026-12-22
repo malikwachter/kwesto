@@ -452,7 +452,7 @@ function drawTabIcons() {
   document.querySelectorAll("[data-icon]").forEach((i) => (i.innerHTML = icon(i.dataset.icon, Number(i.dataset.size) || 2)));   // fixed small icons in index.html
 }
 
-function openTab(page) {
+function openTab(page, withTour = true) {
   // "help" is a page but no start page (not in PAGES, which the settings offer as start pages).
   const tab = document.querySelector(`#tabs button[data-page="${PAGES.includes(page) || page === "help" ? page : "quests"}"]`);
   document.querySelectorAll("#tabs button").forEach((b) => b.classList.toggle("active", b === tab));
@@ -467,7 +467,7 @@ function openTab(page) {
   if (tab.dataset.page === "help") loadHelp();
   if (tab.dataset.page === "chronicle") loadArchive();
   if (tab.dataset.page === "settings") loadSessions();
-  maybeTour(tab.dataset.page);   // the first visit of a page explains it (tour.js)
+  if (withTour) maybeTour(tab.dataset.page);   // the first visit of a page explains it (tour.js)
 }
 
 // ------------------------------------------------------------------ Drawing

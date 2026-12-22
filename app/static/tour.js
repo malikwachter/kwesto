@@ -42,7 +42,8 @@ let tour = null;   // the running tour: { page, steps, i }
 const onPage = (el) => el && el.getClientRects().length > 0;   // on the page and not hidden
 
 // Called by openTab() (core.js) for every page that opens. The statistics page draws only after its
-// data came: its tour waits for that (drawStats calls this again).
+// data came: its tour waits for that (drawStats calls this again). A jump link (app.js) opens its page
+// without a tour and ends a running one: what it opens (battle, form) must not end up below a tour.
 function maybeTour(page) {
   const seen = prefs.tour;
   if (tour || !TOURS[page] || !Array.isArray(seen) || seen.includes("skip") || seen.includes(page)) return;
@@ -53,8 +54,13 @@ function maybeTour(page) {
   const steps = TOURS[page].filter((s) => !s.at || s.before || onPage(document.querySelector(s.at)));
   if (!steps.length) return;
   tour = { page, steps, i: 0 };
-  document.body.insertAdjacentHTML("beforeend", `<div id="tour" role="dialog" aria-modal="true" aria-labelledby="tour-title">
-    <div class="tour-spot"></div><div class="tour-bubble"></div></div>`);
+  // A real <dialog>, opened as a modal: the browser keeps keyboard focus and screen readers inside it,
+  // Escape closes it, and Android's back finds it like every other popup (kwestoBack in app.js; the app
+  // watches for open dialogs). Closed that way, this page's tour counts as seen.
+  document.body.insertAdjacentHTML("beforeend", `<dialog id="tour" aria-labelledby="tour-title">
+    <div class="tour-spot"></div><div class="tour-bubble"></div></dialog>`);
+  $("#tour").addEventListener("close", () => { if (tour) tourEnd(); });
+  $("#tour").showModal();
   tourStep();
 }
 
@@ -130,9 +136,6 @@ document.addEventListener("click", (e) => {
   else if (tour.i === tour.steps.length - 1) return tourEnd();
   else tour.i++;
   tourStep();
-});
-document.addEventListener("keydown", (e) => {
-  if (tour && e.key === "Escape") tourEnd();
 });
 addEventListener("resize", tourPlace);
 addEventListener("scroll", tourPlace, { passive: true, capture: true });   // capture: also inner scroll boxes

@@ -116,13 +116,14 @@ async function jump(j) {
   if (!j) return;
   if (!S) { pendingJump = j; return; }   // still on the login page
   if (j.go === "hero" || j.go === "shop") {
-    if (await leaveDrafts(j.go)) openTab(j.go);
+    if (await leaveDrafts(j.go)) openTab(j.go, false);
     return;
   }
+  if (tour) tourEnd();   // a running tour ends (as seen); the jump's page opens without one, it comes next time
   if (!(await leaveDrafts("quests"))) return;   // typed text elsewhere: ask first, like a tab tap
   projectOpen = null;   // "today" means the quest list, not a project's own view
   drawQuests();
-  openTab("quests");
+  openTab("quests", false);
   if (j.go === "battle") Battle.open();   // no battle waiting: it says so itself
   if (j.go === "encounter" && S.encounter) openEncounter();   // gone meanwhile: the quest list is enough
   if (j.go === "close" && !S.closed) await closeDay();   // closed already: the list shows it

@@ -636,7 +636,9 @@ dialog .card { display: grid; gap: .8rem; margin: 0; }
 /* Toasts */
 /* The tour for new players (tour.js): everything but the marked part dims (the frame's huge shadow),
    the bubble explains it. Above the page and its bars, below the toasts. */
-#tour { position: fixed; inset: 0; z-index: 40; }
+/* A modal <dialog> as big as the screen: it only holds frame and bubble, the dimming is the frame's shadow. */
+#tour { position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; overflow: visible; }
+#tour::backdrop { background: none; }
 #tour.plain { background: var(--backdrop); }
 #tour.plain .tour-spot { display: none; }
 .tour-spot { position: fixed; outline: 3px solid var(--gold); outline-offset: 2px; box-shadow: 0 0 0 200vmax var(--backdrop);
