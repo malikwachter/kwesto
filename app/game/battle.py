@@ -93,10 +93,14 @@ def active_boss(db, uid, day, now):
         b = None
     if not b:
         key = rng.choice(list(BOSSES))
-        hp = boss_hp_for(db, uid, player(db, uid)["level"], day)
+        p = player(db, uid)
+        hp = boss_hp_for(db, uid, p["level"], day)
+        # A new game's first boss comes on the trial day, which has no battle: it stays one day longer,
+        # so it can be fought on BOSS_DAYS days like every other (its HP are sized for that many).
+        days = BOSS_DAYS + (p["trial_day"] == day)
         db.execute("INSERT INTO bosses (user_id, key, strength, hp_max, hp, start_day, end_day)"
                    " VALUES (?, ?, ?, ?, ?, ?, ?)",
-                   (uid, key, BOSSES[key]["strength"], hp, hp, day, day_plus(day, BOSS_DAYS - 1)))
+                   (uid, key, BOSSES[key]["strength"], hp, hp, day, day_plus(day, days - 1)))
         discover(db, uid, "boss", key, day)
         b = db.execute("SELECT * FROM bosses WHERE user_id = ? AND status = 'active' ORDER BY id DESC LIMIT 1",
                        (uid,)).fetchone()

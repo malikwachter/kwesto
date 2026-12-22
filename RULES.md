@@ -137,7 +137,7 @@ Weekday 1 = Monday … 7 = Sunday (0 works too). If day **and** weekday are both
   - Order: you, pet, boss, you, pet, boss, …
 - You can fight yourself until **12:00 the next day** (each account can pick 8:00 to 23:00, see Settings). After that an **auto battle** runs with weak hits (15 %).
 - Settling happens on the next request from the app or from Home Assistant.
-- **Trial day:** the first game day of a new game (a new account, or after starting over) has no battle: nothing attacks that night. Quests done that day still pay XP and gold, and their streaks count. An imported backup has no trial day.
+- **Trial day:** the first game day of a new game (a new account, or after starting over) has no battle: nothing attacks that night. Quests done that day still pay XP and gold, and their streaks count. The first boss is there from that day on and stays one day longer, so it can be fought on 7 days like every other. An imported backup has no trial day.
 - **Practice fight** (offered by the tour, and in Help): three rounds against a training dummy, with your real level, weapon, armor and pet. A pretend missed quest "attacks" after each round, but nothing is stored: no HP lost, no XP, gold, badges or wear.
 
 ### Boss damage
@@ -190,7 +190,7 @@ With the **x-ray glasses** on your pet, it predicts before **every** boss attack
 
 ## Boss
 
-- Every boss stays for **7 days**. Its HP depends on your dailies and your level: with about 75 % completion you beat it. A habit's plan counts with the habit's weight. If you really hit more than that (to-dos, project tasks, habit taps) on average over your last 14 battles, that average counts instead, so many to-dos don't make the boss a pushover. Doing less never makes it smaller than by your dailies.
+- Every boss stays for **7 days** (a new game's first one 8: its first day is the trial day without a battle). Its HP depends on your dailies and your level: with about 75 % completion you beat it. A habit's plan counts with the habit's weight. If you really hit more than that (to-dos, project tasks, habit taps) on average over your last 14 battles, that average counts instead, so many to-dos don't make the boss a pushover. Doing less never makes it smaller than by your dailies.
 - **Victory:** +60 XP, +40 gold, one find (rather rare/epic). Remaining attacks that day are dropped. The next boss comes the next day. Good weeks therefore bring more loot.
 - Not defeated after 7 days: it **flees without loot**.
 

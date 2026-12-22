@@ -91,12 +91,13 @@ class Reminders:
     def battle(self):
         """Battle waiting (before its deadline) and the battle result (just after it). An open battle has
         its deadline stored. Today's doesn't exist before the day is closed, but its deadline is clear
-        already: tomorrow at the account's hour (no battle after a pause day)."""
+        already: tomorrow at the account's hour (no battle after a pause day, nor after a new game's
+        trial day: prepare_day makes none)."""
         deadlines = []
         b = open_battle(self.db, self.uid)
         if b:
             deadlines.append((b["day"], datetime.fromisoformat(b["deadline"])))
-        if self.today in self.running:
+        if self.today in self.running and self.player["trial_day"] != self.today:
             deadlines.append((self.today, self.on(self.tomorrow, battle_deadline_hour(self.db, self.uid))))
         for day, deadline in deadlines:
             self.add("battle", day, deadline - timedelta(hours=REMIND_BATTLE_BEFORE), until=deadline)
@@ -436,14 +437,15 @@ def boss_card(db, uid, r):
     """Today's boss for the app's widget "boss & encounter", only to read (no boss is made here: None
     before the game made the first one). threatened_hits = the quests still open today that would attack
     in tonight's battle (day_balance), battle_until = seconds to that battle (the day change). On a pause
-    day and once today is closed ("close day") nothing threatens: 0 and None. paused = today is a pause day,
-    so the widget can say so (a closed day looks the same otherwise)."""
+    day, on a new game's trial day (no battle that night) and once today is closed ("close day") nothing
+    threatens: 0 and None, like the page's boss card. paused = today is a pause day, so the widget can say
+    so (a closed day looks the same otherwise)."""
     b = db.execute("SELECT * FROM bosses WHERE user_id = ? AND status = 'active' ORDER BY id DESC LIMIT 1",
                    (uid,)).fetchone()
     if not b:
         return None
     paused = r.today not in r.days
-    quiet = r.closed or paused
+    quiet = r.closed or paused or r.player["trial_day"] == r.today
     return {"key": b["key"], "hp": b["hp"], "hp_max": b["hp_max"], "paused": paused,
             "threatened_hits": 0 if quiet else len(day_balance(db, uid, r.today)[0]),
             "battle_until": None if quiet else r.seconds(r.on(r.tomorrow, r.change))}
