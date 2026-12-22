@@ -103,9 +103,10 @@
 ├── #login                  Anmeldeseite (eigenes CSS gilt hier nie)
 ├── #app
 │   ├── #sidebar            Desktop: Navigation links
-│   │   └── #tabs           Seiten-Knöpfe (auf dem Handy eine Leiste unten)
-│   │       ├── #more-menu  📜 📊 ⚙: auf dem Handy ein Popup-Menü, am Desktop Teil der Seitenleiste
-│   │       └── #more-btn   ☰, öffnet das Menü (am Desktop ausgeblendet)
+│   │   ├── #tabs           Seiten-Knöpfe (auf dem Handy eine Leiste unten)
+│   │   │   ├── #more-menu  📜 📊 ⚙: auf dem Handy ein Popup-Menü, am Desktop Teil der Seitenleiste
+│   │   │   └── #more-btn   ☰, öffnet das Menü (am Desktop ausgeblendet)
+│   │   └── #side-foot      am Desktop: das Konto und der Knopf, der die Seitenleiste einklappt
 │   └── #content
 │       ├── #header         Held, Level, Gold, HP- und XP-Balken
 │       └── main
@@ -145,6 +146,9 @@
       <tr><td><code>#note-dialog</code>, <code>#note-text</code></td><td>das Notiz-Popup und sein formatierter Text (Überschriften, Listen, Tabellen, Code, Zitate)</td></tr>
       <tr><td><code>.archive-row</code>, <code>#archive-dialog</code>, <code>.note-text</code></td><td>ein Eintrag im Archiv (ein Knopf), sein Popup (Notiz, Aufgaben eines Projekts, Kopie und Löschen) und die Notiz darin</td></tr>
       <tr><td><code>.archive-search</code>, <code>.archive-more</code></td><td>das Suchfeld des Archivs und sein Knopf „Mehr laden“</td></tr>
+      <tr><td><code>.day-bar</code>, <code>.day-add</code>, <code>.day-close</code></td><td>die Leiste mit „+ Quest“ und „Tag abschließen“ (ab 1400px stehen beide in <code>.quest-tools</code> unter dem Boss)</td></tr>
+      <tr><td><code>#account-dialog</code>, <code>.identicon</code>, <code>#menu-account</code>, <code>#side-account</code></td><td>das Konto-Popup, das Bild eines Kontos (seine Farbe ist <code>fill</code>) und die zwei Knöpfe, die das Popup öffnen</td></tr>
+      <tr><td><code>.grip</code>, <code>.card.held</code></td><td>der Griff zum Ziehen einer Liste (nur mit Maus) und die Liste, während sie gezogen wird</td></tr>
       <tr><td><code>.list-head</code>, <code>.list-tools</code>, <code>.tool-btn</code></td><td>die Überschrift einer Quest-Liste mit den Knöpfen ⇅ Sortieren und ⏷ Filtern; <code>.tool-btn.active</code> (Punkt: Filter geändert)</td></tr>
       <tr><td><code>#list-menu</code>, <code>.menu-item</code>, <code>.hidden-line</code></td><td>das Menü zum Sortieren/Filtern, seine Einträge (<code>.menu-item.active</code>) und die Zeile unter einer Liste, wie viele der Filter ausblendet</td></tr>
       <tr><td><code>#course-fields</code>, <code>.lessons</code>, <code>.lesson</code>, <code>.lesson-meta</code>, <code>#course-paste</code></td><td>im Formular für ein neues Projekt: der Kurs-Import, seine Lektionsliste, eine Lektion, ihre Länge/Sterne/Link und das Feld zum Einfügen von Lektionen</td></tr>

@@ -184,7 +184,7 @@ input[type="checkbox"]:disabled { cursor: default; }
 .dev-tools select { flex: 1; min-width: 8rem; }
 a.btn { display: inline-block; text-decoration: none; text-align: center; }   /* a link that looks like a button */
 .dev-tools.spread { justify-content: space-between; }   /* first button on the left, the last one on the right */
-.btn:disabled { opacity: .45; cursor: default; }
+.btn:disabled, .btn.off { opacity: .45; cursor: default; }
 .row { display: flex; gap: .6rem; flex-wrap: wrap; align-items: center; }
 #pause-form { align-items: stretch; }   /* the button as tall as the date field beside it */
 #pause-form input { min-width: 0; }      /* may shrink with its card; the button wraps below if needed */
@@ -271,12 +271,24 @@ main { padding: 1rem; padding-bottom: 6rem; max-width: 640px; margin: 0 auto; }
 #more-menu:popover-open { display: grid; gap: .3rem; }
 #more-menu button { display: flex; align-items: center; gap: .6rem; padding: .5rem 1.2rem .5rem .6rem; text-align: left; }
 #more-menu button span { font-size: .85rem; }
+/* The account on top of the ☰ menu, and its popup */
+.identicon { display: block; flex: none; }
+#more-menu #menu-account { font-size: .95rem; color: var(--text); border-bottom: 2px solid var(--border); padding-bottom: .7rem; }
+#account-dialog { width: min(20rem, 92vw); }
+#page-settings .group { scroll-margin-top: calc(var(--header-h, 3rem) + 1rem); }   /* "account settings" jumps here */
+#account-body { display: grid; gap: .7rem; margin: 0; }
+#account-body .btn { width: 100%; margin: 0; }
+.account-who { display: flex; gap: .9rem; align-items: center; margin-bottom: .3rem; overflow-wrap: anywhere; }
 
 /* Boss card */
 .boss-card { display: grid; grid-template-columns: auto 1fr; gap: .4rem 1rem; align-items: center; }
 .boss-card .px { grid-row: span 3; }
 /* Week and search sit right below the boss: on a phone side by side, on a wide screen stacked in its column */
 .quest-tools { margin-bottom: 1rem; }
+/* "+ Quest" and "close day" stay in view. In the bar (.day-bar) up to 1400px, from there among the tools
+   below the boss (pages.css): each place hides its own pair. */
+.quest-tools :is(.day-add, .day-close) { display: none; }
+.day-close .glyph { color: var(--gold); }
 .battle-call {
   background: var(--red); color: var(--light); border: var(--pixel) solid var(--border); box-shadow: var(--shadow);
   padding: 1rem; margin-bottom: 1rem; text-align: center; animation: pulse 1.2s infinite;

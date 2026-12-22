@@ -66,6 +66,8 @@
              a tap beside it, Esc and the back button close it. On the desktop the box itself
              disappears (display: contents), so the buttons stand in the sidebar like the others. -->
         <div id="more-menu" popover>
+          <!-- The account: here on a phone, on the desktop at the bottom of the sidebar (account.js draws both) -->
+          <button id="menu-account" data-action="account"></button>
           <button data-page="chronicle" data-i18n-title="tab.chronicle"><i class="tab-icon" data-sprite="scroll"></i><span data-i18n="tab.chronicle"></span></button>
           <button data-page="stats" data-i18n-title="tab.stats"><i class="tab-icon" data-sprite="chart"></i><span data-i18n="tab.stats"></span></button>
           <button data-page="help" data-i18n-title="tab.help"><i class="tab-icon" data-icon="question" data-size="3"></i><span data-i18n="tab.help"></span></button>
@@ -75,7 +77,10 @@
       </nav>
       <!-- The running version (filled in by about.js): opens the release notes. Desktop only, the phone finds it in ⚙. -->
       <button id="sidebar-version" class="version" data-action="changes"></button>
-      <button id="rail-toggle" data-action="rail" data-i18n-title="sidebar.toggle"><i class="tab-icon" data-icon="collapse" data-size="3"></i></button>
+      <div id="side-foot">
+        <button id="side-account" data-action="account"></button>
+        <button id="rail-toggle" data-action="rail" data-i18n-title="sidebar.toggle"><i class="tab-icon" data-icon="collapse" data-size="3"></i></button>
+      </div>
     </aside>
     <div id="content">
       <!-- Started from stored data without a network (sw.js): OFFLINE and its time, like the Android app's bar -->
@@ -390,6 +395,9 @@
        and placed below its button. A tap beside it closes it. -->
   <dialog id="list-menu"><div class="card" id="list-menu-body"></div></dialog>
 
+  <!-- The account: picture, name, log out (openAccount in account.js draws the inside). -->
+  <dialog id="account-dialog"><form method="dialog" class="card" id="account-body"></form></dialog>
+
   <!-- Closing the day with a mood, and "How was yesterday?" (moodDialog in mood.js draws the inside). -->
   <dialog id="mood"><form method="dialog" class="card mood-box"></form></dialog>
 
@@ -454,6 +462,8 @@
   <script src="/help.js"></script>
   <script src="/settings.js"></script>
   <script src="/about.js"></script>
+  <script src="/list-order.js"></script>
+  <script src="/account.js"></script>
   <script src="/tour.js"></script>
   <script src="/app.js"></script>
 </body>

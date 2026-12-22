@@ -103,9 +103,10 @@
 ├── #login                  login page (own CSS is never used here)
 ├── #app
 │   ├── #sidebar            desktop: navigation on the left
-│   │   └── #tabs           page buttons (a bar at the bottom on a phone)
-│   │       ├── #more-menu  📜 📊 ⚙: a popup menu on a phone, part of the sidebar on the desktop
-│   │       └── #more-btn   ☰, opens the menu (hidden on the desktop)
+│   │   ├── #tabs           page buttons (a bar at the bottom on a phone)
+│   │   │   ├── #more-menu  📜 📊 ⚙: a popup menu on a phone, part of the sidebar on the desktop
+│   │   │   └── #more-btn   ☰, opens the menu (hidden on the desktop)
+│   │   └── #side-foot      desktop: the account and the button that folds the sidebar
 │   └── #content
 │       ├── #header         hero, level, gold, HP and XP bars
 │       └── main
@@ -145,6 +146,9 @@
       <tr><td><code>#note-dialog</code>, <code>#note-text</code></td><td>the note popup and its formatted text (headings, lists, tables, code, quotes)</td></tr>
       <tr><td><code>.archive-row</code>, <code>#archive-dialog</code>, <code>.note-text</code></td><td>an entry in the archive (a button), its popup (note, a project's tasks, copy and erase) and the note inside it</td></tr>
       <tr><td><code>.archive-search</code>, <code>.archive-more</code></td><td>the archive's search field and its "Load more" button</td></tr>
+      <tr><td><code>.day-bar</code>, <code>.day-add</code>, <code>.day-close</code></td><td>the bar with "+ Quest" and "Close day" (from 1400px both stand in <code>.quest-tools</code> below the boss)</td></tr>
+      <tr><td><code>#account-dialog</code>, <code>.identicon</code>, <code>#menu-account</code>, <code>#side-account</code></td><td>the account popup, an account's picture (its color is <code>fill</code>) and the two buttons that open the popup</td></tr>
+      <tr><td><code>.grip</code>, <code>.card.held</code></td><td>the handle to drag a list (mouse only) and the list while it is dragged</td></tr>
       <tr><td><code>.list-head</code>, <code>.list-tools</code>, <code>.tool-btn</code></td><td>a quest list's heading with its ⇅ sort and ⏷ filter buttons; <code>.tool-btn.active</code> (dot: filter changed)</td></tr>
       <tr><td><code>#list-menu</code>, <code>.menu-item</code>, <code>.hidden-line</code></td><td>the sort/filter menu, its choices (<code>.menu-item.active</code>) and the line below a list saying how many the filter hides</td></tr>
       <tr><td><code>#course-fields</code>, <code>.lessons</code>, <code>.lesson</code>, <code>.lesson-meta</code>, <code>#course-paste</code></td><td>in the new project form: the course import, its lesson list, one lesson, its length/stars/link and the field to paste lessons</td></tr>

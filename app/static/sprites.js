@@ -516,6 +516,8 @@ const ICONS = {
   up: ["...x...", "..xxx..", ".xxxxx.", "...x...", "...x...", "...x..."],
   down: ["...x...", "...x...", "...x...", ".xxxxx.", "..xxx..", "...x..."],
   sort: [".x.....", "xxx..x.", ".x...x.", ".x...x.", ".x..xxx", ".....x."],
+  end_day: ["...xxx.", "..xx...", ".xx....", ".xx....", ".xx....", "..xx...", "...xxx."],   // the moon again, in the scheme's own gold (readable on light schemes)
+  grip: ["xx.xx", "xx.xx", ".....", "xx.xx", "xx.xx", ".....", "xx.xx", "xx.xx"],   // the handle to drag a list
   filter: ["xxxxxxx", ".xxxxx.", "..xxx..", "...x...", "...x..."],
   menu: ["xxxxxxx", ".......", "xxxxxxx", ".......", "xxxxxxx"],
   checkbox: ["xxxxxxx", "x.....x", "x.....x", "x.....x", "x.....x", "xxxxxxx"],

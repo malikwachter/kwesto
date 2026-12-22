@@ -65,7 +65,8 @@ class TestPrefs(unittest.TestCase):
                                "remind_battle": True, "remind_result": True, "remind_badge": True, "remind_evening": True, "remind_hour": 21,
                                "remind_daily": True, "remind_due": True, "remind_week_goal": True, "remind_hp": True,
                                "remind_overdue": True, "remind_encounter": True, "remind_goal": True, "remind_morning": False, "remind_morning_hour": 8,
-                               "remind_review": False, "remind_sticky": False, "remind_promote": False, "tour": []})
+                               "remind_review": False, "remind_sticky": False, "remind_promote": False, "tour": [],
+                               "order": ["daily", "todo", "project", "habit"]})
         # glut, auto and 24 are the defaults: a color scheme nobody chose yet shows Glut (the new standard)
         accounts.set_prefs(self.db, uid, {"weight": 3, "sort": "title", "theme": "contrast"})
         self.assertEqual((prefs()["weight"], prefs()["sort"], prefs()["theme"]), (3, "title", "contrast"))
@@ -89,6 +90,12 @@ class TestPrefs(unittest.TestCase):
                     {"date": "ymd"}, {"clock": 12}, {"vibrate": 0}, {"milestones": 13}, {"milestones": "4"}):
             self.assertEqual(self.error(accounts.set_prefs, uid, bad), "error.invalid_input")
         self.assertEqual(prefs()["font"], "large")
+        # The order of the lists on the quest page: always all four, each once
+        self.assertEqual(prefs()["order"], ["daily", "todo", "project", "habit"])
+        accounts.set_prefs(self.db, uid, {"order": ["habit", "todo", "project", "daily"]})
+        self.assertEqual(prefs()["order"], ["habit", "todo", "project", "daily"])
+        for bad in (["daily"], ["daily", "daily", "todo", "habit"], ["daily", "todo", "project", "habit", "task"], "daily", None, [1, 2, 3, 4]):
+            self.assertEqual(self.error(accounts.set_prefs, uid, {"order": bad}), "error.invalid_input", bad)
 
     def test_list_views(self):
         """⇅ and ⏷ above each quest list: saved per list, the others stay; checked like every pref."""

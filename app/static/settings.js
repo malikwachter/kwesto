@@ -27,7 +27,6 @@ function drawSettings() {
     ${group("account", `<div class="card">
       <h2>${t("settings.account")}</h2>
       <p>${esc(t("settings.logged_in_as", { name: S.account.name, role: t("role." + S.account.role) }))}</p>
-      <button class="btn grey" data-action="logout">${t("logout")}</button>
       <form id="password-form">
         <h3>${t("settings.change_password")}</h3>
         <input name="old" type="password" placeholder="${t("settings.old_password")}" required maxlength="256" autocomplete="current-password">

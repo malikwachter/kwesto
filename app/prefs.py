@@ -14,7 +14,7 @@ from game import GameError
 from accounts import LANGUAGES, get, get_or_fail, now
 
 # What accounts.py takes over with its star import: this module's own names, not what it imports itself.
-__all__ = ["PREFS", "LISTS", "TOUR", "CUSTOM_CSS_MAX", "allowed_pref", "list_default", "VIEW_KEYS",
+__all__ = ["PREFS", "LISTS", "TOUR", "ORDER", "CUSTOM_CSS_MAX", "allowed_pref", "list_default", "VIEW_KEYS",
            "VIEW_LATER", "allowed_view", "allowed_lists", "lists_of", "prefs", "prefs_or_default",
            "set_prefs", "drop_label_filters", "news_seen", "set_custom_css", "set_language", "set_clock", "clock_settings",
            "apply_clock"]
@@ -83,6 +83,9 @@ LISTS = {
 # or ["skip"] after "skip the tour". An account from before the tour has none saved: it knows the game, so
 # that reads as ["skip"] (help can start the tour again).
 TOUR = ("quests", "hero", "shop", "chronicle", "stats", "settings", "skip")
+# The order of the lists on the quest page, saved as the pref "order": always all of them, each once.
+# Must match LIST_ORDER in static/list-order.js.
+ORDER = ("daily", "todo", "project", "habit")
 CUSTOM_CSS_MAX = 20_000   # characters of own CSS: room for a whole color scheme, small enough for every answer
 VIEW_KEYS = {"sort", "rev", "stars", "today", "only"}   # every view has these …
 VIEW_LATER = {"labels": [], "compact": False}           # … and these since v0.12 (older pages don't send them)
@@ -93,6 +96,8 @@ def allowed_pref(key, value):
     but a 1 sent instead of true is a mistake we don't want to store."""
     if key == "lists":
         return allowed_lists(value)
+    if key == "order":
+        return isinstance(value, list) and len(value) == len(ORDER) and all(name in value for name in ORDER)
     if key == "tour":
         return isinstance(value, list) and all(type(v) is str and v in TOUR for v in value) and len(set(value)) == len(value)
     return key in PREFS and any(value == v and type(value) is type(v) for v in PREFS[key])
@@ -144,7 +149,8 @@ def prefs(account):
         return None
     saved = json.loads(account["prefs"])
     return {key: saved[key] if allowed_pref(key, saved.get(key)) else choices[0] for key, choices in PREFS.items()} \
-        | {"lists": lists_of(saved), "tour": saved["tour"] if allowed_pref("tour", saved.get("tour")) else ["skip"]}
+        | {"lists": lists_of(saved), "order": saved["order"] if allowed_pref("order", saved.get("order")) else list(ORDER),
+           "tour": saved["tour"] if allowed_pref("tour", saved.get("tour")) else ["skip"]}
 
 
 def prefs_or_default(account):

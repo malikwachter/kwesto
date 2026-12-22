@@ -82,6 +82,8 @@ from files above it. Lint checks each file alone, so a `let` that another file c
 | `app/static/stats.js` | the statistics page | new numbers or charts |
 | `app/static/help.js` | the help page (☰ → Help): a short version of the rules, one topic per `<details>`; lines are `help.<topic>.1 …` in the language files, numbers from `/api/help` | a new rule players need to know (add a line to both languages) |
 | `app/static/settings.js` | the settings page (⚙): game, display, reminders, the Android app, account, devices, two-factor login, backup, Home Assistant, dev mode, admin; from 720 px a menu of the groups with only the open one shown (`openSettingsGroup()`) | new settings |
+| `app/static/list-order.js` | the order of the lists on the quest page (pref `order`): ⇅ menu, dragging the grip, arrow keys on it | – |
+| `app/static/account.js` | the account's entry in the menu and sidebar, its popup with "log out", and an account's picture (`identicon()`: a mirrored 7 × 7 pattern worked out from the name) | more in the account popup |
 | `app/static/tour.js` | the tour for new players: on a page's first visit, its parts one after another (dim, gold frame, bubble); seen pages in the pref `tour` | – |
 | `app/static/about.js` | version and release notes, the Android app (`kwestoApp`, `tellApp()`), vibration, imprint and privacy notice | – |
 | `app/static/app.js` | loaded last: login, jumps (`/#go=…`), what a click, input or form does (`data-action="…"`), the start | new buttons and forms |

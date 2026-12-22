@@ -64,9 +64,10 @@ body
 ├── #login                  login page (own CSS is never used here)
 ├── #app
 │   ├── #sidebar            desktop (≥ 1000px): navigation on the left
-│   │   └── #tabs           the page buttons (a bar at the bottom on a phone)
-│   │       ├── #more-menu  📜 📊 ⚙: below 1000px a popup menu, on the desktop part of the sidebar
-│   │       └── #more-btn   ☰, opens #more-menu (hidden on the desktop)
+│   │   ├── #tabs           the page buttons (a bar at the bottom on a phone)
+│   │   │   ├── #more-menu  📜 📊 ⚙: below 1000px a popup menu, on the desktop part of the sidebar
+│   │   │   └── #more-btn   ☰, opens #more-menu (hidden on the desktop)
+│   │   └── #side-foot      desktop: the account and the button that folds the sidebar
 │   └── #content
 │       ├── #header         hero, level, gold, HP and XP bars (sticky on top)
 │       └── main
@@ -105,6 +106,9 @@ the sidebar appears on the left.
 | `#note-dialog`, `#note-text` | the note popup and its formatted text (`h1`–`h3`, `ul`, `table`, `pre`, `code`, `blockquote`) |
 | `.archive-row`, `#archive-dialog`, `.note-text` | an entry in the archive (a button), its popup (note, a project's tasks, copy and erase) and the note inside it |
 | `.archive-search`, `.archive-more` | the archive's search field and its "Load more" button |
+| `.day-bar`, `.day-add`, `.day-close` | the bar with "+ Quest" and "Close day" (from 1400px both buttons stand in `.quest-tools` below the boss) |
+| `#account-dialog`, `.identicon`, `#menu-account`, `#side-account` | the account popup, an account's picture (its color is `fill`) and the two buttons that open the popup |
+| `.grip`, `.card.held` | the handle to drag a list (mouse only) and the list while it is dragged |
 | `.list-head`, `.list-tools`, `.tool-btn` | a quest list's heading with its ⇅ sort and ⏷ filter buttons; `.tool-btn.active` (dot: filter changed) |
 | `#list-menu`, `.menu-item`, `.hidden-line` | the sort/filter menu, its choices (`.menu-item.active`) and the line below a list saying how many the filter hides |
 | `#course-fields`, `.lessons`, `.lesson`, `.lesson-meta`, `#course-paste` | in the new project form: the course import, its lesson list, one lesson, its length/stars/link and the field to paste lessons |

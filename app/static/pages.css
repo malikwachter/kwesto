@@ -90,12 +90,22 @@
    From 720 px two columns, from 1000 px a sidebar on the left.
    ================================================================ */
 #sidebar { display: contents; }   /* phone: the tabs behave like a separate element (fixed at the bottom) */
-.brand, #rail-toggle, #sidebar-version { display: none; }
+.brand, #side-foot, #sidebar-version { display: none; }
 
 /* --- Phone only: some popups (.sheet) fill the space between header and tab bar, edge to edge.
    Both bars stay usable (showSheet in core.js); --header-h and --tabs-h are measured there.
    #note-dialog.sheet, #changes-dialog.sheet: stronger than their own width further up. */
 @media (max-width: 719.98px) {
+  /* "+ Quest" and "close day" right above the tab bar, the second one only as a moon */
+  .day-bar.row {
+    position: fixed; left: 0; right: 0; bottom: var(--tabs-h, 4rem); z-index: 3; display: flex; gap: .6rem; margin: 0;
+    padding: .5rem .8rem .7rem; background: var(--panel); border-top: var(--pixel) solid var(--border);
+  }
+  .day-bar .btn { margin: 0; }
+  .day-bar .day-add { flex: 1; }
+  .day-bar .day-close { flex: none; width: 3.4rem; padding-inline: 0; }
+  .day-bar .day-close span { display: none; }
+  main:has(> #page-quests:not([hidden]) > .day-bar) { padding-bottom: 11rem; }   /* the last card scrolls clear of it */
   dialog.sheet, #note-dialog.sheet, #changes-dialog.sheet {
     position: fixed; inset: var(--header-h, 0) 0 var(--tabs-h, 0) 0; z-index: 4;
     width: auto; height: auto; max-width: none; max-height: none; margin: 0;
@@ -183,6 +193,26 @@
   .grid { grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); }
 }
 
+/* --- Tablet and small desktop: "+ Quest" and "close day" as a bar that sticks to the bottom --- */
+@media (min-width: 720px) and (max-width: 1399.98px) {
+  .day-bar.row {
+    position: sticky; bottom: var(--tabs-h, 0); z-index: 3; margin: 0; padding: .7rem 0 .9rem;
+    background: var(--night); border-top: var(--pixel) solid var(--border);
+  }
+}
+@media (min-width: 1000px) {   /* no tab bar below it here; --case-…: the Handheld scheme's frame around the page */
+  .day-bar.row { bottom: calc(var(--case-bottom, 0px) + var(--case-trim, 0px)); }
+}
+
+/* The grip that moves a list (list-order.js): only for a mouse, and only seen over the list or with the focus */
+.grip { display: none; }
+@media (hover: hover) and (pointer: fine) {
+  .grip { display: inline-block; opacity: 0; cursor: grab; }
+  .card:hover > .list-head .grip, .grip:focus-visible, .held .grip { opacity: 1; }
+  .held { position: relative; z-index: 4; box-shadow: 8px 8px 0 rgba(0, 0, 0, .5); }
+  .held, .held .grip { cursor: grabbing; }
+}
+
 /* --- Desktop: sidebar on the left with the navigation, the header as a slim bar on top --- */
 @media (min-width: 1000px) {
   /* minmax(0, 1fr): the content column may shrink below its widest element instead of pushing out of the window */
@@ -217,11 +247,16 @@
   #sidebar-version:disabled { cursor: default; }
   #sidebar-version:not(:disabled):hover { color: var(--gold); }
   html.rail #sidebar-version { display: none; }
-  html:not(.rail) #rail-toggle { margin-top: 0; }   /* the version above already pushes both down */
-  #rail-toggle {
-    display: block; margin-top: auto; padding: .8rem 1rem; text-align: right; cursor: pointer;
-    background: none; border: 0; border-top: var(--pixel) solid var(--border); color: var(--muted); font: inherit;
-  }
+  /* Account and fold button share the last line; folded they stand on top of each other */
+  #side-foot { display: flex; border-top: var(--pixel) solid var(--border); }
+  html.rail #side-foot { display: grid; margin-top: auto; }   /* unfolded the version above pushes it down */
+  #side-account, #rail-toggle { background: none; border: 0; font: inherit; cursor: pointer; }
+  #side-account { flex: 1; min-width: 0; display: flex; align-items: center; gap: .7rem; padding: .6rem 1rem; color: var(--text); text-align: left; }
+  #side-account b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #side-account:hover b { color: var(--gold); }
+  html.rail #side-account { justify-content: center; padding-inline: 0; }
+  html.rail #side-account b { display: none; }
+  #rail-toggle { display: block; padding: .8rem 1rem; color: var(--muted); }
   #rail-toggle .tab-icon { font-size: 1rem; }
   html.rail #rail-toggle { text-align: center; }
   html.rail #rail-toggle .tab-icon { transform: scaleX(-1); }   /* ◀ becomes ▶ */
@@ -240,7 +275,7 @@
      The rule beats the browser's own "display: none" for a closed popover. */
   #more-menu { display: contents; }
   /* "#tabs" in front: "#tabs button { display: flex }" above is stronger than "#more-btn" alone (id + element beats id) */
-  #tabs #more-btn { display: none; }
+  #tabs :is(#more-btn, #menu-account) { display: none; }
 
   main { padding: 2rem 2.5rem; margin: 0 auto; width: 100%; }
   .page { gap: 1.5rem; }
@@ -259,10 +294,19 @@
   #page-quests { grid-template-columns: 1fr 1fr 340px; grid-auto-flow: row dense; }
   #page-quests .row { grid-column: 1 / 3; }
   #page-quests .boss-side { grid-column: 3; grid-row: span 2; }
-  #page-quests .quest-tools { flex-direction: column; align-items: stretch; }
+  /* Big "+ Quest" on top, week and search share a line, "close day" below */
+  #page-quests .quest-tools { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; }
+  #page-quests .quest-tools .btn { display: block; margin: 0; padding-inline: .3rem; }
+  .quest-tools :is(.day-add, .day-close) { grid-column: 1 / -1; }
+  .day-bar.row { display: none; }
   #page-quests .boss-card { grid-template-columns: 1fr; justify-items: center; text-align: center; }
   #page-quests .boss-card .px { grid-row: auto; width: 128px; height: auto; }
   #page-quests .boss-card .bar { width: 100%; }
+}
+
+/* The boss with its buttons stays in view while the lists scroll, if the window is tall enough for all of it */
+@media (min-width: 1400px) and (min-height: 700px) {
+  #page-quests .boss-side { position: sticky; top: calc(var(--header-h, 3rem) + var(--case-top, 0px) + var(--case-trim, 0px) + 1rem); }
 }
 
 /* --- Even wider: dailies, to-dos and habits side by side, the boss on the right.

@@ -25,6 +25,26 @@ function drawQuests() {
   // A closed day is settled: nothing open any more, but it was no free day either.
   const bossSays = S.battle_open ? "battle" : S.closed ? "closed" : S.trial_today ? "trial" : openToday === 1 ? "open_one" : openToday ? "open"
     : threat.due ? "done" : "free";
+  const card = (name, title, inside) => `<div class="card" data-list-card="${name}" ${name === "daily" ? 'data-tour="lists"' : ""}>
+      ${listHead(name, title)}
+      ${inside}
+    </div>`;
+  const cards = {
+    daily: card("daily", t("quests.dailies"), questList("daily", dailies, t("quests.no_dailies"))),
+    todo: card("todo", t("quests.todos"), questList("todo", todos, t("quests.nothing_open"))),
+    project: projects.length ? card("project", t("quests.projects"), questList("project", projects, "", (p) => projectCard(p, "open-project"))) : "",
+    habit: card("habit", t("quests.habits"), habitList(habits)),
+  };
+  // Both stand twice on the page: among the tools below the boss, where that is a column of its own, and in
+  // a bar that stays in view on everything narrower. The style sheet hides one of the two (pages.css).
+  const addButton = `<button class="btn gold day-add" data-action="new">${t("quests.add")}</button>`;
+  // A phone shows only the moon, so what it means is in the label. Not "disabled" when there is nothing to
+  // close: a tap then says why (paused, already closed).
+  const closeText = S.pause_today ? t("quests.paused")   // ticks still count, but pay nothing
+    : S.closed ? t("quests.day_closed", { hour: S.day_change_hour }) : t("quests.close_day");
+  const off = S.pause_today || S.closed;
+  const closeButton = `<button class="btn grey day-close ${off ? "off" : ""}" data-action="${off ? "close-day-off" : "close-day"}" ${off ? 'aria-disabled="true"' : ""}
+    title="${esc(closeText)}" aria-label="${esc(closeText)}">${icon("end_day")}<span> ${esc(closeText)}</span></button>`;
   $("#page-quests").innerHTML = `
     ${S.battle_open ? `<div class="battle-call wide"><strong>${esc(t("quests.battle_waiting"))}</strong>
         <div class="muted" style="color:inherit">${t("quests.battle_deadline", { date: fmtDate(S.battle_deadline), time: fmtTime(S.battle_deadline) })}</div>
@@ -40,32 +60,14 @@ function drawQuests() {
         ${say(t("boss." + b.key), "boss.say_" + bossSays, { n: openToday })}
       </div>
       <div class="row quest-tools">
+        ${addButton}
         <button class="btn" data-action="week">${esc(t("week.open"))}</button>
         <button class="btn" data-action="search">${esc(t("search.open"))}</button>
+        ${closeButton}
       </div>
     </div>
-    <div class="card" data-tour="lists">
-      ${listHead("daily", t("quests.dailies"))}
-      ${questList("daily", dailies, t("quests.no_dailies"))}
-    </div>
-    <div class="card">
-      ${listHead("todo", t("quests.todos"))}
-      ${questList("todo", todos, t("quests.nothing_open"))}
-    </div>
-    ${projects.length ? `<div class="card">
-      ${listHead("project", t("quests.projects"))}
-      ${questList("project", projects, "", (p) => projectCard(p, "open-project"))}
-    </div>` : ""}
-    <div class="card">
-      ${listHead("habit", t("quests.habits"))}
-      ${habitList(habits)}
-    </div>
-    <div class="row wide">
-      <button class="btn gold" data-action="new">${t("quests.add")}</button>
-      ${S.pause_today ? `<button class="btn grey" disabled>${t("quests.paused")}</button>`   // ticks still count, but pay nothing
-        : S.closed ? `<button class="btn grey" disabled>${t("quests.day_closed", { hour: S.day_change_hour })}</button>`
-                 : `<button class="btn grey" data-action="close-day">${t("quests.close_day")}</button>`}
-    </div>`;
+    ${listOrder().map((name) => cards[name]).join("")}
+    <div class="row wide day-bar">${addButton}${closeButton}</div>`;
   swallowLater();
 }
 
@@ -296,6 +298,7 @@ function listHead(name, title) {
   const v = listView(name);
   return `<div class="list-head"><h2>${title}</h2>
     <span class="list-tools">
+      ${gripButton(name, title)}
       <button type="button" class="tool-btn" data-action="list-sort" data-list="${name}" title="${t("list.sort")}" aria-label="${t("list.sort")}">${icon("sort")}</button>
       <button type="button" class="tool-btn ${filterChanged(name, v) ? "active" : ""}" data-action="list-filter" data-list="${name}" title="${t("list.filter")}" aria-label="${t("list.filter")}">${icon("filter")}</button>
     </span></div>`;
@@ -326,7 +329,8 @@ function drawListMenu() {
         <span>${t("sort." + s)}</span>${s === v.sort ? `<small>${t(`sort.${s}_${v.rev ? 1 : 0}`)} ${icon(v.rev ? "up" : "down")}</small>` : ""}</button>`).join("")}
       <p class="muted">${t("list.sort_hint")}</p>
       <h3>${t("list.view")}</h3>
-      <div class="choice small">${[false, true].map((c) => `<label><input type="radio" name="list-compact" data-list-compact="${c}" ${v.compact === c ? "checked" : ""}><span>${t(c ? "list.compact" : "list.normal")}</span></label>`).join("")}</div>`
+      <div class="choice small">${[false, true].map((c) => `<label><input type="radio" name="list-compact" data-list-compact="${c}" ${v.compact === c ? "checked" : ""}><span>${t(c ? "list.compact" : "list.normal")}</span></label>`).join("")}</div>
+      ${placeButtons(name)}`
     : `<h3>${t("list.filter")}</h3>
       <div class="choice small">${[1, 2, 3].map((w) => `<label><input type="checkbox" data-list-star="${w}" ${v.stars.includes(w) ? "checked" : ""}><span>${icon("star").repeat(w)}</span></label>`).join("")}</div>
       ${name === "daily" ? `<label class="check-line"><input type="checkbox" data-list-today ${v.today ? "checked" : ""}> ${t("list.today")}</label>` : ""}

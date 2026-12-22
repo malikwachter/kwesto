@@ -402,6 +402,10 @@ document.addEventListener("click", async (e) => {
       break;
     }
     case "close-day": await closeDay(); break;
+    case "close-day-off": toast(el.title); break;
+    case "account": openAccount(); break;
+    case "account-settings": openAccountSettings(); break;
+    case "list-move": $("#list-menu").close(); moveList(el.dataset.list, Number(el.dataset.by)); break;
     case "battle": Battle.open(); break;
     case "practice": Battle.practice(); break;
     case "tour-again": savePref("tour", []); openTab("quests"); break;   // every page explains itself again
@@ -506,6 +510,7 @@ document.addEventListener("click", async (e) => {
       if (await ask(t("confirm.ha_token_delete"), { level: "danger" })) await run("/api/ha-token/delete");
       break;
     case "logout":
+      $("#account-dialog").close();
       if (!(await leaveDrafts(null))) break;
       await forgetStored();   // first: the POST below may never get an answer
       await api("/api/logout", {});
