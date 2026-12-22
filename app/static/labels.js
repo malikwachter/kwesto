@@ -63,14 +63,11 @@ async function deleteLabel() {
   if (await run(`/api/labels/${l.id}/delete`)) $("#label-dialog").close();
 }
 
-// ⚙ Game → Labels: every label as its tag, a tap opens the box to rename, recolor or delete it.
+// ⚙ Quests → Labels: every label as its tag, a tap opens the box to rename, recolor or delete it.
 function drawLabelSettings() {
   const labels = S.labels || [];
-  return `<div class="card">
-    <h2>${t("settings.labels")}</h2>
-    <div class="label-pick">${labels.map((l) =>
+  return `<div class="label-pick">${labels.map((l) =>
       `<button type="button" class="label-choice on" data-action="label-edit" data-id="${l.id}">${labelTag(l)}</button>`).join("")}
       ${labels.length < S.limits.labels_max ? `<button type="button" class="label-add" data-action="label-new">${t("label.add")}</button>` : ""}</div>
-    ${labels.length ? "" : `<p class="muted">${t("settings.labels_none")}</p>`}
-  </div>`;
+    ${labels.length ? "" : `<p class="muted">${t("settings.labels_none")}</p>`}`;
 }

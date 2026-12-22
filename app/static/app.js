@@ -7,6 +7,7 @@ let signupOpen = false;   // from /api/logged-in: the admin lets anybody create 
 function showLogin() {
   // The old state goes: a jump link (/#go=new) would otherwise draw the last account's page and open
   // its form over the login. Open popups close for the same reason (they sit outside #app).
+  forgetSettings();
   S = null;
   logouts++;
   tourDrop();
@@ -96,15 +97,18 @@ const JUMPS = ["new", "today", "battle", "close", "hero", "shop", "encounter"];
 globalThis.kwestoJumps = JUMPS;
 
 // Android's back gesture: the app asks the page first. Closes the topmost open thing (a dialog, the ☰ menu,
-// the battle) and returns true; false when nothing was open, then the app goes back itself.
+// the battle) or goes one step back in the settings, and returns true; false when nothing was open, then the app goes back itself.
 globalThis.kwestoBack = () => {
   const dialogs = document.querySelectorAll("dialog[open]");
   if (dialogs.length) { dialogs[dialogs.length - 1].close(); return true; }
   const popover = document.querySelector(":popover-open");
   if (popover) { popover.hidePopover(); return true; }
   if (!$("#battle").hidden) { Battle.close(); return true; }
-  return false;
+  return settingsBack();
 };
+// Would back do something on the page although no popup is open? For the app, to know whether to ask
+// kwestoBack at all (else Android's own back leaves the page). Only the settings on a phone have such steps.
+globalThis.kwestoCanGoBack = () => settingsCanGoBack();
 let pendingJump = null;   // came before the login: done after the first draw()
 
 function readJump() {
@@ -280,7 +284,9 @@ document.addEventListener("keydown", (e) => {
 document.addEventListener("click", async (e) => {
   const tab = e.target.closest("#tabs button[data-page]");   // not ☰: it only opens the menu (popovertarget)
   if (tab) {
-    if (await leaveDrafts(tab.dataset.page)) openTab(tab.dataset.page);   // unsaved fields ask first
+    if (!(await leaveDrafts(tab.dataset.page))) return;   // unsaved fields ask first
+    if (tab.dataset.page === "settings" && PHONE.matches) settingsHome();   // a tap on ⚙ always starts at the overview
+    openTab(tab.dataset.page);
     return;
   }
   const el = e.target.closest("[data-action]");
@@ -358,6 +364,8 @@ document.addEventListener("click", async (e) => {
     case "app-notifications": tellApp({ type: "app-notifications" }); break;   // the app opens Android's channel screen
     // "App" group in ⚙: the app opens Android's page for that permission, or asks the launcher to place the widget.
     case "settings-group": openSettingsGroup(el.dataset.kind); break;
+    case "settings-line": toggleSettingsLine(id); break;
+    case "settings-back": settingsBack(); break;
     case "help-go": helpGo(el.dataset.kind); break;   // a jump from the help page
     case "app-permission": tellApp({ type: "app-permission", which: el.dataset.kind }); break;
     case "app-widget": tellApp({ type: "app-widget", key: el.dataset.kind }); break;
@@ -522,7 +530,7 @@ document.addEventListener("click", async (e) => {
     case "review-period": reviewPeriod = id; drawStats(); break;
     case "mood-yesterday": await askYesterday(); break;
     case "suggestion": await run("/api/suggestion", { kind: el.dataset.kind, action: id }); break;
-    case "plan-pause": openTab("settings"); openSettingsGroup("game"); $("#pause-form")?.scrollIntoView(); break;
+    case "plan-pause": openTab("settings"); openSettingsGroup("game", "pause"); break;
     case "phase-info": phaseInfo(); break;
     case "mood-log": await switchMoodLog(el); break;
     case "suggest": await run("/api/settings", { suggest: { [el.dataset.kind]: el.checked } }); break;
@@ -530,6 +538,7 @@ document.addEventListener("click", async (e) => {
     case "language":
       // Fixed texts are swapped by setLanguage(); the rest is drawn again in the new language.
       setLanguage(el.value);
+      if (settingsQuery) openSettingsGroup("time");   // the search word belongs to the old language
       buildRhythmButtons();
       draw();
       // Also save it in the account. No reload needed, the page already shows the new language.

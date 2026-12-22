@@ -53,9 +53,6 @@ h1 { font-size: 1.6rem; color: var(--gold); text-shadow: 3px 3px 0 var(--border)
 h2 { font-size: 1rem; color: var(--gold); }
 a { color: var(--gold); }   /* the browser's blue is hard to read on night blue */
 h3 { font-size: .85rem; color: var(--muted); }
-/* Settings page: a heading above each group of cards (game, display, account …). */
-.group-title { font-size: .8rem; letter-spacing: .15em; text-transform: uppercase; margin: 1.6rem 0 .6rem; }
-.settings-groups > :first-child > .group-title { margin-top: 0; }
 /* Done quests folded behind one line (⚙ Display). */
 .done-fold summary { cursor: pointer; color: var(--muted); font-size: .85rem; padding: .4rem 0; }
 .muted { color: var(--muted); font-size: .85rem; }
@@ -113,9 +110,70 @@ input[type="checkbox"] { width: 1.3rem; height: 1.3rem; flex: none; padding: 0; 
 .field-line select { width: auto; max-width: 60%; }
 .time-field { display: flex; align-items: center; gap: .3rem; }
 .time-field input { width: auto; }
-.settings-menu { display: none; }   /* phone: all groups in a row, no menu (wide screens: see below) */
 
-/* ⚙ "App" (only inside the Android app, drawAppGroup): a pixel square per permission, green = on,
+/* ⚙ Settings (settings-page.js). On a phone one thing shows at a time: data-view = home (search and overview),
+   topic, line (what an arrow opened) or search. Wide screens: pages.css. */
+.settings-side { display: contents; }   /* so the search field can stick to the top of the page, not of its box */
+.settings-find { display: flex; align-items: center; gap: .5rem; min-height: 46px; padding: 0 .7rem; margin-bottom: .8rem;
+  position: sticky; top: calc(var(--header-h, 3rem) + .4rem); z-index: 3;
+  background: var(--night); border: var(--pixel) solid var(--border); outline: 1px solid var(--panel-light); }
+.settings-find:focus-within { outline: 2px solid var(--gold); }
+.settings-find input { flex: 1; min-width: 0; background: none; border: 0; padding: .5rem 0; }
+.settings-find input:focus { outline: 0; }
+.settings-menu.card, .set-card.card, .settings-groups.card { padding: 0; }
+.settings-menu button { width: 100%; min-height: 56px; padding: .5rem .8rem; display: grid; grid-template-columns: 24px minmax(0, 1fr) auto auto;
+  gap: .6rem; align-items: center; font: inherit; color: inherit; text-align: left; background: none; border: 0; cursor: pointer; }
+.settings-menu button + button { border-top: 2px solid var(--rows, var(--night)); }
+.settings-menu .icon, .set-go .icon, .settings-back .icon { color: var(--gold); }
+.settings-menu small { display: block; font-size: .8rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.settings-menu .num { display: none; }   /* how many results: only next to the menu on a wide screen */
+.settings-back { display: flex; align-items: center; gap: .6rem; min-height: 44px; padding: 0 0 .5rem; font: inherit; font-weight: 700;
+  color: var(--gold); background: none; border: 0; cursor: pointer; }
+.settings-top h2 { margin: .2rem 0 .6rem; }
+.group-title { font-size: .9rem; margin: 0 0 .6rem; }
+.set-card, .settings-groups.card { display: flex; flex-direction: column; }   /* a column, so results can stand in their own order */
+.set-line + .set-line { border-top: 2px solid var(--rows, var(--night)); }
+.set-row { display: flex; align-items: center; justify-content: space-between; gap: .7rem; width: 100%; min-height: 48px; padding: .4rem .8rem;
+  font: inherit; color: inherit; text-align: left; background: none; border: 0; cursor: pointer; }
+.set-row:has(input:disabled) { cursor: default; }
+.set-row > :first-child { min-width: 0; }
+.set-row select { flex: none; width: 10.4rem; padding: .35rem .5rem; font-size: .85rem; border-width: 2px; }
+.set-full { padding: .6rem .8rem .8rem; }
+.set-full .choice { margin-top: .4rem; }
+.set-note { margin: 0; padding: 0 .8rem .6rem; color: var(--muted); font-size: .8rem; }
+.set-info { margin: 0; padding: .7rem .8rem; color: var(--muted); font-size: .8rem; border-bottom: 2px solid var(--rows, var(--night)); }
+.set-head { margin: 0; padding: .9rem .8rem .3rem; font-size: .8rem; color: var(--gold); }
+.set-line + .set-head { border-top: 2px solid var(--rows, var(--night)); }
+.set-go { flex: none; display: flex; align-items: center; gap: .6rem; max-width: 60%; }
+.set-state { color: var(--muted); font-size: .85rem; }
+.set-go .icon + .icon, .set-row[aria-expanded="true"] .icon:not(.icon + .icon) { display: none; }   /* the arrow: right, down when open */
+.set-row[aria-expanded="true"] .icon + .icon { display: inline-block; }
+.set-more { display: none; }
+.set-line.open > .set-more { display: grid; }
+.set-body { min-height: 0; min-width: 0; padding: .8rem; }
+.set-body > :last-child { margin-bottom: 0; }
+.set-body > .set-row { padding: 0; }
+.set-name mark { background: var(--gold); color: var(--ink); }
+/* A switch: a checkbox drawn as pixels, its knob jumps over in three steps */
+input[type="checkbox"].switch { appearance: none; width: 46px; height: 26px; position: relative; background: var(--night); border: 3px solid var(--border); }
+input[type="checkbox"].switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; background: var(--muted); transition: left .18s steps(3, end); }
+input[type="checkbox"].switch:checked { background: var(--green); }
+input[type="checkbox"].switch:checked::after { left: 22px; background: var(--ink); }
+input[type="checkbox"].switch:disabled { opacity: .45; }
+/* Search: all results in one card, the topics as thin strips between them */
+.searching .group-title { margin: 0; padding: .15rem 0; font-size: .7rem; line-height: 1.4; letter-spacing: .14em; text-align: center; background: var(--night);
+  border-block: 2px solid var(--rows, var(--night)); }
+.searching :is(.set-head, .set-info, .miss), .searching .settings-version { display: none; }
+.settings-none { text-align: center; }
+@media (max-width: 719.98px) {
+  [data-view="home"] .settings-groups, [data-view="search"] .settings-menu,
+  :is([data-view="topic"], [data-view="line"]) :is(.settings-find, .settings-menu, .settings-version),
+  #page-settings:not(.searching) .group:not(.open), #page-settings:not(.searching) .group-title,
+  [data-view="line"] :is(.group:not(.with-line), .group-title, .set-line:not(.open), .set-head, .set-info, .set-line.open > .set-row, .settings-none) { display: none; }
+  [data-view="line"] .set-line.open { border-top: 0; }
+}
+
+/* ⚙ "App" (only inside the Android app, drawAppSettings): a pixel square per permission, green = on,
    red = off; the widgets as tiles with a tiny picture of each. */
 .app-state { display: inline-block; width: .7rem; height: .7rem; border: 2px solid var(--border); margin-right: .45rem; vertical-align: -1px; }
 .app-state.on { background: var(--green); }
@@ -279,7 +337,6 @@ main { padding: 1rem; padding-bottom: 6rem; max-width: 640px; margin: 0 auto; }
 .identicon { display: block; flex: none; }
 #more-menu #menu-account { font-size: .95rem; color: var(--text); border-bottom: 2px solid var(--border); padding-bottom: .7rem; }
 #account-dialog { width: min(20rem, 92vw); }
-#page-settings .group { scroll-margin-top: calc(var(--header-h, 3rem) + 1rem); }   /* "account settings" jumps here */
 #account-body { display: grid; gap: .7rem; margin: 0; }
 #account-body .btn { width: 100%; margin: 0; }
 .account-who { display: flex; gap: .9rem; align-items: center; margin-bottom: .3rem; overflow-wrap: anywhere; }
@@ -716,12 +773,6 @@ dialog .card { display: grid; gap: .8rem; margin: 0; }
 .lesson.off { opacity: .5; }
 #course-paste textarea { margin: .4rem 0; resize: vertical; }
 #password-form { margin-top: 1rem; }
-/* A small red card inside a card: here something can't be undone (deleting the own account). */
-.danger-zone {
-  margin-top: 1.2rem; padding: .8rem; border: var(--pixel) solid var(--red); box-shadow: 4px 4px 0 var(--red);
-}
-.danger-zone h3 { color: var(--red); margin-top: 0; }
-
 /* Chronicle */
 .chronicle { list-style: none; padding: 0; margin: 0; font-size: .8rem; }
 .chronicle li { padding: .35rem 0; border-bottom: 1px dashed var(--panel-light); }
@@ -909,8 +960,6 @@ code { background: var(--night); padding: 0 .25em; color: var(--gold); }
 .help-go .px { margin-right: .3em; }
 .help-go:hover, .help-go:focus-visible { background: var(--green); color: var(--ink); outline: 0; }
 #page-help .help { max-width: 46rem; }
-/* A jump from the help scrolls a settings card to the top: below the sticky header, not under it. */
-#page-settings .card { scroll-margin-top: calc(var(--header-h, 3rem) + .8rem); }
 
 /* Accessibility: text only a screen reader reads (e.g. "Gold" next to the coin) */
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

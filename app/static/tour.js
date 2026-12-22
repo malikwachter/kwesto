@@ -35,8 +35,8 @@ const TOURS = {
     { at: '#page-stats [data-tour="numbers"]', key: "stats_numbers" },
   ],
   settings: [
-    { at: "#page-settings .settings-menu", key: "settings_menu" },
-    { at: '#page-settings [data-group="game"] .card', key: "settings_game", before: () => openSettingsGroup("game") },
+    { at: "#page-settings .settings-menu", key: "settings_menu", before: () => settingsHome() },
+    { at: '#page-settings [data-group="game"] .set-card', key: "settings_game", before: () => openSettingsGroup("game") },
   ],
 };
 let tour = null;   // the running tour: { page, steps, i }

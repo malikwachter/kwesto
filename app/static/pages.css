@@ -163,8 +163,11 @@
   .slot:hover { border-color: var(--muted); }
   #tabs button:hover { color: var(--text); }
   .x:hover { color: var(--red); }
-  .settings-menu button:not(.on):hover { color: var(--gold); }
+  .settings-menu button:not(.on):hover, .set-row:not(:has(input:disabled)):hover { background: var(--panel-light); }
 }
+
+@keyframes num-pop { from { transform: translateY(6px); } }
+@keyframes unfold { from { grid-template-rows: 0fr; overflow: hidden; } to { grid-template-rows: 1fr; overflow: hidden; } }
 
 /* --- Tablet and larger: page content in two columns --- */
 @media (min-width: 720px) {
@@ -178,19 +181,27 @@
   .smart > .card { margin: 0; min-width: 0; }
   .habit-strip { flex-wrap: wrap; }
   #page-hero { align-items: stretch; }   /* hero and pet side by side: both cards as tall as the taller one */
-  /* Settings: the menu of the groups on the left, only the open group on the right, its cards in one
-     column. Two columns of groups (or of cards) left holes next to a tall one (many devices). */
-  #page-settings { grid-template-columns: 11rem minmax(0, 1fr); }
-  .settings-menu { display: grid; align-self: start; position: sticky; top: calc(var(--header-h, 3rem) + 1rem);
-    background: var(--panel); border: var(--pixel) solid var(--border); box-shadow: var(--shadow); padding: .4rem 0; }
-  .settings-menu button { font: inherit; font-size: .75rem; letter-spacing: .06em; text-transform: uppercase; text-align: left;
-    background: none; border: 0; color: var(--text); padding: .45rem .8rem; cursor: pointer; }
+  /* Settings: search and topics on the left, the open topic on the right in one column. An arrow unfolds
+     below its line, in three steps right after the click. */
+  #page-settings { grid-template-columns: 15.5rem minmax(0, 1fr); }
+  .settings-side { display: block; position: sticky; top: calc(var(--header-h, 3rem) + 1rem); }
+  .settings-side .settings-find { position: static; }
+  .settings-menu.card { margin: 0; }
+  .settings-menu button { min-height: 48px; padding: .3rem .7rem; font-size: .95rem; }
+  .settings-menu button > .icon:last-child { display: none; }
+  .settings-menu small { font-size: .72rem; }
   .settings-menu button.on { background: var(--green); color: var(--ink); font-weight: 700; }
-  .settings-groups { max-width: 40rem; }
-  #page-settings .group:not(.open) { display: none; }
-  #page-settings .group-title { display: none; }   /* the menu names the group already */
-  #page-settings .group > .card:last-child { margin-bottom: 0; }
-  #page-settings .wide { margin-top: 1.2rem; }
+  .settings-menu button.on small { color: var(--ink); font-weight: 400; }
+  .settings-menu button.none { opacity: .4; }
+  .settings-menu .num:not(:empty) { display: block; min-width: 20px; padding: 1px 4px; font-size: .75rem; font-style: normal; font-weight: 700;
+    text-align: center; background: var(--gold); color: var(--ink); animation: num-pop .16s steps(2, end); }
+  .settings-main { max-width: 40rem; }
+  .settings-top, #page-settings:not(.searching) .group:not(.open) { display: none; }
+  .set-row select { width: 13.5rem; }
+  .set-line.open > .set-row { background: var(--panel-light); }
+  .set-body { padding: .8rem 1rem 1.1rem; }
+  .set-more.unfold { animation: unfold .18s steps(3, end); }
+  .settings-version { margin-top: 1.2rem; }
   .boss-card .px { width: 96px; height: auto; }
   .boss-card .bar { height: 18px; }
   .boss-card .bar > b { font-size: 12px; line-height: 14px; }

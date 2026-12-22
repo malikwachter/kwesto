@@ -72,7 +72,7 @@ function helpLines(topic, params) {
 
 // ------------------------------------------------------------------ Jumps
 // Targets: a page ("shop", "hero", "stats", "chronicle"), "new" (the quest form) or
-// "settings:<group>:<title key>": that group of ⚙, scrolled to the card with that title.
+// "settings:<topic>" or "settings:<topic>:<line>": that topic of ⚙, with that line opened.
 const HELP_JUMP_ICONS = { settings: "gear", shop: "coin", hero: "shield", stats: "sort", chronicle: "book", new: "pencil" };
 
 function helpLink(label, to) {
@@ -80,15 +80,10 @@ function helpLink(label, to) {
 }
 
 function helpGo(to) {
-  const [page, group, title] = to.split(":");
+  const [page, topic, line] = to.split(":");
   if (page === "new") return openQuestForm(null);
   openTab(page);
-  if (!group) return;
-  openSettingsGroup(group);
-  const want = plain(t(title));
-  const head = [...document.querySelectorAll(`#page-settings [data-group="${group}"] .card > h2`)]
-    .find((h) => h.textContent.trim().startsWith(want));
-  head?.closest(".card").scrollIntoView({ block: "start" });   // on a phone all groups follow each other
+  if (topic) openSettingsGroup(topic, line);
 }
 
 function drawHelp() {

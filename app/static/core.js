@@ -477,6 +477,7 @@ function savePref(key, value) {
   if (key === "theme") draw();   // pictures everywhere: a scheme may limit their tones (--px-tones)
   else if (key === "bars") drawHeader();
   if (key === "bag") drawHero();
+  settingsStates();
   api("/api/settings", { prefs: { [key]: value } }).catch((err) => toast(err.message, "error"));
 }
 

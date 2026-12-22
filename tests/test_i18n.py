@@ -87,6 +87,30 @@ class TranslationTest(unittest.TestCase):
             for key, blanks in entries.items():
                 self.assertEqual(blanks, self.english.get(key, blanks), f"{lang}: {key}")
 
+    def test_settings_search_words(self):
+        # Every line of the settings page has other words for the search, in every language. A line
+        # without them is only found by its name, and nobody would notice.
+        page = (STATIC / "settings.js").read_text(encoding="utf-8")
+        lines = set(re.findall(r'\bset(?:Line|Choice|Page|Go)\("([a-z_]+)"[,)]', page))
+        lines |= set(re.findall(r'"(remind_[a-z_]+)"', re.search(r"^const REMIND_GROUPS = \{(.*?)^\};", page, re.M | re.S).group(1)))
+        lines |= {"app_" + kind for kind in re.findall(r'\bperm\("([a-z]+)"', page)}
+        self.assertGreater(len(lines), 45)   # the patterns above still find them
+        words = {key.removeprefix("settings.words.") for key in self.english if key.startswith("settings.words.")}
+        self.assertEqual(sorted(lines - words), [], "lines without words")
+        self.assertEqual(sorted(words - lines), [], "words without a line")
+
+    def test_help_links_into_the_settings(self):
+        # "settings:<topic>:<line>" in a help text opens that line: both have to exist.
+        page = (STATIC / "settings.js").read_text(encoding="utf-8")
+        topics = re.search(r"^const SETTINGS_TOPICS = \{(.*?)^\};", (STATIC / "settings-page.js").read_text(encoding="utf-8"), re.M | re.S)
+        for path in STATIC.glob("i18n-*.js"):
+            links = re.findall(r"\]\(settings:([a-z]+)(?::([\w.]+))?\)", path.read_text(encoding="utf-8"))
+            self.assertTrue(links, path.name)
+            for topic, line in links:
+                self.assertRegex(topics.group(1), rf"(?m)^  {topic}: ", path.name)
+                if line:
+                    self.assertIn(f'setPage("{line}"', page, path.name)
+
 
 if __name__ == "__main__":
     unittest.main()

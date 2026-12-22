@@ -74,8 +74,6 @@ function openAccountSettings() {
   $("#account-dialog").close();
   openTab("settings");
   openSettingsGroup("account");
-  // On a phone all groups stand below each other
-  if (PHONE.matches) $('#page-settings [data-group="account"]').scrollIntoView({ block: "start" });
 }
 
 $("#account-dialog").addEventListener("click", (e) => { if (e.target === e.currentTarget) e.currentTarget.close(); });   // tap beside it
