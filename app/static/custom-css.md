@@ -95,6 +95,11 @@ the sidebar appears on the left.
 | `.quest.project` | a project card (progress bar, opens the project's tasks) |
 | `.quest.compact` | a quest as one line (the list's view "compact"); `.label-dot` is a label's small square there |
 | `.label` | a player's label on a quest (filled tag); its color is `--l`, one of `--label1` … `--label8` (text: `--label-ink`) |
+| `.label-choice`, `.label-swatch` | a label to pick in the quest form (`.label-choice.on` = picked) and a color to pick for a label |
+| `.tour-spot`, `.tour-bubble` | the tour for new players: the gold frame around the explained part and the bubble with the text |
+| `#offline-bar` | the slim bar above the header when the page shows stored data without a network |
+| `.bag-tabs`, `.stack` | the inventory with the hero: its tabs, and the number on a slot that holds several of a kind |
+| `.practice-tag` | the small "Practice" tag at the training dummy's name in the practice fight |
 | `.note-btn` | the 📝 button of a quest with a note |
 | `dialog.sheet` | popups that fill the screen between header and tab bar on a phone (below 720px): quest form, checklist, note |
 | `#note-dialog`, `#note-text` | the note popup and its formatted text (`h1`–`h3`, `ul`, `table`, `pre`, `code`, `blockquote`) |
