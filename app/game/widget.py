@@ -172,7 +172,8 @@ class Reminders:
         """Weekly goal tight (only when every day left is needed) and the review of the week before, on a week's first morning."""
         for day in self.days:
             first, last = week_of(self.db, self.uid, day)
-            review = self.review(first) if day == first else None
+            # Asked here already, not only in add(): the app calls often, and the numbers are work for the database
+            review = self.review(first) if day == first and self.settings.get("remind_review") else None
             if review:
                 self.add("review", day, self.on(day, self.morning), 1, **review)
             if day != day_plus(last, -REMIND_WEEK_GOAL_DAYS):
@@ -198,14 +199,14 @@ class Reminders:
         the new week began belongs to the new week. rate_before = the week before that, None if the game
         did not run for all of it."""
         start, last = week_of(self.db, self.uid, day_plus(first, -1))
-        settled = settled_days(self.db, self.uid)
+        before = week_of(self.db, self.uid, day_plus(start, -1))
+        settled = settled_days(self.db, self.uid, before[0], last)
         if last in self.running:
             settled[last] = day_balance(self.db, self.uid, last)[2:4]
         share = lambda a, b: rate([v for day, v in settled.items() if a <= day <= b])
         now = share(start, last)
         if now is None:
             return None
-        before = week_of(self.db, self.uid, day_plus(start, -1))
         began = self.db.execute("SELECT min(day) FROM days WHERE user_id = ?", (self.uid,)).fetchone()[0]
         # Dailies and to-dos ticked, a project's tasks too. Its "keep working on" daily ticks itself: not twice.
         quests = self.db.execute("SELECT (SELECT count(*) FROM completions c JOIN quests q ON q.id = c.quest_id"
@@ -213,7 +214,7 @@ class Reminders:
                                  " + (SELECT count(*) FROM quests WHERE user_id = ? AND kind = 'todo' AND done_day BETWEEN ? AND ?)",
                                  (self.uid, start, last, self.uid, start, last)).fetchone()[0]
         fallen = [game_day(datetime.fromisoformat(r["time"]), self.change).isoformat() for r in self.db.execute(
-            "SELECT time FROM events WHERE user_id = ? AND key = 'event.boss_defeated'", (self.uid,))]
+            "SELECT time FROM events WHERE user_id = ? AND key = 'event.boss_defeated' AND time >= ?", (self.uid, start))]
         boss = self.db.execute("SELECT key, hp, hp_max FROM bosses WHERE user_id = ? AND status = 'active'"
                                " ORDER BY id DESC LIMIT 1", (self.uid,)).fetchone()
         return {"rate": now, "rate_before": share(*before) if began and began <= before[0] else None,

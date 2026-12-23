@@ -2,6 +2,7 @@
 Run with:  python3 -m unittest discover tests
 """
 from datetime import timedelta
+from unittest.mock import patch
 
 from game_base import UID, TOMORROW, Basics  # sets the path to app/ first
 import game  # noqa: E402
@@ -178,7 +179,9 @@ class TestReminders(Basics):
         game.check_quest(self.db, UID, self.now, q)
         self.assertEqual(self.found("review")[0]["info"]["rate"], 57)
         self.assertEqual(self.times("review", remind_morning_hour=10), [("review", "2026-12-14T10:00:00", 1)])
-        self.assertEqual(self.found("review", remind_review=False), [])
+        with patch.object(game.widget.Reminders, "review") as review:   # switched off: not even worked out
+            self.assertEqual(self.found("review", remind_review=False), [])
+        review.assert_not_called()
         self.later(days=1)   # Monday 8:00: Sunday is settled, its battle still open
         self.assertIsNotNone(game.open_battle(self.db, UID))
         info = self.found("review")[0]["info"]
