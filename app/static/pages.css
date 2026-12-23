@@ -1,6 +1,5 @@
-/* Kwesto: the battle screen, the statistics page and the layouts for tablets, desktops and wide screens.
-   Loaded after style.css (base look, cards, forms, quests, popups) and before themes.css.
-   Split out of style.css in v0.12. */
+/* Kwesto: whole pages (battle, settings, statistics, mood, help) and, at the end, the layouts for tablets, desktops
+   and wide screens. Loaded after style.css (base look, cards, forms, quests, popups) and before themes.css. */
 
 /* ------------------------------------------------------------------ Battle */
 #battle {
@@ -84,6 +83,202 @@
 .result p, .enc-card p, .battle-call, .center .card p { text-wrap: balance; }
 .own-line { display: block; }   /* a sentence that starts on its own line, balanced by itself */
 .sad-image { filter: grayscale(.8) brightness(.7); }
+
+/* ------------------------------------------------------------------ Settings */
+/* ⚙ Settings (settings-page.js). On a phone one thing shows at a time: data-view = home (search and overview),
+   topic, line (what an arrow opened) or search. Wide screens: below, under "Responsive". */
+.settings-side { display: contents; }   /* so the search field can stick to the top of the page, not of its box */
+.settings-find { display: flex; align-items: center; gap: .5rem; min-height: 46px; padding: 0 .7rem; margin-bottom: .8rem;
+  position: sticky; top: calc(var(--header-h, 3rem) + .4rem); z-index: 3;
+  background: var(--night); border: var(--pixel) solid var(--border); outline: 1px solid var(--panel-light); }
+.settings-find:focus-within { outline: 2px solid var(--gold); }
+.settings-find input { flex: 1; min-width: 0; background: none; border: 0; padding: .5rem 0; }
+.settings-find input:focus { outline: 0; }
+.settings-menu.card, .set-card.card, .settings-groups.card { padding: 0; }
+.settings-menu button { width: 100%; min-height: 56px; padding: .5rem .8rem; display: grid; grid-template-columns: 24px minmax(0, 1fr) auto auto;
+  gap: .6rem; align-items: center; font: inherit; color: inherit; text-align: left; background: none; border: 0; cursor: pointer; }
+.settings-menu button + button { border-top: 2px solid var(--rows, var(--night)); }
+.settings-menu .icon, .set-go .icon, .settings-back .icon { color: var(--gold); }
+.settings-menu small { display: block; font-size: .8rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.settings-menu .num { display: none; }   /* how many results: only next to the menu on a wide screen */
+.settings-back { display: flex; align-items: center; gap: .6rem; min-height: 44px; padding: 0 0 .5rem; font: inherit; font-weight: 700;
+  color: var(--gold); background: none; border: 0; cursor: pointer; }
+.settings-top h2 { margin: .2rem 0 .6rem; }
+.group-title { font-size: .9rem; margin: 0 0 .6rem; }
+.set-card, .settings-groups.card { display: flex; flex-direction: column; }   /* a column, so results can stand in their own order */
+.set-line + .set-line { border-top: 2px solid var(--rows, var(--night)); }
+.set-row { display: flex; align-items: center; justify-content: space-between; gap: .7rem; width: 100%; min-height: 48px; padding: .4rem .8rem;
+  font: inherit; color: inherit; text-align: left; background: none; border: 0; cursor: pointer; }
+.set-row:has(input:disabled) { cursor: default; }
+.set-row > :first-child { min-width: 0; }
+.set-row select { flex: none; width: 10.4rem; padding: .35rem .5rem; font-size: .85rem; border-width: 2px; }
+.set-full { padding: .6rem .8rem .8rem; }
+.set-full .choice { margin-top: .4rem; }
+.set-note { margin: 0; padding: 0 .8rem .6rem; color: var(--muted); font-size: .8rem; }
+.set-info { margin: 0; padding: .7rem .8rem; color: var(--muted); font-size: .8rem; border-bottom: 2px solid var(--rows, var(--night)); }
+.set-head { margin: 0; padding: .9rem .8rem .3rem; font-size: .8rem; color: var(--gold); }
+.set-line + .set-head { border-top: 2px solid var(--rows, var(--night)); }
+.set-go { flex: none; display: flex; align-items: center; gap: .6rem; max-width: 60%; }
+.set-state { color: var(--muted); font-size: .85rem; }
+.set-go .icon + .icon, .set-row[aria-expanded="true"] .icon:not(.icon + .icon) { display: none; }   /* the arrow: right, down when open */
+.set-row[aria-expanded="true"] .icon + .icon { display: inline-block; }
+.set-more { display: none; }
+.set-line.open > .set-more { display: grid; }
+.set-body { min-height: 0; min-width: 0; padding: .8rem; }
+.set-body > :last-child { margin-bottom: 0; }
+.set-body > .set-row { padding: 0; }
+.set-name mark, .help-hit mark { background: var(--gold); color: var(--ink); }
+/* A switch: a checkbox drawn as pixels, its knob jumps over in three steps */
+input[type="checkbox"].switch { appearance: none; width: 46px; height: 26px; position: relative; background: var(--night); border: 3px solid var(--border); }
+input[type="checkbox"].switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; background: var(--muted); transition: left .18s steps(3, end); }
+input[type="checkbox"].switch:checked { background: var(--green); }
+input[type="checkbox"].switch:checked::after { left: 22px; background: var(--ink); }
+input[type="checkbox"].switch:disabled { opacity: .45; }
+/* Search: all results in one card, the topics as thin strips between them */
+.searching .group-title, .help-hits .group-title { margin: 0; padding: .15rem 0; font-size: .7rem; line-height: 1.4; letter-spacing: .14em; text-align: center; background: var(--night);
+  border-block: 2px solid var(--rows, var(--night)); }
+.searching :is(.set-head, .set-info, .miss), .searching .settings-version { display: none; }
+.settings-none { text-align: center; }
+@media (max-width: 719.98px) {
+  [data-view="home"] .settings-groups, [data-view="search"] .settings-menu,
+  :is([data-view="topic"], [data-view="line"]) :is(.settings-find, .settings-menu, .settings-version),
+  #page-settings:not(.searching) .group:not(.open), #page-settings:not(.searching) .group-title,
+  [data-view="line"] :is(.group:not(.with-line), .group-title, .set-line:not(.open), .set-head, .set-info, .set-line.open > .set-row, .settings-none) { display: none; }
+  [data-view="line"] .set-line.open { border-top: 0; }
+}
+
+/* ⚙ "App" (only inside the Android app, drawAppSettings): a pixel square per permission, green = on,
+   red = off; the widgets as tiles with a tiny picture of each. */
+.app-state { display: inline-block; width: .7rem; height: .7rem; border: 2px solid var(--border); margin-right: .45rem; vertical-align: -1px; }
+.app-state.on { background: var(--green); }
+.app-state.off { background: var(--red); }
+.app-widgets { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; }
+.app-widget { display: grid; gap: .4rem; justify-items: center; align-content: start; text-align: center;
+  background: var(--panel-light); border: var(--pixel) solid var(--border); padding: .5rem; }
+.widget-preview { width: 100%; height: 3.6rem; box-sizing: border-box; overflow: hidden; display: grid; gap: .2rem; align-content: start;
+  background: var(--night); border: 2px solid var(--border); padding: .3rem; font-size: .6rem; text-align: left; }
+.widget-preview b { color: var(--gold); text-transform: uppercase; letter-spacing: .05em; }
+.widget-preview > span { display: flex; gap: .3rem; align-items: center; }
+.widget-preview .stroke { flex: 1; height: .35rem; background: var(--line); }   /* a quest's title, as a grey stroke */
+.widget-preview .widget-bars { flex: 1; display: grid; gap: .25rem; align-content: center; }
+/* The pet's meadow: sky and grass in the widget's own colors, whatever the scheme (as on the home screen) */
+.widget-preview .meadow { display: grid; justify-items: center; align-items: end; height: 2rem; padding-bottom: 3px; box-sizing: border-box;
+  background: linear-gradient(#7fb7d6 70%, #2fbf71 70%); }
+.widget-preview .meadow + b { text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.3; }
+.widget-preview .bar { height: 7px; border-width: 1px; margin: 0; }
+
+/* ------------------------------------------------------------------ Statistics: look-back and rhythm */
+/* Look-back: period buttons like the form choices, change arrows in green (better) or red (worse). */
+.review-pick { display: flex; gap: .4rem; margin-bottom: .5rem; }
+.review-pick button {
+  flex: 1; padding: .35rem .1rem; border: 2px solid var(--border); background: var(--night);
+  color: var(--text); font: inherit; font-size: .75rem; cursor: pointer; white-space: nowrap;
+}
+.review-pick button.active { background: var(--green); color: var(--ink); font-weight: 700; }
+.kpi .delta { font-size: .75rem; margin-left: .3rem; color: var(--muted); }
+.kpi .delta.up { color: var(--green); }
+.kpi .delta.down { color: var(--red); }
+.card .kpis + .shop-row { margin-top: .6rem; }
+
+/* Rhythm bars: the height is the rate (--h). An empty week is a dashed line, not a 0 % bar. */
+.bars { display: flex; align-items: flex-end; gap: 2px; height: 90px; margin: .3rem 0 .8rem; }
+.bars i { display: block; flex: 1; height: var(--h); min-height: 2px; background: var(--green); }
+.bars i.empty { height: 0; min-height: 0; border-bottom: 2px dashed var(--panel-light); }
+.bars i.best { background: var(--gold); }
+.bars.weekdays { height: 130px; gap: .4rem; }
+.bars.weekdays div { flex: 1; height: 100%; display: flex; flex-direction: column; justify-content: flex-end;
+  align-items: stretch; text-align: center; font-size: .7rem; color: var(--muted); }
+.bars.weekdays div i { flex: none; height: calc(var(--h) * .7); }   /* room for the labels below */
+.bars.weekdays b { color: var(--text); font-weight: 400; margin-top: .2rem; }
+
+/* ------------------------------------------------------------------ Mood logbook, rest and boost */
+/* Mood logbook and Schonzeit/Schwungzeit (mood.js). Six fixed mood colors from deep red to green: the same
+   in every scheme, so the calendar reads the same everywhere. */
+.l1 { --mood: #c0301f; } .l2 { --mood: #e2622f; } .l3 { --mood: #eda23d; }
+.l4 { --mood: #b9c955; } .l5 { --mood: #6cc35a; } .l6 { --mood: #2bbd76; } .l0 { --mood: var(--night); }
+.mood-title { display: flex; gap: .5rem; align-items: center; color: var(--gold); }
+.mood-ask { font-weight: 700; margin: .6rem 0 .4rem; }
+/* The tiles: a dark field with the mood's color as its bottom edge; the picked one is filled, with a gold outline. */
+.mood-tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: .4rem; }
+.mood-tile {
+  display: grid; justify-items: center; gap: .3rem; padding: .5rem .2rem .6rem; font: inherit; font-size: .75rem;
+  background: var(--night); color: var(--text); border: 0; box-shadow: inset 0 -5px 0 var(--mood); cursor: pointer;
+}
+.mood-tile.on { background: var(--mood); color: var(--ink); outline: var(--pixel) solid var(--gold); font-weight: 700; }
+.mood-box .row { margin-top: .8rem; }
+.mood-box .row .btn { flex: 1; }
+.enc-banner small { display: block; color: var(--muted); font-size: .75rem; }
+/* The suggestion: a stripe on top in the phase's color, jade for rest and gold for boost. */
+.card.suggest { box-shadow: inset 0 3px 0 var(--phase), var(--shadow); }
+.card.suggest h2 { display: flex; gap: .5rem; align-items: center; }
+.card.suggest .row { flex-wrap: wrap; }
+.card.suggest .row .btn { flex: 1; }
+.card.suggest .links { justify-content: space-between; margin-top: .4rem; font-size: .8rem; }
+.rest { --phase: var(--green); } .boost { --phase: var(--gold); }
+.multi-offer { --phase: var(--gold); }   /* "one quest per line?" in the quest form: looks like a suggestion card */
+.suggest h2 .icon { color: var(--phase); }
+.badge.phase { display: inline-flex; gap: .25rem; align-items: center; border: 0; font: inherit; font-size: inherit;
+  background: var(--phase); color: var(--ink); cursor: pointer; }
+/* Statistics: one column per weekday, a bar per mood, the facts in a box. */
+.mood-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: 1rem 2rem; align-items: start; }
+.mood-cols h3:first-child { margin-top: 0; }
+.mood-cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; max-width: 18rem; margin: .4rem 0; }
+.mood-cal .wd { font-size: .7rem; color: var(--muted); text-align: center; }
+.mood-cal .cell { aspect-ratio: 1; background: var(--mood); }
+.mood-cal .cell.l0 { box-shadow: inset 0 0 0 1px var(--border); }
+.mood-legend { display: flex; flex-wrap: wrap; gap: .2rem .7rem; font-size: .7rem; color: var(--muted); }
+.mood-legend i { display: inline-block; width: .7rem; height: .7rem; margin-right: .25rem; vertical-align: -.1em; background: var(--mood); }
+.mood-legend .l0 i { box-shadow: inset 0 0 0 1px var(--border); }
+.mood-rates { display: grid; grid-template-columns: auto 1fr auto; gap: .25rem .5rem; align-items: center; font-size: .8rem; }
+.mood-rates .bar { height: .6rem; background: var(--night); }
+.mood-rates .bar i { display: block; height: 100%; background: var(--mood); }
+.mood-stats .facts { margin-top: .6rem; padding: .5rem .7rem; background: var(--night); font-size: .8rem; }
+
+/* ------------------------------------------------------------------ Help */
+/* The help page (help.js): one card, every topic a <details> that opens below its title. */
+.help details { border-top: 2px solid var(--night); }
+.help details:first-of-type { border-top: 0; }
+.help summary { display: flex; align-items: center; gap: .6rem; padding: .55rem .2rem; cursor: pointer; font-weight: 700; list-style: none; }
+.help summary::-webkit-details-marker { display: none; }
+.help summary::after { content: "›"; margin-left: auto; color: var(--muted); }
+.help details[open] > summary { color: var(--gold); }
+.help details[open] > summary::after { content: "⌄"; }
+/* Every card of a topic on the lighter ground (help.js): rows with their icon in a column of its own,
+   a small grey heading, key words in jade, the numbers in gold (red for HP, jade for XP). */
+.help ul { list-style: none; margin: 0 0 .8rem; padding: 0; display: grid; gap: .45rem; line-height: 1.5; }
+.help li { background: var(--panel-light); border: 2px solid var(--border); padding: .4rem .65rem; }
+.help-head { font-size: .72rem; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin-top: .15rem; }
+.help-row { display: grid; grid-template-columns: 14px 1fr; gap: 0 .55rem; align-items: start; padding: .2rem 0; }
+.help-row + .help-row { border-top: 1px dashed var(--line); }
+.help-row.plain { grid-template-columns: 1fr; }
+.help-row > .px { margin-top: .35em; }
+.help-row .icon { vertical-align: -2px; }
+.help-term { color: var(--green); }
+.help-val { color: var(--gold); font-weight: 700; }
+.help-val.hp { color: var(--red); }
+.help-val.ok { color: var(--green); }
+/* A jump: a small dark plate in the sentence, as tall as the text, edged in jade below. */
+.help-go { font: inherit; font-weight: 700; line-height: inherit; color: var(--green); background: var(--night); border: 0; padding: 0 .3em;
+  box-shadow: inset 0 -2px 0 var(--green); cursor: pointer; white-space: nowrap; }
+.help-go::after { content: " ›"; }
+.help-go .px { margin-right: .3em; }
+.help-go:hover, .help-go:focus-visible { background: var(--green); color: var(--ink); outline: 0; }
+#page-help > * { max-width: 46rem; width: 100%; grid-column: 1 / -1; }   /* one column on wide screens too */
+/* Its search (field, strips and "back" look as in the settings): one line per result, the arrow opens its place */
+.help-top { position: sticky; top: calc(var(--header-h, 3rem) + .4rem); z-index: 3; margin-bottom: .8rem; }
+.help-top .settings-find { position: static; margin: 0; }
+.help-top .settings-back { width: 100%; padding: 0 .7rem; background: var(--night); border: var(--pixel) solid var(--border); border-top: 0; }
+.help summary { scroll-margin-top: calc(var(--header-h, 3rem) + 7rem); }   /* a jump to a topic stops below them */
+.card.help-hits { padding: 0; }
+.help-hit { display: flex; align-items: center; gap: .6rem; padding: .3rem .8rem; line-height: 1.5; cursor: pointer; }
+.help-hit + .help-hit { border-top: 2px solid var(--rows, var(--night)); }
+.help-hit > div { flex: 1; min-width: 0; }
+.help-hit button:not(.help-go) { flex: none; min-height: 32px; padding: 0 .2rem; background: none; border: 0; color: var(--gold); cursor: pointer; }
+/* The line you came for lights up twice, hard on and off */
+.help-found { animation: help-found .5s step-end; }
+.help-found * { animation: help-found-text .5s step-end; }
+@keyframes help-found { 0%, 50% { background: var(--gold); color: var(--ink); } 25%, 75% { background: none; } }
+@keyframes help-found-text { 0%, 50% { color: var(--ink); } }
 
 /* ================================================================
    Responsive: the phone is the base layout (everything above).

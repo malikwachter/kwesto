@@ -289,6 +289,7 @@ html[data-theme="handheld"] :is(.quest, .slot) { background: var(--panel); }   /
 html:is([data-theme="handheld"], [data-theme="contrast"], [data-theme="arcade"]) { --rows: var(--panel-light); }
 html[data-theme="kohle"] { --rows: var(--line); }
 html:is([data-theme="arcade"], [data-theme="kohle"]) .switch:not(:checked) { border-color: var(--muted); }   /* a black border on black: the switch would be a lone square */
+html:is([data-theme="arcade"], [data-theme="kohle"]) .trap-hole { --edge: var(--muted); }   /* the same for the rim of the hole of "let go" */
 html[data-theme="handheld"] #page-settings :is(.set-row, .settings-menu button:not(.on)) { background: none; }   /* the open line and the one under the mouse too */
 html[data-theme="handheld"] .help li { background: var(--panel); }   /* the help's small cards too */
 html[data-theme="handheld"] .help-term { font-weight: 700; }   /* four tones: colour alone doesn't set a word apart */

@@ -96,7 +96,7 @@ from files above it. Lint checks each file alone, so a `let` that another file c
 | `app/static/battle-fx.js` | battle animations (hits by tier, boss attacks, shields, items, pet bite, x-ray ray) | how a moment of the battle looks |
 | `app/static/sprites.js` | pixel images as text (the hero's letters are body parts with their own colors in `HERO_COLORS`, so the look can change later); badge seals (frame + 5×5 symbol per badge, `seal()`); small icons for texts and buttons (`ICONS`, `icon()`) | draw your own monsters; a new badge needs a symbol in `BADGE_SYMBOLS`; a new icon goes in `ICONS` |
 | `app/static/style.css` | layout and the default colors (at the top in `:root`): base elements, cards, forms, quests, popups | look |
-| `app/static/pages.css` | the battle screen, the statistics page and the tablet, desktop and wide layouts. Loaded after `style.css`, before `themes.css` | look of those |
+| `app/static/pages.css` | whole pages: battle, settings, statistics, mood, help; then the tablet, desktop and wide layouts. Loaded after `style.css`, before `themes.css` | look of those |
 | `app/static/themes.css` | the other color schemes: one block of colors each (top), then the shapes that belong to one scheme only. Loaded after `style.css`, so a scheme wins over the defaults | new color schemes |
 | `app/static/theme.js` | puts on colors, text size and the own CSS before the page is drawn (no flash) | – |
 | `app/static/custom-css.*` | guides to the page's CSS: AI prompt (`.md`), page for people (`.html`, `.de.html`) | after renaming classes or variables, in all three (`test_custom_css_doc.py` notices) |
