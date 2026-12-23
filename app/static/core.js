@@ -320,9 +320,10 @@ const KEYBOARD_MIN = 120;
 let fullSize = [innerWidth, innerHeight];   // the page without a keyboard, for this width
 function keyboardBars() {
   if (innerWidth !== fullSize[0] || innerHeight > fullSize[1]) fullSize = [innerWidth, innerHeight];
-  const field = document.activeElement;
+  const field = document.activeElement;   // can be null for a moment
+  // `!!`: toggle() with undefined would switch the class over instead of off
   document.documentElement.classList.toggle("typing",
-    fullSize[1] - innerHeight >= KEYBOARD_MIN && field.matches(TEXT_FIELD) && !!field.closest("main"));
+    fullSize[1] - innerHeight >= KEYBOARD_MIN && !!field?.matches(TEXT_FIELD) && !!field.closest("main"));
 }
 // A moment later: bars that come back under the finger would swallow the tap that left the field
 for (const type of ["focusin", "focusout"]) document.addEventListener(type, () => setTimeout(keyboardBars, 300));

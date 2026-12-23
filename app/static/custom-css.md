@@ -108,6 +108,9 @@ the sidebar appears on the left.
 | `.archive-search`, `.archive-more` | the archive's search field and its "Load more" button |
 | `.form-ok` | the fixed bar at the bottom edge of the quest form with "Cancel" and "Create" |
 | `.later` | a new daily that is not due today: its card for a moment, with "Saved for tomorrow" |
+| `.trap-hole` | the hole a missed daily falls into after "Let go"; `--edge` is the color of its rim |
+| `.found-still` | with "Reduce animations": the still edge around what a search led to (otherwise it blinks) |
+| `html.typing` | on a phone while its keyboard is open: `#tabs` and `.day-bar` are hidden |
 | `.day-bar`, `.day-add`, `.day-close` | the bar with "+ Quest" and "Close day" (from 1400px both buttons stand in `.quest-tools` below the boss) |
 | `#account-dialog`, `.identicon`, `#menu-account`, `#side-account` | the account popup, an account's picture (its color is `fill`) and the two buttons that open the popup |
 | `.day-view`, `.view-line` | the view button next to "+ Quest", and a list's line in its menu |
