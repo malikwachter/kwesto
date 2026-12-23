@@ -201,6 +201,17 @@ class TestCatchUp(Basics):
         self.assertEqual(game.check_late(self.db, UID, self.now, qid, MONDAY), [])
         self.assertEqual(self.p()["gold"], gold)
 
+    def test_two_catch_up_ticks_for_one_missed_date_pay_once(self):
+        """The phone ticks it offline on Tuesday, the browser on Wednesday, then the phone's tick arrives."""
+        qid = self.laundry()
+        self.later(days=2)
+        self.check(qid)
+        gold = self.p()["gold"]
+        self.assertEqual(game.check_late(self.db, UID, self.now, qid, TUESDAY), [])
+        self.assertEqual(self.p()["gold"], gold)
+        rows = self.db.execute("SELECT day FROM completions WHERE quest_id = ?", (qid,)).fetchall()
+        self.assertEqual([r["day"] for r in rows], [WEDNESDAY])
+
     # ---- the rest
     def test_checklist_can_be_ticked(self):
         qid = self.laundry(checklist=[{"text": "Wash"}])

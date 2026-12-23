@@ -76,8 +76,10 @@ def check_late(db, uid, now, quest_id, day):
         raise GameError("error.late_not_due")
     if is_done(db, q, day) or (q["kind"] == "todo" and q["done_day"] is not None):
         return []   # sent twice (the app retries): nothing more
-    if caught_up_since(db, q, day):
-        return []   # done as a catch-up quest meanwhile, on another device: the same date never pays twice
+    # Done as a catch-up quest meanwhile, on another device: the same missed date never pays twice. A tick that
+    # was a catch-up itself stands for the date it makes up for, not for the day it was made on.
+    if caught_up_since(db, q, late_for or day):
+        return []
     battle = db.execute("SELECT * FROM battles WHERE user_id = ? AND day = ?", (uid, day)).fetchone()
     attack = next((a for a in read_plan(battle)["attacks"] if a.get("quest_id") == q["id"]), None) if battle else None
     bonus_xp = bonus_gold = old = 0
