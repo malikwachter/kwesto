@@ -41,7 +41,7 @@ from files above it. Lint checks each file alone, so a `let` that another file c
 | `app/game/knobs.py` | every tuning number | difficulty, balance |
 | `app/game/core.py` | errors and messages, game day and week, player, equipment, XP, gold, drops, checking text and numbers | – |
 | `app/game/help.py` | the numbers of the help page: rule values from `knobs.py` and the player's own (day change, difficulty, pause days left) | a number a help text needs |
-| `app/game/quests.py`, `projects.py` | quests, habits, checklists; projects, milestones, deadlines | quest rules |
+| `app/game/quests.py`, `habits.py`, `projects.py` | quests and checklists; taps, weekly goals and limits of habits; projects, milestones, deadlines | quest rules |
 | `app/game/day.py`, `battle.py` | the daily settlement and pause days; boss, pet and the battle | battle rules |
 | `app/game/phases.py` | rest and boost time (Schonzeit, Schwungzeit; table `phases`), `core.phase_on` says which runs on a day | how long, how often |
 | `app/game/mood.py` | the mood logbook (table `moods`, off by default), the rest/boost suggestions it leads to, its statistics card. Private: never in the widget, Home Assistant or admin views | when it suggests what |

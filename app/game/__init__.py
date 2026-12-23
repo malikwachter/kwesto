@@ -12,16 +12,19 @@ no import cycles (a module half loaded while another one needs it):
     projects    projects, milestones, deadlines
     badges      achievements and the news of new ones
     labels      the player's own labels on quests (order only, no game effect)
-    quests      creating, editing, checking off quests; habits; checklists
+    habits      taps of a habit, weekly goals and limits
+    quests      creating, editing, checking off quests; checklists
     shop        using items, shop, rewards
     statistics  statistics page
     chronicle   the archive of the chronicle
     calendar    moon, seasons, festivals, New Year's resolution, anniversary, seasonal goods
     battle      boss, pet, the battle
+    practice    practice fight against a training dummy
     encounters  random encounters: who comes in the morning, answers, effects that run for days
     day         the daily settlement, pause days
     phases      Schonzeit and Schwungzeit (rest and boost), started by the player
     mood        mood logbook, suggestions of Schonzeit or Schwungzeit from it, its statistics card
+    help        the numbers of the help page
     dev         dev mode
     views       the state for the page, week preview, Home Assistant
     widget      reminders and widgets of the Android app
@@ -46,6 +49,7 @@ from .core import *  # noqa: F401,F403
 from .projects import *  # noqa: F401,F403
 from .badges import *  # noqa: F401,F403
 from .labels import *  # noqa: F401,F403
+from .habits import *  # noqa: F401,F403
 from .quests import *  # noqa: F401,F403
 from .shop import *  # noqa: F401,F403
 from .statistics import *  # noqa: F401,F403

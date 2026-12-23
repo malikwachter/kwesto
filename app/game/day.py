@@ -12,9 +12,9 @@ from .core import (add_gold, battle_deadline_hour, counts_on, create_if_new, day
                    today_of, week_of, week_start)
 from .projects import check_days, note_milestones, project_attacks, project_crits, settle_projects
 from .badges import check_achievements
-from .quests import (apply_pending, bad_habit_attacks, catch_up_of, check_quest, habit_taps, is_done, is_work, kept_since,
-                     note_missed, scheduled_on,
-                     streak_bonus, tap_habit, tapped_days, week_goal_tap, week_taps, with_parent, work_ended)
+from .habits import bad_habit_attacks, habit_taps, tap_habit, tapped_days, week_goal_tap, week_taps
+from .quests import (apply_pending, catch_up_of, check_quest, is_done, is_work, kept_since, note_missed, scheduled_on,
+                     streak_bonus, with_parent, work_ended)
 from .battle import auto_battles
 from .encounters import encounter_morning
 from .calendar import calendar_morning

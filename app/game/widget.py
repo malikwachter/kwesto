@@ -16,7 +16,8 @@ from .core import (battle_deadline_hour, day_change_hour, day_plus, game_day, pa
 from .projects import (check_days, days_until, deadline_day, project_bonus, project_tasks,
                        remind_before_max, shortfall)
 from .badges import badge_news
-from .quests import catch_up_of, habit_items, habit_taps, is_work, scheduled_on, tapped_days, work_ended
+from .habits import habit_items, habit_taps, tapped_days
+from .quests import catch_up_of, is_work, scheduled_on, work_ended
 from .shop import goal_view
 from .battle import is_sad, open_battle
 from .encounters import open_encounter

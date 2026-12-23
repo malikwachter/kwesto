@@ -19,8 +19,9 @@ from .projects import (check_days, crit_factor, days_until, deadline_day, deadli
                        shortfall)
 from .badges import achievement_list, achievement_tier, badge_news
 from .labels import labels_view
-from .quests import (catch_up_of, check_quest, checklist_rows, clean_title, habit_taps, is_done, is_work,
-                     item_done, scheduled_on, tapped_days, week_taps, with_parent, work_ended)
+from .habits import habit_taps, tapped_days, week_taps
+from .quests import (catch_up_of, check_quest, checklist_rows, clean_title, is_done, is_work, item_done, scheduled_on,
+                     with_parent, work_ended)
 from .shop import goal_view, rewards_view, sell_price
 from .battle import (active_boss, boss_view, care, fatigue, is_sad, make_hint, max_damage,
                      open_battle)
