@@ -262,6 +262,11 @@ document.addEventListener("change", async (e) => {
     } else tellApp({ type: "app-lock", after: Number(el.value) });
     return;
   }
+  if ("appIcon" in el.dataset) {   // the app keeps it and answers with fresh capabilities, too
+    el.checked = !el.checked;
+    tellApp({ type: "app-icon", on: !el.checked });
+    return;
+  }
   if ("signup" in el.dataset) {   // open sign-up on/off: asks for the admin's password like account changes
     const confirm = await adminPassword(t(el.checked ? "prompt.signup_on" : "prompt.signup_off"));
     if (!confirm || !(await run("/api/accounts/signup", { open: el.checked, ...confirm }))) draw();

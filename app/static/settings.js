@@ -257,7 +257,16 @@ function drawAppSettings() {
     </div>`).join("");
   return perm("notify", "settings.app_notify_off") + perm("exact", "settings.app_exact_off")
     + (widgets ? setPage("widgets", t("settings.app_widgets"), `<div class="app-widgets">${widgets}</div>`) : "")
-    + drawAppLock() + drawAppBackup();
+    + drawAppIcon() + drawAppLock() + drawAppBackup();
+}
+
+// The app's icon on the home screen in the colors chosen in ⚙. Like the lock it belongs to the phone:
+// the app keeps it and says what is on (an older app leaves "icon" out: no row). Android only swaps
+// the icon once the app is left, so the line says so; otherwise the switch seems to do nothing.
+function drawAppIcon() {
+  const own = appCaps.icon;
+  if (!own || typeof own !== "object") return "";
+  return setLine("app_icon", t("settings.app_icon"), setSwitch("data-app-icon", own.on === true), t("settings.app_icon_hint"));
 }
 
 // App lock (Android's own unlock on opening): per phone, so the app keeps it, not the account. Only

@@ -58,7 +58,7 @@ class TestAppContract(unittest.TestCase):
     def test_messages_to_the_app(self):
         for kind, fields in {"app-news-seen": (), "app-about": (), "app-notifications": (), "capabilities": (),
                              "keep-awake": ("on",), "app-permission": ("which",), "app-widget": ("key",), "app-backup": ("do",),
-                             "app-lock": ("on", "after"), "queue-check": ("id", "day"),
+                             "app-lock": ("on", "after"), "app-icon": ("on",), "queue-check": ("id", "day"),
                              "share-badge": ("key", "step", "tier", "day")}.items():
             sent = " ".join(re.findall(rf'tellApp\(\{{ type: "{kind}"(.*?)\}}\)', self.scripts))
             self.holds(self.scripts, f'tellApp({{ type: "{kind}"')
