@@ -72,6 +72,10 @@ class TestBackup(unittest.TestCase):
         laundry = next(q for q in game.visible_quests(self.db, self.ben, "2026-12-09") if q["title"] == "Laundry")
         self.assertNotEqual(laundry["id"], qid)
         self.assertEqual((laundry["catch_up"], laundry["catch_up_open"]["since"]), (1, "2026-12-08"))
+        odd = json.loads(text)   # a made-up number is moved to "on", so the option works as the form shows it
+        next(q for q in odd["tables"]["quests"] if q["title"] == "Laundry")["catch_up"] = 7
+        self.import_(json.dumps(odd), self.ben, "secret456")
+        self.assertEqual([q["catch_up"] for q in game.visible_quests(self.db, self.ben, "2026-12-09") if q["title"] == "Laundry"], [1])
         broken = json.loads(text)
         broken["tables"]["catch_ups"][0]["day"] = "soon"
         with self.assertRaises(game.GameError):

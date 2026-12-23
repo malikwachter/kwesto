@@ -46,6 +46,7 @@ NUMBER_MAX = 10**9
 # Numbers the game itself keeps in a range: out of range is moved into it instead of refused, like a
 # too long text is cut (see fit). So a later version may lower a limit and old backups still work.
 CLAMPED = {("player", "hp"): (0, game.HP_MAX),
+           ("quests", "catch_up"): (0, 1),
            ("quests", "milestones"): (1, game.PROJECT_MILESTONES_MAX),
            ("labels", "color"): (1, game.LABEL_COLORS)}
 
