@@ -70,6 +70,17 @@ class TestCatchUp(Basics):
         self.later(days=4)   # Saturday: Friday's can be caught up
         self.assertEqual(self.view(qid)["catch_up_open"]["since"], "2026-12-11")
 
+    def test_no_row_when_the_next_day_is_a_date_too(self):
+        qid = self.laundry("* * *")
+        self.later(days=2)   # Wednesday
+        rows = lambda: [r["day"] for r in self.db.execute("SELECT day FROM catch_ups WHERE quest_id = ?", (qid,))]
+        self.assertEqual(rows(), [])
+        # Mondays only from tomorrow on: Wednesday's miss has no date right after it any more
+        game.edit_quest(self.db, UID, self.now, qid, "Laundry", 2, "* * 1")
+        self.later(days=1)
+        self.assertEqual(rows(), [WEDNESDAY])
+        self.assertEqual(self.view(qid)["catch_up_open"]["since"], WEDNESDAY)
+
     def test_plans_and_project_dailies_never_come_back(self):
         habit = game.add_quest(self.db, UID, self.now, "Read", "habit")
         plan = game.add_quest(self.db, UID, self.now, "", "daily", rhythm_expr="* * 1", habit_id=habit, catch_up=True)

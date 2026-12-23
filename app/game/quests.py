@@ -12,7 +12,7 @@ from .knobs import (CATCH_UP_PAY, CHECKLIST_MAX_ITEMS, CHECKLIST_TEXT_MAX, ENC_B
                     QUEST_STREAK_BONUS_MAX, QUICK_ADD_MAX, REMIND_BEFORE_HOURS, RHYTHM_MAX,
                     TITLE_MAX, WEEK_GOAL_BONUS, WEEK_GOAL_MAX, WEEK_LIMIT_MAX)
 from .core import (add_gold, clean_int, clean_text, counts_on, day_change_hour, day_plus, GameError, give_xp, is_pause, msg,
-                   next_week_start, own_quest, pay, pending_changes, player, refuse_if_paused_today, running_encounter, today_of,
+                   next_week_start, own_quest, pay, pending_changes, planned, player, refuse_if_paused_today, running_encounter, today_of,
                    visible_only, week_of, week_start)
 from .projects import clean_milestones, milestones_max, open_project, set_deadline, update_project
 from .badges import note_uncheck
@@ -316,9 +316,13 @@ def catch_up_of(db, q, day):
 
 def note_missed(db, uid, day):
     """At the day change: dailies with the option that were due on `day` and not done can be caught up from
-    the next day on. On a pause day too: nothing was missed there, but the laundry still lies around."""
+    the next day on. On a pause day too: nothing was missed there, but the laundry still lies around.
+    Not when the next day is a regular date (as planned for that day): that date takes its place anyway, and an
+    every-day daily would collect a useless row for each missed day."""
+    tomorrow = day_plus(day, 1)
     for q in db.execute("SELECT * FROM quests WHERE user_id = ? AND kind = 'daily' AND catch_up = 1", (uid,)).fetchall():
-        if not q["habit_id"] and not q["project_id"] and counts_on(q, day) and scheduled_on(q, day) and not is_done(db, q, day):
+        if not q["habit_id"] and not q["project_id"] and counts_on(q, day) and scheduled_on(q, day) \
+                and not scheduled_on(planned(q, tomorrow), tomorrow) and not is_done(db, q, day):
             db.execute("INSERT OR IGNORE INTO catch_ups (quest_id, day) VALUES (?, ?)", (q["id"], day))
 
 
