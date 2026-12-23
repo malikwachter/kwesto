@@ -8,7 +8,7 @@ Home Assistant talks to Kwesto via three addresses, with the header `Authorizati
 | Address | Method | Purpose |
 |---|---|---|
 | `/api/ha/status` | GET | all values for sensors |
-| `/api/ha/quest` | POST | create a quest: `{"title": "…", "kind": "todo" or "daily", "weight": 1–3, "due": "YYYY-MM-DD"}`; dailies additionally `"rhythm": "* * 1-5"` (or `"every 3 YYYY-MM-DD"`: every 3 days from that date, at most 2 days after the start) and `"start": "YYYY-MM-DD"` (default: today); a good habit (`"kind": "habit"`) optionally `"week_goal": 1–6` (from next Monday); a bad habit (`"bad": true`) optionally `"week_goal": 1–20`, its weekly limit of free taps. A project: `"kind": "project"`, optional `"due"` (deadline) and `"milestones": 1–12`. A task in a project: `"project": "Project title"` (no `kind` or `due` needed, a task has neither). Every quest can carry a `"note"` (Markdown, up to 2000 characters). Answers `{"id": 42}`, the new quest's id |
+| `/api/ha/quest` | POST | create a quest: `{"title": "…", "kind": "todo" or "daily", "weight": 1–3, "due": "YYYY-MM-DD"}`; dailies additionally `"rhythm": "* * 1-5"` (or `"every 3 YYYY-MM-DD"`: every 3 days from that date, at most 2 days after the start) and `"start": "YYYY-MM-DD"` (default: today) and `"catch_up": true` ("Catch up later if missed": it comes back until done, not for every day; from v0.13 on); a good habit (`"kind": "habit"`) optionally `"week_goal": 1–6` (from next Monday); a bad habit (`"bad": true`) optionally `"week_goal": 1–20`, its weekly limit of free taps. A project: `"kind": "project"`, optional `"due"` (deadline) and `"milestones": 1–12`. A task in a project: `"project": "Project title"` (no `kind` or `due` needed, a task has neither). Every quest can carry a `"note"` (Markdown, up to 2000 characters). Answers `{"id": 42}`, the new quest's id |
 | `/api/ha/complete` | POST | check off a quest: `{"id": 42}` or `{"title": "…"}`. By id, checking it off twice does no harm. By title, the first open quest of that name is checked off: with two open quests of the same name (a copy, say), a second call checks off the other one too. Habits, projects and "keep working on" dailies can't be checked off (by title they are skipped). On a day paused in the game today ("pause today"), it is refused with `error.day_paused`: that pause closes the day |
 
 **Which id?** In the app, the edit form of a quest shows it at the top right ("ID 42"), as long as Home Assistant can play this account's game (its own token, or `KW_HA_USER` of the shared one). For a to-do that Home Assistant creates itself, it can remember the answer's id (see "Remembering the id" below).
@@ -20,7 +20,7 @@ Values of `/api/ha/status`:
 | `level`, `xp`, `xp_needed`, `gold`, `hp`, `hp_max` | hero values (`gold` is below 0 while in debt: a check taken back after the gold was spent) |
 | `streak`, `best_streak` | days in a row without a hit |
 | `open_today`, `open_titles` | dailies and due to-dos still open today (count, list) |
-| `overdue` | number of overdue to-dos |
+| `overdue` | number of overdue quests: to-dos and projects past their date, and missed dailies that came back ("Catch up later if missed") |
 | `day_closed`, `battle_open` | day already settled, battle waiting |
 | `died_today` | fell in battle today (for "hard" consequences) |
 | `pause_today` | today is a pause day |
@@ -161,6 +161,8 @@ Checking it off (e.g. dryer started):
   data:
     id: "{{ states('input_number.kwesto_laundry_id') }}"
 ```
+
+A laundry **daily** with a fixed day needs no helper: created once in the app (or with `"catch_up": true`), it comes back by itself when missed and stays open until it is checked off by title.
 
 ## Projects: next milestone
 

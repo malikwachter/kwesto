@@ -106,6 +106,8 @@ the sidebar appears on the left.
 | `#note-dialog`, `#note-text` | the note popup and its formatted text (`h1`–`h3`, `ul`, `table`, `pre`, `code`, `blockquote`) |
 | `.archive-row`, `#archive-dialog`, `.note-text` | an entry in the archive (a button), its popup (note, a project's tasks, copy and erase) and the note inside it |
 | `.archive-search`, `.archive-more` | the archive's search field and its "Load more" button |
+| `.form-ok` | the fixed bar at the bottom edge of the quest form with "Cancel" and "Create" |
+| `.later` | a new daily that is not due today: its card for a moment, with "Saved for tomorrow" |
 | `.day-bar`, `.day-add`, `.day-close` | the bar with "+ Quest" and "Close day" (from 1400px both buttons stand in `.quest-tools` below the boss) |
 | `#account-dialog`, `.identicon`, `#menu-account`, `#side-account` | the account popup, an account's picture (its color is `fill`) and the two buttons that open the popup |
 | `.day-view`, `.view-line` | the view button next to "+ Quest", and a list's line in its menu |
@@ -140,6 +142,9 @@ the sidebar appears on the left.
 | `.px.icon`, `.px.glyph` | small pixel symbols in texts and buttons (fire, coin, tick …); a `.glyph` is a shape painted in the text color (`background: currentColor`), so `color` recolors it |
 | `.settings-menu`, `.settings-menu button.on` | the topics of the settings; the chosen one is marked on wide screens only (from 720 px) |
 | `.set-card`, `.set-line`, `.switch` | settings: a topic's card, one line in it, the switch at its end |
+| `.settings-find` | the search field of the settings (and of the help) |
+| `.help-top`, `.help-hit` | the help's search: the sticky bar with its field, one result |
+| `.peek`, `.love` | pet animations: the pet that climbs onto a message, the hearts when it is petted |
 | `.px.dim` | a dimmed picture (defeated raid boss, broken armor) |
 | `.hero-stage` | the big hero picture on the hero page |
 | `.px` | pixel images (keep `image-rendering: pixelated`) |
