@@ -32,23 +32,6 @@ function swallowLater() {
   });
 }
 
-// Draws the quests anew and lets everything that moved up slide there from its old place.
-function drawQuestsSliding() {
-  const page = $("#page-quests"), top = (el) => el.getBoundingClientRect().top;
-  const rows = () => [...page.querySelectorAll(".quest[data-id]")];
-  const cardsBefore = [...page.children].map(top), before = new Map(rows().map((el) => [el.dataset.id, top(el)]));
-  drawQuests();
-  if (isCalm()) return;
-  const cards = [...page.children], moves = [];
-  const cardMove = new Map(cards.map((el, i) => [el, cards.length === cardsBefore.length ? cardsBefore[i] - top(el) : 0]));
-  cardMove.forEach((by, el) => moves.push([el, by]));
-  rows().forEach((el) => {   // a row moves with its card, so only the rest is its own way
-    if (before.has(el.dataset.id)) moves.push([el, before.get(el.dataset.id) - top(el) - (cardMove.get(cards.find((c) => c.contains(el))) || 0)]);
-  });
-  moves.filter(([, by]) => Math.abs(by) > 1).forEach(([el, by]) =>
-    el.animate([{ transform: `translateY(${by}px)` }, { transform: "none" }], { duration: 250, easing: "ease-out" }));
-}
-
 // ------------------------------------------------------------------ "Let go": the trapdoor (letGo in quests.js)
 // A hole opens under the row, the row hops once and drops in, the hole closes. In visible steps of whole
 // blocks (4 px), like the pixel images. What is below the row's old bottom edge is cut off: it is in the hole.
@@ -73,42 +56,55 @@ function trapdoor(row) {
   }).finished.finally(() => hole.remove());
 }
 
-// ------------------------------------------------------------------ The lists sliding to their new place (list-order.js)
-const cardPlaces = () => new Map(listCards().map((card) => [card.dataset.listCard, card.getBoundingClientRect()]));
-
-// Every list slides from its old place to where it stands now, in visible steps of whole blocks
+// ------------------------------------------------------------------ Sliding to a new place
+// One movement for lists and quests: from the old place to where it stands now, in visible steps of whole blocks.
 const SLIDE_STEPS = 8, SLIDE_MS = 400, SLIDE_BLOCK = 4;
-function slideLists(before, except = null) {
-  if (isCalm()) return;
-  const snap = (n) => Math.round(n / SLIDE_BLOCK) * SLIDE_BLOCK;
-  for (const card of listCards()) {
-    const from = before.get(card.dataset.listCard), to = card.getBoundingClientRect();
-    if (card === except || !from) continue;
-    const dx = from.left - to.left, dy = from.top - to.top;
-    if (Math.abs(dx) + Math.abs(dy) < 1) continue;
-    card.animate(Array.from({ length: SLIDE_STEPS + 1 }, (_, i) => {
+const slideSnap = (n) => Math.round(n / SLIDE_BLOCK) * SLIDE_BLOCK;
+
+// moves = [[element, x, y], …]: how far away its old place is. All of them measured before this is called:
+// otherwise the browser lays the page out again for every one.
+function slide(moves) {
+  for (const [el, x, y] of moves) {
+    if (Math.abs(x) + Math.abs(y) < 1) continue;
+    el.animate(Array.from({ length: SLIDE_STEPS + 1 }, (_, i) => {
       const left = 1 - i / SLIDE_STEPS;
-      return { transform: `translate(${snap(dx * left)}px, ${snap(dy * left)}px)`, easing: "step-end" };
+      return { transform: `translate(${slideSnap(x * left)}px, ${slideSnap(y * left)}px)`, easing: "step-end" };
     }), SLIDE_MS);
   }
 }
+const slideWay = (el, from, to = el.getBoundingClientRect()) => [el, from.left - to.left, from.top - to.top];
 
-// ------------------------------------------------------------------ Quests sliding to their new place
+// The lists, when their order changes (list-order.js)
+const cardPlaces = () => new Map(listCards().map((card) => [card.dataset.listCard, card.getBoundingClientRect()]));
+function slideLists(before, except = null) {
+  if (isCalm()) return;
+  slide(listCards().filter((card) => card !== except && before.has(card.dataset.listCard))
+    .map((card) => slideWay(card, before.get(card.dataset.listCard))));
+}
+
+// The quests, when the view or the clock puts them in another order (smart-view.js)
 const questRows = () => [...document.querySelectorAll("#page-quests .quest[data-id]")].filter((el) => !el.closest(".habit-strip"));
 const questPlaces = () => new Map(questRows().map((el) => [el.dataset.id, el.getBoundingClientRect()]));
-// From its old place to the new one, in visible steps of whole blocks, like the lists when they swap places
 function slideQuests(before) {
   if (isCalm()) return;
-  const snap = (n) => Math.round(n / SLIDE_BLOCK) * SLIDE_BLOCK;
-  // First measure everything, then animate: otherwise the browser lays the page out again for every row
-  const moves = questRows().map((el) => ({ el, from: before.get(el.dataset.id), to: el.getBoundingClientRect() }));
-  for (const { el, from, to } of moves) {
-    if (!from?.width || !to.width) continue;   // new here, or inside a folded "done" line
-    const dx = from.left - to.left, dy = from.top - to.top;
-    if (Math.abs(dx) + Math.abs(dy) < 1) continue;
-    el.animate(Array.from({ length: SLIDE_STEPS + 1 }, (_, i) => {
-      const left = 1 - i / SLIDE_STEPS;
-      return { transform: `translate(${snap(dx * left)}px, ${snap(dy * left)}px)`, easing: "step-end" };
-    }), SLIDE_MS);
-  }
+  slide(questRows().flatMap((el) => {
+    const from = before.get(el.dataset.id), to = el.getBoundingClientRect();
+    return from?.width && to.width ? [slideWay(el, from, to)] : [];   // else new here, or inside a folded "done" line
+  }));
+}
+
+// Draws the quests anew after one is gone: everything below it closes the gap, whole lists too (quests.js).
+function drawQuestsSliding() {
+  const page = $("#page-quests"), top = (el) => el.getBoundingClientRect().top;
+  const rows = () => [...page.querySelectorAll(".quest[data-id]")];
+  const cardsBefore = [...page.children].map(top), before = new Map(rows().map((el) => [el.dataset.id, top(el)]));
+  drawQuests();
+  if (isCalm()) return;
+  const cards = [...page.children];
+  const cardMove = new Map(cards.map((el, i) => [el, cards.length === cardsBefore.length ? cardsBefore[i] - top(el) : 0]));
+  const moves = [...cardMove].map(([el, by]) => [el, 0, by]);
+  rows().forEach((el) => {   // a row moves with its card, so only the rest is its own way
+    if (before.has(el.dataset.id)) moves.push([el, 0, before.get(el.dataset.id) - top(el) - (cardMove.get(cards.find((c) => c.contains(el))) || 0)]);
+  });
+  slide(moves);
 }

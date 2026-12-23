@@ -437,7 +437,7 @@ async function letGo(q) {
     const now = byId(S.quests, q.id);
     if (now) Object.assign(now, { catch_up_open: null, due_today: false, overdue: false });
     drawQuestsSliding();
-    await new Promise((done) => setTimeout(done, 250));
+    await new Promise((done) => setTimeout(done, SLIDE_MS));
   }
   await load().catch((e) => toast(e.message, "error"));
 }

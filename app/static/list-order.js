@@ -57,8 +57,8 @@ $("#page-quests").addEventListener("pointerdown", (e) => {
   card.classList.add("held");
   const follow = () => {
     card.style.transform = "none";   // its real place first
-    const place = card.getBoundingClientRect(), snap = (n) => Math.round(n / SLIDE_BLOCK) * SLIDE_BLOCK;
-    card.style.transform = `translate(${snap(mouse.clientX - holdX - place.left)}px, ${snap(mouse.clientY - holdY - place.top)}px)`;
+    const place = card.getBoundingClientRect();
+    card.style.transform = `translate(${slideSnap(mouse.clientX - holdX - place.left)}px, ${slideSnap(mouse.clientY - holdY - place.top)}px)`;
   };
   const move = () => {
     // Drawn anew meanwhile (new data from the server): this card is gone, so is the drag
