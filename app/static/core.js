@@ -90,6 +90,9 @@ function petPeeks(el) {
   el.insertAdjacentHTML("beforeend", `<span class="peek">${sprite(S.pet.species, 3)}</span>`);
 }
 
+// Calm mode, or the device asks for less motion: nothing moves on its own then.
+const isCalm = () => document.documentElement.classList.contains("calm") || matchMedia("(prefers-reduced-motion: reduce)").matches;
+
 // Plays the animation of a class from its start, also while it is still running. Reading the width
 // makes the browser notice that the class was gone.
 function restart(el, name) {

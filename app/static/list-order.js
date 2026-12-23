@@ -13,25 +13,6 @@ function saveListOrder(shown) {
   savePref("order", listOrder().map((name) => shown.includes(name) ? next.next().value : name));
 }
 
-const cardPlaces = () => new Map(listCards().map((card) => [card.dataset.listCard, card.getBoundingClientRect()]));
-
-// Every list slides from its old place to where it stands now, in visible steps of whole blocks
-const SLIDE_STEPS = 8, SLIDE_MS = 400, SLIDE_BLOCK = 4;
-function slideLists(before, except = null) {
-  if (isCalm()) return;
-  const snap = (n) => Math.round(n / SLIDE_BLOCK) * SLIDE_BLOCK;
-  for (const card of listCards()) {
-    const from = before.get(card.dataset.listCard), to = card.getBoundingClientRect();
-    if (card === except || !from) continue;
-    const dx = from.left - to.left, dy = from.top - to.top;
-    if (Math.abs(dx) + Math.abs(dy) < 1) continue;
-    card.animate(Array.from({ length: SLIDE_STEPS + 1 }, (_, i) => {
-      const left = 1 - i / SLIDE_STEPS;
-      return { transform: `translate(${snap(dx * left)}px, ${snap(dy * left)}px)`, easing: "step-end" };
-    }), SLIDE_MS);
-  }
-}
-
 // One place forward (-1) or back (1). True if the list moved.
 function moveList(name, by) {
   const shown = shownLists(), at = shown.indexOf(name), to = at + by;

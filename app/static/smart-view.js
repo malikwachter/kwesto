@@ -97,26 +97,6 @@ setInterval(() => {
   slideQuests(places);
 }, 60_000);
 
-// ------------------------------------------------------------------ Quests sliding to their new place
-const questRows = () => [...document.querySelectorAll("#page-quests .quest[data-id]")].filter((el) => !el.closest(".habit-strip"));
-const questPlaces = () => new Map(questRows().map((el) => [el.dataset.id, el.getBoundingClientRect()]));
-// From its old place to the new one, in visible steps of whole blocks, like the lists when they swap places
-function slideQuests(before) {
-  if (isCalm()) return;
-  const snap = (n) => Math.round(n / SLIDE_BLOCK) * SLIDE_BLOCK;
-  // First measure everything, then animate: otherwise the browser lays the page out again for every row
-  const moves = questRows().map((el) => ({ el, from: before.get(el.dataset.id), to: el.getBoundingClientRect() }));
-  for (const { el, from, to } of moves) {
-    if (!from?.width || !to.width) continue;   // new here, or inside a folded "done" line
-    const dx = from.left - to.left, dy = from.top - to.top;
-    if (Math.abs(dx) + Math.abs(dy) < 1) continue;
-    el.animate(Array.from({ length: SLIDE_STEPS + 1 }, (_, i) => {
-      const left = 1 - i / SLIDE_STEPS;
-      return { transform: `translate(${snap(dx * left)}px, ${snap(dy * left)}px)`, easing: "step-end" };
-    }), SLIDE_MS);
-  }
-}
-
 // ------------------------------------------------------------------ The view menu
 // Uses the small menu of the lists (#list-menu, openListMenu in quests.js) with the kind "view".
 const viewButton = () => `<button class="btn grey day-view" data-action="view-menu" title="${t("view.title")}" aria-label="${t("view.title")}">${icon("view")}</button>`;

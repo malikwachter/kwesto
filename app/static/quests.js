@@ -158,9 +158,7 @@ function habitList(all) {
 // the quests below move up. After that the list's filter decides, as for every daily not due today: with
 // "also show dailies not due today" on it stays, greyed, and there is no clock.
 const LATER_HOLD = 3000, LATER_CLOCK = 1100;   // ms: the message, then the clock (the times in style.css)
-const LATER_CLOSE = 720, LATER_STEPS = 8, LATER_BLOCK = 10;   // the circle: ms, pictures, px per block of its edge
 const laterShow = new Map();   // quest id → { day, since }
-const isCalm = () => document.documentElement.classList.contains("calm") || matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 function showLater(ids, day) {
   if (!day) return;
@@ -184,50 +182,6 @@ const laterRow = (name, row) => (q) => {
   return `<div class="later ${passesFilter(name, listView(name), q) ? "stays" : ""}" style="--late:-${Math.round(performance.now() - later.since)}ms">
     ${row(q)}<span class="later-msg" role="status">${esc(text)}</span><span class="later-clock">${icon("clock", 5)}</span></div>`;
 };
-
-// A circle around the middle of a w × h box, drawn in blocks like a pixel image, as a clip-path.
-function blockCircle(w, h, radius) {
-  const b = LATER_BLOCK, cx = Math.round(w / 2), cy = Math.round(h / 2), right = [], left = [];
-  for (let row = -Math.ceil(radius / b); row < Math.ceil(radius / b); row++) {
-    const y = (row + .5) * b;   // the middle of this row of blocks
-    const half = Math.round(Math.sqrt(Math.max(0, radius * radius - y * y)) / b) * b;
-    if (!half) continue;
-    right.push([cx + half, cy + row * b], [cx + half, cy + (row + 1) * b]);
-    left.push([cx - half, cy + row * b], [cx - half, cy + (row + 1) * b]);
-  }
-  const points = [...right, ...left.reverse()];
-  return points.length ? `polygon(${points.map(([x, y]) => `${x}px ${y}px`).join(", ")})` : "polygon(0 0, 0 0, 0 0)";
-}
-
-// Closes the block circle over the rows that wait for their clock. In JS, not CSS: the blocks need the row's size.
-// "step-end" holds every picture until the next one, nothing glides.
-function swallowLater() {
-  if (isCalm()) return;
-  document.querySelectorAll("#page-quests .later:not(.stays) > .quest").forEach((el) => {
-    const w = el.offsetWidth, h = el.offsetHeight, from = Math.hypot(w, h) / 2;
-    const frames = Array.from({ length: LATER_STEPS + 1 }, (_, i) =>
-      ({ clipPath: i ? blockCircle(w, h, from * (1 - i / LATER_STEPS)) : "none", easing: "step-end" }));
-    const since = performance.now() - laterShow.get(Number(el.dataset.id)).since;
-    el.animate(frames, { delay: LATER_HOLD - since, duration: LATER_CLOSE, fill: "forwards" });
-  });
-}
-
-// Draws the quests anew and lets everything that moved up slide there from its old place.
-function drawQuestsSliding() {
-  const page = $("#page-quests"), top = (el) => el.getBoundingClientRect().top;
-  const rows = () => [...page.querySelectorAll(".quest[data-id]")];
-  const cardsBefore = [...page.children].map(top), before = new Map(rows().map((el) => [el.dataset.id, top(el)]));
-  drawQuests();
-  if (isCalm()) return;
-  const cards = [...page.children], moves = [];
-  const cardMove = new Map(cards.map((el, i) => [el, cards.length === cardsBefore.length ? cardsBefore[i] - top(el) : 0]));
-  cardMove.forEach((by, el) => moves.push([el, by]));
-  rows().forEach((el) => {   // a row moves with its card, so only the rest is its own way
-    if (before.has(el.dataset.id)) moves.push([el, before.get(el.dataset.id) - top(el) - (cardMove.get(cards.find((c) => c.contains(el))) || 0)]);
-  });
-  moves.filter(([, by]) => Math.abs(by) > 1).forEach(([el, by]) =>
-    el.animate([{ transform: `translateY(${by}px)` }, { transform: "none" }], { duration: 250, easing: "ease-out" }));
-}
 
 // ------------------------------------------------------------------ Order and filter of the lists
 // Every list (dailies, to-dos, habits, projects, a project's tasks) has its own order and filter,
@@ -486,29 +440,6 @@ async function letGo(q) {
     await new Promise((done) => setTimeout(done, 250));
   }
   await load().catch((e) => toast(e.message, "error"));
-}
-
-// A hole opens under the row, the row hops once and drops in, the hole closes. In visible steps of whole
-// blocks (4 px), like the pixel images. What is below the row's old bottom edge is cut off: it is in the hole.
-const TRAP_MS = 1100, TRAP_STEPS = 14, TRAP_BLOCK = 4;
-function trapdoor(row) {
-  const w = row.offsetWidth, h = row.offsetHeight, snap = (n) => Math.round(n / TRAP_BLOCK) * TRAP_BLOCK;
-  const hole = document.createElement("div");
-  hole.className = "trap-hole";
-  hole.innerHTML = [.62, .84, .96, 1, .96, .84, .62].map((part) => `<i style="width:${snap(w * part / 2) * 2}px"></i>`).join("");
-  row.after(hole);
-  hole.style.top = `${row.offsetTop + h - 14}px`;
-  hole.style.left = `${row.offsetLeft}px`;
-  hole.style.width = `${w}px`;
-  row.classList.add("falling");
-  const play = (el, picture) => el.animate(Array.from({ length: TRAP_STEPS + 1 }, (_, i) =>
-    ({ ...picture(Math.min(i, TRAP_STEPS - 1)), easing: "step-end" })), { duration: TRAP_MS, fill: "forwards" });
-  const open = [.2, .6, 1, 1, 1, 1, 1, 1, 1, 1, .7, .3, 0, 0];
-  play(hole, (i) => ({ transform: `scaleX(${open[i]})` }));
-  return play(row, (i) => {
-    const down = i < 3 ? 0 : i === 3 ? -8 : Math.min(h, snap((i - 3) ** 2 * Math.max(5, h / 30)));
-    return { transform: `translateY(${down}px)`, clipPath: `inset(-4px -4px ${down > 0 ? down : -4}px -4px)`, opacity: down >= h ? 0 : 1 };
-  }).finished.finally(() => hole.remove());
 }
 
 // A habit looks like a quest card, but instead of a check box it has a tap button (+ or −)

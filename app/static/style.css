@@ -522,7 +522,7 @@ main { padding: 1rem; padding-bottom: 6rem; max-width: 640px; margin: 0 auto; }
 .week-day + .week-day { border-top: 2px dashed var(--panel-light); padding-top: .4rem; margin-top: .4rem; }
 .week-day h3, .week-day p, .week-day ul { margin: .2rem 0; }
 /* A new daily that isn't due today (showLater in quests.js): the message for 3 s, then the quest closes like a
-   circle of blocks into a small clock (swallowLater in quests.js). Everything jumps from picture to picture
+   circle of blocks into a small clock (swallowLater in quest-fx.js). Everything jumps from picture to picture
    (step-end), and the clock only takes sizes with whole pixels: 3, 5 or 7 px each. --late: how long ago it began.
    Calm mode: only the message. */
 .later { position: relative; margin-bottom: .5rem; pointer-events: none; }
@@ -548,7 +548,7 @@ main { padding: 1rem; padding-bottom: 6rem; max-width: 640px; margin: 0 auto; }
 /* The quest a search hit leads to blinks twice in gold (no blinking with "calm", see above) */
 .quest.found { animation: found .6s 2; }
 .found-still { outline: var(--pixel) solid var(--gold); outline-offset: 2px; }   /* the same for "calm", see markFound in core.js */
-/* The trapdoor of "let go" (trapdoor in quests.js): the hole lies above the rows below, but under the falling one */
+/* The trapdoor of "let go" (trapdoor in quest-fx.js): the hole lies above the rows below, but under the falling one */
 .trap-hole { position: absolute; z-index: 1; pointer-events: none; --edge: var(--border);
   /* an edge around the whole stepped shape: four hard shadows, one per side */
   filter: drop-shadow(2px 0 var(--edge)) drop-shadow(-2px 0 var(--edge)) drop-shadow(0 2px var(--edge)) drop-shadow(0 -2px var(--edge)); }
