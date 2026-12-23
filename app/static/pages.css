@@ -106,6 +106,8 @@
   .day-bar .day-close { width: 3.4rem; padding-inline: 0; }
   .day-bar :is(.day-view, .day-close) { flex: none; }
   .day-bar .day-close span { display: none; }
+  /* Typing in a field of the page: both bars would sit on top of the keyboard and leave little room (core.js) */
+  html.typing :is(#tabs, .day-bar) { display: none; }
   main:has(> #page-quests:not([hidden]) > .day-bar) { padding-bottom: 11rem; }   /* the last card scrolls clear of it */
   dialog.sheet, #note-dialog.sheet, #changes-dialog.sheet {
     position: fixed; inset: var(--header-h, 0) 0 var(--tabs-h, 0) 0; z-index: 4;

@@ -305,9 +305,41 @@ addEventListener("resize", () => {
   keyboardTimer = setTimeout(() => {
     const shorter = innerHeight < lastHeight, field = document.activeElement;
     lastHeight = innerHeight;
+    keyboardBars();   // first: without the bars there is more room to scroll into
     if (shorter && field?.matches(TEXT_FIELD)) field.scrollIntoView({ block: "nearest" });
   }, 100);
 });
+// While someone types in a field of the page itself (a popup covers the bars or keeps clear of them), the bars at
+// the bottom go away on a phone (html.typing in pages.css). The focus alone doesn't tell: the keyboard can be
+// closed with the focus still in the field, and then the bars have to be back. So the height counts too: a
+// keyboard takes far more of it than the browser's address bar.
+const KEYBOARD_MIN = 120;
+let fullSize = [innerWidth, innerHeight];   // the page without a keyboard, for this width
+function keyboardBars() {
+  if (innerWidth !== fullSize[0] || innerHeight > fullSize[1]) fullSize = [innerWidth, innerHeight];
+  const field = document.activeElement;
+  document.documentElement.classList.toggle("typing",
+    fullSize[1] - innerHeight >= KEYBOARD_MIN && field.matches(TEXT_FIELD) && !!field.closest("main"));
+}
+// A moment later: bars that come back under the finger would swallow the tap that left the field
+for (const type of ["focusin", "focusout"]) document.addEventListener(type, () => setTimeout(keyboardBars, 300));
+
+// Shows where a search led to: the line blinks (`blink`, a class with an animation). In calm mode nothing blinks,
+// there a still gold edge stays until the next tap or key.
+function markFound(el, blink) {
+  if (!isCalm()) {
+    el.classList.add(blink);
+    // Take the class off once it has blinked: a hidden page restarts its animations when it is shown again.
+    el.addEventListener("animationend", () => el.classList.remove(blink), { once: true });
+    return;
+  }
+  el.classList.add("found-still");
+  const off = () => {
+    el.classList.remove("found-still");
+    for (const type of ["pointerdown", "keydown"]) document.removeEventListener(type, off, true);
+  };
+  for (const type of ["pointerdown", "keydown"]) document.addEventListener(type, off, true);
+}
 
 // ------------------------------------------------------------------ Unsaved changes
 // Fields you type into and then save with a button. Leaving their page (or closing the quest form)

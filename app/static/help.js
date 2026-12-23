@@ -174,7 +174,7 @@ function helpShow() {
 // a tap anywhere on the line does the same. Links inside the line keep working.
 function helpHit(place, typed) {
   const copy = place.title ? Object.assign(document.createElement("div"), { className: "help-row", innerHTML: place.el.innerHTML }) : place.el.cloneNode(true);
-  copy.classList.remove("help-found");
+  copy.classList.remove("help-found", "found-still");
   const texts = document.createTreeWalker(copy, NodeFilter.SHOW_TEXT), nodes = [];
   while (texts.nextNode()) nodes.push(texts.currentNode);
   for (const node of nodes) {
@@ -192,8 +192,7 @@ function openHelpHit(i) {
   helpShow();
   topic.open = true;
   el.scrollIntoView({ block: title ? "start" : "center", behavior: "instant" });
-  el.classList.add("help-found");   // lights up twice, so you see where you landed
-  el.addEventListener("animationend", () => el.classList.remove("help-found"), { once: true });
+  markFound(el, "help-found");   // lights up twice, so you see where you landed
 }
 
 // One step back: opened line → results → the whole help. false = already there.
