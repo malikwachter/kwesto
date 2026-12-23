@@ -295,6 +295,20 @@ barSizes.observe($("#header"));
 barSizes.observe($("#offline-bar"));
 barSizes.observe($("#tabs"));
 
+// ------------------------------------------------------------------ The phone's keyboard
+// It slides in and makes the page shorter step by step (interactive-widget in index.html). The browser scrolls the
+// focused field into view only once, at the start, so a field far down ends up covered: again when it has settled.
+const TEXT_FIELD = 'input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"]), textarea, [contenteditable]';
+let lastHeight = innerHeight, keyboardTimer = 0;
+addEventListener("resize", () => {
+  clearTimeout(keyboardTimer);
+  keyboardTimer = setTimeout(() => {
+    const shorter = innerHeight < lastHeight, field = document.activeElement;
+    lastHeight = innerHeight;
+    if (shorter && field?.matches(TEXT_FIELD)) field.scrollIntoView({ block: "nearest" });
+  }, 100);
+});
+
 // ------------------------------------------------------------------ Unsaved changes
 // Fields you type into and then save with a button. Leaving their page (or closing the quest form)
 // asks first: cancel, discard or save all. A redraw (after any action, or when the app comes back
