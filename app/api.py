@@ -12,8 +12,10 @@ import changes
 import courses
 import game
 import legal
+import prefs
 import qr
 import rhythm
+import second_factor
 import sessions
 
 from config import HA_TOKEN, HA_USER, KEY
@@ -94,7 +96,7 @@ def api_changes(db, uid, now, data, g):
 
 
 def api_news_seen(db, uid, now, data, g):
-    accounts.news_seen(db, uid)
+    prefs.news_seen(db, uid)
 
 
 def api_battle(db, uid, now, data, g):
@@ -124,10 +126,10 @@ def api_quest_new(db, uid, now, data, g, source="app"):
                             data.get("rhythm") or "* * *", data.get("due"), source, data.get("start"),
                             data.get("checklist"), bool(data.get("bad")), data.get("habit_id"),
                             data.get("week_goal"), data.get("project_id"), data.get("milestones"), data.get("work_of"),
-                            data.get("note"), reminder_of(data))
+                            data.get("note"), reminder_of(data), catch_up=data.get("catch_up") is True)
     if labels:
         game.set_quest_labels(db, uid, new_id, labels)
-    return {"id": new_id}
+    return {"id": new_id, "later": game.first_day_later(db, new_id, game.today_of(db, uid, now).isoformat())}
 
 
 def api_quest_many(db, uid, now, data, g):
@@ -136,10 +138,12 @@ def api_quest_many(db, uid, now, data, g):
     ids = game.add_quests(db, uid, now, data.get("lines"), data.get("kind", "todo"),
                           rhythm_expr=data.get("rhythm") or "* * *", due=data.get("due"), start=data.get("start"),
                           bad=bool(data.get("bad")), week_goal=data.get("week_goal"), project_id=data.get("project_id"),
-                          habit_id=data.get("habit_id"), work_of=data.get("work_of"), reminder=reminder_of(data))
+                          habit_id=data.get("habit_id"), work_of=data.get("work_of"), reminder=reminder_of(data),
+                          catch_up=data.get("catch_up") is True)
     if labels:
         game.set_labels_of(db, uid, ids, labels)
-    return {"ids": ids}
+    # All lines share the rhythm and the start, so one day stands for all of them
+    return {"ids": ids, "later": game.first_day_later(db, ids[0], game.today_of(db, uid, now).isoformat())}
 
 
 def reminder_of(data):
@@ -154,6 +158,8 @@ def api_rhythm(db, uid, now, data, g):
     expression = data.get("expression", "")
     if not isinstance(expression, str) or not isinstance(start, str):
         raise game.GameError("error.invalid_input")
+    # Like add_quest: with a time that is over already, a new daily counts from tomorrow
+    start, expression = game.start_after_time(db, uid, now, start, expression, game.clean_remind_time(data.get("remind_time")))
     try:
         first = datetime.fromisoformat(start).date()
     except ValueError:
@@ -162,7 +168,8 @@ def api_rhythm(db, uid, now, data, g):
         dates = rhythm.upcoming(expression, first)
     except rhythm.RhythmError as e:
         return {"valid": False, "error": e.key, "params": e.params}
-    return {"valid": True, "parts": rhythm.describe(data["expression"]),
+    # gaps: is there a day it is not due? Without one nothing can be caught up (the next date always replaces it)
+    return {"valid": True, "parts": rhythm.describe(expression), "gaps": rhythm.has_gaps(expression, first),
             "upcoming": [d.isoformat() for d in dates]}
 
 
@@ -207,7 +214,8 @@ def api_edit(db, uid, now, data, g):
     labels = game.clean_quest_labels(db, uid, data["labels"]) if "labels" in data else None   # the same for labels
     game.edit_quest(db, uid, now, int(g[0]), data.get("title"), data.get("weight", 2),
                     data.get("rhythm"), data.get("due"), data.get("checklist"), data.get("week_goal"),
-                    data.get("milestones"), data.get("note"), data.get("hourglass") is True, reminder_of(data))
+                    data.get("milestones"), data.get("note"), data.get("hourglass") is True, reminder_of(data),
+                    data["catch_up"] is True if "catch_up" in data else None)
     if labels is not None:     # before a move, so the copy takes them along
         game.set_labels_of(db, uid, [int(g[0])], labels)
     if "project_id" in data:   # only to-dos and tasks send it: moving into, between or out of projects
@@ -229,6 +237,10 @@ def api_label_delete(db, uid, now, data, g):
 
 def api_check_item(db, uid, now, data, g):
     return {"messages": game.check_item(db, uid, now, int(g[0]))}
+
+
+def api_let_go(db, uid, now, data, g):
+    game.let_go(db, uid, now, int(g[0]))
 
 
 def api_delete(db, uid, now, data, g):
@@ -307,14 +319,14 @@ def api_pet_name(db, uid, now, data, g):
 
 def api_settings(db, uid, now, data, g):
     if "language" in data:
-        accounts.set_language(db, uid, data["language"])
+        prefs.set_language(db, uid, data["language"])
     if "prefs" in data:
-        accounts.set_prefs(db, uid, data["prefs"])
+        prefs.set_prefs(db, uid, data["prefs"])
     if "custom_css" in data:
-        accounts.set_custom_css(db, uid, data["custom_css"])
+        prefs.set_custom_css(db, uid, data["custom_css"])
     if "custom_css" in data or "prefs" in data:   # the "stylish" badge: right away, a setting has no game day
         acc = accounts.get(db, uid)
-        game.check_style(db, uid, now, bool(acc["custom_css"]) and accounts.prefs_or_default(acc)["css"])
+        game.check_style(db, uid, now, bool(acc["custom_css"]) and prefs.prefs_or_default(acc)["css"])
     if "battle_deadline" in data:
         game.set_battle_deadline(db, uid, data["battle_deadline"])
     if "difficulty" in data:
@@ -329,7 +341,7 @@ def api_settings(db, uid, now, data, g):
     if "week_start" in data:
         game.set_week_start(db, uid, now, data["week_start"])
     if "day_change" in data or "timezone" in data:   # waits for the next game day
-        if accounts.set_clock(db, uid, data.get("day_change"), data.get("timezone")):
+        if prefs.set_clock(db, uid, data.get("day_change"), data.get("timezone")):
             return {"messages": [game.msg("msg.clock_planned")]}
 
 
@@ -405,25 +417,25 @@ def api_legal_save(db, uid, now, data, g):
 
 def api_totp_setup(db, uid, now, data, g):
     """Step 1 of the two-factor setup: a new secret, as text and as QR code for the authenticator app."""
-    result = accounts.totp_setup(db, uid, data.get("password"), this_request.host)
+    result = second_factor.totp_setup(db, uid, data.get("password"), this_request.host)
     return result | {"qr": qr.encode(result["uri"])}
 
 
 def api_totp_enable(db, uid, now, data, g):
     """Step 2: the first code from the app. Returns the recovery codes, shown only this once."""
-    codes = accounts.totp_enable(db, uid, data.get("code"))
+    codes = second_factor.totp_enable(db, uid, data.get("code"))
     log.info("two-factor login switched on: %r", name_of(db, uid))
     return {"recovery": codes}
 
 
 def api_totp_recovery(db, uid, now, data, g):
-    codes = accounts.totp_new_recovery(db, uid, data.get("password"), data.get("code"))
+    codes = second_factor.totp_new_recovery(db, uid, data.get("password"), data.get("code"))
     log.info("new recovery codes: %r", name_of(db, uid))
     return {"recovery": codes}
 
 
 def api_totp_disable(db, uid, now, data, g):
-    accounts.totp_disable(db, uid, data.get("password"), code=data.get("code"))
+    second_factor.totp_disable(db, uid, data.get("password"), code=data.get("code"))
     log.info("two-factor login switched off: %r", name_of(db, uid))
 
 
@@ -434,7 +446,7 @@ def api_account_totp_off(db, uid, now, data, g):
     # A note in the player's own chronicle (in their game time), so they notice if they didn't ask
     # for it. Written first: totp_disable() commits both together.
     game.event(db, target["id"], accounts.now(target), "event.totp_off_by_admin", admin=name_of(db, uid))
-    accounts.totp_disable(db, target["id"], check=False)
+    second_factor.totp_disable(db, target["id"], check=False)
     log.warning("two-factor login switched off: %r by %r", name_of(db, int(g[0])), name_of(db, uid))
 
 
@@ -479,7 +491,7 @@ def api_dev_tool(db, uid, now, data, g):
     log.info("dev tool %r used by %r", g[0], name_of(db, uid))
     messages = game.dev_tool(db, uid, now, g[0], data.get("item"), data.get("step"))
     if g[0] == "reset":   # the labels went with the game: the saved list filters must not point at them
-        accounts.drop_label_filters(db, uid)
+        prefs.drop_label_filters(db, uid)
     return {"messages": messages}
 
 
@@ -552,7 +564,7 @@ def api_widget(db, uid, now, data, g):
     "game" = the game's id (game.game_id), new after an import or a new game: the app then drops what it
     kept for the old one (the habit widgets' choices, ticks and taps still waiting), since every quest
     has a new id."""
-    return game.reminders(db, uid, now, accounts.prefs_or_default(accounts.get(db, uid)),
+    return game.reminders(db, uid, now, prefs.prefs_or_default(accounts.get(db, uid)),
                           home=data.get("home") == "1", hero=data.get("hero") == "1", boss=data.get("boss") == "1",
                           habits=data.get("habits") == "1") | {"game": game.game_id(db, uid)}
 
@@ -630,6 +642,7 @@ ROUTES = [
     ("POST", r"/api/quests/(\d{1,18})/check", api_check, "app"),
     ("POST", r"/api/quests/(\d{1,18})/tap", api_tap, "app"),
     ("POST", r"/api/quests/(\d{1,18})/edit", api_edit, "app"),
+    ("POST", r"/api/quests/(\d{1,18})/let-go", api_let_go, "app"),
     ("POST", r"/api/quests/(\d{1,18})/delete", api_delete, "app"),
     ("POST", r"/api/checklist/(\d{1,18})/check", api_check_item, "app"),
     ("POST", r"/api/close-day", api_close_day, "app"),

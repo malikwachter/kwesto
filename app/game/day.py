@@ -5,15 +5,16 @@ import json
 import math
 from datetime import date, datetime, time, timedelta
 
-from .knobs import (HABIT_REWARDED_TAPS, LATE_CHECK_MAX_DAYS, PAUSE_MAX_DAYS_AHEAD, PAUSE_RANGE_MAX_DAYS, PAUSE_SPONTANEOUS_MAX, PAUSE_SPONTANEOUS_WINDOW,
+from .knobs import (CATCH_UP_PAY, HABIT_REWARDED_TAPS, LATE_CHECK_MAX_DAYS, PAUSE_MAX_DAYS_AHEAD, PAUSE_RANGE_MAX_DAYS, PAUSE_SPONTANEOUS_MAX, PAUSE_SPONTANEOUS_WINDOW,
                     STREAK_MIN_SHARE, TURNS_PERFECT_DAY, WEEK_GOAL_MAX_ATTACKS)
 from .core import (add_gold, battle_deadline_hour, counts_on, create_if_new, day_plus, difficulty_on, event,
                    GameError, give_xp, is_pause, msg, own_quest, pay, phase_on, player, read_plan, rng, running_encounter, set_player,
                    today_of, week_of, week_start)
 from .projects import check_days, note_milestones, project_attacks, project_crits, settle_projects
 from .badges import check_achievements
-from .quests import (apply_pending, bad_habit_attacks, check_quest, habit_taps, is_done, is_work, kept_since, scheduled_on,
-                     streak_bonus, tap_habit, tapped_days, week_goal_tap, week_taps, with_parent, work_ended)
+from .habits import bad_habit_attacks, habit_taps, tap_habit, tapped_days, week_goal_tap, week_taps
+from .quests import (apply_pending, catch_up_of, check_quest, is_done, is_work, kept_since, note_missed, scheduled_on,
+                     streak_bonus, with_parent, work_ended)
 from .battle import auto_battles
 from .encounters import encounter_morning
 from .calendar import calendar_morning
@@ -70,14 +71,22 @@ def check_late(db, uid, now, quest_id, day):
         raise GameError("error.late_kind")
     if is_pause(db, uid, day):
         raise GameError("error.day_paused")
-    if not counts_on(q, day) or (q["kind"] == "daily" and not scheduled_on(q, day)):
+    late_for = catch_up_of(db, q, day)   # ticked offline while it was a catch-up quest
+    if not counts_on(q, day) or (q["kind"] == "daily" and not scheduled_on(q, day) and not late_for):
         raise GameError("error.late_not_due")
     if is_done(db, q, day) or (q["kind"] == "todo" and q["done_day"] is not None):
         return []   # sent twice (the app retries): nothing more
+    # Done as a catch-up quest meanwhile, on another device: the same missed date never pays twice. A tick that
+    # was a catch-up itself stands for the date it makes up for, not for the day it was made on.
+    if caught_up_since(db, q, late_for or day):
+        return []
     battle = db.execute("SELECT * FROM battles WHERE user_id = ? AND day = ?", (uid, day)).fetchone()
     attack = next((a for a in read_plan(battle)["attacks"] if a.get("quest_id") == q["id"]), None) if battle else None
     bonus_xp = bonus_gold = old = 0
-    if q["kind"] == "daily":
+    if late_for:   # no streak in either direction, like in check_quest
+        db.execute("INSERT INTO completions (quest_id, day) VALUES (?, ?)", (q["id"], day))
+        db.execute("UPDATE checklist SET done_day = ? WHERE quest_id = ?", (day, q["id"]))
+    elif q["kind"] == "daily":
         old = attack.get("streak", 0) if attack else 0   # the streak before that day's settlement reset it
         bonus_xp, bonus_gold = streak_bonus(db, uid, day, dict(q, streak=old))
         db.execute("INSERT INTO completions (quest_id, day, bonus_xp, bonus_gold) VALUES (?, ?, ?, ?)",
@@ -100,7 +109,7 @@ def check_late(db, uid, now, quest_id, day):
         x = day_plus(today, d)
         if x >= day and not is_pause(db, uid, x):
             spared = resettle_day(db, uid, x, q["id"]) or spared
-    xp, gold = pay(db, uid, day, q["weight"])
+    xp, gold = pay(db, uid, day, q["weight"], CATCH_UP_PAY if late_for else 1.0)
     late = "late_spared" if spared else "late_counted"
     messages = [msg(f"msg.{late}", day=day), msg("msg.quest_done", xp=xp, gold=gold)]
     if bonus_xp or bonus_gold:
@@ -110,6 +119,12 @@ def check_late(db, uid, now, quest_id, day):
     event(db, uid, now, f"event.{late}", title=q["title"], day=day)
     db.commit()
     return messages
+
+
+def caught_up_since(db, q, day):
+    """Was the daily's missed date `day` already made up for on a later day (see catch_up_of)?"""
+    return any(catch_up_of(db, q, r["day"]) == day for r in db.execute(
+        "SELECT day FROM completions WHERE quest_id = ? AND day > ?", (q["id"], day)).fetchall())
 
 
 def tap_late(db, uid, now, quest_id, day, tap):
@@ -297,7 +312,12 @@ def day_balance(db, uid, day):
                 # it fills the budget but is not "planned", so it cannot water down tonight's attacks.
         elif q["kind"] == "daily":
             if not scheduled_on(q, day):
-                continue
+                if not catch_up_of(db, q, day):
+                    continue
+                # Caught up later: counts like an overdue to-do. Its own streak only knows its regular dates,
+                # so none goes along (the jester has nothing to give back) and "caught_up" keeps
+                # settle_quest_streaks away from it.
+                q = {**dict(q), "streak": 0, "caught_up": True}
             if is_done(db, q, day):
                 hits.append(q)
                 planned, done = planned + w, done + w
@@ -398,6 +418,7 @@ def streak_status(attacks, hits):
 def settle_quest_streaks(db, attacks, hits):
     """At the day change: every daily's own streak, +1 if done, 0 if missed.
     Days a quest is not scheduled are not in attacks/hits, so they change nothing."""
+    hits, attacks = ([q for q in qs if "caught_up" not in q.keys()] for qs in (hits, attacks))
     for q in hits:
         if q["kind"] == "daily" and not q["habit_id"]:   # a habit's plan has no streak, the habit has it
             db.execute("UPDATE quests SET streak = streak + 1, best_streak = MAX(best_streak, streak + 1)"
@@ -424,6 +445,7 @@ def settle_habit_streaks(db, uid, day):
 
 def prepare_day(db, uid, day, now):
     """Looks at what was done and missed on `day` and sets up the battle from it."""
+    note_missed(db, uid, day)
     if is_pause(db, uid, day):
         # The gold counts on pause days too: they are real days of waiting for a reward (savings_rate)
         db.execute("INSERT OR REPLACE INTO days (user_id, day, planned, done, pause, gold) VALUES (?, ?, 0, 0, 1, ?)",

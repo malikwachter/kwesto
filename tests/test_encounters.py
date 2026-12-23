@@ -41,20 +41,76 @@ class TestEncounters(Basics):
         c = game.situation(self.db, UID, TODAY)
         self.assertGreaterEqual(game.chance(c), 0.03)
 
-    def test_slow_levelling_and_bad_times_bring_more(self):
-        self.history(10, planned=4, done=4)
-        fast = game.chance(game.situation(self.db, UID, TODAY))
-        self.history(10, planned=4, done=0)   # nothing done: the next level is far away
-        slow = game.chance(game.situation(self.db, UID, TODAY))
-        self.history(10, planned=4, done=2)
-        middle = game.chance(game.situation(self.db, UID, TODAY))
+    def level_up(self, days_ago):
+        """The chronicle says: last level-up that many days before TODAY."""
+        self.db.execute("INSERT INTO events (user_id, time, key, params) VALUES (?, ?, 'event.level_up', '{}')",
+                        (UID, game.day_plus(TODAY, -days_ago) + "T12:00"))
+
+    def fits(self, key):
+        """(may come today, its weight)"""
+        c = game.situation(self.db, UID, TODAY)
+        condition, weight = game.encounters.RULES[key]
+        return bool(condition(self.db, UID, c)), weight(c)
+
+    def test_the_chance_depends_on_the_level_not_on_the_pace(self):
+        chances = []
+        for done in (0, 2, 4):   # nothing, half, everything done: all the same
+            self.history(10, planned=4, done=done)
+            chances.append(game.chance(game.situation(self.db, UID, TODAY)))
+        self.assertEqual(len(set(chances)), 1)
+        for level, expected in ((5, 0.03), (10, 0.06), (25, 0.14), (55, 0.22), (75, 0.26), (100, 0.30), (130, 0.30)):
+            game.set_player(self.db, UID, level=level)
+            self.assertAlmostEqual(game.chance(game.situation(self.db, UID, TODAY)), expected, delta=0.005, msg=level)
+
+    def test_bad_times_bring_more_but_not_in_hardcore(self):
+        self.history(10)
+        normal = game.chance(game.situation(self.db, UID, TODAY))
         game.set_player(self.db, UID, hp=20)
         c = game.situation(self.db, UID, TODAY)
-        self.assertLess(fast, middle)
-        self.assertLessEqual(middle, slow)
-        self.assertAlmostEqual(game.chance(c), middle + 0.10)
+        self.assertAlmostEqual(game.chance(c), normal + 0.10)
         c["difficulty"] = "hardcore"
-        self.assertAlmostEqual(game.chance(c), middle)   # no extra chance in hardcore
+        self.assertAlmostEqual(game.chance(c), normal)
+
+    def test_trainer_only_comes_to_the_stuck(self):
+        game.set_player(self.db, UID, level=30, gold=1000)
+        self.history(20)
+        self.assertFalse(self.fits("trainer")[0])        # never levelled up yet
+        self.level_up(20)
+        self.assertEqual(self.fits("trainer"), (True, 1.5))
+        self.history(20, planned=4, done=2)              # missing a lot doesn't call him
+        self.assertFalse(self.fits("trainer")[0])
+        self.history(20)
+        self.level_up(14)
+        self.assertEqual(self.fits("trainer"), (True, 1.0))
+        self.level_up(6)
+        self.assertFalse(self.fits("trainer")[0])
+
+    def test_a_pause_does_not_make_you_look_stuck(self):
+        game.set_player(self.db, UID, level=30, gold=1000)
+        self.history(20)
+        self.level_up(14)
+        self.db.execute("UPDATE days SET pause = 1 WHERE user_id = ? AND day >= ? AND day < ?",
+                        (UID, game.day_plus(TODAY, -12), game.day_plus(TODAY, -4)))   # 8 of the 14 days
+        self.assertEqual(game.situation(self.db, UID, TODAY)["stuck_days"], 6)
+        self.assertFalse(self.fits("trainer")[0])
+
+    def test_trainer_price_stops_rising_at_level_100(self):
+        self.assertEqual([game.encounters.trainer_price(n) for n in (30, 100, 150)], [150, 360, 360])
+
+    def test_map_also_comes_to_the_best(self):
+        self.history(10)
+        self.assertTrue(self.fits("map")[0])
+        self.history(10, planned=5, done=2)
+        self.assertFalse(self.fits("map")[0])
+
+    def test_rewards_for_doing_well_come_in_every_difficulty(self):
+        self.history(10)
+        game.set_player(self.db, UID, streak=30)
+        c = game.situation(self.db, UID, TODAY)
+        for key in ("kobold", "librarian"):
+            weights = {game.encounters.weight(key, {**c, "difficulty": d}) for d in game.DIFFICULTIES}
+            self.assertEqual(len(weights), 1, key)
+            self.assertGreater(weights.pop(), 0, key)
 
     def test_the_morning_roll_brings_someone_with_a_skin_tone(self):
         self.history(10)
@@ -217,6 +273,39 @@ class TestEncounters(Basics):
         with mock.patch.object(game.encounters.rng, "random", lambda: 0.1):
             self.answer("accept")
         self.assertEqual(self.p()["gold"], 1000 + bet)
+
+    def test_goblin_cheats_the_rich(self):
+        odds = [game.encounters.goblin_odds(n) for n in (0, 10, 30, 50, 500)]
+        for got, expected in zip(odds, (0.45, 0.45, 0.35, 0.25, 0.25)):
+            self.assertAlmostEqual(got, expected)
+
+    def test_goblin_odds_are_fixed_when_he_arrives(self):
+        game.set_player(self.db, UID, gold=5000)   # 10 gold a day is the lowest income: far over 50 days
+        self.come("goblin")
+        game.set_player(self.db, UID, gold=500)    # spending first doesn't help
+        with mock.patch.object(game.encounters.rng, "random", lambda: 0.3):   # would win at 45 %
+            self.answer("accept")
+        self.assertFalse(json.loads(self.db.execute("SELECT data FROM encounters").fetchone()["data"])["won"])
+
+    def test_goblin_from_before_the_odds_keeps_the_old_ones(self):
+        game.set_player(self.db, UID, gold=5000)
+        self.come("goblin")
+        self.db.execute("UPDATE encounters SET data = '{\"gold\": 50}'")
+        with mock.patch.object(game.encounters.rng, "random", lambda: 0.4):
+            self.answer("accept")
+        self.assertEqual(game.player(self.db, UID)["gold"], 5050)
+
+    def test_goblin_odds_stay_secret_and_cannot_be_imported_better(self):
+        self.come("goblin")
+        self.assertNotIn("odds", game.encounter_view(self.db, UID, TODAY)["encounter"])
+        for odds, ok in ((0.25, True), (0.45, True), (1, False), (-1, False), ("x", False), (True, False)):
+            self.assertEqual(game.encounters.data_ok("goblin", "open", None, {"gold": 5, "odds": odds}), ok, odds)
+
+    def test_shooting_star_never_drops_common_things(self):
+        for _ in range(60):
+            messages = []
+            game.encounters.do_star(self.db, UID, self.now, TODAY, {}, messages)
+            self.assertIn(messages[-1]["params"]["rarity"], ("rare", "epic"))
 
     def test_rival_loss_never_below_thirty(self):
         game.set_player(self.db, UID, hp=40)

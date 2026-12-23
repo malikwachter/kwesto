@@ -108,10 +108,12 @@ def rate(due):
     return round(sum(d for _, d in due) / planned * 100) if planned else None
 
 
-def settled_days(db, uid):
-    """Settled days with something due, without pause days: {day: (planned, done)}."""
+def settled_days(db, uid, first="", last="9999"):
+    """Settled days with something due, without pause days: {day: (planned, done)}. All of them, or only
+    those from `first` to `last` (days are text, so "" comes before and "9999" after every day)."""
     return {r[0]: (r[1], r[2]) for r in db.execute(
-        "SELECT day, planned, done FROM days WHERE user_id = ? AND pause = 0 AND planned > 0", (uid,))}
+        "SELECT day, planned, done FROM days WHERE user_id = ? AND pause = 0 AND planned > 0"
+        " AND day BETWEEN ? AND ?", (uid, first, last))}
 
 
 def nemesis(db, uid, first, last):

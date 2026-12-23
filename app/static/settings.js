@@ -1,127 +1,76 @@
-// Kwesto – the interface: the settings page (⚙): game, display, reminders, account,
-// devices, two-factor login, backup, Home Assistant, dev mode, admin.
+// Kwesto – the interface: what the lines of the settings page (⚙) hold: look, quests, game rules, time,
+// reminders, the Android app, account, devices, two-factor login, backup, Home Assistant, dev mode, admin.
+// The page around them (topics, kinds of lines, search) is settings-page.js. New settings get a line in the
+// topic they belong to, and other words for the search in every language ("settings.words.<id>").
 
-// The cards in groups, each with a heading. Order: what people change most often first
-// (looks, then game rules), one-time things after (account, backup), tinkering and admin last.
-// On a phone it's one long list from top to bottom. On wide screens the groups go row by row,
-// left to right (1 2 / 3 4 / 5), so the two most important groups are both at the top.
-// New settings get a card in the group they belong to.
-function drawSettings() {
-  const langButtons = Object.entries(LANGUAGES).map(([code, name]) =>
-    `<label><input type="radio" name="lang" value="${code}" data-action="language" ${code === LANG ? "checked" : ""}><span>${name}</span></label>`).join("");
-  // A whole group (heading and all its cards) in one box. On wide screens only the open one shows.
-  const group = (key, ...cards) =>
-    `<div class="group${key === settingsGroup ? " open" : ""}" data-group="${key}"><h2 class="group-title">${t("settings.group_" + key)}</h2>${cards.join("")}</div>`;
-  const admin = S.account.role !== "user";
-  if (!settingsMenu().includes(settingsGroup)) settingsGroup = "display";   // e.g. "app", and the app is gone
-  $("#page-settings").innerHTML = `
-    <nav class="settings-menu">${drawSettingsMenu()}</nav>
-    <div class="settings-groups">
-    ${group("display", drawDisplay(), `<div class="card">
-      <h2>${t("settings.language")}</h2>
-      <div class="choice">${langButtons}</div>
-    </div>`)}
-    ${group("game", drawGameSettings(), drawLabelSettings(), drawPause(), drawMoodSettings(), drawClock())}
-    ${group("notifications", drawReminders())}
-    ${drawAppGroup()}
-    ${group("account", `<div class="card">
-      <h2>${t("settings.account")}</h2>
-      <p>${esc(t("settings.logged_in_as", { name: S.account.name, role: t("role." + S.account.role) }))}</p>
-      <button class="btn grey" data-action="logout">${t("logout")}</button>
-      <form id="password-form">
-        <h3>${t("settings.change_password")}</h3>
-        <input name="old" type="password" placeholder="${t("settings.old_password")}" required maxlength="256" autocomplete="current-password">
-        <input name="new" type="password" placeholder="${t("settings.password_hint")}" required minlength="8" maxlength="256" autocomplete="new-password">
-        <p class="muted">${t("settings.password_logout_hint")}</p>
-        <button class="btn">${t("save")}</button>
-      </form>
-    </div>`, drawTotp(), drawSessions(), drawBackup())}
-    ${group("extras", drawOwnCss(), drawHaToken())}
-    ${admin ? group("admin", drawDev(), S.account.role === "admin" ? drawAccounts() + drawLegal() : "") : ""}
-    <div class="wide">${drawVersion()}</div>
-    </div>`;
+// The state shown in a line with an arrow. Most often you don't need to open it at all.
+const SETTINGS_STATES = {
+  labels: () => S.labels.length || "",
+  pause: () => {
+    const next = pauseRanges(S.pauses)[0];
+    return S.pause_today ? t("settings.state_today") : !next ? t("settings.state_none")
+      : next[0] === next[1] ? fmtDate(next[0]) : `${fmtDate(next[0])} – ${fmtDate(next[1])}`;
+  },
+  mood: () => onOff(S.mood.on),
+  totp: () => onOff(S.account.totp),
+  sessions: () => deviceCount(),
+  css: () => onOff(prefs.css && ownCss.text.trim()),
+  ha: () => onOff(S.account.ha_token),
+  widgets: () => t("settings.state_widgets", { n: (appCaps?.widgets ?? []).filter((w) => APP_WIDGETS.includes(w?.key) && w.placed).length }),
+  app_backup: () => {
+    const b = appCaps?.backup;
+    return !b?.folder ? onOff(false) : backupProblem(b) ? t("settings.state_problem") : isDay(b.last) ? fmtDate(b.last) : onOff(true);
+  },
+  dev: () => onOff(S.dev),
+  accounts: () => (S.accounts || []).length || "",
+};
+const onOff = (on) => t(on ? "settings.app_on" : "settings.app_off");
+const deviceCount = () => !devices ? "" : devices.length === 1 ? t("settings.state_device") : t("settings.state_devices", { n: devices.length });
+const isDay = (text) => typeof text === "string" && /^\d{4}-\d{2}-\d{2}$/.test(text);
+
+// A display setting (saved in the account, see loadPrefs) as a list or a switch.
+const prefSelect = (key, options) => `<select data-pref="${key}">${options.map(([value, text]) =>
+  `<option value="${value}" ${value === prefs[key] ? "selected" : ""}>${text}</option>`).join("")}</select>`;
+const prefSwitch = (key) => setSwitch(`data-pref="${key}"`, prefs[key]);
+
+function drawLook() {
+  return setLine("theme", t("settings.theme"), prefSelect("theme", THEMES.map((m) => [m, t("settings.theme_" + m)])))
+    + setLine("bars", t("settings.bars"), prefSelect("bars", BARS.map((m) => [m, t("settings.bars_" + m)])))
+    + setChoice("font", t("settings.font"), "font", `data-pref="font"`, FONT_SIZES.map((f) => [f, t("settings.font_" + f)]), prefs.font)
+    + setLine("start", t("settings.start_page"), prefSelect("start", PAGES.map((p) => [p, t("tab." + p)])))
+    + setLine("calm", t("settings.calm"), prefSwitch("calm"))
+    + (canVibrate ? setLine("vibrate", t("settings.vibrate"), prefSwitch("vibrate")) : "")
+    + setLine("sound", t("settings.sound"), prefSwitch("sound"));
 }
 
-// ------------------------------------------------------------------ Menu of the groups (wide screens)
-// From 720 px ⚙ shows a menu on the left and only the chosen group: side by side, a tall group
-// (many devices under "Account") left holes next to the shorter ones. On a phone the menu is hidden
-// and all groups follow each other as before. Which group is open is only this page's state.
-let settingsGroup = "display";
-
-const settingsMenu = () => ["display", "game", "notifications", ...(appCaps ? ["app"] : []), "account", "extras",
-  ...(S.account.role !== "user" ? ["admin"] : [])];
-
-const drawSettingsMenu = () => settingsMenu().map((key) =>
-  `<button class="${key === settingsGroup ? "on" : ""}" data-action="settings-group" data-kind="${key}">${t("settings.group_" + key)}</button>`).join("");
-
-// Only classes change, nothing is drawn again: what is typed in another group's form stays.
-function openSettingsGroup(key) {
-  settingsGroup = key;
-  document.querySelectorAll("#page-settings [data-group]").forEach((g) => g.classList.toggle("open", g.dataset.group === key));
-  document.querySelectorAll(".settings-menu button").forEach((b) => b.classList.toggle("on", b.dataset.kind === key));
-  scrollTo({ top: 0 });
-}
-
-// Display settings: saved in the account (see loadPrefs).
-function drawDisplay() {
-  const done = DONE_MODES.map((m) => `<option value="${m}" ${m === prefs.done ? "selected" : ""}>${t("settings.done_" + m)}</option>`).join("");
-  const weights = [1, 2, 3].map((w) =>
-    `<label><input type="radio" name="pref-weight" value="${w}" data-pref="weight" ${w === prefs.weight ? "checked" : ""}><span>${esc(t("weight." + w))}</span></label>`).join("");
-  const milestones = Array.from({ length: S.limits.milestones_max }, (_, i) => i + 1).map((n) =>
-    `<option value="${n}" ${n === prefs.milestones ? "selected" : ""}>${n}</option>`).join("");
-  const pages = PAGES.map((p) => `<option value="${p}" ${p === prefs.start ? "selected" : ""}>${t("tab." + p)}</option>`).join("");
-  const fonts = FONT_SIZES.map((f) =>
-    `<label><input type="radio" name="font" value="${f}" data-pref="font" ${f === prefs.font ? "checked" : ""}><span>${t("settings.font_" + f)}</span></label>`).join("");
-  const themes = THEMES.map((m) => `<option value="${m}" ${m === prefs.theme ? "selected" : ""}>${t("settings.theme_" + m)}</option>`).join("");
-  const barLooks = BARS.map((m) => `<option value="${m}" ${m === prefs.bars ? "selected" : ""}>${t("settings.bars_" + m)}</option>`).join("");
-  // Each choice shows itself with today's date / 16:30, so no extra explanation is needed.
-  const dates = DATE_LOOKS.map((m) => `<option value="${m}" ${m === prefs.date ? "selected" : ""}>${
-    m === "auto" ? `${t("settings.date_auto")} (${fmtDate(S.today, m)})` : fmtDate(S.today, m)}</option>`).join("");
-  const clocks = CLOCKS.map((c) => `<option value="${c}" ${c === prefs.clock ? "selected" : ""}>${fmtHour(16, "30", c)}</option>`).join("");
-  return `
-    <div class="card">
-      <h2>${t("settings.display")}</h2>
-      <label class="field-line">${t("settings.start_page")} <select data-pref="start">${pages}</select></label>
-      <label class="field-line">${t("settings.theme")} <select data-pref="theme">${themes}</select></label>
-      <label class="field-line">${t("settings.bars")} <select data-pref="bars">${barLooks}</select></label>
-      <h3>${t("settings.font")}</h3>
-      <div class="choice">${fonts}</div>
-      <label class="check-line"><input type="checkbox" data-pref="calm" ${prefs.calm ? "checked" : ""}> ${t("settings.calm")}</label>
-      ${canVibrate ? `<label class="check-line"><input type="checkbox" data-pref="vibrate" ${prefs.vibrate ? "checked" : ""}> ${t("settings.vibrate")}</label>` : ""}
-      <label class="check-line"><input type="checkbox" data-pref="sound" ${prefs.sound ? "checked" : ""}> ${t("settings.sound")}</label>
-      <h3>${t("settings.date_time")}</h3>
-      <label class="field-line">${t("settings.date")} <select data-pref="date">${dates}</select></label>
-      <label class="field-line">${t("settings.time")} <select data-pref="clock">${clocks}</select></label>
-      <h3>${t("settings.lists")}</h3>
-      <label class="field-line">${t("settings.done")} <select data-pref="done">${done}</select></label>
-      <label class="check-line"><input type="checkbox" data-pref="confirm_delete" ${prefs.confirm_delete ? "checked" : ""}> ${t("settings.confirm_delete")}</label>
-      <h3>${t("settings.weight")}</h3>
-      <div class="choice">${weights}</div>
-      <label class="field-line">${t("settings.milestones")} <select data-pref="milestones">${milestones}</select></label>
-    </div>`;
+function drawQuestSettings() {
+  const milestones = Array.from({ length: S.limits.milestones_max }, (_, i) => [i + 1, i + 1]);
+  return setGo("view", t("view.title"), `data-action="view-open"`)
+    + setLine("done", t("settings.done"), prefSelect("done", DONE_MODES.map((m) => [m, t("settings.done_" + m)])))
+    + setLine("confirm_delete", t("settings.confirm_delete"), prefSwitch("confirm_delete"))
+    + setChoice("weight", t("settings.weight"), "pref-weight", `data-pref="weight"`, [1, 2, 3].map((w) => [w, esc(t("weight." + w))]), prefs.weight)
+    + setLine("milestones", t("settings.milestones"), prefSelect("milestones", milestones))
+    + setPage("labels", t("settings.labels"), drawLabelSettings());
 }
 
 // Own CSS: saved with a button, not while typing, so a half-written rule can't hide the box you type in.
-// The switch (prefs.css) turns it off without losing the text. 20000 = accounts.CUSTOM_CSS_MAX.
+// The switch (prefs.css) turns it off without losing the text. 20000 = CUSTOM_CSS_MAX in prefs.py.
 function drawOwnCss() {
-  return `
-    <div class="card">
-      <h2>${t("settings.custom_css")}</h2>
-      <label class="check-line"><input type="checkbox" data-pref="css" ${prefs.css ? "checked" : ""}> ${t("settings.css_on")}</label>
-      <textarea id="custom-css" class="code" rows="6" maxlength="20000" spellcheck="false" autocapitalize="none"
+  return setPage("css", t("settings.custom_css"), `
+      <label class="set-row"><span>${t("settings.css_on")}</span>${prefSwitch("css")}</label>
+      <textarea id="custom-css" class="code" rows="6" maxlength="20000" spellcheck="false" autocapitalize="none" aria-label="${t("settings.custom_css")}"
         placeholder=".card { border-radius: 8px; }">${esc(ownCss.text)}</textarea>
       <p class="muted">${t("settings.css_hint")}</p>
       <div class="dev-tools spread">
         <button class="btn" data-action="save-css">${t("settings.css_save")}</button>
         <button class="btn grey" data-action="css-guides">${t("settings.css_guides")}</button>
-      </div>
-    </div>`;
+      </div>`);
 }
 
 // Day change and time zone live in the account: the server's rules need them.
 // A change that would skip or repeat a game day waits for the next one (clock_next):
 // the lists then show the waiting values, and a line below says from when they count.
-function drawClock() {
+function drawTimeSettings() {
   const a = S.account;
   const next = a.clock_next ?? { day_change_hour: a.day_change_hour, timezone: a.timezone };
   const zoneName = (z) => z ? z.replaceAll("_", " ") : t("settings.timezone_server");
@@ -134,39 +83,43 @@ function drawClock() {
   const options = `<option value="">${t("settings.timezone_server")}</option>` + zones.map((z) =>
     `<option value="${esc(z)}" ${z === next.timezone ? "selected" : ""}>${esc(zoneName(z))}</option>`).join("");
   const planned = a.clock_next
-    ? `<p class="muted">${esc(t("settings.clock_planned", { hour: next.day_change_hour, zone: zoneName(next.timezone) }))}</p>` : "";
-  return `
-    <div class="card">
-      <h2>${t("settings.clock")}</h2>
-      <label class="field-line">${t("settings.day_change")} <select data-setting="day_change">${hours}</select></label>
-      <p class="muted">${t("settings.day_change_hint")}</p>
-      <label class="field-line">${t("settings.timezone")} <select data-setting="timezone">${options}</select></label>
-      ${planned}
-    </div>`;
+    ? esc(t("settings.clock_planned", { hour: next.day_change_hour, zone: zoneName(next.timezone) })) : "";
+  // Each choice shows itself with today's date / 16:30, so no extra explanation is needed.
+  const dates = DATE_LOOKS.map((m) => [m, m === "auto" ? `${t("settings.date_auto")} (${fmtDate(S.today, m)})` : fmtDate(S.today, m)]);
+  return setChoice("language", t("settings.language"), "lang", `data-action="language"`, Object.entries(LANGUAGES), LANG)
+    + setLine("date", t("settings.date"), prefSelect("date", dates))
+    + setLine("clock", t("settings.time"), prefSelect("clock", CLOCKS.map((c) => [c, fmtHour(16, "30", c)])))
+    + setLine("day_change", t("settings.day_change"), `<select data-setting="day_change">${hours}</select>`, t("settings.day_change_hint"))
+    + setLine("timezone", t("settings.timezone"), `<select data-setting="timezone">${options}</select>`, planned);
 }
 
-// Backup: export the own game as a file, import one (replaces the whole game, asks for the password).
-function drawBackup() {
-  return `
-    <div class="card">
-      <h2>${t("settings.data")}</h2>
-      <div class="dev-tools">
+// The own account. The import replaces the whole game and asks for the password.
+function drawAccountSettings() {
+  const password = `<input name="password" type="password" placeholder="${t("settings.old_password")}" required maxlength="256" autocomplete="current-password">`;
+  return `<p class="set-info">${esc(t("settings.logged_in_as", { name: S.account.name, role: t("role." + S.account.role) }))}</p>`
+    + setPage("password", t("settings.change_password"), `<form id="password-form">
+        <input name="old" type="password" placeholder="${t("settings.old_password")}" required maxlength="256" autocomplete="current-password">
+        <input name="new" type="password" placeholder="${t("settings.password_hint")}" required minlength="8" maxlength="256" autocomplete="new-password">
+        <p class="muted">${t("settings.password_logout_hint")}</p>
+        <button class="btn">${t("save")}</button>
+      </form>`)
+    + setPage("totp", t("settings.totp"), drawTotp())
+    + setPage("sessions", t("settings.sessions"), drawSessions())
+    + setPage("backup", t("settings.data"), `<div class="dev-tools">
         <button class="btn grey" data-action="export" data-id="game">${t("settings.export_game")}</button>
         <button class="btn grey" data-action="export" data-id="all">${t("settings.export_all")}</button>
       </div>
       <form id="import-form">
         <h3>${t("settings.import")}</h3>
         <input name="file" type="file" accept=".json,application/json" required>
-        <input name="password" type="password" placeholder="${t("settings.old_password")}" required maxlength="256" autocomplete="current-password">
+        ${password}
         <p class="muted">${t("settings.import_hint")}</p>
         <button class="btn red">${t("settings.import")}</button>
-      </form>
-      <form id="delete-account-form" class="danger-zone">
-        <h3>${t("settings.delete_account")}</h3>
-        <input name="password" type="password" placeholder="${t("settings.old_password")}" required maxlength="256" autocomplete="current-password">
+      </form>`)
+    + setPage("delete_account", t("settings.delete_account"), `<form id="delete-account-form">
+        ${password}
         <button class="btn red">${t("settings.delete_account")}</button>
-      </form>
-    </div>`;
+      </form>`);
 }
 
 // Deleting the own account: one question that says it's for good, with an export button for
@@ -218,9 +171,7 @@ async function importFile(form) {
   } catch (e) { toast(e.message, "error"); }
 }
 
-// Difficulty and battle deadline live in the account too. A new difficulty only counts from
-// tomorrow (the server decides), so the card shows what is planned next to today's level.
-// The Android app's notifications: one switch per kind (accounts.PREFS remind_*), in the same groups as
+// The Android app's notifications: one switch per kind (PREFS in prefs.py remind_*), in the same groups as
 // the app's notification channels. They live in the account, so a browser shows them too, but only the
 // app sends. "Advanced" (sound, importance …) is Android's own channel screen: only an app that can open it.
 const REMIND_GROUPS = {
@@ -231,29 +182,23 @@ const REMIND_GROUPS = {
 };
 // Shown only if the app says it can do it (kwestoApp.promote: Android 16's highlighted notifications).
 const REMIND_APP_ONLY = { remind_promote: "promote" };
-const REMIND_HOURS = { remind_hour: [18, 19, 20, 21, 22, 23], remind_morning_hour: [6, 7, 8, 9, 10, 11] };   // accounts.PREFS
+const REMIND_HOURS = { remind_hour: [18, 19, 20, 21, 22, 23], remind_morning_hour: [6, 7, 8, 9, 10, 11] };   // PREFS in prefs.py
+
+const remindShown = (key) => !REMIND_APP_ONLY[key] || APP?.[REMIND_APP_ONLY[key]] === true;
 
 function drawReminders() {
-  const line = (key) => REMIND_HOURS[key]
-    ? `<label class="field-line">${t("settings." + key)} <select data-pref="${key}">${
-      REMIND_HOURS[key].map((h) => option(h, fmtHour(h), h === prefs[key])).join("")}</select></label>`
-    : `<label class="check-line"><input type="checkbox" data-pref="${key}" ${prefs[key] ? "checked" : ""}> ${t("settings." + key)}</label>`;
-  const shown = (key) => !REMIND_APP_ONLY[key] || APP?.[REMIND_APP_ONLY[key]] === true;
-  const groups = Object.entries(REMIND_GROUPS).map(([name, keys]) =>
-    `<h3>${t("settings.remind_group_" + name)}</h3>${keys.filter(shown).map(line).join("")}`).join("");
-  return `
-    <div class="card">
-      <h2>${t("settings.reminders")}</h2>
-      ${APP?.reminders ? "" : `<p class="muted">${t("settings.reminders_app_only")}</p>`}
-      ${groups}
-      ${APP?.reminders ? `<button class="btn grey" data-action="app-notifications">${t("settings.remind_advanced")}</button>` : ""}
-    </div>`;
+  const line = (key) => setLine(key, t("settings." + key), REMIND_HOURS[key]
+    ? prefSelect(key, REMIND_HOURS[key].map((h) => [h, fmtHour(h)])) : prefSwitch(key));
+  return (APP?.reminders ? "" : `<p class="set-info">${t("settings.reminders_app_only")}</p>`)
+    + Object.entries(REMIND_GROUPS).map(([name, keys]) =>
+      setHead(t("settings.remind_group_" + name)) + keys.filter(remindShown).map(line).join("")).join("")
+    + (APP?.reminders ? setGo("remind_advanced", t("settings.remind_advanced"), `data-action="app-notifications"`) : "");
 }
 
-// The "App" group: only inside the Android app, once it told the page what it can (appCaps, about.js).
-// Every permission line has "Change", also when it is on: taking a permission back should be as easy as
-// giving it. A placed widget has no button, since only the home screen itself can remove it.
-const APP_WIDGETS = ["right_now", "hero", "boss", "habits", "habit"];   // an unknown key (a newer app) has no name here and is left out
+// The topic "App": only inside the Android app, once it told the page what it can (appCaps, about.js).
+// Every permission line opens Android's own page, also when it is on: taking a permission back should be
+// as easy as giving it. A placed widget has no button, since only the home screen itself can remove it.
+const APP_WIDGETS = ["right_now", "hero", "boss", "habits", "habit", "pet"];   // an unknown key (a newer app) has no name here and is left out
 
 // A tiny picture of each widget, drawn from the page's own parts so it follows the color scheme.
 const APP_WIDGET_PREVIEW = {
@@ -266,44 +211,40 @@ const APP_WIDGET_PREVIEW = {
   habits: () => `<b>${t("settings.app_widget_habits")}</b>
     <span><i class="stroke"></i>${icon("checkbox")}</span><span><i class="stroke"></i>${icon("checkbox")}</span>`,
   habit: () => `<span>${icon("checkbox")}<i class="stroke"></i></span>`,
+  // The player's own pet, or a fox while the egg has not hatched yet
+  pet: () => `<div class="meadow">${sprite(S.pet?.species || "fox", 2)}</div><b>${esc(S.pet ? petName(S.pet) : t("settings.app_widget_pet"))}</b>`,
 };
 
 // Daily backup into a folder the player picked on the phone (the app saves POST /api/export there).
 // The folder's name comes from the phone: escaped like any foreign text. A problem turns the light red.
 const APP_BACKUP_PROBLEMS = ["folder_gone", "failed", "test_time"];   // an unknown one (a newer app) shows no line
+const backupProblem = (b) => APP_BACKUP_PROBLEMS.includes(b.problem) ? b.problem : null;
 
 function drawAppBackup() {
   const b = appCaps.backup;
   if (!b || typeof b !== "object") return "";   // an app without the feature: no row
   const folder = typeof b.folder === "string" && b.folder ? b.folder : null;
-  const problem = APP_BACKUP_PROBLEMS.includes(b.problem) ? b.problem : null;
+  const problem = backupProblem(b);
   const ok = folder !== null && !problem;
   const state = t(ok ? "settings.app_on" : "settings.app_off");
   const button = (what, key, grey = true) =>
     `<button class="btn${grey ? " grey" : ""} small" data-action="app-backup" data-kind="${what}">${t(key)}</button>`;
-  const last = typeof b.last === "string" && /^\d{4}-\d{2}-\d{2}$/.test(b.last)
+  const last = isDay(b.last)
     ? t("settings.app_backup_last", { date: fmtDate(b.last) }) : t("settings.app_backup_none");
-  return `<div class="card"><h2>${t("settings.app_backup")}</h2>
-    <div class="field-line"><span><i class="app-state ${ok ? "on" : "off"}" role="img" aria-label="${state}" title="${state}"></i>
+  return setPage("app_backup", t("settings.app_backup"), `<div class="field-line"><span><i class="app-state ${ok ? "on" : "off"}" role="img" aria-label="${state}" title="${state}"></i>
       ${folder === null ? t("settings.app_off") : esc(folder)}</span>
       <span>${folder === null ? button("folder", "settings.app_backup_choose", false)
         : button("folder", "settings.app_change") + " " + button("off", "settings.app_backup_off")}</span></div>
     ${folder === null ? "" : `<p class="muted">${last}</p>`}
-    ${problem ? `<p class="muted">${t("settings.app_backup_" + problem)}</p>` : ""}
-  </div>`;
+    ${problem ? `<p class="muted">${t("settings.app_backup_" + problem)}</p>` : ""}`);
 }
 
-function drawAppGroup() {
-  if (!appCaps) return `<div class="group" id="app-group" hidden></div>`;
-  const open = settingsGroup === "app" ? " open" : "";
+function drawAppSettings() {
   const perm = (kind, offNote) => {
     if (typeof appCaps[kind] !== "boolean") return "";   // exact: null below Android 12
     const on = appCaps[kind];
-    const state = t(on ? "settings.app_on" : "settings.app_off");
-    return `<div class="field-line"><span><i class="app-state ${on ? "on" : "off"}" role="img" aria-label="${state}" title="${state}"></i>
-      ${t("settings.app_" + kind)}</span>
-      <button class="btn grey small" data-action="app-permission" data-kind="${kind}">${t("settings.app_change")}</button></div>
-      ${on ? "" : `<p class="muted">${t(offNote)}</p>`}`;
+    return setGo("app_" + kind, t("settings.app_" + kind), `data-action="app-permission" data-kind="${kind}"`,
+      `<i class="app-state ${on ? "on" : "off"}"></i><span class="set-state">${onOff(on)}</span>`, on ? "" : t(offNote));
   };
   const widgets = (Array.isArray(appCaps.widgets) ? appCaps.widgets : [])
     .filter((w) => APP_WIDGETS.includes(w?.key))
@@ -314,15 +255,9 @@ function drawAppGroup() {
         : w.add ? `<button class="btn small" data-action="app-widget" data-kind="${w.key}">${t("settings.app_widget_add")}</button>`
         : `<span class="muted">${t("settings.app_widget_howto")}</span>`}
     </div>`).join("");
-  return `<div class="group${open}" id="app-group" data-group="app"><h2 class="group-title">${t("settings.group_app")}</h2>
-    <div class="card">
-      <h2>${t("settings.app_permissions")}</h2>
-      ${perm("notify", "settings.app_notify_off")}${perm("exact", "settings.app_exact_off")}
-    </div>
-    ${widgets ? `<div class="card"><h2>${t("settings.app_widgets")}</h2><div class="app-widgets">${widgets}</div></div>` : ""}
-    ${drawAppLock()}
-    ${drawAppBackup()}
-  </div>`;
+  return perm("notify", "settings.app_notify_off") + perm("exact", "settings.app_exact_off")
+    + (widgets ? setPage("widgets", t("settings.app_widgets"), `<div class="app-widgets">${widgets}</div>`) : "")
+    + drawAppLock() + drawAppBackup();
 }
 
 // App lock (Android's own unlock on opening): per phone, so the app keeps it, not the account. Only
@@ -340,13 +275,12 @@ function drawAppLock() {
   const after = choices.includes(lock.after) ? lock.after : choices[0];
   const options = choices.map((s) => `<option value="${s}" ${s === after ? "selected" : ""}>${
     s ? t("settings.app_lock_min", { n: s / 60 }) : t("settings.app_lock_now")}</option>`).join("");
-  return `<div class="card">
-    <label class="check-line"><input type="checkbox" data-app-lock="on" ${on ? "checked" : ""} ${can ? "" : "disabled"}> ${t("settings.app_lock")}</label>
-    ${can ? "" : `<p class="muted">${t("settings.app_lock_needs")}</p>`}
-    ${on ? `<label class="field-line">${t("settings.app_lock_after")} <select data-app-lock="after">${options}</select></label>` : ""}
-  </div>`;
+  return setLine("app_lock", t("settings.app_lock"), setSwitch(`data-app-lock="on" ${can ? "" : "disabled"}`, on), can ? "" : t("settings.app_lock_needs"))
+    + (on ? setLine("app_lock_after", t("settings.app_lock_after"), `<select data-app-lock="after">${options}</select>`) : "");
 }
 
+// Difficulty and battle deadline live in the account too. A new difficulty only counts from
+// tomorrow (the server decides), so the line tells what is planned next to today's level.
 function drawGameSettings() {
   const levels = ["easy", "normal", "hard", "hardcore"].map((d) =>
     `<option value="${d}" ${d === S.difficulty_tomorrow ? "selected" : ""}>${t("difficulty." + d)}</option>`).join("");
@@ -355,32 +289,29 @@ function drawGameSettings() {
   const starts = [0, 6].map((d) =>   // 0 = Monday, 6 = Sunday, like Python's weekday()
     `<option value="${d}" ${d === (S.week_start_next ?? S.week_start) ? "selected" : ""}>${weekdayName(d === 0 ? 1 : 7)}</option>`).join("");
   const startPlanned = S.week_start_next !== null
-    ? `<p class="muted">${t("settings.week_start_planned", { date: fmtDate(S.week_start_from), weekday: weekdayName(S.week_start_next === 0 ? 1 : 7) })}</p>` : "";
+    ? t("settings.week_start_planned", { date: fmtDate(S.week_start_from), weekday: weekdayName(S.week_start_next === 0 ? 1 : 7) }) : "";
   const planned = S.difficulty_tomorrow !== S.difficulty
-    ? `<p class="muted">${t("settings.difficulty_planned", { now: t("difficulty." + S.difficulty), next: t("difficulty." + S.difficulty_tomorrow) })}</p>` : "";
-  return `
-    <div class="card">
-      <h2>${t("settings.game")}</h2>
-      <label class="field-line">${t("settings.difficulty")} <select data-setting="difficulty">${levels}</select></label>
-      ${planned}
-      <p class="muted">${t("settings.difficulty_hint")}</p>
-      <label class="field-line">${t("settings.battle_deadline")} <select data-setting="battle_deadline">${hours}</select></label>
-      <p class="muted">${t("settings.battle_deadline_hint")}</p>
-      <label class="field-line">${t("settings.week_start")} <select data-setting="week_start">${starts}</select></label>
-      ${startPlanned}
-      <p class="muted">${t("settings.week_start_hint")}</p>
-    </div>`;
+    ? t("settings.difficulty_planned", { now: t("difficulty." + S.difficulty), next: t("difficulty." + S.difficulty_tomorrow) }) : "";
+  return setLine("difficulty", t("settings.difficulty"), `<select data-setting="difficulty">${levels}</select>`, planned, t("settings.difficulty_hint"))
+    + setLine("battle_deadline", t("settings.battle_deadline"), `<select data-setting="battle_deadline">${hours}</select>`, t("settings.battle_deadline_hint"))
+    + setLine("week_start", t("settings.week_start"), `<select data-setting="week_start">${starts}</select>`, startPlanned, t("settings.week_start_hint"))
+    + setPage("pause", t("pause.title"), drawPause())
+    + setPage("mood", t("mood.title"), drawMoodSettings());
 }
 
 // The own logins, one per device (server: sessions.py). Their own address (/api/sessions):
-// only fetched while ⚙ is open. Afterwards only this card is drawn again, not the whole page.
+// only fetched while ⚙ is open. Afterwards only this list is drawn again, not the whole page.
 let devices = null;   // last list from the server, null = not fetched yet
 
 async function loadSessions() {
   try {
     devices = (await api("/api/sessions")).sessions;
-    const card = $("#sessions-card");
-    if (card) card.outerHTML = drawSessions();
+    const list = $("#sessions-list");
+    if (!list) return;
+    const putBack = keepForms($("#page-settings"));
+    list.outerHTML = drawSessions();
+    putBack();
+    settingsStates();
   } catch (e) { toast(e.message, "error"); }
 }
 
@@ -396,9 +327,7 @@ function drawSessions() {
       ${s.current ? "" : `<button class="btn small red" data-action="session-end" data-id="${s.id}" title="${t("settings.session_end")}">${icon("door")}</button>`}
     </div>`).join("") + drawHaDevice(when);
   const others = (devices ?? []).some((s) => !s.current);
-  return `
-    <div class="card" id="sessions-card">
-      <h2>${t("settings.sessions")}</h2>
+  return `<div id="sessions-list">
       ${rows}
       ${others ? `<form id="sessions-form">
         <input name="password" type="password" placeholder="${t("settings.old_password")}" required maxlength="256" autocomplete="current-password">
@@ -426,17 +355,14 @@ function drawHaDevice(when) {
 // and deleting it: in the list of logged-in devices (drawHaDevice).
 function drawHaToken() {
   const a = S.account;
-  return `
-    <div class="card">
-      <h2>${t("settings.ha")}</h2>
+  return setPage("ha", t("settings.ha"), `
       ${a.ha_token ? "" : `<p>${t("settings.ha_none")}</p>`}
       <form id="ha-token-form">
         <input name="password" type="password" placeholder="${t("settings.old_password")}" required maxlength="256" autocomplete="current-password">
         ${a.totp ? codeInput() : ""}
         <p class="muted">${t(a.ha_token ? "settings.ha_renew_hint" : "settings.ha_hint")}</p>
         <button class="btn">${t(a.ha_token ? "settings.ha_renew" : "settings.ha_create")}</button>
-      </form>
-    </div>`;
+      </form>`);
 }
 
 // Two-factor login (server: totp.py): off → password → QR code and first code → on, with recovery
@@ -505,26 +431,21 @@ function drawTotp() {
         <button class="btn">${t("settings.totp_setup")}</button>
       </form>`;
   }
-  return `<div class="card" id="totp-card"><h2>${t("settings.totp")}</h2>${body}</div>`;
+  return body;
 }
 
 // Only for testers and admins. Before switching on: a warning and one button.
 // After: the tools. Each button sends its tool (and step) to /api/dev/<tool>; the server decides.
 function drawDev() {
   if (!S.dev) {
-    return `
-    <div class="card">
-      <h2>${esc(t("settings.dev"))}</h2>
+    return setPage("dev", esc(t("settings.dev")), `
       <p class="muted">${t("settings.dev_hint")}</p>
-      <button class="btn grey" data-action="dev-enable">${t("settings.dev_enable")}</button>
-    </div>`;
+      <button class="btn grey" data-action="dev-enable">${t("settings.dev_enable")}</button>`);
   }
   const tool = (name, label, step = "") =>
     `<button class="btn small" data-action="dev" data-id="${name}" data-step="${step}">${t(label)}</button>`;
   const items = S.dev.items.map((k) => `<option value="${k}">${esc(itemName(k))}</option>`).join("");
-  return `
-    <div class="card">
-      <h2>${esc(t("settings.dev"))}</h2>
+  return setPage("dev", esc(t("settings.dev")), `
       <p>${t("settings.dev_time", { date: fmtDate(S.dev.now), time: fmtTime(S.dev.now) })}</p>
       <div class="dev-tools">${tool("level", "dev.level")}${tool("gold", "dev.gold")}${tool("heal", "dev.heal")}</div>
       <div class="dev-tools"><select id="dev-item">${items}</select>${tool("item", "dev.item")}</div>
@@ -534,8 +455,7 @@ function drawDev() {
       <div class="dev-tools"><input type="datetime-local" id="dev-jump" value="${S.dev.now.slice(0, 16)}" aria-label="${t("dev.jump")}">
         <button class="btn small" data-action="dev-jump">${t("dev.jump")}</button></div>
       <p class="muted">${t("dev.time_hint")}</p>
-      <button class="btn red" data-action="dev-reset">${t("dev.reset")}</button>
-    </div>`;
+      <button class="btn red" data-action="dev-reset">${t("dev.reset")}</button>`);
 }
 
 // Only for admins: all accounts (role, new password, delete) and a form for a new one.
@@ -559,22 +479,16 @@ function accountRow(a) {
 function drawAccounts() {
   const roles = ["user", "tester", "admin"].map((r) =>
     `<label><input type="radio" name="role" value="${r}" ${r === "user" ? "checked" : ""}><span>${t("role." + r)}</span></label>`).join("");
-  return `
-    <div class="card">
-      <h2>${t("settings.accounts")}</h2>
-      <p class="muted">${t("settings.admin_hint")}</p>
-      ${(S.accounts || []).map(accountRow).join("")}
-      <h3>${t("settings.signup")}</h3>
-      <label class="check-line"><input type="checkbox" data-signup ${S.signup ? "checked" : ""}> ${t("settings.signup_on")}</label>
-      <p class="muted">${esc(t("settings.signup_hint"))}</p>
-      <h3>${t("settings.new_account")}</h3>
+  return setPage("accounts", t("settings.accounts"), `<p class="muted">${t("settings.admin_hint")}</p>
+      ${(S.accounts || []).map(accountRow).join("")}`)
+    + setLine("signup", t("settings.signup"), setSwitch("data-signup", S.signup), `${t("settings.signup_on")}. ${esc(t("settings.signup_hint"))}`)
+    + setPage("new_account", t("settings.new_account"), `
       <form id="account-form">
         <input name="username" placeholder="${t("login.name")}" required maxlength="30" pattern="[A-Za-z0-9_.\\-]+" autocomplete="off">
         <input name="password" type="password" placeholder="${t("settings.password_hint")}" required minlength="8" maxlength="256" autocomplete="new-password">
         <div class="choice">${roles}</div>
         <button class="btn">${t("create")}</button>
-      </form>
-    </div>`;
+      </form>`);
 }
 
 
@@ -582,19 +496,16 @@ function drawAccounts() {
 function drawLegal() {
   const field = (kind) => `<h3>${t("legal." + kind)}</h3>
       <textarea name="${kind}" rows="6" maxlength="20000" aria-label="${t("legal." + kind)}">${esc(legalTexts?.[kind] || "")}</textarea>`;
-  return `
-    <div class="card">
-      <h2>${t("settings.legal")}</h2>
+  return setPage("legal", t("settings.legal"), `
       <form id="legal-form">
         ${field("imprint")}
         ${field("privacy")}
         <p class="muted">${t("settings.legal_hint")}</p>
         <button class="btn">${t("save")}</button>
-      </form>
-    </div>`;
+      </form>`);
 }
 
-// The pause days: a setting of the game (see drawSettings), not part of the chronicle.
+// The pause days: a setting of the game (see drawGameSettings), not part of the chronicle.
 // Planned from tomorrow on (a range), or today with the quota (the server checks quota and check days).
 function drawPause() {
   const q = S.pause_quota;
@@ -603,16 +514,14 @@ function drawPause() {
     : `<div class="row"><button class="btn small" data-action="pause-today" ${q.left && !S.closed ? "" : "disabled"}>${t("pause.today")}</button>
         <span class="muted">${q.left ? t("pause.quota", { left: q.left, max: q.max, days: q.window }) : t("pause.quota_none", { day: q.next })}</span></div>`;
   const tomorrow = addDays(S.today, 1);
-  return `<div class="card">
-      <h2>${t("pause.title")}</h2>
+  return `
       <p class="muted">${t("pause.hint")}</p>
       ${today}
       <form id="pause-form" class="row">
         <input type="date" name="from" required min="${tomorrow}" value="${tomorrow}" aria-label="${t("pause.from")}" style="flex:2">
         <input type="date" name="to" min="${tomorrow}" aria-label="${t("pause.to")}" style="flex:2">
         <button class="btn small">${t("pause.add")}</button></form>
-      ${pauseRanges(S.pauses).map(([a, b]) => `<div class="shop-row"><span class="title">${a === b ? fmtDate(a) : `${fmtDate(a)} – ${fmtDate(b)}`}</span><button class="x" data-action="pause-remove" data-id="${a}/${b}" title="${t("quest.delete")}" aria-label="${t("quest.delete")}">${icon("cross")}</button></div>`).join("")}
-    </div>`;
+      ${pauseRanges(S.pauses).map(([a, b]) => `<div class="shop-row"><span class="title">${a === b ? fmtDate(a) : `${fmtDate(a)} – ${fmtDate(b)}`}</span><button class="x" data-action="pause-remove" data-id="${a}/${b}" title="${t("quest.delete")}" aria-label="${t("quest.delete")}">${icon("cross")}</button></div>`).join("")}`;
 }
 
 // Neighbouring pause days shown as one range: the server keeps one row per day.

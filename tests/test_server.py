@@ -97,12 +97,13 @@ class TestServer(ServerCase):
         status, body, _ = self.request("/api/quests", {"title": "Pills", "kind": "daily",
                                                        "remind_time": "08:15", "remind_on": True})
         self.assertEqual(status, 200, body)
+        self.assertIn("later", json.loads(body))   # the day the page says "Saved for …", or null
         qid = json.loads(body)["id"]
         self.request(f"/api/quests/{qid}/edit", {"title": "Pills", "weight": 2, "rhythm": "* * *"})
         quest = next(q for q in json.loads(self.request("/api/state")[1])["quests"] if q["id"] == qid)
         self.assertEqual((quest["remind_time"], quest["remind_on"], quest["remind_before"]), ("08:15", 1, None))
         status, body, _ = self.request(f"/api/quests/{qid}/edit", {"title": "Pills", "weight": 2, "rhythm": "* * *",
-                                                                   "remind_time": "08:20"})
+                                                                   "remind_time": "08:60"})
         self.assertEqual((status, json.loads(body)["error"]), (400, "error.bad_remind_time"))
         status, body, _ = self.request("/api/quests", {"title": "Taxes", "kind": "todo", "remind_before": 5})
         self.assertEqual((status, json.loads(body)["error"]), (400, "error.bad_remind_before"))
@@ -164,6 +165,15 @@ class TestServer(ServerCase):
         self.log_in()
         status, body, _ = self.request("/api/help")
         self.assertEqual((status, json.loads(body)["streak_share"]), (200, 35))
+
+    def test_catch_up_option_and_let_go(self):
+        self.log_in()
+        new = json.loads(self.request("/api/quests", {"title": "Laundry", "kind": "daily", "rhythm": "* * 1", "catch_up": True})[1])
+        quest = next(q for q in json.loads(self.request("/api/state")[1])["quests"] if q["id"] == new["id"])
+        self.assertEqual((quest["catch_up"], quest["catch_up_open"]), (1, None))
+        self.assertEqual(self.request(f"/api/quests/{new['id']}/let-go", {})[0], 400)   # nothing open to let go
+        self.assertTrue(json.loads(self.request("/api/rhythm", {"expression": "* * 1"})[1])["gaps"])
+        self.request(f"/api/quests/{new['id']}/delete", {})
 
     def test_3_errors_are_keys(self):
         self.log_in()
@@ -273,7 +283,7 @@ class TestServer(ServerCase):
         self.assertEqual(state["dev"]["time_offset"], 24 * 60)
         # The reset takes the labels along: a saved list filter must not keep pointing at their ids
         bug = json.loads(self.request("/api/labels", {"name": "Bug", "color": 3})[1])["id"]
-        view = server.accounts.list_default("todo") | {"labels": [bug]}
+        view = server.prefs.list_default("todo") | {"labels": [bug]}
         self.assertEqual(self.request("/api/settings", {"prefs": {"lists": {"todo": view}}})[0], 200)
         self.assertEqual(self.request("/api/dev/reset", {})[0], 200)
         state = json.loads(self.request("/api/state")[1])

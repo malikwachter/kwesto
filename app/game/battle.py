@@ -173,14 +173,19 @@ def battle_turn(db, uid, now, action, quality=0.0, inventory_id=None):
     messages = []
     day = b["day"]
     boss = active_boss(db, uid, day, now)
+    if not st["turn_i"] and not st["attack_i"]:
+        st["dealt"] = st["taken"] = 0   # added up for the battle report: the log below keeps only its last lines
 
     boss_hp, hit = hero_turn(db, uid, now, day, plan, st, boss, action, quality, inventory_id, messages)
+    add_up(st, "dealt", messages, ("you", "pet"))
     db.execute("UPDATE bosses SET hp = ? WHERE id = ?", (max(0, boss_hp), boss["id"]))
     if boss_hp <= 0:
         boss_defeated(db, uid, now, boss, plan, messages)
         return end_battle(db, uid, now, b, plan, st, "victory", messages)
 
-    if boss_turn(db, uid, now, plan, st, boss, messages):
+    dead = boss_turn(db, uid, now, plan, st, boss, messages)
+    add_up(st, "taken", messages, ("boss",))
+    if dead:
         return end_battle(db, uid, now, b, plan, st, "death", messages)
 
     # A hint about the next attack only after your own hit. Rolled once and stored,
@@ -196,6 +201,12 @@ def battle_turn(db, uid, now, action, quality=0.0, inventory_id=None):
     db.execute("UPDATE battles SET state = ? WHERE user_id = ? AND day = ?", (json.dumps(st), uid, day))
     db.commit()
     return {"messages": messages, "over": False}
+
+
+def add_up(st, key, messages, who):
+    """Adds this turn's damage of `who` to the battle's sum. A battle begun before v0.13 has no sum: it gets none."""
+    if key in st:
+        st[key] += sum(m["damage"] for m in messages if m.get("who") in who)
 
 
 def hero_turn(db, uid, now, day, plan, st, boss, action, quality, inventory_id, messages):
@@ -431,14 +442,37 @@ def auto_battles(db, uid, now):
         b = open_battle(db, uid)
         if not b or now.isoformat() < b["deadline"]:
             return
-        result = {"over": False}
+        result, messages = {"over": False}, []
+        boss, before = active_boss(db, uid, b["day"], now), player(db, uid)
         while not result["over"]:
             st, plan = json.loads(b["state"]), read_plan(b)
             action = "attack" if st["turn_i"] < plan["turns"] else "continue"
             result = battle_turn(db, uid, now, action, AUTO_BATTLE_HIT)
+            messages += result["messages"]
             b = db.execute("SELECT * FROM battles WHERE user_id = ? AND day = ?", (uid, b["day"])).fetchone()
+        st = json.loads(b["state"])
+        if "dealt" in st:
+            st["report"] = battle_report(db, uid, st, boss, before, messages)
+            db.execute("UPDATE battles SET state = ? WHERE user_id = ? AND day = ?", (json.dumps(st), uid, b["day"]))
         event(db, uid, now, "event.auto_battle", day=b["day"])
         db.commit()
+
+
+def battle_report(db, uid, st, boss, before, messages):
+    """What the app's notification "battle result" tells about an auto battle. Kept in the battle, so it still
+    says the same after the next boss came or the hero healed. `boss` and `before` (the hero) are from before
+    the auto battle's first turn, `messages` from all of its turns."""
+    won = [m["params"] for m in messages if m["key"] == "battle.boss_defeated"]
+    hero = player(db, uid)
+    dead = st["result"] == "death"
+    return {"boss": boss["key"], "defeated": bool(won), "boss_hp_max": boss["hp_max"],
+            "boss_hp": db.execute("SELECT hp FROM bosses WHERE id = ?", (boss["id"],)).fetchone()["hp"],
+            "dealt": st["dealt"], "taken": st["taken"], "hp": hero["hp"],
+            "xp": sum(p["xp"] for p in won), "gold": sum(p["gold"] for p in won),
+            "items": sum(m["key"] == "msg.found" for m in messages),
+            "level": hero["level"] if hero["level"] > before["level"] else None,
+            "death": {"level_before": before["level"], "level": hero["level"],
+                      "gold_lost": before["gold"] - hero["gold"]} if dead else None}
 
 
 def player_battle_turn(db, uid, now, action, quality=0.0, inventory_id=None):

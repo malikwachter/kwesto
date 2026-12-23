@@ -6,6 +6,7 @@ import unittest
 from game_base import Basics, TOMORROW, UID
 import accounts
 import game
+import prefs
 
 
 class TestTrialDay(Basics):
@@ -106,12 +107,12 @@ class TestTourPref(unittest.TestCase):
         self.db.close()
 
     def prefs(self):
-        return accounts.prefs(accounts.get(self.db, self.uid))
+        return prefs.prefs(accounts.get(self.db, self.uid))
 
     def test_a_new_account_gets_the_tour_an_old_one_not(self):
-        accounts.set_prefs(self.db, self.uid, {"font": "large"})   # the first save: a new account
+        prefs.set_prefs(self.db, self.uid, {"font": "large"})   # the first save: a new account
         self.assertEqual(self.prefs()["tour"], [])
-        accounts.set_prefs(self.db, self.uid, {"tour": ["quests", "hero"]})
+        prefs.set_prefs(self.db, self.uid, {"tour": ["quests", "hero"]})
         self.assertEqual(self.prefs()["tour"], ["quests", "hero"])
         self.db.execute("UPDATE accounts SET prefs = ?", (json.dumps({"font": "large"}),))   # saved before the tour
         self.assertEqual(self.prefs()["tour"], ["skip"])
@@ -119,7 +120,7 @@ class TestTourPref(unittest.TestCase):
     def test_only_known_pages_once_each(self):
         for bad in (["quests", "quests"], ["nowhere"], "quests", [1], None):
             with self.assertRaises(game.GameError):
-                accounts.set_prefs(self.db, self.uid, {"tour": bad})
+                prefs.set_prefs(self.db, self.uid, {"tour": bad})
 
 
 if __name__ == "__main__":

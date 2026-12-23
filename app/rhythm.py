@@ -145,6 +145,11 @@ def upcoming(expression, start, count=5):
     return dates
 
 
+def has_gaps(expression, start):
+    """Is there a day within a year from `start` on which it is not due?"""
+    return not all(matches(expression, start + timedelta(days=i)) for i in range(366))
+
+
 def frequency(expression, start):
     """How often per day on average (0 to 1), estimated over 8 weeks.
     An interval is exact: 8 weeks would see "every 90 days" either once or never."""

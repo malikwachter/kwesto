@@ -7,7 +7,7 @@ their own values. Nothing here changes the game.
 """
 from items import ITEMS, STREAK_MILESTONES
 
-from .knobs import (AUTO_BATTLE_HIT, BOSS_DAYS, BOSS_WIN_GOLD, BOSS_WIN_XP, DAMAGE_FULL_MISSED_DAY,
+from .knobs import (AUTO_BATTLE_HIT, BOSS_DAYS, BOSS_WIN_GOLD, BOSS_WIN_XP, CATCH_UP_PAY, DAMAGE_FULL_MISSED_DAY,
                     DEATH_ITEM_LOSS_CHANCE, DIFFICULTIES, GOLD_PER_WEIGHT, HABIT_BAD_MAX_ATTACKS,
                     HABIT_REWARDED_TAPS, HEAL_GOOD_DAY, LABELS_MAX, LABELS_PER_QUEST, PAUSE_MAX_DAYS_AHEAD, PAUSE_RANGE_MAX_DAYS,
                     PAUSE_SPONTANEOUS_MAX, PAUSE_SPONTANEOUS_WINDOW, PET_BITES_PER_BATTLE, PHASE_DAYS,
@@ -53,6 +53,7 @@ def help_view(db, uid, now):
         "quick_max": QUICK_ADD_MAX,
         "quest_bonus": pct(QUEST_STREAK_BONUS),
         "quest_bonus_max": pct(QUEST_STREAK_BONUS_MAX),
+        "catch_up_pay": pct(CATCH_UP_PAY),
         "habit_taps": HABIT_REWARDED_TAPS,
         "habit_bad_max": HABIT_BAD_MAX_ATTACKS,
         "week_goal_max": WEEK_GOAL_MAX,

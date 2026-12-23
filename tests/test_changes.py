@@ -14,6 +14,7 @@ import fast_hash  # noqa: E402,F401  (cheap password hash, see there)
 import accounts  # noqa: E402
 import changes  # noqa: E402
 import db as database  # noqa: E402
+import prefs  # noqa: E402
 
 VERSIONS = [{"version": v, "date": "2026-12-01", "text": "New\n\n- " + v} for v in ("0.10.0", "0.9.1", "0.9.0")]
 
@@ -70,14 +71,14 @@ class TestNewsInTheAccount(unittest.TestCase):
         uid = accounts.create(self.db, "old", "long enough")   # created while on "dev": nothing seen
         with mock.patch.object(changes, "VERSIONS", VERSIONS), mock.patch.object(changes, "CURRENT", "0.10.0"):
             self.assertEqual(self.news(uid), ["0.10.0"])
-            accounts.news_seen(self.db, uid)
+            prefs.news_seen(self.db, uid)
             self.assertEqual(self.news(uid), [])
         self.assertEqual(accounts.get(self.db, uid)["news_seen"], "0.10.0")
 
     def test_dev_stores_nothing(self):
         uid = accounts.create(self.db, "dev", "long enough")
         with mock.patch.object(changes, "VERSIONS", []), mock.patch.object(changes, "CURRENT", changes.DEV):
-            accounts.news_seen(self.db, uid)
+            prefs.news_seen(self.db, uid)
             self.assertEqual(self.news(uid), [])
         self.assertIsNone(accounts.get(self.db, uid)["news_seen"])
 

@@ -459,6 +459,7 @@ const ICONS = {
   finish: ["nwAwAwA", "nAwAwAw", "nwAwAwA", "nAwAwAw", "n......", "n......", "n......"],
   milestone: ["nrrr...", "nrrrrrr", "nrrrrrR", "nRR.RRR", "n......", "n......", "n......"],
   crit: ["r..r..r", ".roror.", ".oyyyo.", "roywyor", ".oyyyo.", ".roror.", "r..r..r"],
+  clock: [".YYYYY.", "YwwAwwY", "YwwAwwY", "YwwAAwY", "YwwwwwY", "YwwwwwY", ".YYYYY."],   // swallows a new daily not due today
   hourglass: ["nnnnnnn", ".a...a.", "..aya..", "...y...", "..aya..", ".ayyya.", "nnnnnnn"],
   repeat: ["..ggg..", ".g...g.", "g...ggg", ".G...g.", "GGG...G", ".G...G.", "..GGG.."],
   link: ["aaaa...", "a..aaaa", "a..a..a", "aaaa..a", "...aaaa"],
@@ -515,6 +516,9 @@ const ICONS = {
   up: ["...x...", "..xxx..", ".xxxxx.", "...x...", "...x...", "...x..."],
   down: ["...x...", "...x...", "...x...", ".xxxxx.", "..xxx..", "...x..."],
   sort: [".x.....", "xxx..x.", ".x...x.", ".x...x.", ".x..xxx", ".....x."],
+  end_day: ["...xxx.", "..xx...", ".xx....", ".xx....", ".xx....", "..xx...", "...xxx."],   // the moon again, in the scheme's own gold (readable on light schemes)
+  grip: ["xx.xx", "xx.xx", ".....", "xx.xx", "xx.xx", ".....", "xx.xx", "xx.xx"],   // the handle to drag a list
+  view: ["..xx.....", "xxxxxxxxx", "..xx.....", ".........", ".....xx..", "xxxxxxxxx", ".....xx.."],   // two sliders: how the quest page looks
   filter: ["xxxxxxx", ".xxxxx.", "..xxx..", "...x...", "...x..."],
   menu: ["xxxxxxx", ".......", "xxxxxxx", ".......", "xxxxxxx"],
   checkbox: ["xxxxxxx", "x.....x", "x.....x", "x.....x", "x.....x", "xxxxxxx"],

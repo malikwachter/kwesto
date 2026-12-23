@@ -40,6 +40,8 @@ import changes
 import db as database
 import game
 import legal
+import prefs
+import second_factor
 import sessions
 import snapshots
 
@@ -370,7 +372,7 @@ class Handler(BaseHTTPRequestHandler):
                         log.warning("forbidden: %r (%s) tried %r ip=%s", account["name"], account["role"],
                                     path[:200], self.log_ip())
                         return self.error(403, f"error.{who}_only")
-                account = accounts.apply_clock(DB, account)  # a waiting day change or time zone, once its day has come
+                account = prefs.apply_clock(DB, account)  # a waiting day change or time zone, once its day has come
                 now = accounts.now(account)                  # with the dev mode's time travel
                 game.settle(DB, account["id"], now)          # settle past days first
                 # A function that only does something returns nothing: then the answer is just {"ok": true}.
@@ -429,13 +431,13 @@ class Handler(BaseHTTPRequestHandler):
                     # With two-factor login the code comes along, in the same request as the password.
                     # Until it is right the try stays counted: guessing codes locks the name like
                     # guessing passwords (the page sends the password again with the code).
-                    second = accounts.second_factor(DB, now_stored, data.get("code"))
+                    second = second_factor.second_factor(DB, now_stored, data.get("code"))
                     if second in ("ok", "recovery"):
                         if new_hash:
                             accounts.rehash(DB, uid, new_hash)
                         session = create_session(DB, uid, self.headers.get("User-Agent"))
                         FAILED_LOGINS.pop(who, None)
-                        left = accounts.recovery_left(accounts.get(DB, uid))
+                        left = second_factor.recovery_left(accounts.get(DB, uid))
         if session:
             log.info("login%s: %r ip=%s", " with a recovery code" if second == "recovery" else "", shown, ip)
             extra = {"recovery_left": left} if second == "recovery" else {}
@@ -482,8 +484,8 @@ class Handler(BaseHTTPRequestHandler):
     def file(self, path):
         if path == "/":
             path = "/index.html"
-        target = (STATIC / path.lstrip("/")).resolve()
-        if STATIC not in target.parents or not target.is_file():   # no escaping from static/
+        target = STATIC_FILES.get(path)
+        if target is None or not target.is_file():   # not on the list, or deleted since the start
             # 404, not index.html: a scanner shouldn't see every path as "exists", and a missing
             # picture or script shouldn't arrive as a page. The app only ever opens "/" itself.
             return self.respond(404, b"Not found", "text/plain")
@@ -501,6 +503,18 @@ def is_text(content_type):
     """Text answers can be packed with gzip; images are packed already."""
     return content_type.startswith(("text/", "application/json", "application/javascript",
                                     "application/manifest+json", "image/svg+xml"))
+
+
+def static_files():
+    """{address: file} of everything in static/, e.g. "/icons/icon-192.png". A request is only looked up
+    here, its address never becomes a file path: "/../server.py" is simply not on the list, so there
+    is nothing to escape from. A link that leads out of static/ isn't listed either."""
+    return {"/" + file.relative_to(STATIC).as_posix(): file for file in STATIC.rglob("*")
+            if file.is_file() and file.resolve().is_relative_to(STATIC)}
+
+
+# Made once at the start: an edited file is served at once, a new one after a restart.
+STATIC_FILES = static_files()
 
 
 # Static files as bytes and gzipped, by path: read and packed once, not at every request. The key holds

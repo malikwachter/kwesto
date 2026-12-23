@@ -23,6 +23,7 @@ from datetime import date, timedelta
 
 import accounts
 import game
+import prefs
 import rhythm
 from db import columns, delete_game
 from items import BOSSES, ENCOUNTERS, ITEMS, PETS, achievement_step_ok
@@ -45,6 +46,7 @@ NUMBER_MAX = 10**9
 # Numbers the game itself keeps in a range: out of range is moved into it instead of refused, like a
 # too long text is cut (see fit). So a later version may lower a limit and old backups still work.
 CLAMPED = {("player", "hp"): (0, game.HP_MAX),
+           ("quests", "catch_up"): (0, 1),
            ("quests", "milestones"): (1, game.PROJECT_MILESTONES_MAX),
            ("labels", "color"): (1, game.LABEL_COLORS)}
 
@@ -53,7 +55,7 @@ CLAMPED = {("player", "hp"): (0, game.HP_MAX),
 OWN_TABLES = ["player", "quests", "days", "pauses", "battles", "bosses", "pet", "inventory",
               "rewards", "discoveries", "achievements", "events", "encounters", "calendar", "phases", "moods", "labels"]   # older files lack the newer ones: fine
 # Tables that belong to a quest (quest_id) instead of an account.
-QUEST_TABLES = ["completions", "checklist", "habit_taps", "quest_labels"]
+QUEST_TABLES = ["completions", "catch_ups", "checklist", "habit_taps", "quest_labels"]
 # Their own id is only a number in this database: on import they get new ones.
 NEW_IDS = ["quests", "checklist", "bosses", "inventory", "rewards", "events", "encounters", "calendar", "phases", "labels"]
 # Texts the player typed: cleaned like in the app (see fit). (table, column) -> (longest, may be empty)
@@ -152,12 +154,12 @@ def settings_of(db, account):
     uid = account["id"]
     return {
         "language": account["language"],
-        "prefs": accounts.prefs(account),
+        "prefs": prefs.prefs(account),
         "custom_css": account["custom_css"] or "",
         "battle_deadline_hour": account["battle_deadline_hour"],
         "difficulty": account["difficulty_next"] or account["difficulty"],
         "week_start": game.week_eras(db, uid)[-1][1],
-        **accounts.clock_settings(account),   # day_change_hour, timezone
+        **prefs.clock_settings(account),   # day_change_hour, timezone
         "mood": game.mood_settings(db, uid),   # logbook on, which suggestions
     }
 
@@ -274,7 +276,7 @@ def import_file(db, uid, now, key, text, password):
     content, facts = read(db, uid, now, key, text, others=True)
     trial_run(db, uid, now, content, facts, account)
     test, label_ids = replace_game(db, uid, now, content, facts, account)
-    accounts.drop_label_filters(db, uid)   # the old game's label ids; the file's settings set theirs below
+    prefs.drop_label_filters(db, uid)   # the old game's label ids; the file's settings set theirs below
     messages = [game.msg("msg.imported")]
     if facts["origin"] == "other_account":   # the preview couldn't tell (see origin)
         messages.append(game.msg("msg.imported_other_account"))
@@ -377,6 +379,9 @@ def write_tables(db, uid, tables):
                 values["habit_id"] = values["project_id"] = None   # set below, when all quests have their new ids
                 check_rhythms(values)
                 values["pending"] = clean_pending(values.get("pending"), values.get("bad"))
+            if table == "catch_ups":   # the page counts days with it: a broken date refuses the file
+                values["day"] = date.fromisoformat(values["day"]).isoformat()
+                values["until"] = values.get("until") and date.fromisoformat(values["until"]).isoformat()
             if table in QUEST_TABLES:
                 values["quest_id"] = quest_ids[values["quest_id"]]   # KeyError: points at no quest
                 if table == "quest_labels":
@@ -594,8 +599,8 @@ def apply_prefs(db, uid, value, messages, label_ids):
         value = value | {"lists": {name: moved(view) for name, view in value["lists"].items()}}
     if value.get("theme") == "lava":   # old backups still say lava: Glut now (like set_prefs)
         value = value | {"theme": "glut"}
-    kept = {k: v for k, v in value.items() if accounts.allowed_pref(k, v)}
-    accounts.set_prefs(db, uid, kept)
+    kept = {k: v for k, v in value.items() if prefs.allowed_pref(k, v)}
+    prefs.set_prefs(db, uid, kept)
     if len(kept) < len(value):
         messages.append(game.msg("msg.import_setting_skipped", setting="display"))
 
@@ -606,14 +611,14 @@ def apply_settings(db, uid, now, settings, label_ids):
     (e.g. a time zone this server doesn't know) stays as it was and is named in a message."""
     # name in the file: (its label in the app, "settings.<label>" in i18n-<language>.js; the setter)
     setters = {
-        "language": ("language", lambda v: accounts.set_language(db, uid, v)),
+        "language": ("language", lambda v: prefs.set_language(db, uid, v)),
         "prefs": ("display", lambda v: apply_prefs(db, uid, v, messages, label_ids)),   # key by key, see there
-        "custom_css": ("custom_css", lambda v: accounts.set_custom_css(db, uid, v)),   # missing in older files
+        "custom_css": ("custom_css", lambda v: prefs.set_custom_css(db, uid, v)),   # missing in older files
         "battle_deadline_hour": ("battle_deadline", lambda v: game.set_battle_deadline(db, uid, v)),
         "difficulty": ("difficulty", lambda v: game.set_difficulty(db, uid, now, v)),
         "week_start": ("week_start", lambda v: game.set_week_start(db, uid, now, v)),
-        "day_change_hour": ("day_change", lambda v: accounts.set_clock(db, uid, hour=v)),
-        "timezone": ("timezone", lambda v: accounts.set_clock(db, uid, zone=v)),
+        "day_change_hour": ("day_change", lambda v: prefs.set_clock(db, uid, hour=v)),
+        "timezone": ("timezone", lambda v: prefs.set_clock(db, uid, zone=v)),
         "mood": ("mood_log", lambda v: apply_mood(db, uid, now, v)),   # missing in older files
     }
     messages, planned = [], False

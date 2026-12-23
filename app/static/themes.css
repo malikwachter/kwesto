@@ -240,6 +240,7 @@ html[data-theme="rubin"] .btn, html[data-theme="rubin"] #tabs button { box-shado
 html[data-theme="rubin"] .btn:active { transform: none; box-shadow: inset -2px -2px 0 rgba(255, 255, 255, .28), inset 2px 2px 0 rgba(0, 0, 0, .35); }
 html[data-theme="rubin"] .check { background: var(--night); box-shadow: inset 2px 2px 0 rgba(0, 0, 0, .5); }
 html[data-theme="rubin"] .quest.done .check { background: var(--green); color: #fff; box-shadow: inset 2px 2px 0 rgba(255, 255, 255, .3); }
+html[data-theme="rubin"] :is(#page-settings, #page-help) :is(mark, .num, .help-found) { --ink: var(--night); color: var(--ink); }   /* the ink is white here, the gold pale */
 html[data-theme="rubin"] :is(.card, .quest) { box-shadow: none; outline: 2px solid var(--border); }
 html[data-theme="rubin"] :is(.card, .quest:not(.overdue, .due-today, .slipped)) { border-color: var(--panel-light); }
 
@@ -284,6 +285,12 @@ html[data-theme="arcade"] .hud small { display: block; font-size: .6rem; color: 
 /* Handheld: only four tones, flat surfaces, life as a hatched bar */
 html[data-theme="handheld"] :is(.card, .quest), html[data-theme="handheld"] #more-menu { box-shadow: none; border-width: 2px; }
 html[data-theme="handheld"] :is(.quest, .slot) { background: var(--panel); }   /* --panel-light is the red here: rows stay light */
+/* Cards as dark (or light) as the page: the lines between the settings, and the strips of the search, need a color of their own */
+html:is([data-theme="handheld"], [data-theme="contrast"], [data-theme="arcade"]) { --rows: var(--panel-light); }
+html[data-theme="kohle"] { --rows: var(--line); }
+html:is([data-theme="arcade"], [data-theme="kohle"]) .switch:not(:checked) { border-color: var(--muted); }   /* a black border on black: the switch would be a lone square */
+html:is([data-theme="arcade"], [data-theme="kohle"]) .trap-hole { --edge: var(--muted); }   /* the same for the rim of the hole of "let go" */
+html[data-theme="handheld"] #page-settings :is(.set-row, .settings-menu button:not(.on)) { background: none; }   /* the open line and the one under the mouse too */
 html[data-theme="handheld"] .help li { background: var(--panel); }   /* the help's small cards too */
 html[data-theme="handheld"] .help-term { font-weight: 700; }   /* four tones: colour alone doesn't set a word apart */
 /* Rarity as an inner frame instead of a background: a red or dark box would swallow the picture */

@@ -286,7 +286,7 @@ class TestServerLogin(ServerCase):
             login(code="999999")
         limits.FAILED_LOGINS.clear()
         self.assertEqual(login(code=codes[1])[0], 429)
-        server.accounts.FAILED_CODES.clear()
+        server.second_factor.FAILED_CODES.clear()
 
         # Logged in: new recovery codes, a Home Assistant token, then off: each with the password AND
         # a code (a stolen cookie plus the password must not make a lasting way in).
@@ -298,7 +298,7 @@ class TestServerLogin(ServerCase):
         for path in ("/api/totp/recovery", "/api/ha-token", "/api/totp/delete"):
             self.assertEqual(error(path, {"password": "secret123"}), "error.code_required", path)
             self.assertEqual(error(path, {"password": "secret123", "code": "999999"}), "error.wrong_code", path)
-        server.accounts.FAILED_CODES.clear()
+        server.second_factor.FAILED_CODES.clear()
         new_codes = json.loads(self.request("/api/totp/recovery", {"password": "secret123", "code": codes[2]})[1])["recovery"]
         self.assertEqual(len(set(new_codes) & set(codes)), 0)
         self.assertIn("token", json.loads(self.request("/api/ha-token", {"password": "secret123", "code": new_codes[0]})[1]))

@@ -104,10 +104,8 @@ REMIND_EVENING_HOURS = (21, 18, 19, 20, 22, 23)   # "close the day?": the accoun
 REMIND_MORNING_HOURS = (8, 6, 7, 9, 10, 11)       # morning overview, HP low, project overdue: after every day change (6:00 at most)
 REMIND_WEEK_GOAL_HOUR = 16      # "weekly goal tight": at 16:00 …
 REMIND_WEEK_GOAL_DAYS = 2       # … 2 days before the week's last day, only if every day left is needed
-REMIND_REVIEW_HOUR = 18         # week review: on the week's last day at 18:00
 REMIND_HP_LOW = 30              # "HP low": in the morning below 30 of HP_MAX
 REMIND_OVERDUE_DAYS = 3         # an overdue project: after 3 days without a done task, then every 3 days
-REMIND_TIME_STEP = 15           # a daily's reminder time: in steps of 15 minutes (the phone is a few minutes off anyway)
 REMIND_BEFORE_HOURS = (0, 1, 2, 4, 24, 48, 72, 168)   # a to-do's or project's reminder: hours before the evening hour
 STICKY_AHEAD_HOURS = 3          # "right now" (lasting notification): dailies whose time comes within 3 hours
 STICKY_SLOTS = {"overdue": 3, "time": 3, "due": 2, "anytime": 1}   # places per group, in order of rank
@@ -125,6 +123,7 @@ TURNS_PERFECT_DAY = 0.1         # perfect day: 10 % of the quests as turns, roun
 STREAK_MIN_SHARE = 0.35         # streak: a day counts with 35 % of the due quests done (by count, rounded up, at least 1)
 QUEST_STREAK_BONUS = 0.05       # a daily's own streak: +5 % XP and gold per day …
 QUEST_STREAK_BONUS_MAX = 0.5    # … up to +50 %
+CATCH_UP_PAY = 0.75             # a missed daily done later pays 75 % (no streak bonus): worth it, but less than on time
 HABIT_REWARDED_TAPS = 3         # a good habit pays XP and gold for the first 3 taps a day (no farming)
 HABIT_BAD_MAX_ATTACKS = 3       # a bad habit attacks once per tap in the evening battle, at most 3 times a day
 WEEK_GOAL_MAX = 6               # a good habit's weekly goal: 1 to 6 days a week (every day = plan it as a daily)
@@ -173,15 +172,18 @@ HIT_TIERS = (0.6, 1.0)
 # Random encounters (game/encounters.py). Rolled once every morning for the new day.
 # ---------------------------------------------------------------------------
 ENC_START_DAYS = 7              # nothing in the first week (settled days)
-ENC_CHANCE = (0.03, 0.25)       # chance per day, from fast to slow levelling: the longer the next level-up
-ENC_LEVEL_DAYS = (4, 20)        # takes (days), the more often someone comes, so slow phases get some life
+ENC_CHANCE = (0.03, 0.30)       # chance per day, from low to high levels: the longer a level takes, the more
+ENC_LEVEL_DAYS = (4, 41)        # often someone comes. In days per level: 41 = level 100, where the XP curve ends
+ENC_REF_PACE = 100              # … at this fixed pace (XP a day), the same for everyone. Never the player's own
+                                # pace: then doing little would bring more encounters, a reward for missing
+ENC_CURVE = 0.5                 # exponent of the curve (a square root): the middle levels get enough, too
 ENC_NEED_CHANCE = 0.10          # + 10 % when things go really badly (HP below 35 or died in the last 3 days)
 ENC_NEED_HP = 35
 ENC_MAX_PER_WEEK = 2            # at most 2 in 7 days …
 ENC_MIN_GAP = 2                 # … and at least 2 days apart
 ENC_STAY_DAYS = 4               # an unanswered encounter moves on after 4 days (pause days stop the clock) …
 ENC_REPLACE_AFTER = 2           # … or a new one may take its place from its 2nd waiting day on
-ENC_AVERAGE_DAYS = 14           # XP and gold per day: average of the last 14 settled days
+ENC_AVERAGE_DAYS = 14           # gold per day (the income): average of the last 14 settled days
 # Difficulty: help comes less often the harder the game (never in hardcore), challenges more often,
 # and what a challenge can cost grows with it. need_chance: the extra chance when things go badly.
 ENC_DIFFICULTY = {
@@ -201,6 +203,9 @@ ENC_TRADER_EPIC = {"xray_glasses": 600, "crystal_blade": 900, "mithril_armor": 9
                    "wind_boots": 700}
 ENC_TRADER_CHANCE = (0.08, 0.32)   # 8 % an epic offer, else 32 % a rare one
 ENC_TRAINER_PRICE = (60, 3)     # weapons master: a quarter level of XP for 60 + 3 × level gold
+ENC_TRAINER_LEVEL_MAX = 100     # … up to this level: from there his XP stay the same, so the price does too (360)
+ENC_TRAINER_STUCK = (7, 0.7, 7, 1.5)   # he only comes to the stuck: last level-up at least 7 played days ago, at
+                                # least 70 % done in the last 7 days; full weight 1.5 is reached within 7 × 1.5 more days
 ENC_TRAINER_SHARE = 0.25
 ENC_UPGRADES = {"wooden_sword": ("iron_sword", 200), "iron_sword": ("crystal_blade", 650),
                 "leather_cap": ("iron_helmet", 150), "iron_helmet": ("dragon_helmet", 550),
@@ -222,6 +227,7 @@ ENC_ROBBER = (0.10, 10, 300, 14)   # robber takes 10 % of the gold, at most 10 d
                                    # max(300, 14 days of income) gold on
 ENC_RIVAL = (3, 15, 30)         # challenger: 3 hits; losing costs 15 HP, never below 30
 ENC_GOBLIN = (0.10, 5, 0.45)    # dice goblin: bet 10 % of the gold, at most 5 days of income, 45 % to win
+ENC_GOBLIN_CHEAT = (10, 0.005, 0.25)   # comes from 10 days of income on; each day more costs 0.5 % of the chance, never below 25 %
 ENC_STAR_NEW_MOON = 5           # shooting stars are 5 times as likely at new moon
 ENC_TRADER_WEEKEND = 1.5        # the merchant comes more often on weekends
 

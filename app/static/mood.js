@@ -121,14 +121,12 @@ function phaseInfo() {
 function drawMoodSettings() {
   const m = S.mood;
   const check = (action, on, label, kind = "") =>
-    `<label class="check-line"><input type="checkbox" data-action="${action}" data-kind="${kind}" ${on ? "checked" : ""}> ${esc(t(label))}</label>`;
-  return `<div class="card">
-      <h2>${t("mood.title")}</h2>
+    `<label class="set-row"><span>${esc(t(label))}</span>${setSwitch(`data-action="${action}" data-kind="${kind}"`, on)}</label>`;
+  return `
       ${check("mood-log", m.on, "mood.setting")}
       <p class="muted">${esc(t("mood.privacy"))}</p>
       ${m.on ? `<h3>${t("mood.suggestions")}</h3>${check("suggest", m.suggest.rest, "mood.suggest_rest", "rest")}${check("suggest", m.suggest.boost, "mood.suggest_boost", "boost")}` : ""}
-      <button class="btn red small" data-action="mood-delete">${t("mood.delete")}</button>
-    </div>`;
+      <button class="btn red small" data-action="mood-delete">${t("mood.delete")}</button>`;
 }
 
 async function switchMoodLog(el) {

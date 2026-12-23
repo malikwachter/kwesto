@@ -25,6 +25,26 @@ function drawQuests() {
   // A closed day is settled: nothing open any more, but it was no free day either.
   const bossSays = S.battle_open ? "battle" : S.closed ? "closed" : S.trial_today ? "trial" : openToday === 1 ? "open_one" : openToday ? "open"
     : threat.due ? "done" : "free";
+  const card = (name, title, inside) => `<div class="card" data-list-card="${name}" ${name === "daily" ? 'data-tour="lists"' : ""}>
+      ${listHead(name, title)}
+      ${inside}
+    </div>`;
+  const cards = {
+    daily: card("daily", t("quests.dailies"), questList("daily", dailies, t("quests.no_dailies"))),
+    todo: card("todo", t("quests.todos"), questList("todo", todos, t("quests.nothing_open"))),
+    project: projects.length ? card("project", t("quests.projects"), questList("project", projects, "", (p) => projectCard(p, "open-project"))) : "",
+    habit: card("habit", t("quests.habits"), habitList(habits)),
+  };
+  // Both stand twice on the page: among the tools below the boss, where that is a column of its own, and in
+  // a bar that stays in view on everything narrower. The style sheet hides one of the two (pages.css).
+  const addButton = `<button class="btn gold day-add" data-action="new">${t("quests.add")}</button>`;
+  // A phone shows only the moon, so what it means is in the label. Not "disabled" when there is nothing to
+  // close: a tap then says why (paused, already closed).
+  const closeText = S.pause_today ? t("quests.paused")   // ticks still count, but pay nothing
+    : S.closed ? t("quests.day_closed", { hour: S.day_change_hour }) : t("quests.close_day");
+  const off = S.pause_today || S.closed;
+  const closeButton = `<button class="btn grey day-close ${off ? "off" : ""}" data-action="${off ? "close-day-off" : "close-day"}" ${off ? 'aria-disabled="true"' : ""}
+    title="${esc(closeText)}" aria-label="${esc(closeText)}">${icon("end_day")}<span> ${esc(closeText)}</span></button>`;
   $("#page-quests").innerHTML = `
     ${S.battle_open ? `<div class="battle-call wide"><strong>${esc(t("quests.battle_waiting"))}</strong>
         <div class="muted" style="color:inherit">${t("quests.battle_deadline", { date: fmtDate(S.battle_deadline), time: fmtTime(S.battle_deadline) })}</div>
@@ -40,32 +60,15 @@ function drawQuests() {
         ${say(t("boss." + b.key), "boss.say_" + bossSays, { n: openToday })}
       </div>
       <div class="row quest-tools">
+        <div class="add-line">${addButton}${viewButton()}</div>
         <button class="btn" data-action="week">${esc(t("week.open"))}</button>
         <button class="btn" data-action="search">${esc(t("search.open"))}</button>
+        ${closeButton}
       </div>
     </div>
-    <div class="card" data-tour="lists">
-      ${listHead("daily", t("quests.dailies"))}
-      ${questList("daily", dailies, t("quests.no_dailies"))}
-    </div>
-    <div class="card">
-      ${listHead("todo", t("quests.todos"))}
-      ${questList("todo", todos, t("quests.nothing_open"))}
-    </div>
-    ${projects.length ? `<div class="card">
-      ${listHead("project", t("quests.projects"))}
-      ${questList("project", projects, "", (p) => projectCard(p, "open-project"))}
-    </div>` : ""}
-    <div class="card">
-      ${listHead("habit", t("quests.habits"))}
-      ${habitList(habits)}
-    </div>
-    <div class="row wide">
-      <button class="btn gold" data-action="new">${t("quests.add")}</button>
-      ${S.pause_today ? `<button class="btn grey" disabled>${t("quests.paused")}</button>`   // ticks still count, but pay nothing
-        : S.closed ? `<button class="btn grey" disabled>${t("quests.day_closed", { hour: S.day_change_hour })}</button>`
-                 : `<button class="btn grey" data-action="close-day">${t("quests.close_day")}</button>`}
-    </div>`;
+    ${prefs.smart ? smartCards() : listOrder().map((name) => cards[name]).join("")}
+    <div class="row wide day-bar">${addButton}${viewButton()}${closeButton}</div>`;
+  swallowLater();
 }
 
 // The date line of a to-do or project: overdue, due today (the server decides both) or just the date.
@@ -130,12 +133,13 @@ const questTitle = (q) => isWork(q) ? t("work.title", { title: q.title }) : q.ti
 // one line ("fold"). Folded, not hidden: a tick set by mistake can still be taken back.
 // `row` draws one entry: a quest row by default, the project list passes its cards.
 function questList(name, all, empty, row = questRow) {
-  if (listView(name).compact) row = row === questRow ? compactQuest : compactProject;
+  if (prefs.compact) row = row === questRow ? compactQuest : compactProject;
   const { list, hidden } = viewList(name, all);
   const more = hiddenLine(name, hidden);
   const open = list.filter((q) => !q.done);
   const done = list.filter((q) => q.done);
-  if (!list.length) return hidden ? more : `<p class="muted">${empty}</p>`;
+  if (!list.length) return hidden ? more : `<p class="muted list-empty">${empty}</p>`;
+  row = laterRow(name, row);
   if (prefs.done === "normal") return list.map(row).join("") + more;
   if (prefs.done === "end" || !done.length) return [...open, ...done].map(row).join("") + more;
   return open.map(row).join("") + `<details class="done-fold" ${doneOpen ? "open" : ""}>
@@ -145,20 +149,50 @@ function questList(name, all, empty, row = questRow) {
 // Habits are tapped, never "done" for good: no folding, just order and filter.
 function habitList(all) {
   const { list, hidden } = viewList("habit", all);
-  if (!list.length && !hidden) return `<p class="muted">${t("quests.no_habits")}</p>`;
-  return list.map(listView("habit").compact ? compactHabit : habitRow).join("") + hiddenLine("habit", hidden);
+  if (!list.length && !hidden) return `<p class="muted list-empty">${t("quests.no_habits")}</p>`;
+  return list.map(prefs.compact ? compactHabit : habitRow).join("") + hiddenLine("habit", hidden);
 }
+
+// ------------------------------------------------------------------ A new daily that isn't due today
+// It shows in its place like an active one, with "Saved for tomorrow" on it, then a clock swallows it and
+// the quests below move up. After that the list's filter decides, as for every daily not due today: with
+// "also show dailies not due today" on it stays, greyed, and there is no clock.
+const LATER_HOLD = 3000, LATER_CLOCK = 1100;   // ms: the message, then the clock (the times in style.css)
+const laterShow = new Map();   // quest id → { day, since }
+
+function showLater(ids, day) {
+  if (!day) return;
+  const shown = ids.filter((id) => S.quests.some((q) => q.id === id));
+  shown.forEach((id) => laterShow.set(id, { day, since: performance.now() }));
+  drawQuests();
+  document.querySelector("#page-quests .later")?.scrollIntoView({ block: "nearest" });
+  const stay = document.querySelector("#page-quests .later.stays");
+  setTimeout(() => {
+    shown.forEach((id) => laterShow.delete(id));
+    if (S) drawQuestsSliding();
+  }, LATER_HOLD + (stay || isCalm() ? 0 : LATER_CLOCK));
+}
+
+// Draws the message and the clock over such a row. The list may be drawn again meanwhile: the animation
+// then goes on where it was, because it starts --late in the past.
+const laterRow = (name, row) => (q) => {
+  const later = laterShow.get(q.id);
+  if (!later) return row(q);
+  const text = later.day === tomorrow() ? t("later.tomorrow") : t("later.date", { date: fmtDate(later.day) });
+  return `<div class="later ${passesFilter(name, listView(name), q) ? "stays" : ""}" style="--late:-${Math.round(performance.now() - later.since)}ms">
+    ${row(q)}<span class="later-msg" role="status">${esc(text)}</span><span class="later-clock">${icon("clock", 5)}</span></div>`;
+};
 
 // ------------------------------------------------------------------ Order and filter of the lists
 // Every list (dailies, to-dos, habits, projects, a project's tasks) has its own order and filter,
-// saved in the account (prefs.lists, checked by accounts.LISTS), so phone and desktop show the same.
+// saved in the account (prefs.lists, checked by LISTS in prefs.py), so phone and desktop show the same.
 // Until a list is changed it starts from the old single order setting (prefs.sort).
 let revealId = null;   // the search's target is shown even when the filter would hide it
 
 function listView(name) {
   const old = LIST_SORTS[name].includes(prefs.sort) ? prefs.sort : "weight";
-  // labels and compact came later (v0.12): a view saved before has neither
-  return { labels: [], compact: false, ...(prefs.lists?.[name] || { sort: old, rev: false, stars: [1, 2, 3], today: false, only: [] }) };
+  // labels came later (v0.12): a view saved before has none
+  return { labels: [], ...(prefs.lists?.[name] || { sort: old, rev: false, stars: [1, 2, 3], today: false, only: [] }) };
 }
 // Label ids of a deleted label stay in a saved view until it is changed again: they filter nothing.
 const viewLabels = (v) => v.labels.filter((id) => id === 0 || labelOf(id));
@@ -179,7 +213,7 @@ function sortValue(name, sort, q) {
     return (h < S.account.day_change_hour ? h + 24 : h) * 60 + m;
   }
   if (sort === "urgency") {
-    if (name === "daily") return q.due_today ? (q.done ? 1 : 0) : q.starts_later ? 3 : 2;   // open today first
+    if (name === "daily") return q.due_today || laterShow.has(q.id) ? (q.done ? 1 : 0) : q.starts_later ? 3 : 2;   // open today first
     if (name === "project") return q.milestone?.day || q.deadline || null;   // the next check day
     return q.due || null;
   }
@@ -187,10 +221,10 @@ function sortValue(name, sort, q) {
   return q.checklist.length ? q.checklist.filter((i) => i.done).length / q.checklist.length : null;
 }
 
-function keepQuest(name, v, q) {
-  if (q.id === revealId) return true;
+const keepQuest = (name, v, q) => q.id === revealId || laterShow.has(q.id) || passesFilter(name, v, q);
+function passesFilter(name, v, q) {
   if (!v.stars.includes(q.weight)) return false;
-  if (name === "daily" && !v.today && !q.due_today) return false;
+  if (q.kind === "daily" && !q.due_today && !(name === "daily" && v.today)) return false;   // the smart view has none of them
   const labels = viewLabels(v);   // one of them is enough; 0 = a quest without any label
   const own = questLabels(q).map((l) => l.id);
   if (labels.length && !labels.some((id) => id === 0 ? !own.length : own.includes(id))) return false;
@@ -218,7 +252,8 @@ function listHead(name, title) {
   const v = listView(name);
   return `<div class="list-head"><h2>${title}</h2>
     <span class="list-tools">
-      <button type="button" class="tool-btn" data-action="list-sort" data-list="${name}" title="${t("list.sort")}" aria-label="${t("list.sort")}">${icon("sort")}</button>
+      ${gripButton(name, title)}
+      ${name === "smart" ? "" : `<button type="button" class="tool-btn" data-action="list-sort" data-list="${name}" title="${t("list.sort")}" aria-label="${t("list.sort")}">${icon("sort")}</button>`}
       <button type="button" class="tool-btn ${filterChanged(name, v) ? "active" : ""}" data-action="list-filter" data-list="${name}" title="${t("list.filter")}" aria-label="${t("list.filter")}">${icon("filter")}</button>
     </span></div>`;
 }
@@ -226,29 +261,36 @@ function listHead(name, title) {
 const hiddenLine = (name, n) => n
   ? `<button type="button" class="hidden-line" data-action="list-filter" data-list="${name}">${t("list.hidden", { n })}</button>` : "";
 
-// The small menu below ⇅ or ⏷. It stays open while choosing; a tap outside or Esc closes it.
-let listMenu = null;   // { name, kind: "sort" | "filter" }
+// The small menu of ⇅, ⏷ and the view button. It stays open while choosing; a tap outside or Esc closes it.
+let listMenu = null;   // { name, kind: "sort" | "filter" | "view", at: where its button is }
 function openListMenu(button, kind) {
-  listMenu = { name: button.dataset.list, kind };
+  listMenu = { name: button.dataset.list, kind, at: button.getBoundingClientRect() };
   drawListMenu();
-  const box = $("#list-menu");
-  box.showModal();
-  const r = button.getBoundingClientRect();
-  const width = box.offsetWidth;
-  box.style.left = Math.max(8, Math.min(innerWidth - width - 8, r.right - width)) + "px";
-  box.style.top = Math.min(r.bottom + 6, innerHeight - box.offsetHeight - 8) + "px";
+  $("#list-menu").showModal();
+  placeListMenu();
+}
+
+// Below its button, or above it when there is no room (the view button of the bar at the bottom)
+function placeListMenu() {
+  const box = $("#list-menu"), r = listMenu.at, height = box.offsetHeight;
+  const below = r.bottom + 6 + height <= innerHeight - 8, above = r.top - 6 - height;
+  box.style.left = Math.max(8, Math.min(innerWidth - box.offsetWidth - 8, r.right - box.offsetWidth)) + "px";
+  box.style.top = (below ? r.bottom + 6 : above >= 8 ? above : Math.max(8, innerHeight - height - 8)) + "px";
 }
 
 function drawListMenu() {
   const { name, kind } = listMenu;
+  if (kind === "view") {
+    $("#list-menu-body").innerHTML = viewMenu();
+    if ($("#list-menu").open) placeListMenu();   // it got higher or lower
+    return;
+  }
   const v = listView(name);
   const body = kind === "sort"
     ? `<h3>${t("list.sort")}</h3>
       ${LIST_SORTS[name].map((s) => `<button type="button" class="menu-item ${s === v.sort ? "active" : ""}" data-action="list-sort-pick" data-sort="${s}">
         <span>${t("sort." + s)}</span>${s === v.sort ? `<small>${t(`sort.${s}_${v.rev ? 1 : 0}`)} ${icon(v.rev ? "up" : "down")}</small>` : ""}</button>`).join("")}
-      <p class="muted">${t("list.sort_hint")}</p>
-      <h3>${t("list.view")}</h3>
-      <div class="choice small">${[false, true].map((c) => `<label><input type="radio" name="list-compact" data-list-compact="${c}" ${v.compact === c ? "checked" : ""}><span>${t(c ? "list.compact" : "list.normal")}</span></label>`).join("")}</div>`
+      <p class="muted">${t("list.sort_hint")}</p>`
     : `<h3>${t("list.filter")}</h3>
       <div class="choice small">${[1, 2, 3].map((w) => `<label><input type="checkbox" data-list-star="${w}" ${v.stars.includes(w) ? "checked" : ""}><span>${icon("star").repeat(w)}</span></label>`).join("")}</div>
       ${name === "daily" ? `<label class="check-line"><input type="checkbox" data-list-today ${v.today ? "checked" : ""}> ${t("list.today")}</label>` : ""}
@@ -272,12 +314,13 @@ const listViews = () => Object.fromEntries(Object.keys(LIST_SORTS).map((n) => [n
 $("#list-menu").addEventListener("click", (e) => { if (e.target === e.currentTarget) e.currentTarget.close(); });   // tap beside it
 $("#list-menu").addEventListener("close", () => (listMenu = null));
 $("#list-menu").addEventListener("change", (e) => {
-  const { name } = listMenu, v = listView(name), d = e.target.dataset;
+  const d = e.target.dataset;
+  if (d.view) return changeView(d.view, e.target.value === "true");
+  const { name } = listMenu, v = listView(name);
   if (d.listStar) {
     const w = Number(d.listStar);
     setListView(name, { ...v, stars: e.target.checked ? [...v.stars, w].sort() : v.stars.filter((x) => x !== w) });
   } else if ("listToday" in d) setListView(name, { ...v, today: e.target.checked });
-  else if (d.listCompact) setListView(name, { ...v, compact: d.listCompact === "true" });
   else if (d.listLabel) {
     const id = Number(d.listLabel), labels = viewLabels(v);
     setListView(name, { ...v, labels: e.target.checked ? [...labels, id] : labels.filter((x) => x !== id) });
@@ -301,8 +344,7 @@ async function checkQuest(id) {
   if (waitingSync.has(q.id)) return;
   try {
     const r = await api(`/api/quests/${id}/check`, {});
-    (r.messages || []).forEach((m) => toast(tm(m)));
-    if ((r.messages || []).some((m) => m.key === "msg.level_up")) buzz("level_up");
+    showMessages(r.messages || []);
     await load();
   } catch (e) {
     // fetch throws a TypeError only when no answer came at all; an answer with an error is a real refusal.
@@ -332,7 +374,7 @@ globalThis.kwestoQueueWaiting = (list) => {
   if (S) drawQuests();
 };
 
-const questClasses = (q) => ["quest", q.done && "done", !q.due_today && "not-today", q.overdue && "overdue", q.due_is_today && "due-today"].filter(Boolean).join(" ");
+const questClasses = (q) => ["quest", q.done && "done", !q.due_today && !laterShow.has(q.id) && "not-today", q.overdue && "overdue", q.due_is_today && "due-today"].filter(Boolean).join(" ");
 const withTags = (q) => q.labels?.length && questLabels(q).length ? ` · <span class="labels">${labelTags(q)}</span>` : "";
 
 // The check box. A "keep working on" daily ticks itself with the project's tasks: its box leads to the project instead.
@@ -350,7 +392,10 @@ function questRow(q) {
   const parts = [];
   if (q.kind === "daily") {
     if (q.starts_later) parts.push(t("quest.from", { date: fmtDate(q.start_day) }));
-    parts.push(rhythmText(q.rhythm_parts));
+    if (q.catch_up_open) {   // missed and back again: since when, and when it comes anyway
+      parts.push(t("quest.open_since", { date: fmtDate(q.catch_up_open.since) }));
+      if (q.catch_up_open.next) parts.push(t("quest.again", { date: fmtDate(q.catch_up_open.next) }));
+    } else parts.push(rhythmText(q.rhythm_parts));
     if (q.remind_time) parts.push(t("quest.remind_at", { time: fmtHour(Number(q.remind_time.slice(0, 2)), q.remind_time.slice(3)) }));
   } else if (!q.project_id) {   // a project's task has no date of its own, the project's deadline counts
     parts.push(q.due ? dueText(q, q.due) : t("quest.no_date"));
@@ -373,8 +418,28 @@ function questRow(q) {
       <div class="meta">${meta}</div>
       ${noteButton(q)}
       ${q.checklist.length ? checklistButton(q) : ""}
+      ${q.catch_up_open && !q.done && !S.closed ? `<button type="button" class="btn small grey" data-action="let-go" data-id="${q.id}">${t("quest.let_go")}</button>` : ""}
     </div>
   </div>`;
+}
+
+// ------------------------------------------------------------------ Letting go of a missed daily
+async function letGo(q) {
+  if (prefs.confirm_delete && !await ask(t("confirm.let_go", { title: q.title }))) return;
+  try {
+    await api(`/api/quests/${q.id}/let-go`, {});
+  } catch (e) { return toast(e.message, "error"); }
+  dialog.close();
+  const row = $(`#page-quests .quest[data-id="${q.id}"]`);
+  if (row && !isCalm()) {
+    await trapdoor(row);
+    // The rest of the list slides up first; the new state from the server redraws it right after.
+    const now = byId(S.quests, q.id);
+    if (now) Object.assign(now, { catch_up_open: null, due_today: false, overdue: false });
+    drawQuestsSliding();
+    await new Promise((done) => setTimeout(done, SLIDE_MS));
+  }
+  await load().catch((e) => toast(e.message, "error"));
 }
 
 // A habit looks like a quest card, but instead of a check box it has a tap button (+ or −)
@@ -418,7 +483,7 @@ function habitRow(q) {
   </div>`;
 }
 
-// ------------------------------------------------------------------ Compact view (⇅ "compact")
+// ------------------------------------------------------------------ Compact view (pref "compact", view menu)
 // One 40px line per quest: box, title, label dots, stars, small signs for note and checklist.
 // The rest of the info is in the edit form, a tap on the row opens it like on the card.
 // action: what a tap on the row does ("edit", with its tooltip; a project row opens the project instead).
@@ -522,9 +587,7 @@ async function goToQuest(id) {
   const fold = el.closest("details");
   if (fold) fold.open = true;
   el.scrollIntoView({ block: "center" });
-  el.classList.add("found");
-  // Take the class off once it has blinked: a hidden page restarts its animations when it is shown again.
-  el.addEventListener("animationend", () => el.classList.remove("found"), { once: true });
+  markFound(el, "found");
 }
 $("#search-input").addEventListener("input", drawSearch);
 

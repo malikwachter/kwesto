@@ -94,15 +94,12 @@ function tellApp(message) {
 // notifications in Android's settings and comes back). So the page asks ({"type": "capabilities"}) and
 // the app answers by calling kwestoAppCapabilities(), and again each time it comes back to the front:
 // { notify: bool, exact: bool or null (Android below 12 has no such permission), widgets: [{ key, placed, add }] }.
-// null = no answer (a browser, or an app older than 0.3): ⚙ shows no "App" group (drawAppGroup).
+// null = no answer (a browser, or an app older than 0.3): ⚙ shows no topic "App" (drawAppSettings).
 let appCaps = null;
 globalThis.kwestoAppCapabilities = (info) => {
   appCaps = info && typeof info === "object" ? info : null;
   // Only the group is drawn again: a whole new ⚙ would throw away what is typed in its forms.
-  const old = document.getElementById("app-group");
-  if (old) old.outerHTML = drawAppGroup();
-  const menu = document.querySelector(".settings-menu");   // the menu gains or loses "App"
-  if (menu) menu.innerHTML = drawSettingsMenu();
+  redrawAppSettings();
 };
 function askAppCapabilities() {
   if (APP) tellApp({ type: "capabilities" });

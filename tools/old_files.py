@@ -31,6 +31,7 @@ except ImportError:
 DB = server.DB
 game = server.game
 accounts = getattr(server, "accounts", None)   # v0.1.0 had one player and no accounts
+# apply_clock lives in prefs.py since v0.12; up to there accounts passed it on, and server only knew accounts
 GameError = game.GameError
 uid = 1
 start = datetime(2026, 3, 2, 9, 0)   # a Monday
@@ -47,7 +48,7 @@ def call(name, now, data=None, g=()):
         game.settle(DB, now)
         call_it = lambda: f(DB, now, *args)
     else:
-        accounts.apply_clock(DB, accounts.get(DB, uid))
+        getattr(server, "prefs", accounts).apply_clock(DB, accounts.get(DB, uid))
         game.settle(DB, uid, now)
         call_it = lambda: f(DB, uid, now, *args)
     try:

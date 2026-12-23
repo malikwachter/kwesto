@@ -2,14 +2,16 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <!-- interactive-widget: the phone's keyboard makes the page shorter instead of covering its lower part (as in
+       the Android app), so the buttons at the bottom of a form stay in reach while typing. -->
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
   <meta name="theme-color" content="#1c0a0e">   <!-- Glut's --night; theme.js sets the scheme's own -->
   <title>Kwesto</title>
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="icon" href="/icons/icon-192.png">
   <link rel="apple-touch-icon" href="/icons/icon-192.png">
   <link rel="stylesheet" href="/style.css">
-  <link rel="stylesheet" href="/pages.css">   <!-- battle, statistics, tablet/desktop layouts -->
+  <link rel="stylesheet" href="/pages.css">   <!-- whole pages (battle, settings, …), tablet/desktop layouts -->
   <link rel="stylesheet" href="/themes.css">   <!-- after style.css: a scheme overrides its defaults -->
   <script src="/theme.js"></script>   <!-- here, not at the end: colors are set before the page is drawn -->
 </head>
@@ -66,6 +68,8 @@
              a tap beside it, Esc and the back button close it. On the desktop the box itself
              disappears (display: contents), so the buttons stand in the sidebar like the others. -->
         <div id="more-menu" popover>
+          <!-- The account: here on a phone, on the desktop at the bottom of the sidebar (account.js draws both) -->
+          <button id="menu-account" data-action="account"></button>
           <button data-page="chronicle" data-i18n-title="tab.chronicle"><i class="tab-icon" data-sprite="scroll"></i><span data-i18n="tab.chronicle"></span></button>
           <button data-page="stats" data-i18n-title="tab.stats"><i class="tab-icon" data-sprite="chart"></i><span data-i18n="tab.stats"></span></button>
           <button data-page="help" data-i18n-title="tab.help"><i class="tab-icon" data-icon="question" data-size="3"></i><span data-i18n="tab.help"></span></button>
@@ -75,7 +79,10 @@
       </nav>
       <!-- The running version (filled in by about.js): opens the release notes. Desktop only, the phone finds it in ⚙. -->
       <button id="sidebar-version" class="version" data-action="changes"></button>
-      <button id="rail-toggle" data-action="rail" data-i18n-title="sidebar.toggle"><i class="tab-icon" data-icon="collapse" data-size="3"></i></button>
+      <div id="side-foot">
+        <button id="side-account" data-action="account"></button>
+        <button id="rail-toggle" data-action="rail" data-i18n-title="sidebar.toggle"><i class="tab-icon" data-icon="collapse" data-size="3"></i></button>
+      </div>
     </aside>
     <div id="content">
       <!-- Started from stored data without a network (sw.js): OFFLINE and its time, like the Android app's bar -->
@@ -291,9 +298,13 @@
           <p class="muted" data-i18n-html="new.cron_help"></p>
         </div>
         <p class="muted" id="rhythm-preview"></p>
+        <!-- Missed, it comes back every day until it is done (game.catch_up_of). Greyed out for a rhythm without a free day. -->
+        <label class="check-line" id="catch-up-field"><input type="checkbox" name="catch_up"> <span data-i18n="new.catch_up"></span></label>
         <!-- A daily's own time of day, and on top of it a notification from the Android app (game.clean_reminder).
-             The times are filled in by quest-form.js, from the day change on: a time before it is the same game day's night. -->
-        <label class="field-line"><span data-i18n="new.remind_time"></span> <select name="remind_time"></select></label>
+             A time before the day change is the same game day's night. -->
+        <label class="field-line"><span data-i18n="new.remind_time"></span> <span class="time-field">
+          <button type="button" class="x" data-action="time-clear"></button>
+          <input type="time" name="remind_time"></span></label>
         <label class="check-line"><input type="checkbox" name="remind_on"> <span data-i18n="new.remind_on"></span></label>
         <div id="start-fields">
         <h3 data-i18n="new.starts"></h3>
@@ -372,17 +383,23 @@
       <button type="button" class="btn" id="quest-plan" data-action="plan-habit" data-i18n="habit.plan" hidden></button>
       <!-- Only when editing: turns the form into a new quest with the same values (see startCopy in quest-form.js). -->
       <button type="button" class="btn grey" id="quest-duplicate" data-action="duplicate-quest" data-i18n="quest.duplicate" hidden></button>
-      <div class="row">
+      <!-- Only for a missed daily that came back: also on its card, but the compact view has no room for it there. -->
+      <button type="button" class="btn grey" id="quest-let-go" data-action="let-go" data-i18n="quest.let_go" hidden></button>
+      <button type="button" class="btn red" id="quest-delete" data-action="delete-quest" data-i18n="quest.delete" hidden></button>
+      <!-- Always in view at the bottom edge, however long the form is: a name alone is often enough. -->
+      <div class="row form-ok">
         <button type="button" class="btn grey" data-action="close-dialog" data-i18n="cancel"></button>
         <button class="btn" value="ok" id="quest-form-ok" data-i18n="create"></button>
       </div>
-      <button type="button" class="btn red" id="quest-delete" data-action="delete-quest" data-i18n="quest.delete" hidden></button>
     </form>
   </dialog>
 
   <!-- The small menu of ⇅ (order) and ⏷ (filter) above each quest list, drawn by quests.js (drawListMenu)
        and placed below its button. A tap beside it closes it. -->
   <dialog id="list-menu"><div class="card" id="list-menu-body"></div></dialog>
+
+  <!-- The account: picture, name, log out (openAccount in account.js draws the inside). -->
+  <dialog id="account-dialog"><form method="dialog" class="card" id="account-body"></form></dialog>
 
   <!-- Closing the day with a mood, and "How was yesterday?" (moodDialog in mood.js draws the inside). -->
   <dialog id="mood"><form method="dialog" class="card mood-box"></form></dialog>
@@ -438,6 +455,7 @@
   <script src="/markdown.js"></script>
   <script src="/core.js"></script>
   <script src="/quests.js"></script>
+  <script src="/quest-fx.js"></script>
   <script src="/quest-form.js"></script>
   <script src="/labels.js"></script>
   <script src="/hero.js"></script>
@@ -445,9 +463,14 @@
   <script src="/mood.js"></script>
   <script src="/calendar.js"></script>
   <script src="/stats.js"></script>
+  <script src="/find.js"></script>
   <script src="/help.js"></script>
   <script src="/settings.js"></script>
+  <script src="/settings-page.js"></script>
   <script src="/about.js"></script>
+  <script src="/list-order.js"></script>
+  <script src="/smart-view.js"></script>
+  <script src="/account.js"></script>
   <script src="/tour.js"></script>
   <script src="/app.js"></script>
 </body>

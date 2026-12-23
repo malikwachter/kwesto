@@ -1,7 +1,7 @@
 // Kwesto – the interface: the tour for new players. The first visit of a page points at its most
 // important parts, one at a time: the rest of the page dims, a gold frame marks the part, a bubble
 // explains it ("coach marks"). The pages whose tour was seen are saved in the account (pref "tour",
-// accounts.TOUR on the server); "skip" ends all of them. Help can start them again.
+// TOUR in prefs.py on the server); "skip" ends all of them. Help can start them again.
 
 // Per page, in order. at: what to point at (CSS selector); a step whose part is not on the page
 // (e.g. no projects yet) is left out. before: runs first (opens the settings group it shows).
@@ -35,12 +35,14 @@ const TOURS = {
     { at: '#page-stats [data-tour="numbers"]', key: "stats_numbers" },
   ],
   settings: [
-    { at: "#page-settings .settings-menu", key: "settings_menu" },
-    { at: '#page-settings [data-group="game"] .card', key: "settings_game", before: () => openSettingsGroup("game") },
+    { at: "#page-settings .settings-menu", key: "settings_menu", before: () => settingsHome() },
+    { at: '#page-settings [data-group="game"] .set-card', key: "settings_game", before: () => openSettingsGroup("game") },
   ],
 };
 let tour = null;   // the running tour: { page, steps, i }
 
+// A part can stand on the page twice, once for wide and once for narrow windows: the one you see counts.
+const tourTarget = (at) => at && [...document.querySelectorAll(at)].find(onPage);
 const onPage = (el) => el && el.getClientRects().length > 0;   // on the page and not hidden
 
 // Called by openTab() (core.js) for every page that opens. The statistics page draws only after its
@@ -53,7 +55,7 @@ function maybeTour(page) {
   // A popup first (e.g. the news): the tour comes when it closes.
   const open = document.querySelector("dialog[open]");
   if (open) return open.addEventListener("close", () => maybeTour(page), { once: true });
-  const steps = TOURS[page].filter((s) => !s.at || s.before || onPage(document.querySelector(s.at)));
+  const steps = TOURS[page].filter((s) => !s.at || s.before || tourTarget(s.at));
   if (!steps.length) return;
   tour = { page, steps, i: 0 };
   // A real <dialog>, opened as a modal: the browser keeps keyboard focus and screen readers inside it,
@@ -84,7 +86,7 @@ function tourStep() {
         <button class="btn small gold" data-tour-do="next">${t(last ? "tour.done" : "tour.next")}</button>
       </span>
     </div>`;
-  const target = step.at && document.querySelector(step.at);
+  const target = tourTarget(step.at);
   // instant: a smooth scroll would still run while the frame is placed
   if (onPage(target)) target.scrollIntoView({ block: "center", behavior: "instant" });
   tourPlace();
@@ -96,7 +98,7 @@ function tourStep() {
 function tourPlace() {
   if (!tour) return;
   const step = tour.steps[tour.i];
-  const target = step.at && document.querySelector(step.at);
+  const target = tourTarget(step.at);
   const spot = $("#tour .tour-spot"), bubble = $("#tour .tour-bubble");
   const W = innerWidth, H = innerHeight, gap = 14, w = Math.min(360, W - 24);
   bubble.style.width = w + "px";

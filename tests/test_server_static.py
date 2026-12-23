@@ -2,6 +2,7 @@
 Run with:  python3 -m unittest discover tests
 """
 import gzip
+import http.client
 import json
 import os
 import socket
@@ -9,6 +10,7 @@ import tempfile
 import unittest
 import urllib.error
 import urllib.request
+from pathlib import Path
 from unittest import mock
 
 from server_base import ServerCase, courses, limits, server  # sets the path to app/ and the test data folder first
@@ -56,6 +58,33 @@ class TestServerStatic(ServerCase):
         # Unknown paths are "not found", not the page: a scanner learns nothing, a missing file is no HTML
         for path in ("/../server.py", "/x.js", "/.env", "/icons/nothing.png", "/quests"):
             self.assertEqual(self.request(path)[0], 404, path)
+
+    def test_5_no_way_out_of_static(self):
+        """The address is sent as it is (urllib might tidy it up first), in every spelling of "one folder up"."""
+        for path in ("/../server.py", "/icons/../../server.py", "/%2e%2e/server.py", "/..%2fserver.py",
+                     "/..\\server.py", "//etc/passwd", "/" + str(server.STATIC / "app.js"), "/icons", "/icons/",
+                     "/app.js%00", "/" + "a" * 5000):
+            connection = http.client.HTTPConnection(*self.httpd.server_address)
+            try:
+                connection.request("GET", path)
+                answer = connection.getresponse()
+                self.assertEqual((answer.status, answer.read()), (404, b"Not found"), path)
+            finally:
+                connection.close()
+
+    def test_5_links_out_of_static_are_not_listed(self):
+        with tempfile.TemporaryDirectory() as folder:
+            outside, static = Path(folder).resolve() / "secret.txt", Path(folder).resolve() / "static"
+            outside.write_text("secret")
+            (static / "icons").mkdir(parents=True)
+            (static / "icons" / "a.png").write_bytes(b"x")
+            (static / "out.txt").symlink_to(outside)
+            with mock.patch.object(server, "STATIC", static):
+                self.assertEqual(server.static_files(), {"/icons/a.png": static / "icons" / "a.png"})
+
+    def test_5_file_deleted_while_running(self):
+        with mock.patch.dict(server.STATIC_FILES, {"/gone.js": server.STATIC / "gone.js"}):
+            self.assertEqual(self.request("/gone.js")[0], 404)
 
     def test_9_log_shows_shortened_addresses(self):
         self.assertEqual(limits.log_ip("203.0.113.7"), "203.0.113.0/24")

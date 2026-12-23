@@ -65,17 +65,48 @@ const itemDef = (key) => S.items[key];
 async function run(path, data = {}) {
   try {
     const r = await api(path, data);
-    (r.messages || []).forEach((m) => toast(tm(m)));
-    if ((r.messages || []).some((m) => m.key === "msg.level_up")) buzz("level_up");
+    showMessages(r.messages || []);
     await load();
     return r;
   } catch (e) { toast(e.message, "error"); }
+}
+
+// The server's messages after an action. A reward for a quest calls the pet.
+function showMessages(messages) {
+  messages.forEach((m) => {
+    const el = toast(tm(m));
+    if (m.key === "msg.quest_done") petPeeks(el);
+  });
+  if (messages.some((m) => m.key === "msg.level_up")) buzz("level_up");
+}
+
+// The pet climbs onto the reward message and hops (style.css .peek). There is only one pet: while it still
+// sits on an earlier message, it just hops again there. A sad pet stays away, and so does every pet in calm mode.
+function petPeeks(el) {
+  if (!S?.pet || S.pet.sad || isCalm()) return;
+  const sitting = $("#toasts .peek .px");
+  if (sitting) return restart(sitting, "hop");
+  el.classList.add("with-pet");
+  el.insertAdjacentHTML("beforeend", `<span class="peek">${sprite(S.pet.species, 3)}</span>`);
+}
+
+// Calm mode, or the device asks for less motion: nothing moves on its own then.
+const isCalm = () => document.documentElement.classList.contains("calm") || matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+// Plays the animation of a class from its start, also while it is still running. Reading the width
+// makes the browser notice that the class was gone.
+function restart(el, name) {
+  el.classList.remove(name);
+  void el.offsetWidth;
+  el.classList.add(name);
 }
 
 async function load() {
   const before = S, visit = logouts;
   const state = await api("/api/state");
   if (visit !== logouts) return;   // logged out meanwhile: don't draw the old account over the login page
+  // When the server's clock (state.now) was read: now, or when the service worker stored the answer
+  state.now_at = storedAt || Date.now();
   S = state;
   showOffline(storedAt);
   // The language saved in the account wins over the browser's, so it follows you to every device.
@@ -136,6 +167,7 @@ function toast(text, kind = "", picture = "") {
   if (picture) el.insertAdjacentHTML("afterbegin", picture);
   $("#toasts").append(el);
   setTimeout(() => el.remove(), 3500);
+  return el;
 }
 function bar(value, max, kind = "", text = "") {
   const p = Math.max(0, Math.min(100, (value / max) * 100));
@@ -266,6 +298,53 @@ barSizes.observe($("#header"));
 barSizes.observe($("#offline-bar"));
 barSizes.observe($("#tabs"));
 
+// ------------------------------------------------------------------ The phone's keyboard
+// It slides in and makes the page shorter step by step (interactive-widget in index.html). The browser scrolls the
+// focused field into view only once, at the start, so a field far down ends up covered: again when it has settled.
+const TEXT_FIELD = 'input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"]), textarea, [contenteditable]';
+let lastHeight = innerHeight, keyboardTimer = 0;
+addEventListener("resize", () => {
+  clearTimeout(keyboardTimer);
+  keyboardTimer = setTimeout(() => {
+    const shorter = innerHeight < lastHeight, field = document.activeElement;
+    lastHeight = innerHeight;
+    keyboardBars();   // first: without the bars there is more room to scroll into
+    if (shorter && field?.matches(TEXT_FIELD)) field.scrollIntoView({ block: "nearest" });
+  }, 100);
+});
+// While someone types in a field of the page itself (a popup covers the bars or keeps clear of them), the bars at
+// the bottom go away on a phone (html.typing in pages.css). The focus alone doesn't tell: the keyboard can be
+// closed with the focus still in the field, and then the bars have to be back. So the height counts too: a
+// keyboard takes far more of it than the browser's address bar.
+const KEYBOARD_MIN = 120;
+let fullSize = [innerWidth, innerHeight];   // the page without a keyboard, for this width
+function keyboardBars() {
+  if (innerWidth !== fullSize[0] || innerHeight > fullSize[1]) fullSize = [innerWidth, innerHeight];
+  const field = document.activeElement;   // can be null for a moment
+  // `!!`: toggle() with undefined would switch the class over instead of off
+  document.documentElement.classList.toggle("typing",
+    fullSize[1] - innerHeight >= KEYBOARD_MIN && !!field?.matches(TEXT_FIELD) && !!field.closest("main"));
+}
+// A moment later: bars that come back under the finger would swallow the tap that left the field
+for (const type of ["focusin", "focusout"]) document.addEventListener(type, () => setTimeout(keyboardBars, 300));
+
+// Shows where a search led to: the line blinks (`blink`, a class with an animation). In calm mode nothing blinks,
+// there a still gold edge stays until the next tap or key.
+function markFound(el, blink) {
+  if (!isCalm()) {
+    el.classList.add(blink);
+    // Take the class off once it has blinked: a hidden page restarts its animations when it is shown again.
+    el.addEventListener("animationend", () => el.classList.remove(blink), { once: true });
+    return;
+  }
+  el.classList.add("found-still");
+  const off = () => {
+    el.classList.remove("found-still");
+    for (const type of ["pointerdown", "keydown"]) document.removeEventListener(type, off, true);
+  };
+  for (const type of ["pointerdown", "keydown"]) document.addEventListener(type, off, true);
+}
+
 // ------------------------------------------------------------------ Unsaved changes
 // Fields you type into and then save with a button. Leaving their page (or closing the quest form)
 // asks first: cancel, discard or save all. A redraw (after any action, or when the app comes back
@@ -378,7 +457,7 @@ function showHint(el) {
 }
 
 // ------------------------------------------------------------------ Display settings
-// They change nothing in the game, but live in the account (accounts.PREFS on the server),
+// They change nothing in the game, but live in the account (PREFS in prefs.py on the server),
 // so phone and desktop look the same. This browser keeps a copy in localStorage: the text size
 // is right from the first moment, before the account has answered.
 const PREFS_STORAGE = "kw-prefs";   // key in localStorage
@@ -387,20 +466,22 @@ const PREFS_STORAGE = "kw-prefs";   // key in localStorage
 const TAB_STORAGE = "kw-tab";
 const PAGES = ["quests", "hero", "shop", "chronicle", "stats", "settings"];
 const DONE_MODES = ["normal", "end", "fold"];
-// What each quest list can be ordered and filtered by (⇅ and ⏷ above it). Same as accounts.LISTS.
+// What each quest list can be ordered and filtered by (⇅ and ⏷ above it). Same as LISTS in prefs.py.
 const LIST_SORTS = {
   daily: ["weight", "created", "title", "urgency", "streak", "progress", "time"],   // time: only dailies have one
   todo: ["weight", "created", "title", "urgency", "progress"],
   habit: ["weight", "created", "title", "streak"],
   project: ["weight", "created", "title", "urgency", "progress"],
   task: ["weight", "created", "title", "progress"],
+  smart: ["weight"],   // the smart view has its own order (smart-view.js), only its filter is saved here
 };
 const LIST_ONLY = {
   daily: ["checklist", "note"], todo: ["checklist", "note", "overdue"], habit: ["note"],
   project: ["note", "overdue"], task: ["checklist", "note"],
+  smart: ["checklist", "note", "overdue"],
 };
 const SORT_DOWN = ["weight", "streak", "progress"];   // most first; the others start with the smallest (oldest, A, soonest)
-const DATE_LOOKS = ["auto", "dmy", "mdy", "iso"];   // the same lists as accounts.PREFS "date" and "clock"
+const DATE_LOOKS = ["auto", "dmy", "mdy", "iso"];   // the same lists as PREFS in prefs.py "date" and "clock"
 const CLOCKS = ["24", "12"];
 // FONT_SIZES, THEMES and applyLook() come from theme.js, which runs earlier in <head>.
 const prefs = loadPrefs();
@@ -411,7 +492,7 @@ let doneOpen = false;         // the folded done quests stay open while you work
 function loadPrefs() {
   let saved = {};
   try { saved = JSON.parse(localStorage.getItem(PREFS_STORAGE)) || {}; } catch { /* blocked or broken: defaults */ }
-  return { start: "quests", font: "normal", calm: false, vibrate: true, sound: false, rail: false, done: "fold", confirm_delete: true, weight: 2, milestones: 1, sort: "weight", theme: "glut", bars: "standard", css: true, date: "auto", clock: "24", remind_battle: true, remind_result: true, remind_badge: true, remind_evening: true, remind_hour: 21, remind_daily: true, remind_due: true, remind_week_goal: true, remind_hp: true, remind_overdue: true, remind_encounter: true, remind_goal: true, remind_morning: false, remind_morning_hour: 8, remind_review: false, remind_sticky: false, remind_promote: false, bag: "all", tour: [], ...saved };
+  return { start: "quests", font: "normal", calm: false, vibrate: true, sound: false, rail: false, done: "fold", confirm_delete: true, weight: 2, milestones: 1, sort: "weight", order: ["daily", "todo", "project", "habit"], smart: false, compact: false, theme: "glut", bars: "standard", css: true, date: "auto", clock: "24", remind_battle: true, remind_result: true, remind_badge: true, remind_evening: true, remind_hour: 21, remind_daily: true, remind_due: true, remind_week_goal: true, remind_hp: true, remind_overdue: true, remind_encounter: true, remind_goal: true, remind_morning: false, remind_morning_hour: 8, remind_review: false, remind_sticky: false, remind_promote: false, bag: "all", tour: [], ...saved };
 }
 
 function cachePrefs() {
@@ -446,6 +527,7 @@ function savePref(key, value) {
   if (key === "theme") draw();   // pictures everywhere: a scheme may limit their tones (--px-tones)
   else if (key === "bars") drawHeader();
   if (key === "bag") drawHero();
+  settingsStates();
   api("/api/settings", { prefs: { [key]: value } }).catch((err) => toast(err.message, "error"));
 }
 
@@ -495,6 +577,7 @@ function draw() {
   $("#app").hidden = false;
   drawTabIcons();
   drawHeader();
+  drawAccountEntry();
   drawEncounterBanner();
   drawMoodBanner();
   drawQuests();

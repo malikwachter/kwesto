@@ -103,9 +103,10 @@
 ├── #login                  Anmeldeseite (eigenes CSS gilt hier nie)
 ├── #app
 │   ├── #sidebar            Desktop: Navigation links
-│   │   └── #tabs           Seiten-Knöpfe (auf dem Handy eine Leiste unten)
-│   │       ├── #more-menu  📜 📊 ⚙: auf dem Handy ein Popup-Menü, am Desktop Teil der Seitenleiste
-│   │       └── #more-btn   ☰, öffnet das Menü (am Desktop ausgeblendet)
+│   │   ├── #tabs           Seiten-Knöpfe (auf dem Handy eine Leiste unten)
+│   │   │   ├── #more-menu  📜 📊 ⚙: auf dem Handy ein Popup-Menü, am Desktop Teil der Seitenleiste
+│   │   │   └── #more-btn   ☰, öffnet das Menü (am Desktop ausgeblendet)
+│   │   └── #side-foot      am Desktop: das Konto und der Knopf, der die Seitenleiste einklappt
 │   └── #content
 │       ├── #header         Held, Level, Gold, HP- und XP-Balken
 │       └── main
@@ -145,6 +146,16 @@
       <tr><td><code>#note-dialog</code>, <code>#note-text</code></td><td>das Notiz-Popup und sein formatierter Text (Überschriften, Listen, Tabellen, Code, Zitate)</td></tr>
       <tr><td><code>.archive-row</code>, <code>#archive-dialog</code>, <code>.note-text</code></td><td>ein Eintrag im Archiv (ein Knopf), sein Popup (Notiz, Aufgaben eines Projekts, Kopie und Löschen) und die Notiz darin</td></tr>
       <tr><td><code>.archive-search</code>, <code>.archive-more</code></td><td>das Suchfeld des Archivs und sein Knopf „Mehr laden“</td></tr>
+      <tr><td><code>.form-ok</code></td><td>die feste Leiste unten im Quest-Formular mit „Abbrechen“ und „Anlegen“</td></tr>
+      <tr><td><code>.later</code></td><td>eine neue Daily, die heute nicht dran ist: ihre Karte für einen Moment, mit „Gespeichert für morgen“</td></tr>
+      <tr><td><code>.trap-hole</code></td><td>das Loch, in das eine verpasste Daily nach „Loslassen“ fällt; <code>--edge</code> ist die Farbe seines Rands</td></tr>
+      <tr><td><code>.found-still</code></td><td>mit „Animationen reduzieren“: der stille Rand um das, wohin eine Suche geführt hat (sonst blinkt es)</td></tr>
+      <tr><td><code>html.typing</code></td><td>auf dem Handy, solange die Tastatur offen ist: <code>#tabs</code> und <code>.day-bar</code> sind ausgeblendet</td></tr>
+      <tr><td><code>.day-bar</code>, <code>.day-add</code>, <code>.day-close</code></td><td>die Leiste mit „+ Quest“ und „Tag abschließen“ (ab 1400px stehen beide in <code>.quest-tools</code> unter dem Boss)</td></tr>
+      <tr><td><code>#account-dialog</code>, <code>.identicon</code>, <code>#menu-account</code>, <code>#side-account</code></td><td>das Konto-Popup, das Bild eines Kontos (seine Farbe ist <code>fill</code>) und die zwei Knöpfe, die das Popup öffnen</td></tr>
+      <tr><td><code>.day-view</code>, <code>.view-line</code></td><td>der Ansicht-Knopf neben „+ Quest“ und die Zeile einer Liste in seinem Menü</td></tr>
+      <tr><td><code>.smart</code>, <code>.smart-rows</code>, <code>.smart-head</code>, <code>.habit-strip</code></td><td>die Smart-Ansicht: um ihre Kästen herum, die Quests in einem Kasten (<code>--smart-columns</code> nebeneinander), die Überschrift einer Gruppe (<code>.over</code>, <code>.time</code>, <code>.due</code> …) und die Reihe der Gewohnheiten</td></tr>
+      <tr><td><code>.grip</code>, <code>.card.held</code></td><td>der Griff zum Ziehen einer Liste (nur mit Maus) und die Liste, während sie gezogen wird</td></tr>
       <tr><td><code>.list-head</code>, <code>.list-tools</code>, <code>.tool-btn</code></td><td>die Überschrift einer Quest-Liste mit den Knöpfen ⇅ Sortieren und ⏷ Filtern; <code>.tool-btn.active</code> (Punkt: Filter geändert)</td></tr>
       <tr><td><code>#list-menu</code>, <code>.menu-item</code>, <code>.hidden-line</code></td><td>das Menü zum Sortieren/Filtern, seine Einträge (<code>.menu-item.active</code>) und die Zeile unter einer Liste, wie viele der Filter ausblendet</td></tr>
       <tr><td><code>#course-fields</code>, <code>.lessons</code>, <code>.lesson</code>, <code>.lesson-meta</code>, <code>#course-paste</code></td><td>im Formular für ein neues Projekt: der Kurs-Import, seine Lektionsliste, eine Lektion, ihre Länge/Sterne/Link und das Feld zum Einfügen von Lektionen</td></tr>
@@ -172,7 +183,11 @@
       <tr><td><code>.seals</code> <code>.slot.chosen</code> <code>.seal-mini</code></td><td>Abzeichen: die Wachssiegel auf der Heldenseite (das angetippte ist <code>.chosen</code>) und das kleine Siegel in der Chronik</td></tr>
       <tr><td><code>.tab-icon</code></td><td>die Pixelbilder der Reiter und der Seitenleiste</td></tr>
       <tr><td><code>.px.icon</code>, <code>.px.glyph</code></td><td>kleine Pixelsymbole in Texten und Knöpfen (Flamme, Münze, Haken …); ein <code>.glyph</code> ist eine Form in der Textfarbe, <code>color</code> färbt es also um</td></tr>
-      <tr><td><code>.settings-menu</code>, <code>.settings-menu button.on</code></td><td>nur auf breiten Bildschirmen (ab 720 px): das Menü der Einstellungsgruppen links, die gewählte Gruppe markiert</td></tr>
+      <tr><td><code>.settings-menu</code>, <code>.settings-menu button.on</code></td><td>die Themen der Einstellungen; das gewählte ist nur auf breiten Bildschirmen (ab 720 px) markiert</td></tr>
+      <tr><td><code>.set-card</code>, <code>.set-line</code>, <code>.switch</code></td><td>Einstellungen: die Karte eines Themas, eine Zeile darin, der Schalter an ihrem Ende</td></tr>
+      <tr><td><code>.settings-find</code></td><td>das Suchfeld der Einstellungen (und der Hilfe)</td></tr>
+      <tr><td><code>.help-top</code>, <code>.help-hit</code></td><td>die Suche der Hilfe: die feste Leiste mit dem Feld, ein Treffer</td></tr>
+      <tr><td><code>.peek</code>, <code>.love</code></td><td>Tier-Animationen: das Tier, das über eine Meldung klettert, die Herzen beim Streicheln</td></tr>
       <tr><td><code>.px.dim</code></td><td>ein abgedunkeltes Bild (besiegter Raid-Boss, kaputte Rüstung)</td></tr>
       <tr><td><code>.hero-stage</code></td><td>das große Heldenbild</td></tr>
       <tr><td><code>.px</code></td><td>Pixelbilder (<code>image-rendering: pixelated</code> behalten)</td></tr>

@@ -1,7 +1,8 @@
 """Tests for the game rules: Reminders and widgets of the Android app (GET /api/widget).
 Run with:  python3 -m unittest discover tests
 """
-
+from datetime import timedelta
+from unittest.mock import patch
 
 from game_base import UID, TOMORROW, Basics  # sets the path to app/ first
 import game  # noqa: E402
@@ -165,12 +166,52 @@ class TestReminders(Basics):
         game.tap_habit(self.db, UID, self.now, h)
         self.assertEqual(self.times("week_goal"), [])   # 2 missing, 3 days left: no hurry yet
 
-    def test_week_review_on_the_last_day(self):
-        self.later(days=6, hours=1)   # Sunday 2026-12-13 9:00
+    def test_week_review_on_the_first_morning(self):
+        """The finished week, on the new week's first day at the morning hour. The game starts on Monday 2026-12-07."""
+        q = game.add_quest(self.db, UID, self.now, "Sports", "daily", 2)
+        for _ in range(3):   # Monday to Wednesday done, then two weeks with nothing
+            game.check_quest(self.db, UID, self.now, q)
+            self.later(days=1)
+        self.later(days=3)   # Sunday 2026-12-13 8:00: planned for tomorrow, today counts as it stands
         review = self.found("review")
-        self.assertEqual(review[0]["at"], "2026-12-13T18:00:00")
-        self.assertEqual(set(review[0]["info"]), {"rate", "streak", "boss"})
-        self.assertEqual(self.found("review", remind_review=False), [])
+        self.assertEqual([(e["day"], e["at"]) for e in review], [("2026-12-14", "2026-12-14T08:00:00")])
+        self.assertEqual((review[0]["info"]["rate"], review[0]["info"]["quests"]), (43, 3))   # 3 of 7
+        game.check_quest(self.db, UID, self.now, q)
+        self.assertEqual(self.found("review")[0]["info"]["rate"], 57)
+        self.assertEqual(self.times("review", remind_morning_hour=10), [("review", "2026-12-14T10:00:00", 1)])
+        with patch.object(game.widget.Reminders, "review") as review:   # switched off: not even worked out
+            self.assertEqual(self.found("review", remind_review=False), [])
+        review.assert_not_called()
+        self.later(days=1)   # Monday 8:00: Sunday is settled, its battle still open
+        self.assertIsNotNone(game.open_battle(self.db, UID))
+        info = self.found("review")[0]["info"]
+        self.assertEqual(set(info), {"rate", "rate_before", "quests", "bosses", "streak", "boss"})
+        self.assertEqual((info["rate"], info["rate_before"], info["quests"]), (57, None, 4))   # no week before it
+        self.later(days=1)
+        self.assertEqual(self.found("review"), [])   # Tuesday: over
+        self.later(days=6)   # Monday 2026-12-21
+        info = self.found("review")[0]["info"]
+        self.assertEqual((info["rate"], info["rate_before"], info["quests"]), (0, 57, 0))
+
+    def test_week_review_counts_bosses_and_follows_the_week_start(self):
+        self.db.execute("INSERT INTO accounts (id, name, password) VALUES (?, 'nora', 'x')", (UID,))   # keeps the week start
+        game.add_quest(self.db, UID, self.now, "Sports", "daily", 2)
+        for time in ("2026-12-07T03:00", "2026-12-07T09:00", "2026-12-13T12:00", "2026-12-14T03:00", "2026-12-14T05:00"):
+            self.db.execute("INSERT INTO events (user_id, time, key, params) VALUES (?, ?, 'event.boss_defeated', '{}')", (UID, time))
+        game.set_week_start(self.db, UID, self.now, 6)   # from Monday the 14th on, a bridge week until Saturday
+        self.later(days=7)
+        self.assertEqual(self.found("review")[0]["info"]["bosses"], 3)   # the day changes at 4:00
+        self.later(days=6)   # Sunday 2026-12-20
+        self.assertEqual([e["day"] for e in self.found("review")], ["2026-12-20"])
+
+    def test_no_week_review_without_a_settled_day_or_on_a_pause_day(self):
+        self.later(days=7)
+        self.assertEqual(self.found("review"), [])   # nothing was due all week
+        game.add_quest(self.db, UID, self.now, "Sports", "daily", 2)
+        self.later(days=6)
+        self.assertEqual(len(self.found("review")), 1)
+        game.set_pause(self.db, UID, self.now, "2026-12-21")
+        self.assertEqual(self.found("review"), [])
 
     def test_hp_low_and_morning_overview(self):
         # Nothing waits today (no quest, no battle open): no overview. Tomorrow's battle of today does.
@@ -203,12 +244,67 @@ class TestReminders(Basics):
         self.assertIsNone(self.answer(remind_result=False, remind_sticky=False)["last_auto_battle"])
         self.assertIsNone(self.answer(remind_sticky=False)["sticky"])
 
+    def test_battle_report(self):
+        """The numbers of the newest auto battle, frozen with it. Monday's battle runs on Tuesday at 12:00."""
+        def boss_hp(hp):   # Monday's boss, with this much HP left before the battle
+            self.db.execute("UPDATE bosses SET hp = ? WHERE status = 'active'", (hp,))
+        report = lambda: self.answer()["last_auto_battle"]["report"]
+        done, missed = (game.add_quest(self.db, UID, self.now, t, "daily", 2) for t in ("Sports", "Read"))
+        game.check_quest(self.db, UID, self.now, done)
+        game.active_boss(self.db, UID, "2026-12-07", self.now)
+        boss_hp(1000)
+        self.db.execute("UPDATE bosses SET hp_max = 1000")
+        self.later(days=1, hours=5)
+        r = report()
+        self.assertEqual((r["defeated"], r["boss_hp_max"], r["xp"], r["gold"], r["items"], r["level"], r["death"]),
+                         (False, 1000, 0, 0, 0, None, None))
+        self.assertGreater(r["dealt"], 0)
+        self.assertEqual(r["boss_hp"], 1000 - r["dealt"])
+        self.assertEqual((r["hp"], r["taken"] > 0), (game.HP_MAX - r["taken"], True))
+        self.assertIn(r["boss"], items.BOSSES)
+        game.set_player(self.db, UID, hp=5)
+        self.assertEqual(report(), r)   # the hero changed, the report does not
+        # Wednesday 13:00: the boss had 1 HP left, and the win brings a level
+        game.check_quest(self.db, UID, self.now, done)
+        boss_hp(1)
+        level = self.p()["level"]
+        game.set_player(self.db, UID, xp=game.xp_needed(level) - 1)
+        self.later(days=1)
+        r = report()
+        self.assertEqual((r["defeated"], r["boss_hp"], r["level"], r["death"]), (True, 0, level + 1, None))
+        self.assertEqual((r["xp"], r["gold"]), (game.BOSS_WIN_XP, game.BOSS_WIN_GOLD))
+        self.assertGreaterEqual(r["items"], 2)   # one from the boss, one for the new highest level
+        # Thursday 13:00: nothing done, 1 HP left
+        level = self.p()["level"]
+        game.set_player(self.db, UID, hp=1, gold=100)
+        self.later(days=1)
+        r = report()
+        self.assertEqual((r["defeated"], r["death"]), (False, {"level_before": level, "level": level - 1, "gold_lost": 50}))
+
+    def test_battle_report_needs_the_whole_battle(self):
+        """Turns fought by hand count too; a battle begun by an older version has no sums, so no report."""
+        for i in range(3):
+            game.add_quest(self.db, UID, self.now, f"Quest {i}", "daily", 2)
+        self.later(days=1)
+        first = game.battle_turn(self.db, UID, self.now, "attack", 1.0)
+        taken = sum(m["damage"] for m in first["messages"] if m["who"] == "boss")
+        self.assertGreater(taken, 0)
+        self.later(hours=5)
+        self.assertGreater(self.answer()["last_auto_battle"]["report"]["taken"], taken)
+        self.later(hours=19)   # Wednesday 8:00: Tuesday's battle, begun by a version without sums
+        game.battle_turn(self.db, UID, self.now, "attack", 1.0)
+        self.db.execute("UPDATE battles SET state = json_remove(state, '$.dealt', '$.taken') WHERE status = 'open'")
+        self.later(hours=5)
+        last = self.answer()["last_auto_battle"]
+        self.assertEqual((last["day"], last["report"]), ("2026-12-08", None))
+
     def sticky_rows(self):
         return [(e["title"], e["group"]) for e in self.answer()["sticky"]["items"]]
 
     def test_right_now_groups(self):
         """Monday 8:00: one group each, in the order of rank. The time counts without "notify" too."""
-        pills = game.add_quest(self.db, UID, self.now, "Pills", "daily", 2, reminder={"remind_time": "07:00"})
+        # Made at 6:00: a daily for a time already over would only count from tomorrow
+        pills = game.add_quest(self.db, UID, self.now - timedelta(hours=2), "Pills", "daily", 2, reminder={"remind_time": "07:00"})
         game.add_quest(self.db, UID, self.now, "Walk", "daily", 2, reminder={"remind_time": "09:30", "remind_on": True})
         late = game.add_quest(self.db, UID, self.now, "Late", "daily", 2, reminder={"remind_time": "21:15"})
         game.add_quest(self.db, UID, self.now, "Stretch", "daily", 1)

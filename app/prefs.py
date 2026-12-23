@@ -1,8 +1,5 @@
 """Account settings: display prefs (PREFS), the order and filter of each quest list (LISTS),
 the page tour, own CSS, language and the account's clock (day change, battle deadline, zone).
-
-Split out of accounts.py in v0.12. accounts.py imports everything from here at its end, so
-accounts.prefs() and the like keep working; import accounts, not this module directly.
 """
 import json
 import zoneinfo
@@ -11,13 +8,7 @@ from datetime import timedelta
 import changes
 import game
 from game import GameError
-from accounts import LANGUAGES, get, get_or_fail, now
-
-# What accounts.py takes over with its star import: this module's own names, not what it imports itself.
-__all__ = ["PREFS", "LISTS", "TOUR", "CUSTOM_CSS_MAX", "allowed_pref", "list_default", "VIEW_KEYS",
-           "VIEW_LATER", "allowed_view", "allowed_lists", "lists_of", "prefs", "prefs_or_default",
-           "set_prefs", "drop_label_filters", "news_seen", "set_custom_css", "set_language", "set_clock", "clock_settings",
-           "apply_clock"]
+import accounts   # and accounts.py imports this module: fine, as neither uses the other while loading
 
 
 # Display settings: name -> allowed values, the first one is the default. They change nothing in the game,
@@ -30,6 +21,8 @@ PREFS = {
     "vibrate": (True, False),          # short vibration patterns (boss hit, critical hit, level-up), phones only
     "sound": (False, True),            # a tone while the battle pointer is in the zone: aiming without looking
     "rail": (False, True),             # desktop sidebar folded to icons
+    "smart": (False, True),            # quest page: one order for everything (smart-view.js) instead of a list per kind
+    "compact": (False, True),          # quest page: one line per quest, in every list and the smart view
     "done": ("fold", "normal", "end"),  # done quests: folded behind one line / where they are / at the end
     "confirm_delete": (True, False),   # ask before deleting a quest
     "weight": (2, 1, 3),               # weight a new quest starts with in the form
@@ -58,8 +51,8 @@ PREFS = {
     "remind_encounter": (True, False),   # a random encounter waits (the boss widget shows it anyway)
     "remind_goal": (True, False),      # enough gold for the reward saved for
     "remind_morning": (False, True),   # overview of the day, in the morning
-    "remind_morning_hour": game.REMIND_MORNING_HOURS,   # … at this hour (also HP low and overdue)
-    "remind_review": (False, True),    # week review on the week's last day
+    "remind_morning_hour": game.REMIND_MORNING_HOURS,   # … at this hour (also HP low, overdue and the week review)
+    "remind_review": (False, True),    # review of the finished week, on the new week's first morning
     "remind_sticky": (False, True),    # quiet lasting notification with the quests open today
     "remind_promote": (False, True),   # … highlighted in the status bar (Android 16, only if the app can)
 }
@@ -70,7 +63,10 @@ PREFS = {
 # only: filters that keep just the quests with a checklist / a note / overdue ones.
 # today: dailies only, also show the ones not due today (hidden by default).
 # labels: only quests with one of these labels (ids; 0 = without any label), empty = no label filter.
-# compact: one line per quest. labels and compact came with v0.12: a view without them gets them empty/off.
+# labels came with v0.12: a view without them gets them empty.
+# compact: one line per quest, per list only in v0.12. Since v0.13 the pref "compact" counts for all of them; the
+# field stays accepted (pages and backups from before still send it).
+# "smart" is the smart view: it has its own order, only its filter counts.
 # Must match LIST_SORTS and LIST_ONLY in static/core.js.
 LISTS = {
     "daily": {"sorts": ("weight", "created", "title", "urgency", "streak", "progress", "time"), "only": ("checklist", "note")},
@@ -78,11 +74,15 @@ LISTS = {
     "habit": {"sorts": ("weight", "created", "title", "streak"), "only": ("note",)},
     "project": {"sorts": ("weight", "created", "title", "urgency", "progress"), "only": ("note", "overdue")},
     "task": {"sorts": ("weight", "created", "title", "progress"), "only": ("checklist", "note")},
+    "smart": {"sorts": ("weight",), "only": ("checklist", "note", "overdue")},
 }
 # The first-visit tour of each page (tour.js), saved as the pref "tour": the pages whose tour was seen,
 # or ["skip"] after "skip the tour". An account from before the tour has none saved: it knows the game, so
 # that reads as ["skip"] (help can start the tour again).
 TOUR = ("quests", "hero", "shop", "chronicle", "stats", "settings", "skip")
+# The order of the lists on the quest page, saved as the pref "order": always all of them, each once.
+# Must match LIST_ORDER in static/list-order.js.
+ORDER = ("daily", "todo", "project", "habit")
 CUSTOM_CSS_MAX = 20_000   # characters of own CSS: room for a whole color scheme, small enough for every answer
 VIEW_KEYS = {"sort", "rev", "stars", "today", "only"}   # every view has these …
 VIEW_LATER = {"labels": [], "compact": False}           # … and these since v0.12 (older pages don't send them)
@@ -93,6 +93,8 @@ def allowed_pref(key, value):
     but a 1 sent instead of true is a mistake we don't want to store."""
     if key == "lists":
         return allowed_lists(value)
+    if key == "order":
+        return isinstance(value, list) and len(value) == len(ORDER) and all(name in value for name in ORDER)
     if key == "tour":
         return isinstance(value, list) and all(type(v) is str and v in TOUR for v in value) and len(set(value)) == len(value)
     return key in PREFS and any(value == v and type(value) is type(v) for v in PREFS[key])
@@ -143,8 +145,12 @@ def prefs(account):
     if account["prefs"] is None:
         return None
     saved = json.loads(account["prefs"])
+    if "compact" not in saved:   # from before v0.13, where each list had its own: on if they all were compact
+        lists = lists_of(saved)
+        saved["compact"] = all(lists[name]["compact"] for name in ORDER)
     return {key: saved[key] if allowed_pref(key, saved.get(key)) else choices[0] for key, choices in PREFS.items()} \
-        | {"lists": lists_of(saved), "tour": saved["tour"] if allowed_pref("tour", saved.get("tour")) else ["skip"]}
+        | {"lists": lists_of(saved), "order": saved["order"] if allowed_pref("order", saved.get("order")) else list(ORDER),
+           "tour": saved["tour"] if allowed_pref("tour", saved.get("tour")) else ["skip"]}
 
 
 def prefs_or_default(account):
@@ -160,7 +166,7 @@ def set_prefs(db, uid, changes):
     if not isinstance(changes, dict) or not all(allowed_pref(k, v) for k, v in changes.items()):
         raise GameError("error.invalid_input")
     # Never saved before: a new account (it gets the tour, see TOUR), unless the change says otherwise
-    saved = prefs(get(db, uid)) or {"tour": []}
+    saved = prefs(accounts.get(db, uid)) or {"tour": []}
     if "lists" in changes:   # one list at a time is enough: the others stay as they were
         changes = changes | {"lists": (saved.get("lists") or lists_of(saved)) | changes["lists"]}
     db.execute("UPDATE accounts SET prefs = ? WHERE id = ?", (json.dumps(saved | changes), uid))
@@ -170,7 +176,7 @@ def set_prefs(db, uid, changes):
 def drop_label_filters(db, uid):
     """The game was replaced (import, dev reset): its labels are gone, and the saved list views still
     filter by their ids. A new label can get such an id again, so the filters are emptied."""
-    saved = prefs(get(db, uid))
+    saved = prefs(accounts.get(db, uid))
     if saved and isinstance(saved.get("lists"), dict):
         views = {name: view | {"labels": []} if isinstance(view, dict) else view
                  for name, view in saved["lists"].items()}
@@ -196,7 +202,7 @@ def set_custom_css(db, uid, text):
 
 
 def set_language(db, uid, language):
-    if language not in LANGUAGES:
+    if language not in accounts.LANGUAGES:
         raise GameError("error.bad_language")
     db.execute("UPDATE accounts SET language = ? WHERE id = ?", (language, uid))
     db.commit()
@@ -210,7 +216,7 @@ def set_clock(db, uid, hour=None, zone=None):
     day change) would stretch the running day on demand, an instant relief without a quota. Planned
     for tomorrow it is relief in advance, like a pause day. Returns True if it waits (always, unless
     it changes nothing). Picking the current values again cancels a waiting change."""
-    account = get_or_fail(db, uid)
+    account = accounts.get_or_fail(db, uid)
     new = clock_settings(account)
     if hour is not None:
         if type(hour) is not int or hour not in game.DAY_CHANGE_HOURS:   # bool is an int too, so no isinstance
@@ -224,10 +230,10 @@ def set_clock(db, uid, hour=None, zone=None):
         db.execute("UPDATE accounts SET clock_next = NULL WHERE id = ?", (uid,))
         db.commit()
         return False
-    tomorrow = game.game_day(now(account), account["day_change_hour"]) + timedelta(days=1)
+    tomorrow = game.game_day(accounts.now(account), account["day_change_hour"]) + timedelta(days=1)
     db.execute("UPDATE accounts SET clock_next = ? WHERE id = ?", (json.dumps(new | {"from": tomorrow.isoformat()}), uid))
     db.commit()
-    return apply_clock(db, get(db, uid))["clock_next"] is not None
+    return apply_clock(db, accounts.get(db, uid))["clock_next"] is not None
 
 
 def clock_settings(account):
@@ -244,14 +250,14 @@ def apply_clock(db, account):
     if not account["clock_next"]:
         return account
     new = clock_settings(account)
-    today = game.game_day(now(account), account["day_change_hour"])
+    today = game.game_day(accounts.now(account), account["day_change_hour"])
     # "from": the first game day it may count on. Changes from before v0.12 have none: they only wait
     # for both clocks to show the same day, as they did then.
     waits_for = json.loads(account["clock_next"]).get("from")
     if (waits_for and today.isoformat() < waits_for) \
-            or today != game.game_day(now(dict(account) | new), new["day_change_hour"]):
+            or today != game.game_day(accounts.now(dict(account) | new), new["day_change_hour"]):
         return account
     db.execute("UPDATE accounts SET day_change_hour = ?, timezone = ?, clock_next = NULL WHERE id = ?",
                (new["day_change_hour"], new["timezone"], account["id"]))
     db.commit()
-    return get(db, account["id"])
+    return accounts.get(db, account["id"])

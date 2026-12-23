@@ -1,7 +1,7 @@
 """Random encounters: now and then someone turns up in the morning (a fairy, a merchant, a robber …).
 
 Once a day, when the day before is settled (day.prepare_day), the game rolls whether someone comes:
-  nothing in the first week; then 3 % to 25 % a day, the more the longer the next level-up takes,
+  nothing in the first week; then 3 % to 30 % a day, only by level (high levels take long, that needs some life),
   + 10 % when things go really badly; never on a pause day, at most 2 in 7 days, 2 days apart.
 Who comes: every encounter whose condition fits, drawn by weight. The weights follow the situation:
   need (0..1) = how badly things go (HP, done rate, no gold, a recent death): help comes then,
@@ -14,18 +14,18 @@ Rare and unpredictable on purpose: a short bonus (the bounty on an overdue to-do
 never a reward for missing, because nobody can call it up.
 """
 import json
-from datetime import date
+from datetime import date, datetime
 
 from items import ENCOUNTERS, ITEMS, SKIN_TONES
 
-from .knobs import (CAL_HARVEST, CAL_RESOLUTION, CAL_WARMTH, DIFFICULTIES, ENC_AVERAGE_DAYS, ENC_BARD, ENC_BUY_RESERVE, ENC_CAULDRON_DAYS, ENC_CHANCE,
-                    ENC_DIFFICULTY, ENC_DIG, ENC_FAIRY_HP, ENC_HEALER_PRICE, ENC_HIT, ENC_GOBLIN, ENC_LETTER, ENC_LETTER_TARGET_MAX,
+from .knobs import (CAL_HARVEST, CAL_RESOLUTION, CAL_WARMTH, DIFFICULTIES, ENC_AVERAGE_DAYS, ENC_BARD, ENC_BUY_RESERVE, ENC_CAULDRON_DAYS, ENC_CHANCE, ENC_CURVE,
+                    ENC_DIFFICULTY, ENC_DIG, ENC_FAIRY_HP, ENC_HEALER_PRICE, ENC_HIT, ENC_GOBLIN, ENC_GOBLIN_CHEAT, ENC_LETTER, ENC_LETTER_TARGET_MAX,
                     ENC_LEVEL_DAYS, ENC_LIBRARIAN, ENC_MAP, ENC_MAX_PER_WEEK, ENC_MIN_GAP, ENC_NEED_CHANCE,
-                    ENC_NEED_HP, ENC_PLAYMATE, ENC_REPLACE_AFTER, ENC_RIVAL, ENC_ROBBER, ENC_SPRING_HP,
+                    ENC_NEED_HP, ENC_PLAYMATE, ENC_REF_PACE, ENC_REPLACE_AFTER, ENC_RIVAL, ENC_ROBBER, ENC_SPRING_HP,
                     ENC_STAR_NEW_MOON, ENC_START_DAYS, ENC_STAY_DAYS, ENC_TRADER_CHANCE, ENC_TRADER_EPIC,
                     ENC_TRADER_POTION, ENC_TRADER_POTIONS, ENC_TRADER_RARE, ENC_TRADER_WEEKEND,
-                    ENC_TRAINER_PRICE, ENC_TRAINER_SHARE, ENC_UPGRADES, ENC_VETERAN_SHARE, GOLD_PER_WEIGHT,
-                    HP_MAX, XP_PER_WEIGHT)
+                    ENC_TRAINER_LEVEL_MAX, ENC_TRAINER_PRICE, ENC_TRAINER_SHARE, ENC_TRAINER_STUCK, ENC_UPGRADES, ENC_VETERAN_SHARE, GOLD_PER_WEIGHT,
+                    HP_MAX)
 from .core import (add_gold, add_item, day_plus, difficulty_on, drop, equipped, event, GameError, give_xp,
                    is_pause, msg, pet, pet_params, player, rng, running_encounter, set_player, today_of,
                    xp_needed)
@@ -72,6 +72,9 @@ def data_ok(key, status, until, data):
         return False
     if any(n in data and data[n] not in ITEMS for n in ("item", "to")):   # the apprentice's and the dig's item
         return False
+    odds = data.get("odds", 0)   # the goblin's: never better than his best offer
+    if isinstance(odds, bool) or not isinstance(odds, (int, float)) or not 0 <= odds <= ENC_GOBLIN[2]:
+        return False
     offers = data.get("offers", {})
     return isinstance(offers, dict) and all(
         k in ITEMS and isinstance(v, list) and len(v) == 2 and all(whole(x) for x in v) for k, v in offers.items())
@@ -84,21 +87,35 @@ def clamp(x):
     return max(0.0, min(1.0, x))
 
 
+def days_since_level_up(db, uid, day):
+    """Played days from the last level-up (the chronicle knows it) to `day`. Pause days don't count: after a
+    holiday nobody is stuck, they were just away. Never levelled up yet = 0."""
+    row = db.execute("SELECT time FROM events WHERE user_id = ? AND key = 'event.level_up' ORDER BY id DESC LIMIT 1",
+                     (uid,)).fetchone()
+    if not row:
+        return 0
+    last = today_of(db, uid, datetime.fromisoformat(row["time"])).isoformat()
+    paused = db.execute("SELECT COUNT(*) FROM days WHERE user_id = ? AND day > ? AND day < ? AND pause != 0",
+                        (uid, last, day)).fetchone()[0]
+    return (date.fromisoformat(day) - date.fromisoformat(last)).days - paused
+
+
 def situation(db, uid, day):
     """Everything the roll needs on the morning of `day` (the new game day), as a dict."""
     p, pt = player(db, uid), pet(db, uid)
     recent = db.execute("SELECT done FROM days WHERE user_id = ? AND day < ? AND day >= ? AND pause = 0",
                         (uid, day, day_plus(day, -ENC_AVERAGE_DAYS))).fetchall()
-    # XP and gold per day from the weights done, not from the bank: buying something is no slower levelling.
+    # Gold per day from the weights done, not from the bank: buying something is no smaller income.
     done = sum(r["done"] for r in recent) / len(recent) if recent else 0
     pay = DIFFICULTIES[difficulty_on(db, uid, day)]["pay"]
-    xp_day, income = max(5, done * XP_PER_WEIGHT * pay), max(10, done * GOLD_PER_WEIGHT * pay)
+    income = max(10, done * GOLD_PER_WEIGHT * pay)
     armor = [r["durability"] for r in equipped(db, uid, "armor")]
     inventory = [r["item"] for r in db.execute("SELECT item FROM inventory WHERE user_id = ?", (uid,))]
     died = (date.fromisoformat(day) - date.fromisoformat(p["died_on"])).days if p["died_on"] else 9999
     rate = care(db, uid, day)
     c = dict(day=day, hp=p["hp"], gold=p["gold"], level=p["level"], streak=p["streak"], rate=rate,
-             income=income, gold_days=max(0, p["gold"]) / income, level_days=xp_needed(p["level"]) / xp_day,
+             income=income, gold_days=max(0, p["gold"]) / income, level_days=xp_needed(p["level"]) / ENC_REF_PACE,
+             stuck_days=days_since_level_up(db, uid, day),
              played=db.execute("SELECT COUNT(*) FROM days WHERE user_id = ? AND day < ?", (uid, day)).fetchone()[0],
              died=died, pet=pt is not None, pet_sad=bool(pt and is_sad(pt, day)),
              armor_min=min(armor) if armor else 100,
@@ -159,9 +176,10 @@ RULES = {
     "playmate": (lambda db, uid, c: c["pet"], lambda c: 3.0 if c["pet_sad"] else 0.8),
     "dig": (lambda db, uid, c: c["pet"] and c["rate"] >= 0.6, lambda c: c["rate"]),
     "kobold": (lambda db, uid, c: c["streak"] >= 14 and not c["joker"], lambda c: min(2, 0.5 + c["streak"] / 60)),
-    "map": (lambda db, uid, c: not running(db, uid, "map", c["day"]) and 0.45 <= c["rate"] <= 0.9, lambda c: 1.5),
-    "trainer": (lambda db, uid, c: c["level_days"] >= 10 and c["gold"] >= trainer_price(c["level"]) + ENC_BUY_RESERVE,
-                lambda c: min(1.5, c["level_days"] / 15)),
+    "map": (lambda db, uid, c: not running(db, uid, "map", c["day"]) and c["rate"] >= 0.45, lambda c: 1.5),
+    "trainer": (lambda db, uid, c: c["stuck_days"] >= ENC_TRAINER_STUCK[0] and c["rate"] >= ENC_TRAINER_STUCK[1]
+                and c["gold"] >= trainer_price(c["level"]) + ENC_BUY_RESERVE,
+                lambda c: min(ENC_TRAINER_STUCK[3], (c["stuck_days"] - ENC_TRAINER_STUCK[0]) / ENC_TRAINER_STUCK[2])),
     "bard": (lambda db, uid, c: c["luck"] >= 0.7, lambda c: 1.0),
     "star": (lambda db, uid, c: True, lambda c: 0.2 * (ENC_STAR_NEW_MOON if is_new_moon(c["day"]) else 1)),
     "bounty": (lambda db, uid, c: overdue_todo(db, uid, c["day"]) is not None, lambda c: 1.0),
@@ -173,7 +191,7 @@ RULES = {
     "robber": (lambda db, uid, c: c["luck"] >= 0.75 and c["hp"] >= 70 and c["died"] > 14
                and c["gold"] >= max(ENC_ROBBER[2], ENC_ROBBER[3] * c["income"]), lambda c: min(1.2, c["gold_days"] / 20)),
     "rival": (lambda db, uid, c: c["luck"] >= 0.75 and c["hp"] >= 80 and c["level"] >= 10, lambda c: 0.8),
-    "goblin": (lambda db, uid, c: c["luck"] >= 0.6 and c["gold_days"] >= 10, lambda c: 0.7),
+    "goblin": (lambda db, uid, c: c["luck"] >= 0.6 and c["gold_days"] >= ENC_GOBLIN_CHEAT[0], lambda c: 0.7),
 }
 
 
@@ -182,7 +200,13 @@ def healer_price(difficulty):
 
 
 def trainer_price(level):
-    return ENC_TRAINER_PRICE[0] + ENC_TRAINER_PRICE[1] * level
+    return ENC_TRAINER_PRICE[0] + ENC_TRAINER_PRICE[1] * min(level, ENC_TRAINER_LEVEL_MAX)
+
+
+def goblin_odds(gold_days):
+    """The chance to win against the dice goblin: the richer you are, the more he cheats."""
+    start, step, lowest = ENC_GOBLIN_CHEAT
+    return max(lowest, ENC_GOBLIN[2] - step * max(0, gold_days - start))
 
 
 def weight(key, c):
@@ -203,7 +227,7 @@ def chance(c):
     if c["played"] < ENC_START_DAYS:
         return 0.0
     low, high = ENC_LEVEL_DAYS
-    p = ENC_CHANCE[0] + (ENC_CHANCE[1] - ENC_CHANCE[0]) * clamp((c["level_days"] - low) / (high - low))
+    p = ENC_CHANCE[0] + (ENC_CHANCE[1] - ENC_CHANCE[0]) * clamp((c["level_days"] - low) / (high - low)) ** ENC_CURVE
     if ENC_DIFFICULTY[c["difficulty"]]["need_chance"] and (c["hp"] < ENC_NEED_HP or c["died"] <= 3):
         p += ENC_NEED_CHANCE
     return p
@@ -289,7 +313,8 @@ def arrive(db, uid, day, key, c=None):
     elif key == "robber":
         data["gold"] = stake_gold(c, ENC_ROBBER[0], ENC_ROBBER[1])
     elif key == "goblin":
-        data["gold"] = stake_gold(c, ENC_GOBLIN[0], ENC_GOBLIN[1])
+        # The odds are fixed now, like the bet: spending gold before the throw must not improve them.
+        data.update(gold=stake_gold(c, ENC_GOBLIN[0], ENC_GOBLIN[1]), odds=goblin_odds(c["gold_days"]))
     db.execute("INSERT INTO encounters (user_id, key, day, data) VALUES (?, ?, ?, ?)",
                (uid, key, day, json.dumps(data)))
 
@@ -547,7 +572,7 @@ def do_bard(db, uid, now, today, data, messages, **_):
 
 def do_star(db, uid, now, today, data, messages, **_):
     note(db, uid, now, messages, "event.enc.star")
-    drop(db, uid, now, "level", messages)
+    drop(db, uid, now, "star", messages)
 
 
 def do_letter(db, uid, now, today, data, messages, **_):
@@ -590,7 +615,7 @@ def do_rival(db, uid, now, today, data, messages, quality=None, **_):
 
 def do_goblin(db, uid, now, today, data, messages, **_):
     pay_gold(db, uid, data["gold"])   # the bet goes on the table: only with the gold in hand
-    if rng.random() < ENC_GOBLIN[2]:
+    if rng.random() < data.get("odds", ENC_GOBLIN[2]):   # none noted: he came before he cheated
         add_gold(db, uid, 2 * data["gold"])
         data["won"] = True
         note(db, uid, now, messages, "event.enc.goblin_won", gold=data["gold"])

@@ -8,6 +8,10 @@ on:
   push:
     tags: ["v*.*.*"]
 
+# Every job may only read, unless it asks for more itself (the release job does)
+permissions:
+  contents: read
+
 jobs:
   tests:
     uses: ./.github/workflows/test.yml

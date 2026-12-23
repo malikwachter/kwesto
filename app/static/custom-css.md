@@ -64,9 +64,10 @@ body
 ├── #login                  login page (own CSS is never used here)
 ├── #app
 │   ├── #sidebar            desktop (≥ 1000px): navigation on the left
-│   │   └── #tabs           the page buttons (a bar at the bottom on a phone)
-│   │       ├── #more-menu  📜 📊 ⚙: below 1000px a popup menu, on the desktop part of the sidebar
-│   │       └── #more-btn   ☰, opens #more-menu (hidden on the desktop)
+│   │   ├── #tabs           the page buttons (a bar at the bottom on a phone)
+│   │   │   ├── #more-menu  📜 📊 ⚙: below 1000px a popup menu, on the desktop part of the sidebar
+│   │   │   └── #more-btn   ☰, opens #more-menu (hidden on the desktop)
+│   │   └── #side-foot      desktop: the account and the button that folds the sidebar
 │   └── #content
 │       ├── #header         hero, level, gold, HP and XP bars (sticky on top)
 │       └── main
@@ -105,6 +106,16 @@ the sidebar appears on the left.
 | `#note-dialog`, `#note-text` | the note popup and its formatted text (`h1`–`h3`, `ul`, `table`, `pre`, `code`, `blockquote`) |
 | `.archive-row`, `#archive-dialog`, `.note-text` | an entry in the archive (a button), its popup (note, a project's tasks, copy and erase) and the note inside it |
 | `.archive-search`, `.archive-more` | the archive's search field and its "Load more" button |
+| `.form-ok` | the fixed bar at the bottom edge of the quest form with "Cancel" and "Create" |
+| `.later` | a new daily that is not due today: its card for a moment, with "Saved for tomorrow" |
+| `.trap-hole` | the hole a missed daily falls into after "Let go"; `--edge` is the color of its rim |
+| `.found-still` | with "Reduce animations": the still edge around what a search led to (otherwise it blinks) |
+| `html.typing` | on a phone while its keyboard is open: `#tabs` and `.day-bar` are hidden |
+| `.day-bar`, `.day-add`, `.day-close` | the bar with "+ Quest" and "Close day" (from 1400px both buttons stand in `.quest-tools` below the boss) |
+| `#account-dialog`, `.identicon`, `#menu-account`, `#side-account` | the account popup, an account's picture (its color is `fill`) and the two buttons that open the popup |
+| `.day-view`, `.view-line` | the view button next to "+ Quest", and a list's line in its menu |
+| `.smart`, `.smart-rows`, `.smart-head`, `.habit-strip` | the smart view: around its boxes, the quests in a box (`--smart-columns` next to each other), a group's heading (`.over`, `.time`, `.due` …) and the row of habits |
+| `.grip`, `.card.held` | the handle to drag a list (mouse only) and the list while it is dragged |
 | `.list-head`, `.list-tools`, `.tool-btn` | a quest list's heading with its ⇅ sort and ⏷ filter buttons; `.tool-btn.active` (dot: filter changed) |
 | `#list-menu`, `.menu-item`, `.hidden-line` | the sort/filter menu, its choices (`.menu-item.active`) and the line below a list saying how many the filter hides |
 | `#course-fields`, `.lessons`, `.lesson`, `.lesson-meta`, `#course-paste` | in the new project form: the course import, its lesson list, one lesson, its length/stars/link and the field to paste lessons |
@@ -132,7 +143,11 @@ the sidebar appears on the left.
 | `.seals`, `.slot.chosen`, `.seal-mini` | badges: the wax seals on the hero page (the tapped one is `.chosen`) and the small seal in the chronicle |
 | `.tab-icon` | the pixel pictures of the tabs and the sidebar |
 | `.px.icon`, `.px.glyph` | small pixel symbols in texts and buttons (fire, coin, tick …); a `.glyph` is a shape painted in the text color (`background: currentColor`), so `color` recolors it |
-| `.settings-menu`, `.settings-menu button.on` | wide screens only (from 720 px): the menu of the settings groups on the left, the chosen group marked |
+| `.settings-menu`, `.settings-menu button.on` | the topics of the settings; the chosen one is marked on wide screens only (from 720 px) |
+| `.set-card`, `.set-line`, `.switch` | settings: a topic's card, one line in it, the switch at its end |
+| `.settings-find` | the search field of the settings (and of the help) |
+| `.help-top`, `.help-hit` | the help's search: the sticky bar with its field, one result |
+| `.peek`, `.love` | pet animations: the pet that climbs onto a message, the hearts when it is petted |
 | `.px.dim` | a dimmed picture (defeated raid boss, broken armor) |
 | `.hero-stage` | the big hero picture on the hero page |
 | `.px` | pixel images (keep `image-rendering: pixelated`) |
