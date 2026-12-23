@@ -6,7 +6,6 @@
 // The same groups as the app's "right now" (game/widget.py sticky_groups), so page and widget agree, and
 // then what can wait. Worked out here, not on the server: the clock moves on while the page is open.
 const SMART_NOW = ["over", "time", "due", "any"], SMART_WAIT = ["soon", "rest"];
-const SMART_AHEAD = 3 * 60;   // minutes: a daily whose time comes this soon is "up next" (STICKY_AHEAD_HOURS)
 const SMART_SOON = 7;         // days: "next 7 days"
 
 // Minutes since midnight of the game day, on the account's clock: past midnight it counts on (25:00). The "Z"
@@ -24,7 +23,7 @@ function smartPlace(q, minutes) {
     const time = sortValue("daily", "time", q);
     if (time === null) return { group: "any", rank: [0] };
     // On a closed or paused day no time presses any more
-    if (minutes === null || S.closed || S.pause_today || time > minutes + SMART_AHEAD) return { group: "any", rank: [1, time] };
+    if (minutes === null || S.closed || S.pause_today || time > minutes + S.limits.up_next_hours * 60) return { group: "any", rank: [1, time] };
     return { group: time <= minutes ? "over" : "time", rank: [0, time] };
   }
   const date = smartDate(q), days = date ? daysFromToday(date) : null;
@@ -51,17 +50,24 @@ twoBoxes.addEventListener("change", () => { if (S && prefs.smart) drawQuests(); 
 
 const smartRow = (q) => q.kind === "project" ? (prefs.compact ? compactProject(q) : projectCard(q, "open-project"))
   : (prefs.compact ? compactQuest : questRow)(q);
-let smartDrawn = "";   // the order on the page, to see when the clock changes it
 
-function smartCards() {
+// What the smart view is about: all its quests, those its filter lets through, and the open ones in their groups.
+function smartQuests() {
   const v = listView("smart");
   // A project's tasks are in its view, a daily not due today is not here at all
   const all = S.quests.filter((q) => (q.kind !== "todo" || !q.project_id)
     && (q.kind !== "daily" || q.due_today || laterShow.has(q.id) || q.id === revealId));
   const shown = all.filter((q) => keepQuest("smart", v, q));
-  const habits = shown.filter((q) => q.kind === "habit"), rest = shown.filter((q) => q.kind !== "habit");
-  const groups = smartOrder(rest.filter((q) => !q.done)), done = rest.filter((q) => q.done);
-  smartDrawn = JSON.stringify(Object.values(groups).map((g) => g.map((q) => q.id)));
+  return { all, shown, groups: smartOrder(shown.filter((q) => q.kind !== "habit" && !q.done)) };
+}
+
+let smartDrawn = "";   // the order on the page, to see when the clock changes it
+const smartKey = (groups) => JSON.stringify(Object.values(groups).map((g) => g.map((q) => q.id)));
+
+function smartCards() {
+  const { all, shown, groups } = smartQuests();
+  const habits = shown.filter((q) => q.kind === "habit"), done = shown.filter((q) => q.kind !== "habit" && q.done);
+  smartDrawn = smartKey(groups);
   const row = laterRow("smart", smartRow);
   const rows = (names) => names.filter((g) => groups[g].length).map((g) =>
     `<h3 class="smart-head ${g}">${t("smart." + g)} <small>${groups[g].length}</small></h3>${groups[g].map(row).join("")}`).join("");
@@ -85,9 +91,8 @@ function smartCards() {
 // when the order really changed, and never below an open popup.
 setInterval(() => {
   if (!S || !prefs.smart || !$(".smart") || $("#page-quests").hidden || document.hidden || document.querySelector("dialog[open]")) return;
-  const before = smartDrawn, places = questPlaces();
-  smartCards();   // only works the order out, nothing is put on the page
-  if (smartDrawn === before) return;
+  if (smartKey(smartQuests().groups) === smartDrawn) return;
+  const places = questPlaces();
   drawQuests();
   slideQuests(places);
 }, 60_000);

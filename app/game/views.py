@@ -10,7 +10,7 @@ from items import ACHIEVEMENTS, ITEMS, achievement_step_ok
 from .knobs import (BATTLE_DEADLINE_HOURS, BOSS_DAYS, DAY_CHANGE_HOURS, HINT_FIRST_QUALITY, HP_MAX,
                     LABEL_COLORS, LABEL_NAME_MAX, LABELS_MAX, LABELS_PER_QUEST,
                     PREVIEW_DAYS, PROJECT_MILESTONES_MAX, QUICK_ADD_MAX, REMIND_BEFORE_HOURS,
-                    STATS_WEEKDAY_MIN_DAYS)
+                    STATS_WEEKDAY_MIN_DAYS, STICKY_AHEAD_HOURS)
 from .core import (day_change_hour, day_plus, difficulty_on, equipped_joker, GameError,
                    is_pause, pet, planned, player, protection_percent, read_plan, today_of, attack_value,
                    week_start_view, xp_needed)
@@ -177,6 +177,7 @@ def limits_view():
         "labels_per_quest": LABELS_PER_QUEST,             # … labels on one quest, …
         "label_name_max": LABEL_NAME_MAX,                 # … and characters of a label's name
         "boss_days": BOSS_DAYS,                           # days a boss stays (the tour, if none is there)
+        "up_next_hours": STICKY_AHEAD_HOURS,              # smart view: a daily this close to its time is "up next"
     }
 
 
