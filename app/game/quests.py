@@ -322,12 +322,14 @@ def note_missed(db, uid, day):
             db.execute("INSERT OR IGNORE INTO catch_ups (quest_id, day) VALUES (?, ?)", (q["id"], day))
 
 
-def end_catch_up(db, q, today):
-    """The open catch-up quest goes at once, without an attack tonight. False if there is none (or it is done)."""
+def end_catch_up(db, uid, q, today):
+    """The open catch-up quest goes at once, without an attack tonight. After "close day" tonight's battle is
+    set up already, so there it goes from tomorrow on. False if there is none (or it is done)."""
     day = catch_up_of(db, q, today)
     if not day or is_done(db, q, today):
         return False
-    db.execute("UPDATE catch_ups SET until = ? WHERE quest_id = ? AND day = ?", (today, q["id"], day))
+    until = day_plus(today, 1) if player(db, uid)["settled_until"] >= today else today
+    db.execute("UPDATE catch_ups SET until = ? WHERE quest_id = ? AND day = ?", (until, q["id"], day))
     return True
 
 
@@ -335,7 +337,10 @@ def let_go(db, uid, now, quest_id):
     """The player gives up one catch-up quest: no pay, no attack tonight. The daily itself goes on.
     Unlike deleting it counts at once, on purpose: the missed day itself was paid for already."""
     q = own_quest(db, uid, quest_id)
-    if not end_catch_up(db, q, today_of(db, uid, now).isoformat()):
+    today = today_of(db, uid, now).isoformat()
+    if player(db, uid)["settled_until"] >= today:   # locked like a tick: tonight's battle has its attack already
+        raise GameError("error.day_closed", hour=day_change_hour(db, uid))
+    if not end_catch_up(db, uid, q, today):
         raise GameError("error.no_catch_up")
     db.commit()
 
@@ -670,7 +675,7 @@ def edit_quest(db, uid, now, quest_id, title, weight, rhythm_expr=None, due=None
     if catch_up is not None and q["kind"] == "daily" and not q["habit_id"] and not q["project_id"]:
         db.execute("UPDATE quests SET catch_up = ? WHERE id = ?", (int(bool(catch_up)), q["id"]))
         if not catch_up:
-            end_catch_up(db, q, today_of(db, uid, now).isoformat())
+            end_catch_up(db, uid, q, today_of(db, uid, now).isoformat())
     if q["kind"] == "project":
         set_deadline(db, uid, now, q, due or None, milestones, hourglass)
     else:   # The checklist changes right away: it is only a help, the battle only looks at the quest itself.

@@ -243,7 +243,7 @@ function openQuestForm(q, habit = null, project = null, work = null) {
   f.remind_on.checked = !!own?.remind_on;
   f.catch_up.checked = !!own?.catch_up;
   rhythmGaps = true;   // until the preview says otherwise
-  $("#quest-let-go").hidden = !own?.catch_up_open || own.done;
+  $("#quest-let-go").hidden = !own?.catch_up_open || own.done || S.closed;   // closed: tonight's attack is fixed
   f.remind_time.value = own?.remind_time || "";
   remindWish = own?.remind_before ?? null;   // filled into its list by updateForm, which knows the limit
   milestonesWish = Number(f.milestones.value) || 1;

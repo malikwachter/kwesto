@@ -135,7 +135,8 @@ A daily can get the option **"Catch up later if missed"** (off by default), for 
 - **Open, it attacks every evening**, like an overdue to-do.
 - **Done later, it pays 75 %** XP and gold, without a streak bonus. It is a hit in that day's battle and counts for the 35 % of the profile streak 🔥, both like an overdue to-do. Its own quest streak only goes on with the next regular date.
 - **Pause days:** a date on a pause day comes back too, on the first day after the pause, and attacks from that evening on. The quest streak stays, because nothing was missed.
-- **Let go** (button on the card and in the edit form): this one is gone at once, without an attack tonight and without pay. The daily goes on with its next date. Switching the option off does the same with an open one.
+- **Trial day:** the same for a new game's first day: nothing attacks that night, but what was left open comes back the next day and attacks from that evening on.
+- **Let go** (button on the card and in the edit form): this one is gone at once, without an attack tonight and without pay. The daily goes on with its next date. Switching the option off does the same with an open one. After "close day" tonight's battle is fixed: letting go is locked then, and switching the option off counts for an open one from tomorrow on.
 - A rhythm without a free day (every day) can't have it: the next date is always there first. Neither can habit plans (the habit can be tapped any day) and "keep working on" dailies (the project has its own dates).
 - Its reminder time rings on the catch-up days too. After "close day" it is locked like every daily.
 

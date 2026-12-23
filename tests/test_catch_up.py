@@ -164,6 +164,19 @@ class TestCatchUp(Basics):
         with self.assertRaises(game.GameError):   # done already
             game.let_go(self.db, UID, self.now, qid)
 
+    def test_after_close_day_tonights_attack_is_fixed(self):
+        qid = self.laundry()
+        self.later(days=1)
+        game.close_day(self.db, UID, self.now)
+        with self.assertRaises(game.GameError) as e:
+            game.let_go(self.db, UID, self.now, qid)
+        self.assertEqual(e.exception.key, "error.day_closed")
+        game.edit_quest(self.db, UID, self.now, qid, "Laundry", 2, "* * 1", catch_up=False)
+        self.assertIsNotNone(self.view(qid)["catch_up_open"])   # it attacks tonight, so it still shows
+        self.later(days=1)
+        self.assertEqual(self.attacks(TUESDAY), ["Laundry"])
+        self.assertIsNone(self.view(qid)["catch_up_open"])
+
     def test_switching_the_option(self):
         qid = self.laundry()
         self.later(days=1)

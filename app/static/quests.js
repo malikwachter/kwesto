@@ -464,7 +464,7 @@ function questRow(q) {
       <div class="meta">${meta}</div>
       ${noteButton(q)}
       ${q.checklist.length ? checklistButton(q) : ""}
-      ${q.catch_up_open && !q.done ? `<button type="button" class="btn small grey" data-action="let-go" data-id="${q.id}">${t("quest.let_go")}</button>` : ""}
+      ${q.catch_up_open && !q.done && !S.closed ? `<button type="button" class="btn small grey" data-action="let-go" data-id="${q.id}">${t("quest.let_go")}</button>` : ""}
     </div>
   </div>`;
 }
