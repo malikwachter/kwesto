@@ -153,7 +153,7 @@ input[type="checkbox"] { width: 1.3rem; height: 1.3rem; flex: none; padding: 0; 
 .set-body { min-height: 0; min-width: 0; padding: .8rem; }
 .set-body > :last-child { margin-bottom: 0; }
 .set-body > .set-row { padding: 0; }
-.set-name mark { background: var(--gold); color: var(--ink); }
+.set-name mark, .help-hit mark { background: var(--gold); color: var(--ink); }
 /* A switch: a checkbox drawn as pixels, its knob jumps over in three steps */
 input[type="checkbox"].switch { appearance: none; width: 46px; height: 26px; position: relative; background: var(--night); border: 3px solid var(--border); }
 input[type="checkbox"].switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; background: var(--muted); transition: left .18s steps(3, end); }
@@ -161,7 +161,7 @@ input[type="checkbox"].switch:checked { background: var(--green); }
 input[type="checkbox"].switch:checked::after { left: 22px; background: var(--ink); }
 input[type="checkbox"].switch:disabled { opacity: .45; }
 /* Search: all results in one card, the topics as thin strips between them */
-.searching .group-title { margin: 0; padding: .15rem 0; font-size: .7rem; line-height: 1.4; letter-spacing: .14em; text-align: center; background: var(--night);
+.searching .group-title, .help-hits .group-title { margin: 0; padding: .15rem 0; font-size: .7rem; line-height: 1.4; letter-spacing: .14em; text-align: center; background: var(--night);
   border-block: 2px solid var(--rows, var(--night)); }
 .searching :is(.set-head, .set-info, .miss), .searching .settings-version { display: none; }
 .settings-none { text-align: center; }
@@ -964,7 +964,22 @@ code { background: var(--night); padding: 0 .25em; color: var(--gold); }
 .help-go::after { content: " ›"; }
 .help-go .px { margin-right: .3em; }
 .help-go:hover, .help-go:focus-visible { background: var(--green); color: var(--ink); outline: 0; }
-#page-help .help { max-width: 46rem; }
+#page-help > * { max-width: 46rem; width: 100%; grid-column: 1 / -1; }   /* one column on wide screens too */
+/* Its search (field, strips and "back" look as in the settings): one line per result, the arrow opens its place */
+.help-top { position: sticky; top: calc(var(--header-h, 3rem) + .4rem); z-index: 3; margin-bottom: .8rem; }
+.help-top .settings-find { position: static; margin: 0; }
+.help-top .settings-back { width: 100%; padding: 0 .7rem; background: var(--night); border: var(--pixel) solid var(--border); border-top: 0; }
+.help summary { scroll-margin-top: calc(var(--header-h, 3rem) + 7rem); }   /* a jump to a topic stops below them */
+.card.help-hits { padding: 0; }
+.help-hit { display: flex; align-items: center; gap: .6rem; padding: .3rem .8rem; line-height: 1.5; cursor: pointer; }
+.help-hit + .help-hit { border-top: 2px solid var(--rows, var(--night)); }
+.help-hit > div { flex: 1; min-width: 0; }
+.help-hit button:not(.help-go) { flex: none; min-height: 32px; padding: 0 .2rem; background: none; border: 0; color: var(--gold); cursor: pointer; }
+/* The line you came for lights up twice, hard on and off */
+.help-found { animation: help-found .5s step-end; }
+.help-found * { animation: help-found-text .5s step-end; }
+@keyframes help-found { 0%, 50% { background: var(--gold); color: var(--ink); } 25%, 75% { background: none; } }
+@keyframes help-found-text { 0%, 50% { color: var(--ink); } }
 
 /* Accessibility: text only a screen reader reads (e.g. "Gold" next to the coin) */
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

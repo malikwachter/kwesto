@@ -8,6 +8,7 @@ function showLogin() {
   // The old state goes: a jump link (/#go=new) would otherwise draw the last account's page and open
   // its form over the login. Open popups close for the same reason (they sit outside #app).
   forgetSettings();
+  helpHome();
   S = null;
   logouts++;
   tourDrop();
@@ -97,18 +98,18 @@ const JUMPS = ["new", "today", "battle", "close", "hero", "shop", "encounter"];
 globalThis.kwestoJumps = JUMPS;
 
 // Android's back gesture: the app asks the page first. Closes the topmost open thing (a dialog, the ☰ menu,
-// the battle) or goes one step back in the settings, and returns true; false when nothing was open, then the app goes back itself.
+// the battle) or goes one step back in the settings or the help's search, and returns true; false when nothing was open, then the app goes back itself.
 globalThis.kwestoBack = () => {
   const dialogs = document.querySelectorAll("dialog[open]");
   if (dialogs.length) { dialogs[dialogs.length - 1].close(); return true; }
   const popover = document.querySelector(":popover-open");
   if (popover) { popover.hidePopover(); return true; }
   if (!$("#battle").hidden) { Battle.close(); return true; }
-  return settingsBack();
+  return settingsBack() || helpBack();
 };
 // Would back do something on the page although no popup is open? For the app, to know whether to ask
-// kwestoBack at all (else Android's own back leaves the page). Only the settings on a phone have such steps.
-globalThis.kwestoCanGoBack = () => settingsCanGoBack();
+// kwestoBack at all (else Android's own back leaves the page). The settings on a phone and the help's search have such steps.
+globalThis.kwestoCanGoBack = () => settingsCanGoBack() || helpCanGoBack();
 let pendingJump = null;   // came before the login: done after the first draw()
 
 function readJump() {
@@ -286,6 +287,7 @@ document.addEventListener("click", async (e) => {
   if (tab) {
     if (!(await leaveDrafts(tab.dataset.page))) return;   // unsaved fields ask first
     if (tab.dataset.page === "settings" && PHONE.matches) settingsHome();   // a tap on ⚙ always starts at the overview
+    if (tab.dataset.page === "help") helpHome();
     openTab(tab.dataset.page);
     return;
   }
@@ -366,6 +368,8 @@ document.addEventListener("click", async (e) => {
     case "settings-group": openSettingsGroup(el.dataset.kind); break;
     case "settings-line": toggleSettingsLine(id); break;
     case "settings-back": settingsBack(); break;
+    case "help-hit": openHelpHit(Number(id)); break;
+    case "help-back": helpBack(); break;
     case "help-go": helpGo(el.dataset.kind); break;   // a jump from the help page
     case "app-permission": tellApp({ type: "app-permission", which: el.dataset.kind }); break;
     case "app-widget": tellApp({ type: "app-widget", key: el.dataset.kind }); break;
@@ -539,6 +543,7 @@ document.addEventListener("click", async (e) => {
       // Fixed texts are swapped by setLanguage(); the rest is drawn again in the new language.
       setLanguage(el.value);
       if (settingsQuery) openSettingsGroup("time");   // the search word belongs to the old language
+      helpHome();
       buildRhythmButtons();
       draw();
       // Also save it in the account. No reload needed, the page already shows the new language.

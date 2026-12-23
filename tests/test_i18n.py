@@ -99,6 +99,14 @@ class TranslationTest(unittest.TestCase):
         self.assertEqual(sorted(lines - words), [], "lines without words")
         self.assertEqual(sorted(words - lines), [], "words without a line")
 
+    def test_help_search_words(self):
+        # Every topic of the help has other words for its search.
+        page = (STATIC / "help.js").read_text(encoding="utf-8")
+        topics = set(re.findall(r'\["([a-z]+)", "', re.search(r"^const HELP_TOPICS = \[(.*?)^\];", page, re.M | re.S).group(1)))
+        self.assertGreater(len(topics), 14)
+        words = {key.removeprefix("help.words.") for key in self.english if key.startswith("help.words.")}
+        self.assertEqual(topics, words)
+
     def test_help_links_into_the_settings(self):
         # "settings:<topic>:<line>" in a help text opens that line: both have to exist.
         page = (STATIC / "settings.js").read_text(encoding="utf-8")

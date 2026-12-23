@@ -461,6 +461,7 @@ The page only shows, it changes nothing in the game.
 - **Own CSS:** your own style rules (up to 20 000 characters), saved in your account and put on after a tap on "Save CSS". A switch turns them off without losing them. They only change how the app looks for you, never the game, and never the login page. Page broken by a rule? Open the address with **#nocss** at the end, then fix or switch off the CSS. Comes along in a backup with settings. "Guides" next to "Save CSS" offers two: a guide for people who write CSS themselves, and a prompt for an AI (copied: paste it into an AI chat and add your wish).
 - The settings page is sorted into topics, what you change most often first: look, quests & lists, game rules, language & time, notifications, the Android app (only inside it), account & backup, for tinkerers (own CSS, Home Assistant), testing & admin. A small line under each topic says what is set.
 - **Search in the settings:** finds settings by name, by other words for them ("dark" finds the colors), by the choices in their lists and by topic; "ue" counts as "ü", and one typo in a longer word is forgiven. The results are the real switches, so you can change them right there.
+- **Search in the help:** the same rules. It shows the lines with the word; a tap opens the topic at that line, "Search results" leads back.
 
 ## Backup (export and import)
 

@@ -240,7 +240,7 @@ html[data-theme="rubin"] .btn, html[data-theme="rubin"] #tabs button { box-shado
 html[data-theme="rubin"] .btn:active { transform: none; box-shadow: inset -2px -2px 0 rgba(255, 255, 255, .28), inset 2px 2px 0 rgba(0, 0, 0, .35); }
 html[data-theme="rubin"] .check { background: var(--night); box-shadow: inset 2px 2px 0 rgba(0, 0, 0, .5); }
 html[data-theme="rubin"] .quest.done .check { background: var(--green); color: #fff; box-shadow: inset 2px 2px 0 rgba(255, 255, 255, .3); }
-html[data-theme="rubin"] #page-settings :is(mark, .num) { color: var(--night); }   /* the ink is white here, the gold pale */
+html[data-theme="rubin"] :is(#page-settings, #page-help) :is(mark, .num, .help-found) { --ink: var(--night); color: var(--ink); }   /* the ink is white here, the gold pale */
 html[data-theme="rubin"] :is(.card, .quest) { box-shadow: none; outline: 2px solid var(--border); }
 html[data-theme="rubin"] :is(.card, .quest:not(.overdue, .due-today, .slipped)) { border-color: var(--panel-light); }
 

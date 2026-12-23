@@ -238,24 +238,7 @@ function settingsBack() {
 
 // ------------------------------------------------------------------ Search
 // Looks at a line's name, its other words ("settings.words.<id>", per language), the choices of its list
-// and the name of its topic. All in the browser: nothing typed here is sent anywhere.
-
-// Lower case, without accents, "ü" as "ue": typing either way finds both.
-const FOLD = { ä: "ae", ö: "oe", ü: "ue", ß: "ss" };
-const foldText = (text) => [...text.toLowerCase().normalize("NFC")].map((c) => FOLD[c] ?? c.normalize("NFD").replace(/\p{M}/gu, "")).join("");
-const textWords = (text) => foldText(text).split(/[^\p{L}\p{N}]+/u).filter(Boolean);
-
-// One typo: a letter wrong, missing, too many, or two swapped. `word` may go on after what was typed.
-function oneTypo(typed, word) {
-  let i = 0;
-  while (i < typed.length && typed[i] === word[i]) i++;
-  const rest = (from, to) => word.startsWith(typed.slice(from), to);
-  return rest(i + 1, i + 1) || rest(i, i + 1) || rest(i + 1, i)
-    || (typed[i] === word[i + 1] && typed[i + 1] === word[i] && rest(i + 2, i + 2));
-}
-// One or two letters stand in the middle of nearly every name: they only count at the start of a word.
-const inside = (typed) => typed.length > 2;
-const TYPO_MIN = 5;   // letters: in shorter words one other letter is mostly another word
+// and the name of its topic. The rules for comparing words are in find.js.
 
 // How well one line fits: 0 = a word of its name begins with it, 1 = in the name, 2 = another word or a
 // choice, 3 = the topic, 4 = only with a typo; null = not at all. Every typed word has to fit, the worst counts.
@@ -306,22 +289,7 @@ function showSettingsHits(searching) {
 // The typed letters marked in the name. A name with a picture in it (dev mode) stays as it is.
 function markHit(el, typed) {
   if (el.querySelector("mark")) el.replaceChildren(el.textContent);   // the marks of the letters before
-  if (!typed.length || el.children.length) return;
-  const letters = [...el.textContent];
-  const folded = letters.map(foldText), all = folded.join("");
-  const on = letters.map(() => false);
-  for (const q of typed) {
-    const start = all.search(new RegExp(`(?<![\\p{L}\\p{N}])${q}`, "u"));   // rather the start of a word; q is only letters and digits
-    const at = start >= 0 || !inside(q) ? start : all.indexOf(q);
-    if (at < 0) continue;
-    let pos = 0;   // "ü" is two letters in the folded text: count along
-    folded.forEach((f, i) => {
-      if (pos < at + q.length && pos + f.length > at) on[i] = true;
-      pos += f.length;
-    });
-  }
-  if (!on.includes(true)) return;
-  el.innerHTML = letters.map((c, i) => (on[i] ? `<mark>${esc(c)}</mark>` : esc(c))).join("").replaceAll("</mark><mark>", "");
+  if (typed.length && !el.children.length) el.innerHTML = markLetters(el.textContent, typed);
 }
 
 document.addEventListener("input", (e) => {
