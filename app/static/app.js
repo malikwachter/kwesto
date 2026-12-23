@@ -23,6 +23,7 @@ function showLogin() {
   totpSetup = totpCodes = null;   // never shown to the next person who logs in on this browser
   $("#login-signup").hidden = !signupOpen;
   $("#login-legal").innerHTML = legalLinks();
+  $("#login-license").innerHTML = licenseNote();   // again: the account's language may be another than at the start
   $("#signup-form .signup-legal").innerHTML = legalLinks();
   // The login page always stays usable, and the next person on this browser doesn't get your CSS.
   applyOwnCss("", false);
