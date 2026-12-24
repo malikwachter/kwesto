@@ -224,3 +224,11 @@ def rename_pet(db, uid, name, now=None):
         event(db, uid, now, "event.pet_renamed", name=name, old=pt["name"])
     db.commit()
 
+
+def meet_pet(db, uid, name, now):
+    """The player opened the egg: from now on the pet stands on the page. It may get its name right away."""
+    if isinstance(name, str) and name.strip():
+        rename_pet(db, uid, name, now)
+    db.execute("UPDATE pet SET met = 1 WHERE user_id = ?", (uid,))
+    db.commit()
+

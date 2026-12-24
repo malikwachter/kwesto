@@ -112,6 +112,17 @@ const SPRITES = {
     "...kkkk...", "..kwwwwk..", ".kwwwwwwk.", ".kwgwwwgk.", "kwwwwwwwwk",
     "kwwgwwgwwk", "kwwwwwwwwk", ".kwwwwwwk.", "..kkkkkk..",
   ],
+  // The first pet hatches (hatch.js): two cracks, then the two halves
+  egg_crack: [
+    "...kkkk...", "..kwwkwk..", ".kwwkwwwk.", ".kwgkkwgk.", "kwwwwkwwwk",
+    "kwwgwwgwwk", "kwwwwwwwwk", ".kwwwwwwk.", "..kkkkkk..",
+  ],
+  egg_open: [
+    "...kkkk...", "..kwwkwk..", ".kwwkwwwk.", ".kwgkkwgk.", "kkkwwkkwwk",
+    "kwwkkwwkkk", "kwwwwwwwwk", ".kwwwwwwk.", "..kkkkkk..",
+  ],
+  shell_top: ["...kkkk...", "..kwwwwk..", ".kwwwwwwk.", ".kwgwwwgk.", "kwwkwwkwwk", "kkk.kk.kkk"],
+  shell_low: ["kk..kk..kk", "kwkkwwkkwk", "kwwwwwwwwk", ".kwwwwwwk.", "..kkkkkk.."],
   // The pets once more: worn out or asleep (_low), and very happy (_joy)
   fox_low: [
     "............", "............", ".kk......kk.", "kookkkkkkook", "kooooooooook", "kokkooookkok",

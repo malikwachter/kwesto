@@ -50,6 +50,8 @@ def cap_running(db, uid, today):
         for key, n in days.items():
             db.execute(f"UPDATE {table} SET until = ? WHERE user_id = ? AND key = ? AND until > ?",
                        (day_plus(today, n - 1), uid, key, day_plus(today, n - 1)))
+    # The time without a boss after a win ends today at the latest, else no boss would ever come again.
+    db.execute("UPDATE bosses SET quiet_until = ? WHERE user_id = ? AND quiet_until > ?", (today, uid, today))
 
 
 # What a waiting encounter needs in its data (see arrive), and a running effect (see run_effects).

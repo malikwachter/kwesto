@@ -313,3 +313,107 @@ class TestPet(Basics):
         self.assertEqual(bite(6) * 6, 24)                 # six small bites: about the same in total, not 6× more
         self.db.execute("UPDATE pet SET sad_until = '2026-12-31'")
         self.assertEqual(bite(1), 4)                      # sad: only 20 %
+
+
+class TestNextBoss(Basics):
+    """After a win all the land is yours: the next boss comes with the next quest done, at the latest with
+    the next game day or for a battle that waits."""
+
+    def setUp(self):
+        super().setUp()
+        self.quest = game.add_quest(self.db, UID, self.now, "A", "daily", 3)
+        self.boss()
+
+    def boss(self):
+        return game.state(self.db, UID, self.now)["boss"]
+
+    def win(self):
+        """Fights the open battle against a boss with 1 HP."""
+        game.battle_view(self.db, UID, self.now)
+        self.db.execute("UPDATE bosses SET hp = 1 WHERE status = 'active'")
+        self.assertEqual(self.click_through_battle()["result"], "victory")
+
+    def win_in_the_morning(self):
+        game.check_quest(self.db, UID, self.now, self.quest)
+        self.later(days=1)   # Tuesday 8:00: Monday's battle waits
+        self.win()
+
+    def test_nobody_after_a_win(self):
+        self.win_in_the_morning()
+        self.assertIsNone(self.boss())
+        self.assertIsNone(game.reminders(self.db, UID, self.now, {}, boss=True)["boss"])
+        ha = game.ha_status(self.db, UID, self.now)
+        self.assertEqual((ha["boss"], ha["boss_hp"], ha["boss_hp_max"]), (None, None, None))
+
+    def test_comes_with_the_next_quest(self):
+        self.win_in_the_morning()
+        game.check_quest(self.db, UID, self.now, self.quest)
+        boss = self.boss()
+        self.assertEqual((boss["start_day"], boss["end_day"]), ("2026-12-08", "2026-12-14"))
+        game.check_quest(self.db, UID, self.now, self.quest)   # taking the tick back doesn't send it away
+        self.assertEqual(self.boss()["id"], boss["id"])
+
+    def test_comes_with_a_good_habit_not_with_a_bad_one(self):
+        good = game.add_quest(self.db, UID, self.now, "Read", "habit", 1)
+        bad = game.add_quest(self.db, UID, self.now, "Sweets", "habit", 1, bad=True)
+        self.win_in_the_morning()
+        game.tap_habit(self.db, UID, self.now, bad)
+        self.assertIsNone(self.boss())
+        game.tap_habit(self.db, UID, self.now, good)
+        self.assertIsNotNone(self.boss())
+
+    def test_comes_for_the_battle_of_a_day_with_nothing_done(self):
+        """Nothing done on Tuesday: Tuesday's battle has a boss all the same, and it counts from Tuesday on."""
+        self.win_in_the_morning()
+        self.later(days=1)
+        self.assertEqual(self.boss()["start_day"], "2026-12-08")
+
+    def test_comes_when_the_day_is_closed_by_hand(self):
+        self.win_in_the_morning()
+        game.close_day(self.db, UID, self.now)
+        self.assertEqual(self.boss()["start_day"], "2026-12-08")
+        self.assertIsNotNone(game.battle_view(self.db, UID, self.now))
+
+    def test_a_win_in_the_evening_is_yours_until_the_day_changes(self):
+        game.check_quest(self.db, UID, self.now, self.quest)
+        todo = game.add_quest(self.db, UID, self.now, "Call", "todo", 1)
+        self.later(hours=13)   # Monday 21:00
+        game.close_day(self.db, UID, self.now)
+        self.win()
+        game.check_quest(self.db, UID, self.now, todo)   # counts for no battle any more, so it calls nobody
+        self.assertIsNone(self.boss())
+        self.later(hours=7)    # Tuesday 4:00
+        self.assertEqual((self.boss()["start_day"], self.boss()["end_day"]), ("2026-12-08", "2026-12-14"))
+
+    def test_the_boss_stays_for_the_battle_of_its_last_day(self):
+        """Seven battles, also for someone who fights in the morning: it flees after the last one, not before."""
+        self.db.execute("UPDATE bosses SET hp = 9999, hp_max = 9999, end_day = '2026-12-13'")
+        first = self.boss()["id"]
+        for _ in range(7):
+            self.later(days=1)
+            self.assertEqual(self.boss()["id"], first)
+            self.assertGreaterEqual(game.reminders(self.db, UID, self.now, {}, boss=True)["boss"]["days_left"], 1)
+            game.set_player(self.db, UID, hp=100)
+            self.click_through_battle()
+        self.assertEqual(self.now.date().isoformat(), "2026-12-14")
+        self.assertNotEqual(self.boss()["id"], first)   # fled: the next one comes at once
+        self.assertEqual(self.boss()["start_day"], "2026-12-14")
+
+    def test_an_imported_day_far_away_does_not_keep_bosses_out(self):
+        self.win_in_the_morning()
+        self.db.execute("UPDATE bosses SET quiet_until = '2099-01-01'")
+        game.cap_running(self.db, UID, "2026-12-08")
+        self.later(days=1)
+        self.assertIsNotNone(self.boss())
+
+    def test_the_egg_waits_to_be_opened(self):
+        self.win_in_the_morning()
+        self.assertEqual(game.state(self.db, UID, self.now)["pet"]["met"], 0)
+        hero = lambda: game.reminders(self.db, UID, self.now, {}, hero=True)["hero"]
+        self.assertEqual((hero()["pet"], game.ha_status(self.db, UID, self.now)["pet"]), (None, None))   # no spoiler
+        game.meet_pet(self.db, UID, "  ", self.now)   # no name is fine
+        pet = game.state(self.db, UID, self.now)["pet"]
+        self.assertEqual((pet["met"], pet["name"]), (1, None))
+        self.assertEqual(hero()["pet"]["species"], pet["species"])
+        game.meet_pet(self.db, UID, "Foxy", self.now)
+        self.assertEqual(game.pet(self.db, UID)["name"], "Foxy")

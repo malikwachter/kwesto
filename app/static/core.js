@@ -107,6 +107,8 @@ async function load() {
   if (visit !== logouts) return;   // logged out meanwhile: don't draw the old account over the login page
   // When the server's clock (state.now) was read: now, or when the service worker stored the answer
   state.now_at = storedAt || Date.now();
+  // Hatched, but its egg isn't opened yet: until then the whole page goes on without a pet (hatch.js).
+  if (state.pet?.met === 0) [state.egg, state.pet] = [state.pet, null];
   S = state;
   showOffline(storedAt);
   // The language saved in the account wins over the browser's, so it follows you to every device.
@@ -135,6 +137,7 @@ async function load() {
   version.disabled = S.account.version === "dev";
   showNews();
   showBadgeNews();
+  openEgg();
 }
 
 // New badges the player wasn't shown yet (game.badge_news): mostly from the day change, which nobody

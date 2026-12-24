@@ -376,12 +376,9 @@ class TestReminders(Basics):
                                "care": 50, "birthday": False})   # lonely and overjoyed: test_lonely.py
 
     def test_boss_widget(self):
-        """The widget "boss & encounter": only when asked; nobody before the first boss; open quests threaten,
-        a closed day or a pause day doesn't, and then there is no battle to wait for."""
+        """The widget "boss & encounter": only when asked; open quests threaten, a closed day or a pause day
+        doesn't, and then there is no battle to wait for. Nobody after a win: test_battle.py."""
         self.assertIsNone(self.answer()["boss"])
-        self.db.execute("DELETE FROM bosses WHERE user_id = ?", (UID,))
-        self.assertIsNone(game.reminders(self.db, UID, self.now, {}, boss=True)["boss"])
-        game.active_boss(self.db, UID, "2026-12-07", self.now)
         game.add_quest(self.db, UID, self.now, "Sports", "daily", 2)
         game.add_quest(self.db, UID, self.now, "Read", "daily", 1)
         boss = game.reminders(self.db, UID, self.now, {}, boss=True)["boss"]

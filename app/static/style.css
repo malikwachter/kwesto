@@ -627,6 +627,39 @@ dialog .card { display: grid; gap: .8rem; margin: 0; }
   50% { opacity: 1; transform: translateY(-8px); }
   75% { opacity: .5; transform: translateY(-12px); }
 }
+/* The first pet hatches (hatch.js). Everything stands on the ground line; one pixel of the pictures = 8 px.
+   The card hangs at a fixed height: name and button come below, and the egg stays where it is. */
+#hatch { margin-top: 18dvh; }
+.hatch-box { display: grid; gap: .8rem; justify-items: center; text-align: center; }
+.hatch-box h2, .hatch-box p { margin: 0; }
+.hatch-box input, .hatch-box .btn { width: 100%; }
+.hatch-egg { --p: 8px; width: 240px; max-width: 100%; height: 136px; padding: 0; background: none; border: 0; }
+.hatch-egg > .px { position: absolute; bottom: 0; left: calc(50% - 40px); }   /* egg and shells: 80 px wide */
+.hatch-egg > .hatchling { left: calc(50% - 48px); z-index: 3; }
+.hatch-egg > .hatchling:not(.hop) { animation: hatch-out .9s step-end; }
+.hatch-egg > .shell-low { transform: translateX(calc(var(--p) * -7)); z-index: 2; animation: shell-low .9s step-end; }
+.hatch-egg > .shell-top { transform: translateX(calc(var(--p) * 7)); z-index: 2; animation: shell-top .9s step-end; }
+.hatch-egg > .waits { animation: egg-wobble 2.4s step-end infinite; }
+.hatch-egg > .wobble { animation: egg-shake .4s step-end; }
+.hatch-egg > .love { left: calc(50% - 10px); top: 0; animation-delay: calc(.6s + var(--n) * .13s); }
+@keyframes egg-wobble { 0%, 90%, 100% { transform: none; } 75%, 85% { transform: translateX(calc(var(--p) * -.5)); } 80% { transform: translateX(calc(var(--p) * .5)); } }
+@keyframes egg-shake { 0%, 50% { transform: translateX(calc(var(--p) * -1)); } 25%, 75% { transform: translateX(var(--p)); } 100% { transform: none; } }
+@keyframes hatch-out {   /* it looks out of the lower half, then it jumps in front of it */
+  0% { transform: translateY(calc(var(--p) * 2)); z-index: 1; }
+  20% { transform: translateY(0); z-index: 1; }
+  35% { transform: translateY(calc(var(--p) * -1)); z-index: 1; }
+  60% { transform: translateY(calc(var(--p) * -4)); }
+  75% { transform: translateY(calc(var(--p) * -2)); }
+  88%, 100% { transform: none; }
+}
+@keyframes shell-low { 0%, 60% { transform: none; } 75% { transform: translateX(calc(var(--p) * -4)); } 88%, 100% { transform: translateX(calc(var(--p) * -7)); } }
+@keyframes shell-top {   /* flies off to the right */
+  0% { transform: translateY(calc(var(--p) * -5)); }
+  20% { transform: translate(calc(var(--p) * 2), calc(var(--p) * -8)); }
+  35% { transform: translate(calc(var(--p) * 5), calc(var(--p) * -9)); }
+  60% { transform: translate(calc(var(--p) * 7), calc(var(--p) * -4)); }
+  75%, 100% { transform: translateX(calc(var(--p) * 7)); }
+}
 /* Hero page: the big hero on a small dark stage */
 .hero-card { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 1rem 1.2rem; align-items: center; }
 .hero-stage {

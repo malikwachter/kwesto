@@ -82,8 +82,21 @@ def average_budget(db, uid, day):
     return sum(budgets) / len(budgets) if len(budgets) >= BOSS_SIZE_MIN_DAYS else 0
 
 
+def boss_now(db, uid, today, now):
+    """The boss to show today, or None: after a win all the land is yours for a while. The next boss comes with
+    the next quest done (core.call_next_boss), at the latest with the next game day or for a battle that waits.
+    While a battle waits it is that battle's boss: on the morning after its last day it still has to fight it."""
+    b = open_battle(db, uid)
+    if b:
+        return active_boss(db, uid, b["day"], now)
+    last = db.execute("SELECT status, quiet_until FROM bosses WHERE user_id = ? ORDER BY id DESC LIMIT 1", (uid,)).fetchone()
+    if last and last["status"] == "defeated" and last["quiet_until"] and today <= last["quiet_until"]:
+        return None
+    return active_boss(db, uid, today, now)
+
+
 def active_boss(db, uid, day, now):
-    """The boss you fight on game day `day`. Creates a new one if needed.
+    """The boss you fight in the battle of game day `day`. Creates a new one if needed.
     `now` is passed in (not datetime.now()) so the dev mode's time travel works here too."""
     b = db.execute("SELECT * FROM bosses WHERE user_id = ? AND status = 'active' ORDER BY id DESC LIMIT 1",
                        (uid,)).fetchone()
@@ -432,7 +445,8 @@ def wear(db, uid, now, damage, messages):
 
 
 def boss_defeated(db, uid, now, boss, plan, messages):
-    db.execute("UPDATE bosses SET status = 'defeated', hp = 0 WHERE id = ?", (boss["id"],))
+    db.execute("UPDATE bosses SET status = 'defeated', hp = 0, quiet_until = ? WHERE id = ?",
+               (today_of(db, uid, now).isoformat(), boss["id"]))
     factor = DIFFICULTIES[plan["difficulty"]]["pay"] * phase_factor(plan.get("phase"), "pay")
     xp, gold = round(BOSS_WIN_XP * factor), round(BOSS_WIN_GOLD * factor)
     found = [msg("battle.boss_defeated", boss=boss["key"], xp=xp, gold=gold)]
@@ -442,7 +456,7 @@ def boss_defeated(db, uid, now, boss, plan, messages):
     drop(db, uid, now, "boss", found)
     if not pet(db, uid):
         species = rng.choice(PETS)
-        db.execute("INSERT INTO pet (user_id, species) VALUES (?, ?)", (uid, species))
+        db.execute("INSERT INTO pet (user_id, species, met) VALUES (?, ?, 0)", (uid, species))
         found.append(msg("battle.egg_hatched", species=species))
         event(db, uid, now, "event.pet_hatched", species=species)
     messages.extend({"who": "info", "damage": 0, **m} for m in found)

@@ -404,6 +404,17 @@
   <!-- Closing the day with a mood, and "How was yesterday?" (moodDialog in mood.js draws the inside). -->
   <dialog id="mood"><form method="dialog" class="card mood-box"></form></dialog>
 
+  <!-- The first pet: its egg is tapped open (hatch.js). Name and button come when it has hatched. -->
+  <dialog id="hatch" aria-labelledby="hatch-title">
+    <form method="dialog" class="card hatch-box">
+      <h2 id="hatch-title" aria-live="polite"></h2>
+      <button type="button" class="hatch-egg pet-pic" id="hatch-egg" data-action="hatch"></button>
+      <p id="hatch-text"></p>
+      <input id="hatch-name" maxlength="30" autocomplete="off" data-i18n-placeholder="hatch.name" hidden>
+      <button class="btn big" id="hatch-ok" data-i18n="hatch.ok" hidden></button>
+    </form>
+  </dialog>
+
   <!-- Our own popup instead of the browser's confirm()/prompt(), filled by ask() in core.js.
        The class on <dialog> (info, warn, danger) sets the color: how serious the question is. -->
   <dialog id="ask">
@@ -456,6 +467,7 @@
   <script src="/core.js"></script>
   <script src="/quests.js"></script>
   <script src="/stage.js"></script>
+  <script src="/hatch.js"></script>
   <script src="/quest-fx.js"></script>
   <script src="/quest-form.js"></script>
   <script src="/labels.js"></script>

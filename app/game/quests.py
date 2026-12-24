@@ -10,8 +10,8 @@ import rhythm
 from .knobs import (CATCH_UP_PAY, CHECKLIST_MAX_ITEMS, CHECKLIST_TEXT_MAX, ENC_BOUNTY, ID_MAX, NOTE_MAX,
                     QUEST_STREAK_BONUS, QUEST_STREAK_BONUS_MAX, QUICK_ADD_MAX, REMIND_BEFORE_HOURS, RHYTHM_MAX,
                     TITLE_MAX, WEEK_GOAL_MAX, WEEK_LIMIT_MAX)
-from .core import (add_gold, clean_int, clean_text, counts_on, day_change_hour, day_plus, GameError, give_xp,
-                   is_pause, msg, next_week_start, own_quest, pay, pending_changes, planned, player,
+from .core import (add_gold, call_next_boss, clean_int, clean_text, counts_on, day_change_hour, day_plus,
+                   GameError, give_xp, is_pause, msg, next_week_start, own_quest, pay, pending_changes, planned, player,
                    refuse_if_paused_today, running_encounter, today_of, visible_only)
 from .projects import clean_milestones, milestones_max, open_project, set_deadline, update_project
 from .badges import note_uncheck
@@ -422,6 +422,8 @@ def check_quest(db, uid, now, quest_id, done=None, day=None):
         else:
             db.execute("UPDATE checklist SET done_day = ? WHERE quest_id = ? AND done_day IS NULL", (today, q["id"]))
     note_uncheck(db, uid, now, today, q["id"], target)
+    if target:
+        call_next_boss(db, uid, today)
 
     sign = 1 if target else -1
     xp, gold = pay(db, uid, today, q["weight"], CATCH_UP_PAY if late else 1.0)

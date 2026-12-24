@@ -23,7 +23,7 @@ from .habits import habit_taps, tapped_days, week_taps
 from .quests import (catch_up_of, check_quest, checklist_rows, clean_title, is_done, is_work, item_done, scheduled_on,
                      with_parent, work_ended)
 from .shop import goal_view, rewards_view, sell_price
-from .battle import (active_boss, boss_view, care, fatigue, full_bite, make_hint, max_damage,
+from .battle import (active_boss, boss_now, boss_view, care, fatigue, full_bite, make_hint, max_damage,
                      open_battle, pet_mood)
 from .day import day_balance, pause_quota, pet_today, streak_quests, streak_status, week_check_day, week_goal_missing
 from .phases import phase_status
@@ -195,7 +195,7 @@ def state(db, uid, now):
                   # a friendly animal ended its sadness today (no effect that runs on: that is the cheering-up)
                   cheered=db.execute("SELECT 1 FROM encounters WHERE user_id = ? AND key = 'playmate' AND status = 'done'"
                                      " AND answered = ? AND until IS NULL", (uid, today)).fetchone() is not None)
-    boss = active_boss(db, uid, today, now)
+    boss = boss_now(db, uid, today, now)
     db.commit()
     b = open_battle(db, uid)
     balance = day_balance(db, uid, today)
@@ -216,7 +216,7 @@ def state(db, uid, now):
                         else {"open": len(balance[0]), "due": len(balance[0]) + len(balance[1])}),
         "player": p,
         "pet": pt,
-        "boss": boss_view(boss),
+        "boss": boss_view(boss) if boss else None,   # None: just beaten, the next one isn't there yet
         "battle_open": b is not None,
         "battle_deadline": b["deadline"] if b else None,
         "quests": visible_quests(db, uid, today),
@@ -315,7 +315,7 @@ def ha_status(db, uid, now):
     quests = visible_quests(db, uid, today)
     open_quests = open_today(quests, today)
     pt = pet_today(db, uid, today)
-    boss = active_boss(db, uid, today, now)
+    boss = boss_now(db, uid, today, now)
     db.commit()
     return {
         "level": p["level"], "xp": p["xp"], "xp_needed": xp_needed(p["level"]),
@@ -328,8 +328,9 @@ def ha_status(db, uid, now):
         "battle_open": open_battle(db, uid) is not None,
         "died_today": p["died_on"] == today,
         "pause_today": db.execute("SELECT 1 FROM pauses WHERE user_id = ? AND day = ?", (uid, today)).fetchone() is not None,
-        "boss": boss["key"], "boss_hp": boss["hp"], "boss_hp_max": boss["hp_max"],
-        "pet": (pt["name"] or pt["species"]) if pt else None,
+        **{name: boss[column] if boss else None   # None: just beaten, the next one isn't there yet
+           for name, column in (("boss", "key"), ("boss_hp", "hp"), ("boss_hp_max", "hp_max"))},
+        "pet": (pt["name"] or pt["species"]) if pt and pt["met"] else None,   # None: also while its egg is still closed
         "pet_sad": bool(pt and pt["sad"]),
         "care": round(care(db, uid, today) * 100),
         # A bad habit's weekly limit: how many free taps are left this week (week_days counts its taps).

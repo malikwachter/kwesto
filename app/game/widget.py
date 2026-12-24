@@ -19,7 +19,7 @@ from .badges import badge_news, hatch_day
 from .habits import habit_items, habit_taps, tapped_days
 from .quests import catch_up_of, is_work, scheduled_on, work_ended
 from .shop import goal_view
-from .battle import care, open_battle
+from .battle import boss_now, care, open_battle
 from .encounters import open_encounter
 from .calendar import calendar_view, years_on
 from .day import day_balance, pet_today, streak_quests, streak_status, week_goal_missing
@@ -410,7 +410,7 @@ def day_summary(db, uid, day, p, closed):
 
 def hero_card(db, uid, now):
     """For the app's home screen widget "hero": the hero's bars and the pet, only to read.
-    pet = None before the first boss (the widget shows the egg then): mood "lonely", "overjoyed" or None,
+    pet = None before the first boss and until its egg is opened on the page (the widget shows the egg then): mood "lonely", "overjoyed" or None,
     until = its last overjoyed day, sad is true for a lonely pet too (older apps know only that), care in
     percent, birthday = today. Gold may be below 0 (debt)."""
     p = player(db, uid)
@@ -421,7 +421,7 @@ def hero_card(db, uid, now):
             "pet": ({"species": pt["species"], "name": pt["name"], "level": pt["level"],
                      "sad": pt["sad"], "mood": pt["mood"], "until": pt["until"],
                      "care": round(care(db, uid, today) * 100),
-                     "birthday": years_on(hatch_day(db, uid), today) > 0} if pt else None)}
+                     "birthday": years_on(hatch_day(db, uid), today) > 0} if pt and pt["met"] else None)}
 
 
 def reminders(db, uid, now, settings, home=False, hero=False, boss=False, habits=False):
@@ -477,20 +477,21 @@ def reminders(db, uid, now, settings, home=False, hero=False, boss=False, habits
 
 
 def boss_card(db, uid, r):
-    """Today's boss for the app's widget "boss & encounter", only to read (no boss is made here: None
-    before the game made the first one). threatened_hits = the quests still open today that would attack
+    """Today's boss for the app's widget "boss & encounter", the same as on the page (boss_now: None after a win,
+    until the next one comes). threatened_hits = the quests still open today that would attack
     in tonight's battle (day_balance), battle_until = seconds to that battle (the day change). On a pause
     day, on a new game's trial day (no battle that night) and once today is closed ("close day") nothing
     threatens: 0 and None, like the page's boss card. paused = today is a pause day, so the widget can say
-    so (a closed day looks the same otherwise). days_left = days until it flees, today included."""
-    b = db.execute("SELECT * FROM bosses WHERE user_id = ? AND status = 'active' ORDER BY id DESC LIMIT 1",
-                   (uid,)).fetchone()
+    so (a closed day looks the same otherwise). days_left = days until it flees, today included; still 1 on the
+    morning after its last day, while that day's battle waits."""
+    b = boss_now(db, uid, r.today, r.now)
+    db.commit()
     if not b:
         return None
     paused = r.today not in r.days
     quiet = r.closed or paused or r.player["trial_day"] == r.today
     return {"key": b["key"], "hp": b["hp"], "hp_max": b["hp_max"], "paused": paused,
-            "days_left": days_until(r.today, b["end_day"]) + 1,
+            "days_left": max(1, days_until(r.today, b["end_day"]) + 1),
             "threatened_hits": 0 if quiet else len(day_balance(db, uid, r.today)[0]),
             "battle_until": None if quiet else r.seconds(r.on(r.tomorrow, r.change))}
 

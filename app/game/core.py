@@ -356,6 +356,13 @@ def equip(db, uid, now, inventory_id):
 # ---------------------------------------------------------------------------
 # XP, levels, drops
 # ---------------------------------------------------------------------------
+def call_next_boss(db, uid, today):
+    """A quest done after a win: the next boss comes now, not only tomorrow (battle.boss_now). Not on a closed
+    day: its battle is over, so what is done now hits nobody and the evening stays yours."""
+    if player(db, uid)["settled_until"] < today:
+        db.execute("UPDATE bosses SET quiet_until = NULL WHERE user_id = ? AND quiet_until IS NOT NULL", (uid,))
+
+
 def add_gold(db, uid, amount):
     """Gold earned (amount > 0) or taken back when a check is undone (< 0). Taking back may leave the
     hero in debt, below 0: if it stopped at 0, spending the gold first and unchecking afterwards would

@@ -204,13 +204,14 @@ With the **x-ray glasses** on your pet, it predicts before **every** boss attack
 ## Boss
 
 - Every boss stays for **7 days** (a new game's first one 8: its first day is the trial day without a battle). Its HP depends on your dailies and your level: with about 75 % completion you beat it. A habit's plan counts with the habit's weight. If you really hit more than that (to-dos, project tasks, habit taps) on average over your last 14 battles, that average counts instead, so many to-dos don't make the boss a pushover. Doing less never makes it smaller than by your dailies.
-- **Victory:** +60 XP, +40 gold, one find (rather rare/epic). Remaining attacks that day are dropped. The next boss comes the next day. Good weeks therefore bring more loot.
-- Not defeated after 7 days: it **flees without loot**.
+- **Victory:** +60 XP, +40 gold, one find (rather rare/epic). Remaining attacks that day are dropped. Good weeks therefore bring more loot.
+- **After a win all the land is yours.** The next boss comes with the next quest you do (a good habit counts too), at the latest when the day changes or when you close the day. After a win in the evening, with the day closed, it always waits for the new day. So missed quests always find a boss to attack for them, and every boss gets its full 7 days.
+- Not defeated after 7 days: it **flees without loot**, once the battle of its last day is over (also if you fight it on the morning after). The next one comes at once.
 - **What you see on the quest page** (only a picture, no effect on the game): your land on the left, the boss's night on the right. The border between them is its HP: every hit wins you land, a new boss brings the night back. The numbers stand below. On a pause day both sleep.
 
 ## Pet
 
-- The first defeated boss drops an **egg**. Your pet hatches from it.
+- The first defeated boss drops an **egg**. Back on the page you tap it open, three taps, and your pet hatches. You can name it right away or later.
 - It gets half your XP and levels up along with you. Unchecking a quest takes its half back too (never a level).
 - **Care** = your completion rate over the last 7 days. It decides how hard it strikes.
 - **Its damage:** one full bite = (5 + 2.5 × pet level) × care. Like your own damage it comes from a budget: **3 full bites per battle**, spread over your turns. One turn = one triple bite, six turns = six half bites. So missing more quests never brings more pet damage. It bites after each of your hits (not after an item), at least 1.

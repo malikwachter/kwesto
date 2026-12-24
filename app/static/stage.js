@@ -3,6 +3,7 @@
 //   the border   the boss's HP: the less it has, the more land is yours. The pet stands at the flag.
 //   the sky      the pet's care: the sun rises with it and stands clear of the hills from 75 % on
 //   the ground   the season, on special days with a decoration
+// After a win there is no boss for a while (S.boss is null) and all the land is yours, until the next one walks in.
 // The server decides all of it (S.boss, S.pet, S.calendar), here it is only drawn. Every number also
 // stands in the bar below as text.
 
@@ -62,19 +63,19 @@ function stageColors(colors) {
 }
 
 // ------------------------------------------------------------------ The picture
-// What the stage shows now. A play (below) draws it with other values for a moment.
+// What the stage shows now. A play (below) draws it with other values for a moment. won: no boss, all the land is yours.
 function stageNow() {
-  const b = S.boss, p = S.pet;
-  return { hp: b.hp, max: b.hp_max, image: b.image, boss: b.key, care: p ? p.care : null };
+  const b = S.boss, care = S.pet ? S.pet.care : null;
+  return b ? { hp: b.hp, max: b.hp_max, image: b.image, boss: b.key, care } : { won: true, care };
 }
 
 // The border's place for a boss with this share of its HP left (0 to 1) on a stage `width` wide.
 const borderAt = (width, share) => Math.round((STAGE_HOME + (width - STAGE_HOME - STAGE_NIGHT) * (1 - share)) / 2) * 2;
 
 function stagePicture(show, W) {
-  const { hp, max, image, boss } = show, egg = show.care === null, asleep = S.pause_today;
+  const { hp, max, image, boss, won } = show, egg = show.care === null, asleep = S.pause_today;
   const lv = egg ? 1 : careLevel(show.care), season = STAGE_SEASONS[S.calendar.season];
-  const G = show.border ?? borderAt(W, hp / max), won = G >= W, N = W - G;
+  const G = won ? W : show.border ?? borderAt(W, hp / max), N = W - G;
   const land = stageColors({ turf: mixColor(season.turf, "#5a4630", STAGE_TIRED[lv]), soil: mixColor(season.soil, "#3d3020", STAGE_TIRED[lv]),
     hills: mixColor(season.hills, "#231d20", HILLS_TIRED[lv]), sky1: STAGE_SKY[lv][0], sky2: STAGE_SKY[lv][1], sky3: STAGE_SKY[lv][2], sky4: STAGE_SKY[lv][3] });
   land.fresh = mixColor(land.turf, "#ffffff", 0.35);
@@ -112,15 +113,16 @@ function stagePicture(show, W) {
     : (mood === "lonely" ? `<i class="stage-mood">${sprite("st_raincloud", 3)}</i>`
       : mood === "overjoyed" ? `<i class="stage-mood joy">${sprite("heart", 2)}${sprite("heart", 2)}</i>` : "") + sprite(...petLook(S.pet, 5));
   const petHere = `<span class="stage-pet${egg ? "" : " pet-pic"}" style="left:${petAt}px" ${egg ? "" : 'data-action="pet-tap"'}>${look}</span>`;
-  const daysLeft = Math.round((new Date(S.boss.end_day) - new Date(S.today)) / 864e5) + 1;
+  // On the morning after its last day it still has to fight that day's battle: "last day" until then.
+  const daysLeft = won || show.past ? 0 : Math.max(1, Math.round((new Date(S.boss.end_day) - new Date(S.today)) / 864e5) + 1);
   const flees = t("boss.flees_in", { days: daysLeft });
-  const tag = won ? "" : `<span class="stage-tag" title="${esc(flees)}"><span class="sr">${esc(flees)}</span>${N >= 150 ? `<b aria-hidden="true">${esc(t("boss." + boss))}</b>` : ""}<em aria-hidden="true">${
+  const tag = !daysLeft ? "" : `<span class="stage-tag" title="${esc(flees)}"><span class="sr">${esc(flees)}</span>${N >= 150 ? `<b aria-hidden="true">${esc(t("boss." + boss))}</b>` : ""}<em aria-hidden="true">${
     esc(asleep ? t("stage.pause") : daysLeft === 1 ? t("stage.last_day") : t("stage.days", { days: daysLeft }))}</em></span>`;
   const sleepers = asleep ? `<i class="stage-zz" style="left:${petAt + 48}px">z Z</i>${won ? "" : `<i class="stage-zz" style="right:8px">z Z</i>`}` : "";
 
   // The numbers. A big boss on little night keeps only what it has left.
   const all = `${hp} / ${max}`, room = all.length * 9 < N - 6;
-  const mine = egg ? "" : won ? esc(t("stage.won")) : `<span class="sr">${esc(t("pet.care", { care: show.care }))}</span><span aria-hidden="true">${sprite("st_sun", 2)} <b>${show.care} %</b></span>`;
+  const mine = won ? esc(t("stage.won")) : egg ? "" : `<span class="sr">${esc(t("pet.care", { care: show.care }))}</span><span aria-hidden="true">${sprite("st_sun", 2)} <b>${show.care} %</b></span>`;
   return `<div class="stage-view${stageTalk ? " talking" : ""}" style="${vars};--g:${G}px" data-pet="${petAt}" data-action="stage-skip">
       ${won ? "" : `<div class="stage-dark"></div>`}${stars}<span class="stage-sun" style="left:${Math.min(34, Math.round(G * 0.2))}px;bottom:${sunAt}px">${sprite("st_sun", 4, "", lv <= 1 ? SUN_PALE : null)}</span>
       ${clouds.join("")}${party.sky}${hills(land.hills, 5, `left:0;width:${G}px`)}${won ? "" : hills(night.hills, 4, `left:${G}px;right:0`)}
@@ -192,7 +194,8 @@ function petMood() {
 // there to its new place in visible steps, the sun too, and the pet says what happened. Only a picture: without
 // the memory (another device, blocked storage) the stage just shows how things stand.
 const STAGE_STORAGE = "kw-stage";   // key in localStorage, removed on logout (showLogin in app.js)
-const STAGE_STEPS = 8, STAGE_STEP_MS = 110, STAGE_WON_MS = 900;
+const STAGE_STEPS = 8, STAGE_STEP_MS = 110;
+const STAGE_JOY_MS = 900, STAGE_WON_MS = 2000;   // the pet hops; all the land is yours although the next boss is there already
 const STAGE_ALMOST = 0.15;          // "almost got it": this share of the boss's HP is left
 let stagePlay = null;               // the pictures still to come, or null
 
@@ -212,12 +215,13 @@ function stageNews(old) {
   }
   if (p.mood === "overjoyed") once("overjoyed", p.back_on, petLine("overjoyed"));
   else if (p.sad) once("sad", p.sad_until, petLine("sad"));
-  if (old.boss && old.boss !== b.id && bossEnd() === "event.boss_defeated") news.push(["won", b.id, petLine("won")]);
-  if (old.boss === b.id && b.hp < old.hp) news.push(["hit", b.hp, petLine("hit", { n: old.hp - b.hp })]);
+  if (old.boss && old.boss !== b?.id && bossEnd() === "event.boss_defeated") news.push(["won", b?.id, petLine("won")]);
+  if (old.boss === null && b) news.push(["next", b.id, petLine("next")]);
+  if (b && old.boss === b.id && b.hp < old.hp) news.push(["hit", b.hp, petLine("hit", { n: old.hp - b.hp })]);
   if (p.cheered) once("cheered", S.today, petLine(petMood()));
   if (p.level > said.level) once("level", p.level, petLine("level", { level: p.level }));
   if (p.care >= 75 && said.sun === false) once("sun", true, petLine("sun"));
-  if (b.hp / b.hp_max <= STAGE_ALMOST) once("almost", b.id, petLine("almost"));
+  if (b && b.hp / b.hp_max <= STAGE_ALMOST) once("almost", b.id, petLine("almost"));
   if (S.boss_threat?.due && !S.boss_threat.open) once("done", S.today, petLine("done"));
   return news;
 }
@@ -227,19 +231,22 @@ const bossEnd = () => S.events.find((e) => ["event.boss_defeated", "event.boss_f
 
 // The pictures from the old state to the new one.
 function stageFrames(old, W) {
-  const now = stageNow(), frames = [], steps = (n, picture) => { for (let i = 1; i <= n; i++) frames.push([picture(i / n), STAGE_STEP_MS]); };
+  const now = stageNow(), frames = [], steps = (picture) => {
+    for (let i = 1; i <= STAGE_STEPS; i++) frames.push([picture(i / STAGE_STEPS), STAGE_STEP_MS]);
+  };
   const between = (a, b, part) => Math.round(a + (b - a) * part);
   const care = (part) => (now.care === null || old.care === null ? now.care : between(old.care, now.care, part));
-  if (old.boss === S.boss.id) {
-    if (old.hp !== now.hp || old.care !== now.care) steps(STAGE_STEPS, (part) => ({ ...now, hp: between(old.hp, now.hp, part), care: care(part) }));
-    return frames;
-  }
-  const before = { ...now, image: old.image, boss: old.key, max: old.max }, next = borderAt(W, now.hp / now.max);
-  if (bossEnd() === "event.boss_defeated") {   // its night shrinks away, a moment all the land is yours, then the next one comes
-    steps(STAGE_STEPS, (part) => ({ ...before, hp: between(old.hp, 0, part), care: care(part) }));
-    frames.push([{ ...now, border: W, joy: true }, STAGE_WON_MS]);
-    steps(5, (part) => ({ ...now, border: Math.round((W + (next - W) * part) / 2) * 2 }));
-  } else steps(STAGE_STEPS, (part) => ({ ...now, border: Math.round((borderAt(W, old.hp / old.max) * (1 - part) + next * part) / 2) * 2, care: care(part) }));
+  // The border walks from one place to another: a boss comes and takes its land, or another one stands there.
+  const walk = (from) => steps((part) => ({ ...now, border: between(from / 2, borderAt(W, now.hp / now.max) / 2, part) * 2, care: care(part) }));
+  if (old.boss === (S.boss ? S.boss.id : null)) {
+    if (old.hp !== now.hp || (old.care !== null && old.care !== now.care)) steps((part) => ({ ...now, hp: between(old.hp, now.hp, part), care: care(part) }));
+  } else if (old.boss === null) walk(W);
+  else if (bossEnd() === "event.boss_defeated") {   // its night shrinks away, then all the land is yours
+    steps((part) => ({ past: true, image: old.image, boss: old.key, max: old.max, hp: between(old.hp, 0, part), care: care(part) }));
+    frames.push([{ won: true, care: now.care, joy: true }, S.boss ? STAGE_WON_MS : STAGE_JOY_MS]);
+    if (S.boss) walk(W);
+  } else walk(borderAt(W, old.hp / old.max));
+  if (old.care === null && now.care !== null) frames.push([{ ...now, joy: true }, STAGE_JOY_MS]);   // just out of its egg
   return frames;
 }
 
@@ -259,16 +266,16 @@ function openStage() {
   if (!W) return;   // hidden: it stays new until you see it
   if (!$("#battle").hidden || document.hidden) return drawStage();   // the same behind the battle (closing it loads anew)
   const old = { said: {}, ...stageMemory() }, b = S.boss, p = S.pet, said = { ...old.said };
-  const news = stageNews(old).filter(([what]) => !stageTalk || ["hit", "won"].includes(what));   // the rest waits until the bubble is gone
-  if (!stagePlay && !isCalm() && old.boss) stagePlay = stageFrames(old, W);
+  const news = stageNews(old).filter(([what]) => !stageTalk || ["hit", "won", "next"].includes(what));   // the rest waits until the bubble is gone
+  if (!stagePlay && !isCalm() && old.boss !== undefined) stagePlay = stageFrames(old, W);
   if (news.length) said[news[0][0]] = news[0][1];
   if (p) {   // nothing to say about how things already were at the first look
     said.level ??= p.level;
     said.sun = p.care >= 75 && (said.sun ?? true);
   }
   try {
-    localStorage.setItem(STAGE_STORAGE, JSON.stringify({ boss: b.id, hp: b.hp, max: b.hp_max, key: b.key, image: b.image,
-      care: p ? p.care : null, said }));
+    localStorage.setItem(STAGE_STORAGE, JSON.stringify({ care: p ? p.care : null, said,
+      ...(b ? { boss: b.id, hp: b.hp, max: b.hp_max, key: b.key, image: b.image } : { boss: null }) }));
   } catch { /* blocked: then nothing moves, the stage just shows how things stand */ }
   nextStageFrame();
   if (news.length) stageSay(news[0][2]);
@@ -280,13 +287,14 @@ function nextStageFrame() {
   if (!stagePlay?.length) stagePlay = null;
   drawStage();
   if (stagePlay) stageTimer = setTimeout(() => { stagePlay?.shift(); nextStageFrame(); }, stagePlay[0][1]);
+  else openEgg();   // hatch.js: the play was still without the new pet
 }
 
 // A tap on the picture: straight to the end.
 function skipStage() {
   if (!stagePlay) return;
   stagePlay = null;
-  drawStage();
+  nextStageFrame();
 }
 
 // Another width: the picture is drawn anew for it. It comes into view (width 0 before): what is new is shown now.
@@ -297,7 +305,7 @@ const stageResize = new ResizeObserver(() => {
 });
 
 // The card for the quest page. Its inside needs its width: watchStage() draws it as soon as it is on the page.
-const stageCard = () => `<div class="card boss-card stage"><h2 class="sr">${esc(t("boss." + S.boss.key))}</h2><div id="stage"></div></div>`;
+const stageCard = () => `<div class="card boss-card stage"><h2 class="sr">${esc(S.boss ? t("boss." + S.boss.key) : t("stage.won"))}</h2><div id="stage"></div></div>`;
 function watchStage() {
   stageResize.disconnect();
   stageDrawn = 0;

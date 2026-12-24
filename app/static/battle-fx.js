@@ -49,6 +49,17 @@ const BattleFx = {
       .then(() => el.remove(), () => el.remove());   // also gone when the battle screen is redrawn
   },
 
+  // The impact, `delay` ms after the move began: the number flies and the bar goes down in the same moment.
+  // The practice dummy's hits are only shown, they take nothing from you (practice.no_loss).
+  impact(who, m, text, cls, delay = 0) {
+    const data = Battle.data, land = () => {
+      if (Battle.data !== data) return;   // another battle was opened meanwhile
+      this.number(who === "boss" ? "#f-boss" : "#f-hero", text, cls);
+      if (who === "boss" || !data.practice) Battle.setHp(who, data[who].hp - m.damage);
+    };
+    if (delay && !this.calm()) setTimeout(land, delay); else land();
+  },
+
   // The flying damage number on a fighter. Its size shows the tier, also in calm mode.
   number(fighter, text, cls = "") {
     const el = document.querySelector(fighter);
@@ -117,7 +128,7 @@ const BattleFx = {
       this.sparks(6, 40);
       this.shake(boss, 8);
     }
-    this.number("#f-boss", `-${m.damage}${tier === 3 ? t("battle.exact") : ""}`, ["small", "", "big"][tier - 1]);
+    this.impact("boss", m, `-${m.damage}${tier === 3 ? t("battle.exact") : ""}`, ["small", "", "big"][tier - 1]);
     return tier === 3 ? 750 : 650;
   },
 
@@ -132,7 +143,7 @@ const BattleFx = {
     [-40, 0, 40].forEach((angle, i) => this.slash(110, angle, 7, "strong", i * 90));
     this.sparks(10, 60);
     this.move(this.boss(), [[0], [18], [0]], 600);
-    this.number("#f-boss", `-${m.damage}`, "big");
+    this.impact("boss", m, `-${m.damage}`, "big");
     return 950;
   },
 
@@ -145,7 +156,7 @@ const BattleFx = {
     this.piece("fx-teeth", `left:${x}px;top:${b.y + b.h * 0.5}px;width:${w}px`,
       [{ transform: "translateY(10px)" }, { transform: "translateY(-8px)", offset: 0.4 }, { transform: "translateY(-8px)", opacity: 0 }], 400, 280);
     setTimeout(() => this.shake(this.boss(), 4), 300);
-    this.number("#f-boss", `-${m.damage}`, "small");
+    this.impact("boss", m, `-${m.damage}`, "small", 300);
     return 700;
   },
 
@@ -175,7 +186,7 @@ const BattleFx = {
       }
       this.shake(hero, [3, 6, 9][tier - 1]);
     }, this.calm() ? 0 : delay);
-    this.number("#f-hero", `-${m.damage}`, "red " + ["small", "", "big"][tier - 1]);
+    this.impact("player", m, `-${m.damage}`, "red " + ["small", "", "big"][tier - 1], delay);
     return tier === 3 ? 1000 : 700;
   },
 
@@ -191,6 +202,7 @@ const BattleFx = {
       }
       const gain = m.params.hp - Battle.data.player.hp;   // the message has the new HP, the screen the old
       if (gain > 0) this.number("#f-hero", `+${gain}`, "heal");
+      Battle.setHp("player", m.params.hp);
     } else if (m.effect === "repair") {
       for (let k = 0; k < 3; k++) {
         this.piece("fx-hammer", `left:${h.x + h.w - 4}px;top:${h.y + h.h * 0.25}px`,

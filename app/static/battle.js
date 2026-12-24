@@ -214,6 +214,17 @@ const Battle = {
     this.lastHint = seen;
   },
 
+  // Someone's HP changes: the bar follows at the moment of the impact (battle-fx.js calls this), not only when
+  // the round is over. After the last hit there is no next round that could show the 0.
+  setHp(who, hp) {
+    const f = this.data[who];
+    f.hp = Math.max(0, Math.min(f.hp_max, hp));
+    const el = $(who === "boss" ? "#f-boss .bar" : "#f-hero .bar");
+    if (!el) return;
+    el.querySelector("i").style.width = (f.hp / f.hp_max) * 100 + "%";
+    el.querySelector("b").textContent = `${f.hp}/${f.hp_max}`;
+  },
+
   async turn(action, extra = {}) {
     if (this.busy) return;
     this.busy = true;
@@ -294,7 +305,9 @@ const Battle = {
   async end(r) {
     this.running = false;
     AimSound.stop();
-    const another = (await api("/api/battle")).battle;
+    // A pet has just hatched: first the way back, there its egg waits to be opened (hatch.js).
+    const egg = r.messages.some((m) => m.key === "battle.egg_hatched");
+    const another = !egg && (await api("/api/battle")).battle;
     $("#battle").innerHTML = `<div class="result card">
         <h1>${t("result." + r.result)}</h1>
         ${r.messages.filter((m) => m.who === "info").map((m) => `<p>${esc(tm(m))}</p>`).join("")}

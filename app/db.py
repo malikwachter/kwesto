@@ -181,7 +181,8 @@ CREATE TABLE IF NOT EXISTS bosses (
     hp        INTEGER NOT NULL,
     start_day TEXT NOT NULL,
     end_day   TEXT NOT NULL,
-    status    TEXT NOT NULL DEFAULT 'active' -- 'active', 'defeated', 'fled'
+    status    TEXT NOT NULL DEFAULT 'active', -- 'active', 'defeated', 'fled'
+    quiet_until TEXT                         -- beaten: no next boss through this game day (game.boss_now); a quest done ends it
 );
 
 -- At most one pet per account.
@@ -194,7 +195,8 @@ CREATE TABLE IF NOT EXISTS pet (
     sad_until TEXT,                          -- sad up to and including this game day
     alone     INTEGER NOT NULL DEFAULT 0,    -- days in a row with something planned and nothing done (game.settle_pet)
     lonely_since TEXT,                       -- the game day that made it lonely; stays after the return, see back_on
-    back_on   TEXT                           -- the first streak day after that: the loneliness ends, the joy begins
+    back_on   TEXT,                          -- the first streak day after that: the loneliness ends, the joy begins
+    met       INTEGER NOT NULL DEFAULT 1     -- 0 = hatched, but the player hasn't opened the egg yet (hatch.js)
 );
 
 CREATE TABLE IF NOT EXISTS inventory (
@@ -572,10 +574,12 @@ def to_v0_13(db):
 
 
 def to_v0_14(db):
-    """v0.14.0: the lonely pet and its joy when you come back."""
+    """v0.14.0: the lonely pet and its joy when you come back, a while without a boss after a win."""
     add_column(db, "pet", "alone INTEGER NOT NULL DEFAULT 0")   # starts counting now
     add_column(db, "pet", "lonely_since TEXT")   # NULL = never lonely, as every pet from before
     add_column(db, "pet", "back_on TEXT")
+    add_column(db, "pet", "met INTEGER NOT NULL DEFAULT 1")   # every pet from before is known already
+    add_column(db, "bosses", "quiet_until TEXT")   # NULL = the next boss comes at once, as before
 
 
 # In the order of the versions. Versions without a change to the tables have no step.

@@ -49,7 +49,8 @@ CLAMPED = {("player", "hp"): (0, game.HP_MAX),
            ("quests", "catch_up"): (0, 1),
            ("quests", "milestones"): (1, game.PROJECT_MILESTONES_MAX),
            ("labels", "color"): (1, game.LABEL_COLORS),
-           ("pet", "alone"): (0, game.PET_LONELY_DAYS)}
+           ("pet", "alone"): (0, game.PET_LONELY_DAYS),
+           ("pet", "met"): (0, 1)}
 
 # Tables with a user_id column. The order matters for the import: quests first, the
 # tables below point at them.
