@@ -211,6 +211,11 @@ document.addEventListener("submit", async (e) => {
     const r = await run("/api/ha-token", { password: e.target.password.value, code: e.target.code?.value });
     if (r) await ask(t("settings.ha_show"), { level: "info", value: r.token, maxLength: 100 });
   }
+  if (e.target.id === "calendar-form") {
+    e.preventDefault();
+    const r = await run("/api/calendar-link", { password: e.target.password.value, code: e.target.code?.value });
+    if (r) showCalendarLink(r.path);
+  }
   if (e.target.id === "import-form") {
     e.preventDefault();
     await importFile(e.target);
@@ -246,7 +251,8 @@ document.addEventListener("change", async (e) => {
   if (el.dataset.pref) {   // display settings (see savePref)
     // Form fields always give text: a number setting (weight) goes back to the account as a number.
     const value = el.type === "checkbox" ? el.checked : el.value;
-    savePref(el.dataset.pref, typeof prefs[el.dataset.pref] === "number" ? Number(value) : value);
+    const kind = typeof prefs[el.dataset.pref];   // … and a yes/no as two buttons (cal_names) as true or false
+    savePref(el.dataset.pref, kind === "number" ? Number(value) : kind === "boolean" ? String(value) === "true" : value);
     return;
   }
   if (el.dataset.setting) {   // game and clock settings; refused = show the old value again
@@ -533,6 +539,18 @@ document.addEventListener("click", async (e) => {
       }
       break;
     }
+    case "calendar-delete":
+      if (await ask(t("confirm.cal_delete"), { level: "danger" })) await run("/api/calendar-link/delete");
+      break;
+    case "calendar-copy":
+      try {
+        await navigator.clipboard.writeText($("#calendar-dialog .cal-link").textContent);
+        toast(t("settings.cal_copied"));
+      } catch {   // no permission, or plain http: the link gets marked, ready to copy by hand
+        getSelection().selectAllChildren($("#calendar-dialog .cal-link"));
+        toast(t("settings.cal_copy_failed"), "error");
+      }
+      break;
     case "ha-token-delete":
       if (await ask(t("confirm.ha_token_delete"), { level: "danger" })) await run("/api/ha-token/delete");
       break;

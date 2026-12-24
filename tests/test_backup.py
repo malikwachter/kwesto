@@ -94,9 +94,10 @@ class TestBackup(unittest.TestCase):
 
     def test_no_secrets_in_the_file(self):
         accounts.new_ha_token(self.db, self.anna, "secret123")
+        accounts.new_key(self.db, self.anna, accounts.CALENDAR, "secret123")
         text = self.export(settings=True)
         account = accounts.get(self.db, self.anna)
-        for secret in (account["password"], account["ha_token"], "Anna"):
+        for secret in (account["password"], account["ha_token"], account["calendar_key"], "Anna"):
             self.assertNotIn(secret, text)
 
     def test_game_id_stays_for_a_game_and_changes_with_a_new_one(self):

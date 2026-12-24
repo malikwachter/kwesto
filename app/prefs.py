@@ -36,6 +36,11 @@ PREFS = {
     "css": (True, False),              # the own CSS (set_custom_css) is used; off keeps the text
     "date": ("auto", "dmy", "mdy", "iso"),   # dates: like the language / 11.12. / 12/11 / 2026-12-11 (with year)
     "clock": ("24", "12"),             # times: 16:30 / 4:30 PM; first value = how it always looked
+    # The calendar feed (game/feed.py): what goes in, and whether the entries carry the quests' titles
+    "cal_projects": (True, False),
+    "cal_todos": (True, False),
+    "cal_pauses": (False, True),
+    "cal_names": (True, False),
     # Reminders of the Android app (game.reminders): each kind on or off. Quiet hours are Android's own
     # "do not disturb", so they are not here.
     "remind_battle": (True, False),    # battle waiting, before its deadline

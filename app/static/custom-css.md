@@ -121,6 +121,7 @@ the sidebar appears on the left.
 | `#list-menu`, `.menu-item`, `.hidden-line` | the sort/filter menu, its choices (`.menu-item.active`) and the line below a list saying how many the filter hides |
 | `#course-fields`, `.lessons`, `.lesson`, `.lesson-meta`, `#course-paste` | in the new project form: the course import, its lesson list, one lesson, its length/stars/link and the field to paste lessons |
 | `.qr`, `.totp-secret`, `.recovery-codes` | two-factor setup in ⚙: the QR code, the key to type and the recovery codes |
+| `#calendar-dialog`, `.cal-ready`, `.cal-link`, `.cal-used` | calendar link in ⚙: the popup right after it was made, the picture and the link in it, and the line that tells when it was last fetched |
 | `#week-dialog`, `#week-body` | the week preview popup (📅 below the boss) and its days |
 | `.version`, `#sidebar-version`, `#changes-dialog`, `.release` | the version line (bottom of ⚙, login page, desktop sidebar), the release notes popup and each version's title in it |
 | `#login-legal`, `#legal-dialog` | imprint and privacy: the links on the login page (in ⚙ they sit in a second `.version` line) and their popup |

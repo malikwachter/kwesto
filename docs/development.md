@@ -22,10 +22,11 @@ deno lint --rules-exclude=no-unused-vars,no-undef,no-window app/static/*.js
 
 ```
 Phone/browser ──► core.js ──fetch──► server.py ──► api.py ──► game/ ──► SQLite (data/kwesto.db)
-Home Assistant ──token──► /api/ha/… ─┘
+Home Assistant ──token──► /api/ha/… ─┤
+Calendar app ──link──► /api/calendar/… ┘
 ```
 
-The server never sends finished sentences, only keys plus values (e.g. `msg.level_up` with `{"level": 3}`).
+The server never sends finished sentences, only keys plus values (e.g. `msg.level_up` with `{"level": 3}`). The one exception is the calendar feed: a calendar app has no language files, so its few words are in `app/ical.py`, in every language.
 The browser looks the key up in `app/static/i18n-<language>.js`, so a new item, boss or message needs an entry there too (in every language). Texts use no emoji: `{i:fire}` in a text becomes the pixel icon `fire` from `ICONS` in `sprites.js` (`esc(t(…))` shows it, `tPlain()` drops it for tooltips and placeholders); in code it is `icon("fire")`.
 
 ## Files
@@ -55,8 +56,9 @@ from files above it. Lint checks each file alone, so a `let` that another file c
 | `app/game/statistics.py`, `chronicle.py`, `views.py` | read only: statistics, the archive, the state for the page and Home Assistant | new numbers to show |
 | `app/game/history.py` | read only: what the topics of the statistics page tell about the whole game (quests and their dates, battles, the journey, records, gold, the pet and its facts); `statistics.py` puts it together | new numbers or facts on that page |
 | `app/game/widget.py`, `dev.py` | reminders and widgets of the Android app (`GET /api/widget`); dev mode | – |
+| `app/game/feed.py`, `app/ical.py` | the calendar feed: which entries it has (read only, never settles a day), and the calendar file made from them (RFC 5545) with its few words | what is in the calendar |
 | `app/db.py` | database tables (SQLite), upgrades of older databases: one step per version in `UPGRADES` (`to_v0_11` …) | new columns/tables: in `SCHEMA` and in the step of the coming version |
-| `app/accounts.py` | accounts, roles, password hashes, sign-up, Home Assistant token | roles, account rules |
+| `app/accounts.py` | accounts, roles, password hashes, sign-up, keys for other apps (Home Assistant token, calendar link) | roles, account rules |
 | `app/second_factor.py` | two-factor login: switching it on and off, recovery codes, checking a code | two-factor rules |
 | `app/prefs.py` | account settings: display prefs, list views, tour, own CSS, language, the account's clock | new settings |
 | `app/totp.py` | two-factor codes (TOTP, RFC 6238) and recovery codes: only the math | – |
@@ -90,7 +92,7 @@ from files above it. Lint checks each file alone, so a `let` that another file c
 | `app/static/journey.js` | the painted pictures of that page (`<canvas>`, one cell = 2 px): your journey and the gold, for one year or the whole game (`shownDays()`) | look of the journey |
 | `app/static/help.js` | the help page (☰ → Help): a short version of the rules, one topic per `<details>`; lines are `help.<topic>.1 …` in the language files, numbers from `/api/help`; its search shows the matching lines (`helpPlaces()`, `helpRank()`), `help.words.<topic>` = other words for a topic | a new rule players need to know (add a line to both languages) |
 | `app/static/find.js` | comparing words for the searches in ⚙ and in the help: "ü" = "ue", one typo, marking the letters | how a search word may be spelled |
-| `app/static/settings.js` | what the lines of the settings page (⚙) hold: look, quests, game rules, time, reminders, the Android app, account, devices, two-factor login, backup, Home Assistant, dev mode, admin, and the small state of each line with an arrow (`SETTINGS_STATES`) | new settings: a line in its topic, plus `settings.words.<id>` (other words for the search) in every language |
+| `app/static/settings.js` | what the lines of the settings page (⚙) hold: look, quests, game rules, time, reminders, the Android app, account, devices, two-factor login, backup, calendar link, Home Assistant, dev mode, admin, and the small state of each line with an arrow (`SETTINGS_STATES`) | new settings: a line in its topic, plus `settings.words.<id>` (other words for the search) in every language |
 | `app/static/settings-page.js` | the page around them: the topics (`SETTINGS_TOPICS`), the kinds of lines (`setLine()`, `setChoice()`, `setPage()`, `setGo()`), what is open (phone: overview, topic, line; from 720 px a menu and lines that unfold), the way back (`settingsBack()`), jumps from elsewhere (`openSettingsGroup(topic, line)`) and the search | a new topic, a new kind of line, how the search finds |
 | `app/static/list-order.js` | the order of the lists on the quest page (pref `order`): moving one, dragging the grip, arrow keys on it | – |
 | `app/static/smart-view.js` | the smart view (pref `smart`: groups, order and boxes; the first groups must match `sticky_groups()` in `game/widget.py`, the clock comes from the state's `now`) and the view menu (smart or lists, pref `compact`, order of the lists) | the smart order, more in the view menu |
@@ -146,7 +148,8 @@ The app sends its WebView's User-Agent plus `KwestoAndroid/<version>`, from app 
 - Open sign-up is off until an admin switches it on in ⚙ (with the admin's own password; stored in the table `site`). `POST /api/signup` then creates a "user" account with the same rules as an admin's new account and logs it in. Every try counts per client, at most 10 an hour (`SIGNUP_MAX`), and at most 50 an hour from all clients together (`SIGNUP_MAX_ALL`), so nobody fills the server with accounts or tests many names.
 - Two-factor login (optional per account, ⚙ → Account & backup): the password and the 6-digit code go in the same `POST /api/login` (`"code"`). Right password without code: `401 error.code_required`, no cookie. A code works only once (the used time step is stored), the code before and after the current one are accepted too (a clock 30 s off). 10 recovery codes, stored as hashes, each works once. A wrong code counts like a wrong password, so guessing codes locks the name as well; on top, 5 wrong codes in a row lock the code check of that account for 5 minutes from every address (`FAILED_CODES`). An admin can switch it off for an account (lost phone), with the admin's own password.
 - After 5 wrong passwords in a row a name is locked for 5 minutes, counted per name **and** client (so a stranger can't lock you out). A client is an IPv4 address or a whole IPv6 /64 network (`client_group`): one machine has a whole /64 to pick addresses from. Behind a reverse proxy set `KW_TRUST_PROXY=1`, otherwise every request seems to come from the proxy. The slow password hash runs outside the database lock, so a flood of logins doesn't stall the app.
-- Actions that ask for the password again (import, Home Assistant token, password change, deleting, logging out other devices, and an admin's changes to accounts) lock the same way, per account.
+- The calendar feed (`GET /api/calendar/<key>.ics`, kind `"calendar"` in `ROUTES`): calendar apps can't send a header, so the key (`kc_…`) is in the address. It opens this one address and nothing else, only its hash is stored (`accounts.calendar_key`), a wrong one is a plain 404, and `log_path()` in `server.py` keeps it out of every log line. A reverse proxy's access log does hold it. The page makes and deletes it with `POST /api/calendar-link` (password, answer `{"path"}`) and `/api/calendar-link/delete`; `?lang=de` counts until the account has chosen a language.
+- Actions that ask for the password again (import, Home Assistant token, calendar link, password change, deleting, logging out other devices, and an admin's changes to accounts) lock the same way, per account.
 - Big requests (an import, up to 10 MB) are only read after the login cookie's signature fits. Every other request is at most 100 KB.
 - An imported file is checked before it touches the game: numbers within ±10⁹, whole numbers in whole-number columns, a hero and pet that a real game could have. Anything else is refused as a broken file.
 - `data/session_key` (signs the login cookies) is created readable for its owner only.

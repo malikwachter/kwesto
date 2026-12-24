@@ -31,6 +31,7 @@ no import cycles (a module half loaded while another one needs it):
     dev         dev mode
     views       the state for the page, week preview, Home Assistant
     widget      reminders and widgets of the Android app
+    feed        what the calendar feed shows
 
 Every function gets `db` (the database), `uid` (whose game: the account id) and
 `now` (the current time) passed in. That way the tests (tests/test_*.py) can
@@ -71,3 +72,4 @@ from .help import *  # noqa: F401,F403
 from .dev import *  # noqa: F401,F403
 from .views import *  # noqa: F401,F403
 from .widget import *  # noqa: F401,F403
+from .feed import *  # noqa: F401,F403

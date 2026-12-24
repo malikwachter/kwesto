@@ -454,6 +454,21 @@
     </form>
   </dialog>
 
+  <!-- The calendar feed's link (⚙), shown once right after it was made (showCalendarLink in settings.js). -->
+  <dialog id="calendar-dialog">
+    <form method="dialog" class="card">
+      <h2 data-i18n="settings.cal_link"></h2>
+      <div class="cal-ready" aria-hidden="true"></div>
+      <p data-i18n="settings.cal_show"></p>
+      <p class="cal-link"></p>
+      <a class="btn" id="calendar-open" data-i18n="settings.cal_open"></a>
+      <div class="row">
+        <button type="button" class="btn grey" data-action="calendar-copy" data-i18n="settings.totp_copy"></button>
+        <button class="btn grey" data-i18n="close"></button>
+      </div>
+    </form>
+  </dialog>
+
   <!-- Own CSS (⚙): the two guides. People first; the AI one copies static/custom-css.md (app.js). -->
   <dialog id="css-guides">
     <form method="dialog" class="card">

@@ -434,6 +434,23 @@ const SPRITES = {
     "..2ggwkwwkwgg2...", "...22gggggg22....", "....2NNNNNN2.....", "...2gkNNNNkg2zzzz", "..2gk.kNNk.kkwwz.",
     "..22..kNNk.kwkwz.", "....4NN44NNkwwkz.", "....4N4..4Nkzzzz.", "...444....44z....",
   ],
+  // The calendar feed's link is ready (settings.js): a calendar page (the ring around one
+  // of its days is CSS: .cal-ready .ring).
+  calendar_page: [
+    "..A.......A..",
+    ".rrrrrrrrrrr.",
+    "rrrArrrrrArrr",
+    "rrrrrrrrrrrrr",
+    "RRRRRRRRRRRRR",
+    "wwwwwwwwwwwww",
+    "wAAwAAwAAwAAw",
+    "wwwwwwwwwwwww",
+    "wAAwAAwAAwAAw",
+    "wwwwwwwwwwwww",
+    "wAAwAAwAAwAAw",
+    "wwwwwwwwwwwww",
+    "aaaaaaaaaaaaa",
+  ],
   // Calendar (game/calendar.py): seasonal goods, resolution, anniversary cake, festival stall.
   // The stall's awning is X with its edge Z: calendar.js paints them in the season's colours.
   spring_herbs: ["....p.....", "...pwp.g..", "..g.p.gGg.", ".gGg.gG.g.", "..gGgGg...", "...gGg....", "...rrr....", "...gGg....", "...gGg....", "....G....."],

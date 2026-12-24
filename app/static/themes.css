@@ -305,6 +305,7 @@ html[data-theme="handheld"] .bar.hp > i { background: repeating-linear-gradient(
 /* Sad pet, defeated raid boss, broken armor, a bowl that is no use now: sprites.js draws them one tone darker instead of grey and see-through.
    The raid boss still tips over, so it reads as defeated by its shape too. */
 html[data-theme="handheld"] .px.dim { filter: none; opacity: 1; }
+html[data-theme="handheld"] .cal-ready .ring { border-color: var(--border); }   /* the days have the tone of its red */
 /* Battle effects in its lightest tone (the other colors are in style.css, #battle) */
 html[data-theme="handheld"] #battle { --fx-hit: #f3d6c1; --fx-strong: #f3d6c1; --fx-boss: #f3d6c1; --fx-heal: #f3d6c1; --fx-ray: #f3d6c1; }
 /* Handheld case on the desktop, as in the design concept (chapter 9): the page sits in a grey pocket

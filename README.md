@@ -22,6 +22,7 @@ Runs as an installable web app (PWA) on phone and desktop.
 - Badges for milestones and on-time projects, as wax seals: only the ones you found are shown
 - German and English, twelve color schemes with their own shapes, bars or heart and gem symbols, your own CSS
 - Installable as a web app with shortcuts (new quest, today, battle) that also starts offline; an [Android app](https://github.com/malikwachter/kwesto-android) with reminders and widgets without Google
+- Your deadlines in any calendar app: a private link to subscribe to, read only
 - Export and import of your game, optional [Home Assistant](docs/home-assistant.md) connection
 - Small and simple: Python standard library and SQLite, no other dependencies
 

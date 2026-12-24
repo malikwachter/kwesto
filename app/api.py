@@ -11,6 +11,7 @@ import backup
 import changes
 import courses
 import game
+import ical
 import legal
 import prefs
 import qr
@@ -372,6 +373,27 @@ def api_ha_token_delete(db, uid, now, data, g):
     accounts.delete_ha_token(db, uid)
 
 
+def api_calendar(db, uid, now, data, g):
+    """The calendar feed: a calendar file, not JSON (see "calendar" at ROUTES). A calendar app knows no language
+    setting of ours: the account's own counts, else the one the page put into the link (?lang=de)."""
+    account = accounts.get(db, uid)
+    settings = prefs.prefs_or_default(account)
+    entries = game.feed_entries(db, uid, now, projects=settings["cal_projects"], todos=settings["cal_todos"],
+                                pauses=settings["cal_pauses"])
+    return ical.calendar_file(entries, now, account["language"] or data.get("lang"), settings["cal_names"],
+                              this_request.address)
+
+
+def api_calendar_link_new(db, uid, now, data, g):
+    """A new link for the calendar feed. The answer is the only time it is ever shown."""
+    key = accounts.new_key(db, uid, accounts.CALENDAR, data.get("password"), data.get("code"))
+    return {"path": f"/api/calendar/{key}.ics"}
+
+
+def api_calendar_link_delete(db, uid, now, data, g):
+    accounts.delete_key(db, uid, accounts.CALENDAR)
+
+
 def api_accounts(db, uid, now, data, g):
     return {"accounts": accounts.overview(db, accounts.get(db, uid)["timezone"]), "signup": accounts.signup_open(db)}
 
@@ -606,6 +628,8 @@ def api_ha_complete(db, uid, now, data, g):
 #   "tester" logged-in accounts with the role tester or admin (dev mode)
 #   "admin"  logged-in accounts with the role admin
 #   "ha"     Home Assistant with a token (plays the game of the token's account, or KW_HA_USER)
+#   "calendar" a calendar app with the key in the address (it can't send a header). Only GET (reading), and the
+#            game stands still: no day is settled, no battle starts. The answer is a text, not JSON.
 #   "public" anybody, without logging in. Only for texts the law wants readable for everybody.
 #            Only GET (reading), never a game: the function gets no account (see the check below).
 ROUTES = [
@@ -614,6 +638,9 @@ ROUTES = [
     ("POST", r"/api/settings", api_settings, "app"),
     ("POST", r"/api/ha-token", api_ha_token_new, "app"),
     ("POST", r"/api/ha-token/delete", api_ha_token_delete, "app"),
+    ("GET", r"/api/calendar/(kc_[A-Za-z0-9_-]{20,100})\.ics", api_calendar, "calendar"),
+    ("POST", r"/api/calendar-link", api_calendar_link_new, "app"),
+    ("POST", r"/api/calendar-link/delete", api_calendar_link_delete, "app"),
     ("GET", r"/api/accounts", api_accounts, "admin"),
     ("POST", r"/api/accounts", api_account_new, "admin"),
     ("POST", r"/api/accounts/signup", api_signup_setting, "admin"),

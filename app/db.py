@@ -28,6 +28,8 @@ CREATE TABLE IF NOT EXISTS accounts (
     on_leaderboard INTEGER NOT NULL DEFAULT 1,     -- unused since v0.12 (the leaderboard is gone), kept for old databases
     ha_token      TEXT UNIQUE,                     -- sha256 of the account's Home Assistant token, NULL = none
     ha_token_used TEXT,                            -- when Home Assistant last used it ("2026-12-10 20:00")
+    calendar_key  TEXT,                            -- sha256 of the key in the calendar feed's link, NULL = no link
+    calendar_used TEXT,                            -- when a calendar app last fetched it ("2026-12-10 20:00")
     day_change_hour INTEGER NOT NULL DEFAULT 4,    -- the game day ends at this hour (0-6)
     timezone TEXT NOT NULL DEFAULT '',             -- e.g. "Europe/Berlin"; empty = the server's clock
     battle_deadline_hour INTEGER NOT NULL DEFAULT 12,   -- fight yourself until this hour the next day (8-23)
@@ -585,7 +587,7 @@ def to_v0_13(db):
 
 def to_v0_14(db):
     """v0.14.0: the lonely pet and its joy when you come back, its food, a while without a boss after a win,
-    a medal for every win, the pet's age."""
+    a medal for every win, the pet's age, the calendar feed's link."""
     add_column(db, "pet", "alone INTEGER NOT NULL DEFAULT 0")   # starts counting now
     add_column(db, "pet", "lonely_since TEXT")   # NULL = never lonely, as every pet from before
     add_column(db, "pet", "back_on TEXT")
@@ -594,6 +596,8 @@ def to_v0_14(db):
     add_column(db, "pet", "age TEXT NOT NULL DEFAULT 'grown'")   # pets from before looked grown from the start: no way back
     add_column(db, "bosses", "quiet_until TEXT")   # NULL = the next boss comes at once, as before
     add_column(db, "bosses", "medal TEXT")   # NULL = beaten before there were medals: counts as bronze
+    add_column(db, "accounts", "calendar_key TEXT")   # NULL = no link
+    add_column(db, "accounts", "calendar_used TEXT")
 
 
 def replace_old_boss(db):

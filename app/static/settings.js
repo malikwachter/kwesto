@@ -11,6 +11,7 @@ const SETTINGS_STATES = {
     return S.pause_today ? t("settings.state_today") : !next ? t("settings.state_none")
       : next[0] === next[1] ? fmtDate(next[0]) : `${fmtDate(next[0])} – ${fmtDate(next[1])}`;
   },
+  calendar: () => onOff(S.account.calendar_link),
   mood: () => onOff(S.mood.on),
   totp: () => onOff(S.account.totp),
   sessions: () => deviceCount(),
@@ -50,7 +51,48 @@ function drawQuestSettings() {
     + setLine("confirm_delete", t("settings.confirm_delete"), prefSwitch("confirm_delete"))
     + setChoice("weight", t("settings.weight"), "pref-weight", `data-pref="weight"`, [1, 2, 3].map((w) => [w, esc(t("weight." + w))]), prefs.weight)
     + setLine("milestones", t("settings.milestones"), prefSelect("milestones", milestones))
-    + setPage("labels", t("settings.labels"), drawLabelSettings());
+    + setPage("labels", t("settings.labels"), drawLabelSettings())
+    + setPage("calendar", t("settings.calendar"), drawCalendarSettings());
+}
+
+// The calendar feed: a link for a calendar app (server: game/feed.py, ical.py). What goes in counts at the
+// app's next fetch, the link stays. Like the Home Assistant token it is made with the password and shown
+// once (showCalendarLink), the server only knows its hash.
+function drawCalendarSettings() {
+  const a = S.account;
+  const row = (key) => `<label class="set-row"><span>${t("settings." + key)}</span>${prefSwitch(key)}</label>`;
+  const title = (on, text) => `<label><input type="radio" name="cal_names" value="${on}" data-pref="cal_names" ${
+    prefs.cal_names === on ? "checked" : ""}><span>${text}</span></label>`;
+  const link = !a.calendar_link ? `<p>${t("settings.cal_none")}</p>` : `
+      ${setHead(t("settings.cal_what"))}<div class="cal-rows">${["cal_projects", "cal_todos", "cal_pauses"].map(row).join("")}</div>
+      ${setHead(t("settings.cal_titles"))}
+      <div class="choice">${title(true, t("settings.cal_named"))}${title(false, t("settings.cal_neutral"))}</div>
+      <div class="cal-used"><span class="muted">${esc(calendarUsed())}</span>${calendarDelete()}</div>
+      ${setHead(t("settings.cal_renew"))}`;
+  return `${link}
+      <form id="calendar-form">
+        <input name="password" type="password" placeholder="${t("settings.old_password")}" required maxlength="256" autocomplete="current-password">
+        ${a.totp ? codeInput() : ""}
+        <p class="muted">${t(a.calendar_link ? "settings.cal_renew_hint" : "settings.cal_hint")}</p>
+        <button class="btn">${t(a.calendar_link ? "settings.cal_renew" : "settings.cal_create")}</button>
+      </form>`;
+}
+const calendarUsed = () => {
+  const used = S.account.calendar_used?.replace(" ", "T");
+  return used ? t("settings.cal_used", { when: `${fmtDate(used)} ${fmtTime(used)}` }) : t("settings.cal_never_used");
+};
+const calendarDelete = () =>
+  `<button class="btn small red" data-action="calendar-delete" title="${t("settings.cal_delete")}">${icon("trash")}</button>`;
+
+// The link, right after it was made. webcal:// is how a calendar app says "I subscribe to addresses":
+// one tap hands the link over. An account that never chose a language follows the browser, which the
+// calendar app doesn't know: the link says it then.
+function showCalendarLink(path) {
+  const link = location.origin + path + (S.account.language ? "" : "?lang=" + LANG);
+  $("#calendar-dialog .cal-ready").innerHTML = `${sprite("calendar_page", 8)}<i class="ring"></i>`;
+  $("#calendar-dialog .cal-link").textContent = link;
+  $("#calendar-open").href = link.replace(/^http/, "webcal");
+  $("#calendar-dialog").showModal();
 }
 
 // Own CSS: saved with a button, not while typing, so a half-written rule can't hide the box you type in.
@@ -336,7 +378,7 @@ function drawSessions() {
         <small class="muted">${esc(t("settings.session_seen", { when: when(s.last_seen) }))}</small></span>
       <button class="btn small" data-action="session-rename" data-id="${s.id}" title="${t("settings.session_rename")}">${icon("pencil")}</button>
       ${s.current ? "" : `<button class="btn small red" data-action="session-end" data-id="${s.id}" title="${t("settings.session_end")}">${icon("door")}</button>`}
-    </div>`).join("") + drawHaDevice(when);
+    </div>`).join("") + drawHaDevice(when) + drawCalendarDevice();
   const others = (devices ?? []).some((s) => !s.current);
   return `<div id="sessions-list">
       ${rows}
@@ -360,6 +402,12 @@ function drawHaDevice(when) {
       <button class="btn small red" data-action="ha-token-delete" title="${t("settings.ha_delete")}">${icon("trash")}</button>
     </div>`;
 }
+
+// The calendar link too: whoever has it can read along.
+const drawCalendarDevice = () => !S.account.calendar_link ? "" : `<div class="shop-row session">
+      <span class="title">${icon("calendar")} ${t("settings.calendar")} <small class="muted">${esc(calendarUsed())}</small></span>
+      ${calendarDelete()}
+    </div>`;
 
 // Home Assistant token of the own account: make or renew it. The server only knows its hash, so the
 // token itself is shown once, right after it was made. Whether there is one, when HA last used it
