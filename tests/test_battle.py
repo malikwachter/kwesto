@@ -6,6 +6,8 @@ from unittest import mock
 
 from game_base import UID, TOMORROW, Basics  # sets the path to app/ first
 import game  # noqa: E402
+from game import battle  # noqa: E402
+from items import BOSSES  # noqa: E402
 
 
 class TestBattle(Basics):
@@ -57,6 +59,26 @@ class TestBattle(Basics):
         self.assertEqual(result["result"], "victory")
         self.assertIsNotNone(game.pet(self.db, UID))
         self.assertIsNone(game.pet(self.db, UID)["name"])   # no name yet: the app shows the species
+
+    def test_a_beaten_boss_sits_out_two_rolls(self):
+        def met(key, status):
+            self.db.execute("INSERT INTO bosses (user_id, key, strength, hp_max, hp, start_day, end_day, status)"
+                            " VALUES (1, ?, 1, 9, 0, '2026-12-01', '2026-12-02', ?)", (key, status))
+        out = lambda: set(BOSSES) - set(battle.boss_pool(self.db, UID))
+        self.assertEqual(out(), set())                # a new game: every kind can come
+        met("dust_dragon", "defeated")
+        self.assertEqual(out(), {"dust_dragon"})      # the first roll without it
+        met("sock_hydra", "defeated")
+        self.assertEqual(out(), {"dust_dragon", "sock_hydra"})   # the second one
+        met("bin_troll", "fled")
+        self.assertEqual(out(), {"sock_hydra"})       # the dragon is back, and one that fled never sits out
+
+    def test_the_next_boss_is_never_the_one_just_beaten(self):
+        for day in range(40):
+            boss = game.active_boss(self.db, UID, game.day_plus("2026-12-07", day), self.now)
+            last = [b["key"] for b in self.db.execute("SELECT key FROM bosses ORDER BY id DESC LIMIT 3")]
+            self.assertEqual(len(last), len(set(last)), last)
+            self.db.execute("UPDATE bosses SET status = 'defeated' WHERE id = ?", (boss["id"],))
 
     def test_sadness_depends_on_care(self):
         self.db.execute("INSERT INTO pet (user_id, species) VALUES (1, 'fox')")

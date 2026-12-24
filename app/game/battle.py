@@ -7,7 +7,7 @@ from datetime import date
 import rhythm
 from items import ACHIEVEMENTS, BOSSES, PETS, STREAK_MILESTONES
 
-from .knobs import (AUTO_BATTLE_HIT, BOSS_DAYS, BOSS_SIZE_DAYS, BOSS_SIZE_MIN_DAYS, BOSS_WIN_GOLD, BOSS_WIN_XP, CLOSE_CALL_HP,
+from .knobs import (AUTO_BATTLE_HIT, BOSS_DAYS, BOSS_REST, BOSS_SIZE_DAYS, BOSS_SIZE_MIN_DAYS, BOSS_WIN_GOLD, BOSS_WIN_XP, CLOSE_CALL_HP,
                     DAMAGE_FULL_MISSED_DAY, DEATH_ITEM_LOSS_CHANCE, DIFFICULTIES, FATIGUE_MAX,
                     HEAL_GOOD_DAY, HINT_CANDIDATES, HINT_CARDS, HINT_CARE_MIN, HINT_SAD_FORGET,
                     HINT_STEPS, HIT_TIERS, HP_MAX, WEAR_SHARE)
@@ -108,7 +108,7 @@ def active_boss(db, uid, day, now):
         event(db, uid, now, "event.boss_fled", boss=b["key"])
         b = None
     if not b:
-        key = rng.choice(list(BOSSES))
+        key = rng.choice(boss_pool(db, uid))
         hp = boss_hp_for(db, uid, player(db, uid)["level"], day)
         db.execute("INSERT INTO bosses (user_id, key, strength, hp_max, hp, start_day, end_day)"
                    " VALUES (?, ?, ?, ?, ?, ?, ?)",
@@ -117,6 +117,14 @@ def active_boss(db, uid, day, now):
         b = db.execute("SELECT * FROM bosses WHERE user_id = ? AND status = 'active' ORDER BY id DESC LIMIT 1",
                        (uid,)).fetchone()
     return b
+
+
+def boss_pool(db, uid):
+    """The kinds the next boss is rolled from: all of them, each equally likely, except those beaten in the last
+    BOSS_REST bosses. One that fled stays in: it may come back right away, you still have a score to settle."""
+    beaten = {b["key"] for b in db.execute("SELECT key, status FROM bosses WHERE user_id = ? ORDER BY id DESC LIMIT ?",
+                                           (uid, BOSS_REST)) if b["status"] == "defeated"}
+    return [key for key in BOSSES if key not in beaten]
 
 
 def boss_view(b):
