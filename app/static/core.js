@@ -138,6 +138,7 @@ async function load() {
   showNews();
   showBadgeNews();
   openEgg();
+  openMood();
 }
 
 // New badges the player wasn't shown yet (game.badge_news): mostly from the day change, which nobody

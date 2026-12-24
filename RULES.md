@@ -357,7 +357,7 @@ Only from a suggestion of the mood logbook (see below), for 7 game days (the sta
 
 Off by default (⚙ → Game rules → Mood logbook). Switched on, closing the day also asks "How was your day?" with six weather pictures, from thunderstorm (very bad) to bright sun (very good). Picking one is optional and pays nothing: no reward for any answer. The answers matter only through the suggestions below (a rest or boost time starts only from one), and both are trades, not gifts, so there is no reason to answer anything but the truth.
 
-- **A day closed by itself** (at the day change) gets asked about the next time you open the app: "How was yesterday?", once per device and day, and as a banner until it is answered. Answering, or "leave yesterday out", works until today is closed. A day closed by hand without a pick is not asked again.
+- **A day closed by itself** (at the day change) gets asked about the next time you open the app: "How was yesterday?", once per device and day (after the pet and boss have played what happened), and as a banner until it is answered. Answering, or "leave yesterday out", works until today is closed. A day closed by hand without a pick is not asked again.
 - **Suggestions** on the quest page, only from the logbook's own entries:
   - **Rest time** when at least 9 of the last 14 days were "rather bad" or worse. Alternatively plan pause days.
   - **Boost time** when at least 6 of the last 7 days were "rather good" or better **and** you did at least 90 % of the due stars in those days.

@@ -104,7 +104,10 @@ def dev_tool(db, uid, now, tool, item=None, step=None):
         # The clock goes back to the real time: with no settled days left, nothing can break.
         real_now = now - timedelta(minutes=time_offset(db, uid))
         delete_game(db, uid)
-        db.execute("UPDATE accounts SET time_offset = 0 WHERE id = ?", (uid,))
+        # The mood logbook counts from the new game's first day: its old start day may lie in the future now,
+        # and until then it would never ask "How was yesterday?".
+        db.execute("UPDATE accounts SET time_offset = 0, mood_since = CASE WHEN mood_since IS NULL THEN NULL ELSE ? END"
+                   " WHERE id = ?", (today_of(db, uid, real_now).isoformat(), uid))
         create_if_new(db, uid, real_now)
         dev_note(db, uid, real_now, messages, "event.dev_reset")
     else:

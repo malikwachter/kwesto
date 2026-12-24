@@ -327,7 +327,10 @@ function nextStageFrame() {
     stageLast = null;
   }
   if (stagePlay) stageTimer = setTimeout(() => { stagePlay?.shift(); nextStageFrame(); }, stagePlay[0][1]);
-  else openEgg();   // hatch.js: the play was still without the new pet
+  else {
+    openEgg();    // hatch.js: the play was still without the new pet
+    openMood();   // mood.js: "How was yesterday?" waits until the play is over
+  }
 }
 
 // A tap on the picture: straight to the end.
