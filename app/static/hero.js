@@ -20,7 +20,7 @@ function drawHero() {
       <h2>${t("inventory.title")}</h2>
       <div class="choice small bag-tabs">${BAG_TABS.map((b) => `<label><input type="radio" name="bag" value="${b}" data-pref="bag"
         ${prefs.bag === b ? "checked" : ""}><span>${t("inventory." + b)}</span></label>`).join("")}</div>
-      ${shown.length ? `<div class="grid">${shown.map(itemSlot).join("")}</div>` : `<p class="muted">${t("inventory.empty")}</p>`}
+      ${shown.length ? `<div class="grid bag">${shown.map(itemSlot).join("")}</div>` : `<p class="muted">${t("inventory.empty")}</p>`}
       ${item ? itemInfo(item) : shown.length ? `<p class="muted">${t("inventory.tap")}</p>` : ""}
     </div>`;
 }

@@ -488,11 +488,13 @@ h2 + .quest-stat { border-top: 0; padding-top: 0; }
   .logbook { --lines: 3; }   /* narrow boxes: "Letter from your past self" */
 }
 
-/* Logbooks: every box is as tall as every other one, whatever its picture and name: a fixed place for the picture,
-   --lines lines for the name, one for the count. A longer name would make all of them taller (1fr). */
-.logbook { grid-auto-rows: 1fr; }
-.logbook .slot { grid-template-rows: 84px minmax(calc(var(--lines, 2) * 1.25em), 1fr) 1.3em; align-items: center; line-height: 1.25; }
-.logbook .slot > span { max-width: 100%; overflow-wrap: anywhere; }
+/* Logbooks and the bag: every box is as tall as every other one, whatever its picture and name: a fixed place for the
+   picture (--pic), --lines lines for the name, and one for what stands below (--foot: the count, in the bag the
+   durability of armor). A longer name would make all of them taller (1fr). */
+:is(.logbook, .bag) { grid-auto-rows: 1fr; }
+:is(.logbook, .bag) .slot { grid-template-rows: var(--pic, 84px) minmax(calc(var(--lines, 2) * 1.25em), 1fr) var(--foot, 1.3em); align-items: center; line-height: 1.25; }
+:is(.logbook, .bag) .slot > span { max-width: 100%; overflow-wrap: anywhere; }
+.bag { --pic: 68px; --foot: 5px; }
 .logbook small { font-size: inherit; white-space: nowrap; }
 .slot.unknown { opacity: .7; }
 .slot:not([data-action]) { cursor: default; }   /* in the logbooks only a boss you have met can be tapped */
