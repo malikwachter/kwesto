@@ -48,6 +48,38 @@ class Wishes(Basics):
         self.tick(self.daily)
         self.assertEqual(self.row(), (1, 1))   # as often as you like, it stays one
 
+    def widget(self):
+        """The app's widgets: the wish on the pet, and the titles with a paw in "right now" (notification, home screen)."""
+        r = game.reminders(self.db, UID, self.now, {"remind_sticky": True}, home=True, hero=True)
+        self.assertEqual(r["hero"]["pet"]["wish"], self.pet()["wish"])   # always the same as on the page
+        lists = [[e["title"] for e in (*r[k]["items"], r[k]["next"]) if e and "wish" in e] for k in ("sticky", "home")]
+        self.assertEqual(lists[0], lists[1])
+        return r["hero"]["pet"]["wish"], lists[0]
+
+    def test_the_widgets_know_the_wish(self):
+        self.assertEqual(self.widget(), (None, []))
+        self.later(days=1)
+        self.add("Other", "daily")
+        wish = {"id": self.daily, "title": "Water the plants", "done": False}
+        self.assertEqual(self.widget(), (wish, ["Water the plants"]))
+        self.db.execute("UPDATE quests SET remind_time = '23:30' WHERE id = ?", (self.daily,))   # much later: only "next"
+        self.assertEqual(self.widget(), (wish, ["Water the plants"]))
+        self.tick(self.daily)
+        self.assertEqual(self.widget(), (wish | {"done": True}, []))   # done: the pet knows, no list has it any more
+
+    def test_the_widgets_show_no_wish_that_can_not_come_true(self):
+        self.later(days=1)
+        game.close_day(self.db, UID, self.now)
+        self.assertEqual(self.widget(), (None, []))
+        with mock.patch("game.day.wants_wish", return_value=False):
+            self.later(days=2)   # Wednesday's wish was made when Tuesday was closed, Thursday has none
+        self.assertEqual(self.widget(), (None, []))
+
+    def test_a_lonely_pet_has_no_wish_in_the_widgets(self):
+        self.later(days=5)   # nothing done all the time
+        self.assertEqual(self.pet()["mood"], "lonely")
+        self.assertEqual(self.widget(), (None, []))
+
     def test_not_done_costs_nothing(self):
         self.later(days=1)
         self.tick(self.daily)

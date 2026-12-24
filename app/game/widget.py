@@ -27,6 +27,7 @@ from .day import day_balance, pet_today, streak_quests, streak_status, week_goal
 from .phases import phase_status
 from .statistics import rate, settled_days
 from .views import due_of, open_today, visible_quests
+from .wishes import wish_view
 
 
 REMIND_SWITCH = {"milestone": "remind_due"}   # kinds without a switch of their own; the others: "remind_" + kind
@@ -49,6 +50,7 @@ class Reminders:
         # … and the days that still run: today ends early when the day was closed ("close day").
         self.running = [d for d in self.days if d != self.today or not self.closed]
         self.quests = visible_quests(db, uid, self.today)
+        self.wish = wish_view(db, uid, self.today, self.quests, self.closed)   # the pet's wish for today, or None
         self.evening = settings.get("remind_hour", REMIND_EVENING_HOURS[0])
         self.morning = settings.get("remind_morning_hour", REMIND_MORNING_HOURS[0])
         self.change = day_change_hour(db, uid)
@@ -314,6 +316,8 @@ class Reminders:
                  "days": None, "reason": None,
                  # what can be checked off right here: a daily (not a project's own, it ticks itself) or a to-do
                  "check": q["id"] if q["kind"] == "todo" or (q["kind"] == "daily" and not is_work(q)) else None}
+            if self.wish and self.wish["id"] == q["id"]:
+                e["wish"] = True   # the paw. Only on this one: "right now" asks without the hero, so it can't compare ids
             if q["catch_up_open"]:   # missed and still open: like a to-do past its date, whatever its time of day
                 e["reason"], e["days"] = "catch_up", days_until(q["catch_up_open"]["since"], self.today)
                 groups["overdue"].append(e)
@@ -409,13 +413,14 @@ def day_summary(db, uid, day, p, closed):
             "closed": closed}
 
 
-def hero_card(db, uid, now):
+def hero_card(db, uid, now, wish):
     """For the app's home screen widget "hero": the hero's bars and the pet, only to read.
     pet = None before the first win and until its egg is opened on the page (egg = there is one to open): age "baby",
     "grown" or "old" (it grows when the page shows it, never by itself), mood "lonely", "overjoyed" or None,
     until = its last overjoyed day, sad is true for a lonely pet too (older apps know only that), care in
     percent, birthday = today, food = how much it has in the bag, feed = can it be fed now: "now", or what is in
-    the way: "fed" (it had something today), "care" (too low) or "lonely". Gold may be below 0 (debt)."""
+    the way: "fed" (it had something today), "care" (too low) or "lonely", wish = today's wish as on the page
+    (wish_view: the quest and whether it is done) or None. Gold may be below 0 (debt)."""
     p = player(db, uid)
     today = today_of(db, uid, now).isoformat()
     pt = pet_today(db, uid, today)
@@ -424,7 +429,7 @@ def hero_card(db, uid, now):
             "pet": ({"species": pt["species"], "age": pt["age"], "name": pt["name"], "level": pt["level"],
                      "sad": pt["sad"], "mood": pt["mood"], "until": pt["until"],
                      "care": care_percent(db, uid, today), "food": food_left(db, uid), "feed": feed_state(db, uid, pt, today),
-                     "birthday": years_on(hatch_day(db, uid), today) > 0} if pt and pt["met"] else None)}
+                     "birthday": years_on(hatch_day(db, uid), today) > 0, "wish": wish} if pt and pt["met"] else None)}
 
 
 def reminders(db, uid, now, settings, home=False, hero=False, boss=False, habits=False):
@@ -470,7 +475,7 @@ def reminders(db, uid, now, settings, home=False, hero=False, boss=False, habits
             "last_auto_battle": r.last_auto_battle() if settings.get("remind_result") else None,
             "sticky": r.sticky() if settings.get("remind_sticky") else None,
             "home": r.sticky(STICKY_HOME_MAX) if home else None,
-            "hero": hero_card(db, uid, now) if hero else None,
+            "hero": hero_card(db, uid, now, r.wish) if hero else None,
             "badges": badge_news(db, uid) if settings.get("remind_badge") else None,
             "goal": goal_view(db, uid, r.today) if settings.get("remind_goal") else None,
             "encounter": encounter_card(db, uid, r),
