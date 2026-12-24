@@ -70,7 +70,7 @@ class TestBattle(Basics):
         if earlier is not None:   # the state of Monday's battle
             self.db.execute("INSERT INTO battles (user_id, day, status, deadline, plan, state) VALUES (1, '2026-12-07', 'done', '', '{}', ?)",
                             (json.dumps(earlier),))
-        return battle.win_bonus(self.db, UID, {"start_day": "2026-12-07"}, game.day_plus("2026-12-07", len(days) - 1), list(hits))
+        return battle.win_bonus(*battle.win_score(self.db, UID, {"start_day": "2026-12-07"}, game.day_plus("2026-12-07", len(days) - 1), list(hits)))
 
     def test_win_bonus_follows_the_days_with_the_boss(self):
         self.assertAlmostEqual(self.bonus([(4, 4)] * 4, [1, 0.8]), 1)      # all done, hits of 0.9 count as perfect
@@ -103,12 +103,12 @@ class TestBattle(Basics):
         self.assertEqual(won["params"]["medal"], "gold")
         self.assertEqual(self.db.execute("SELECT medal FROM bosses WHERE status = 'defeated'").fetchone()[0], "gold")
 
-    def test_medals_follow_the_bonus_not_the_difficulty(self):
+    def test_medals_follow_the_score_not_the_xp(self):
         for difficulty in ("easy", "hardcore"):
-            for bonus, medal in ((0, "bronze"), (0.02, "bronze"), (0.04, "silver"), (0.49, "silver"), (0.5, "gold"), (1, "gold")):
+            for score, medal in ((0, "bronze"), (0.74, "bronze"), (0.75, "silver"), (0.89, "silver"), (0.9, "gold"), (1, "gold")):
                 messages, boss = [], game.active_boss(self.db, UID, "2026-12-07", self.now)
-                battle.boss_defeated(self.db, UID, self.now, boss, {"difficulty": difficulty}, messages, bonus)
-                self.assertEqual(messages[0]["params"]["medal"], medal, (difficulty, bonus))
+                battle.boss_defeated(self.db, UID, self.now, boss, {"difficulty": difficulty}, messages, score, 7)
+                self.assertEqual(messages[0]["params"]["medal"], medal, (difficulty, score))
 
     def test_a_beaten_boss_sits_out_two_rolls(self):
         def met(key, status):
