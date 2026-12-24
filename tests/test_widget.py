@@ -369,7 +369,7 @@ class TestReminders(Basics):
         game.set_player(self.db, UID, level=3, gold=-7, hp=20)
         hero = game.reminders(self.db, UID, self.now, self.ALL_ON, hero=True)["hero"]
         self.assertEqual(hero, {"level": 3, "xp": 0, "xp_needed": game.xp_needed(3), "hp": 20,
-                                "hp_max": game.HP_MAX, "gold": -7, "pet": None})
+                                "hp_max": game.HP_MAX, "gold": -7, "egg": False, "pet": None})
         self.db.execute("INSERT INTO pet (user_id, species, name, sad_until) VALUES (?, 'fox', 'Fuchsi', '2099-01-01')", (UID,))
         pet = game.reminders(self.db, UID, self.now, self.ALL_ON, hero=True)["hero"]["pet"]
         self.assertEqual(pet, {"species": "fox", "name": "Fuchsi", "level": 1, "sad": True, "mood": None, "until": None,

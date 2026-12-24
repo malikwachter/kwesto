@@ -410,10 +410,11 @@ class TestNextBoss(Basics):
         self.win_in_the_morning()
         self.assertEqual(game.state(self.db, UID, self.now)["pet"]["met"], 0)
         hero = lambda: game.reminders(self.db, UID, self.now, {}, hero=True)["hero"]
-        self.assertEqual((hero()["pet"], game.ha_status(self.db, UID, self.now)["pet"]), (None, None))   # no spoiler
+        self.assertEqual((hero()["pet"], hero()["egg"]), (None, True))   # no spoiler
+        self.assertIsNone(game.ha_status(self.db, UID, self.now)["pet"])
         game.meet_pet(self.db, UID, "  ", self.now)   # no name is fine
         pet = game.state(self.db, UID, self.now)["pet"]
         self.assertEqual((pet["met"], pet["name"]), (1, None))
-        self.assertEqual(hero()["pet"]["species"], pet["species"])
+        self.assertEqual((hero()["pet"]["species"], hero()["egg"]), (pet["species"], False))
         game.meet_pet(self.db, UID, "Foxy", self.now)
         self.assertEqual(game.pet(self.db, UID)["name"], "Foxy")

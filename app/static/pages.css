@@ -57,6 +57,14 @@
 .slider .zone { position: absolute; top: 0; bottom: 0; background: var(--zone); }
 .slider .core { position: absolute; top: 0; bottom: 0; background: var(--gold); }
 .slider .pointer { position: absolute; top: -6px; bottom: -6px; width: 6px; margin-left: -3px; background: var(--text); box-shadow: 0 0 0 2px var(--border); }
+/* The first boss's egg (battle-fx.js die): it falls and bounces once, later it shakes */
+.egg-drop { --p: 5px; position: absolute; z-index: 2; animation: egg-drop .72s step-end; }
+.egg-drop.moves { animation: egg-shake .4s step-end 2; }
+@keyframes egg-drop {   /* EGG_FALL in sprites.js */
+  0%, 66%, 88%, 100% { transform: none; } 77% { transform: translateY(calc(var(--p) * -2)); }
+  11%, 55% { transform: translateY(calc(var(--p) * -5)); } 22%, 44% { transform: translateY(calc(var(--p) * -9)); }
+  33% { transform: translateY(calc(var(--p) * -11)); }
+}
 /* At the impact the bar falls in visible steps, like every movement in battle */
 .arena .bar > i { transition: width .3s steps(5, end); }
 .battle-buttons { display: grid; gap: .6rem; }

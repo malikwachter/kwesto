@@ -293,7 +293,10 @@ const Battle = {
       live.insertAdjacentHTML("beforeend", `<p>${esc(tm(m))}</p>`);
       if (m.who === "info") {
         if (m.key === "battle.achievement") buzz("badge");   // 450 ms, over before the 900 ms wait ends
-        await wait(900);
+        const hatches = (x) => x.key === "battle.egg_hatched";
+        if (hatches(m) && !isCalm()) document.querySelector(".egg-drop")?.classList.add("moves");
+        const beaten = m.key === "battle.boss_defeated" || m.key === "practice.won";
+        await wait(Math.max(900, beaten ? BattleFx.die(messages.some(hatches)) : 0));
         continue;
       }
       if (m.who === "boss" && m.damage > 0) buzz("boss");   // buzz(): about.js, quiet if switched off in ⚙

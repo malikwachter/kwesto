@@ -112,6 +112,11 @@ const SPRITES = {
     "...kkkk...", "..kwwwwk..", ".kwwwwwwk.", ".kwgwwwgk.", "kwwwwwwwwk",
     "kwwgwwgwwk", "kwwwwwwwwk", ".kwwwwwwk.", "..kkkkkk..",
   ],
+  // Stands for the pet that is still to come (petCard in hero.js)
+  paw: [
+    "...oo..oo...", "..ooo..ooo..", "..ooo..ooo..", "oo.o....o.oo", "ooo.oooo.ooo", ".oooooooooo.", "..oooooooo..",
+    ".oooooooooo.", ".oooooooooo.", "..ooo..ooo..",
+  ],
   // The first pet hatches (hatch.js): two cracks, then the two halves
   egg_crack: [
     "...kkkk...", "..kwwkwk..", ".kwwkwwwk.", ".kwgkkwgk.", "kwwwwkwwwk",
@@ -529,6 +534,27 @@ function drawSprite(name, size, cssClass, colors) {
   }
   return _spriteCache[cacheKey];
 }
+
+// How a beaten boss goes: it flashes white twice, then it sinks into the ground, wobbling. Returns the pictures one
+// after another, [name, ms], for the battle (battle-fx.js) and the stage (stage.js); made on first use.
+const SINK_STEPS = 9;
+function dyingPictures(name) {
+  const grid = SPRITES[name], h = grid.length;
+  if (!SPRITES[name + "_flash"]) {
+    SPRITES[name + "_flash"] = grid.map((row) => row.replace(/[^.k]/g, "w"));
+    for (let i = 1; i <= SINK_STEPS; i++) {
+      const down = Math.round(h * i / SINK_STEPS);
+      SPRITES[name + "_sink" + i] = grid.map((row, y) => {
+        const from = y - down;   // every second pair of rows one pixel aside, the other way round in the next picture
+        return from < 0 ? ".".repeat(row.length) : (Math.floor(from / 2) + i) % 2 ? "." + grid[from].slice(0, -1) : grid[from];
+      });
+    }
+  }
+  return [[name + "_flash", 90], [name, 90], [name + "_flash", 90],
+    ...Array.from({ length: SINK_STEPS }, (_, i) => [name + "_sink" + (i + 1), 100])];
+}
+// The first boss drops an egg while it sinks: how high the egg is, in its own pixels, 80 ms each. It bounces once.
+const EGG_FALL = [0, 5, 9, 11, 9, 5, 0, 2, 0], EGG_FALL_MS = 80;
 
 // Small symbols inside texts and buttons, instead of emoji (at most 7×7, drawn 2 screen pixels per pixel).
 // In the language files they are written {i:name}, see t() in i18n.js; in code: icon("fire").

@@ -150,7 +150,7 @@ A daily can get the option **"Catch up later if missed"** (off by default), for 
   - Order: you, pet, boss, you, pet, boss, …
 - You can fight yourself until **12:00 the next day** (each account can pick 8:00 to 23:00, see Settings). After that an **auto battle** runs with weak hits (15 %).
 - Settling happens on the next request from the app or from Home Assistant.
-- **Trial day:** the first game day of a new game (a new account, or after starting over) has no battle: nothing attacks that night. Quests done that day still pay XP and gold, and their streaks count. The first boss is there from that day on and stays one day longer, so it can be fought on 7 days like every other. An imported backup has no trial day.
+- **Trial day:** the first game day of a new game (a new account, or after starting over) has no battle: nothing attacks that night. Quests done that day still pay XP and gold, and their streaks count. There is no boss yet either, all the land is yours: the first one comes when the day changes. An imported backup has no trial day.
 - **Practice fight** (offered by the tour, and in Help): three rounds against a training dummy, with your real level, weapon, armor and pet. A pretend missed quest "attacks" after each round, but nothing is stored: no HP lost, no XP, gold, badges or wear.
 
 ### Boss damage
@@ -203,7 +203,7 @@ With the **x-ray glasses** on your pet, it predicts before **every** boss attack
 
 ## Boss
 
-- Every boss stays for **7 days** (a new game's first one 8: its first day is the trial day without a battle). Its HP depends on your dailies and your level: with about 75 % completion you beat it. A habit's plan counts with the habit's weight. If you really hit more than that (to-dos, project tasks, habit taps) on average over your last 14 battles, that average counts instead, so many to-dos don't make the boss a pushover. Doing less never makes it smaller than by your dailies.
+- Every boss stays for **7 days**. A new game's first one comes on the second day, after the trial day. Its HP depends on your dailies and your level: with about 75 % completion you beat it. A habit's plan counts with the habit's weight. If you really hit more than that (to-dos, project tasks, habit taps) on average over your last 14 battles, that average counts instead, so many to-dos don't make the boss a pushover. Doing less never makes it smaller than by your dailies.
 - **Victory:** +60 XP, +40 gold, one find (rather rare/epic). Remaining attacks that day are dropped. Good weeks therefore bring more loot.
 - **After a win all the land is yours.** The next boss comes with the next quest you do (a good habit counts too), at the latest when the day changes or when you close the day. After a win in the evening, with the day closed, it always waits for the new day. So missed quests always find a boss to attack for them, and every boss gets its full 7 days.
 - Not defeated after 7 days: it **flees without loot**, once the battle of its last day is over (also if you fight it on the morning after). The next one comes at once.
@@ -216,7 +216,7 @@ With the **x-ray glasses** on your pet, it predicts before **every** boss attack
 - **Care** = your completion rate over the last 7 days. It decides how hard it strikes.
 - **Its damage:** one full bite = (5 + 2.5 × pet level) × care. Like your own damage it comes from a budget: **3 full bites per battle**, spread over your turns. One turn = one triple bite, six turns = six half bites. So missing more quests never brings more pet damage. It bites after each of your hits (not after an item), at least 1.
 - The boss never attacks the pet.
-- **Where you see it:** on the quest page it stands at the border to the boss's land (an egg stays where it is). The sky shows its care: rain below 25 %, clear from 75 % on, and the higher the sun, the better. The ground follows the season, with a decoration on the four festivals, on the pet's birthday, on the day your game started and on New Year's Eve. It says something once when there is news, and when you tap it. Its numbers (one full bite today, care, XP) are on the hero page.
+- **Where you see it:** on the quest page it stands at the border to the boss's land (after a win in the middle of it). The first boss drops its egg there, before that there is neither pet nor egg. The sky shows its care: rain below 25 %, clear from 75 % on, and the higher the sun, the better. The ground follows the season, with a decoration on the four festivals, on the pet's birthday, on the day your game started and on New Year's Eve. It says something once when there is news, and when you tap it. Its numbers (one full bite today, care, XP) are on the hero page.
 - It can wear **x-ray glasses** (one pair, equip in the inventory), see "Hints".
 - If you die, it is **sad** and only deals 20 % damage: 1 day with 100 % care, up to 4 days with bad care. After that it helps with full strength again.
 - **Lonely:** after **3 days in a row** with something planned and nothing at all done, it stops biting. Days without anything planned and pause days neither count nor break the row. One small thing done breaks it.

@@ -83,13 +83,16 @@ def average_budget(db, uid, day):
 
 
 def boss_now(db, uid, today, now):
-    """The boss to show today, or None: after a win all the land is yours for a while. The next boss comes with
+    """The boss to show today, or None: on the first day of a new game (it has no battle, so the first boss comes
+    with the next day), and after a win, when all the land is yours for a while. The next boss comes with
     the next quest done (core.call_next_boss), at the latest with the next game day or for a battle that waits.
     While a battle waits it is that battle's boss: on the morning after its last day it still has to fight it."""
     b = open_battle(db, uid)
     if b:
         return active_boss(db, uid, b["day"], now)
     last = db.execute("SELECT status, quiet_until FROM bosses WHERE user_id = ? ORDER BY id DESC LIMIT 1", (uid,)).fetchone()
+    if not last and player(db, uid)["trial_day"] == today:
+        return None
     if last and last["status"] == "defeated" and last["quiet_until"] and today <= last["quiet_until"]:
         return None
     return active_boss(db, uid, today, now)
@@ -106,14 +109,10 @@ def active_boss(db, uid, day, now):
         b = None
     if not b:
         key = rng.choice(list(BOSSES))
-        p = player(db, uid)
-        hp = boss_hp_for(db, uid, p["level"], day)
-        # A new game's first boss comes on the trial day, which has no battle: it stays one day longer,
-        # so it can be fought on BOSS_DAYS days like every other (its HP are sized for that many).
-        days = BOSS_DAYS + (p["trial_day"] == day)
+        hp = boss_hp_for(db, uid, player(db, uid)["level"], day)
         db.execute("INSERT INTO bosses (user_id, key, strength, hp_max, hp, start_day, end_day)"
                    " VALUES (?, ?, ?, ?, ?, ?, ?)",
-                   (uid, key, BOSSES[key]["strength"], hp, hp, day, day_plus(day, days - 1)))
+                   (uid, key, BOSSES[key]["strength"], hp, hp, day, day_plus(day, BOSS_DAYS - 1)))
         discover(db, uid, "boss", key, day)
         b = db.execute("SELECT * FROM bosses WHERE user_id = ? AND status = 'active' ORDER BY id DESC LIMIT 1",
                        (uid,)).fetchone()

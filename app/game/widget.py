@@ -410,14 +410,14 @@ def day_summary(db, uid, day, p, closed):
 
 def hero_card(db, uid, now):
     """For the app's home screen widget "hero": the hero's bars and the pet, only to read.
-    pet = None before the first boss and until its egg is opened on the page (the widget shows the egg then): mood "lonely", "overjoyed" or None,
+    pet = None before the first win and until its egg is opened on the page (egg = there is one to open): mood "lonely", "overjoyed" or None,
     until = its last overjoyed day, sad is true for a lonely pet too (older apps know only that), care in
     percent, birthday = today. Gold may be below 0 (debt)."""
     p = player(db, uid)
     today = today_of(db, uid, now).isoformat()
     pt = pet_today(db, uid, today)
     return {"level": p["level"], "xp": p["xp"], "xp_needed": xp_needed(p["level"]),
-            "hp": p["hp"], "hp_max": HP_MAX, "gold": p["gold"],
+            "hp": p["hp"], "hp_max": HP_MAX, "gold": p["gold"], "egg": bool(pt and not pt["met"]),
             "pet": ({"species": pt["species"], "name": pt["name"], "level": pt["level"],
                      "sad": pt["sad"], "mood": pt["mood"], "until": pt["until"],
                      "care": round(care(db, uid, today) * 100),
@@ -446,6 +446,7 @@ def reminders(db, uid, now, settings, home=False, hero=False, boss=False, habits
     app may also notify about it (an older server sends none: the app takes that as on).
     "calendar": always what the calendar says about today (calendar_card).
     "paused": always, whether today is a pause day (planned or paused in the game today).
+    "first_day": always, whether this is a new game's trial day: no battle and no boss before tomorrow.
     "phase": {"kind": "rest" | "boost", "until": last day} while Schonzeit/Schwungzeit runs today, else missing
     (an older server never sends it: the app reads missing as none).
     habits = the app has a home screen widget "habits": {"closed": today is closed (no taps), "items": every
@@ -461,6 +462,7 @@ def reminders(db, uid, now, settings, home=False, hero=False, boss=False, habits
     phase = {"phase": {"kind": running["kind"], "until": running["until"]}} if running and running["start"] <= r.today else {}
     return {**phase, "today": {"day": r.today, "until": r.seconds(r.on(r.tomorrow, r.change))},
             "paused": r.today not in r.days,   # always: the app's "paused today" bar and the hero widget's tag
+            "first_day": r.player["trial_day"] == r.today,
             "reminders": sorted(r.found.values(), key=lambda e: (e["in"], e["kind"])),
             "last_auto_battle": r.last_auto_battle() if settings.get("remind_result") else None,
             "sticky": r.sticky() if settings.get("remind_sticky") else None,
@@ -478,7 +480,7 @@ def reminders(db, uid, now, settings, home=False, hero=False, boss=False, habits
 
 def boss_card(db, uid, r):
     """Today's boss for the app's widget "boss & encounter", the same as on the page (boss_now: None after a win,
-    until the next one comes). threatened_hits = the quests still open today that would attack
+    until the next one comes, and on a new game's first day, see "first_day" in reminders). threatened_hits = the quests still open today that would attack
     in tonight's battle (day_balance), battle_until = seconds to that battle (the day change). On a pause
     day, on a new game's trial day (no battle that night) and once today is closed ("close day") nothing
     threatens: 0 and None, like the page's boss card. paused = today is a pause day, so the widget can say

@@ -230,6 +230,32 @@ const BattleFx = {
       [{ transform: "translateY(0)" }, { transform: `translateY(${b.h}px)`, opacity: 0.6 }], 500, 250);
   },
 
+  // The boss is beaten: it flashes and sinks into the ground. The first one drops an egg, which stays there.
+  // Returns how long it takes (ms).
+  die(egg) {
+    const boss = this.boss();
+    if (!boss) return 0;
+    const spot = this.box(boss), gone = () => (boss.style.visibility = "hidden");
+    const drop = () => {
+      this.arena()?.insertAdjacentHTML("beforeend", sprite("egg", 5, "egg-drop"));
+      const el = this.arena()?.querySelector(".egg-drop");
+      if (el) el.style.cssText = `left:${spot.x + spot.w / 2 - 25}px;top:${spot.y + spot.h - 45}px`;
+    };
+    if (this.calm()) {
+      gone();
+      if (egg) drop();
+      return 0;
+    }
+    let ms = 0;
+    for (const [name, wait] of dyingPictures(Battle.data.boss.image)) {
+      setTimeout(() => (boss.src = drawSprite(name, 8, "", null).src), ms);
+      ms += wait;
+    }
+    setTimeout(gone, ms);
+    if (egg) setTimeout(drop, ms - 500);
+    return ms + 300;
+  },
+
   // One message of a turn. Returns how long to wait before the next one (ms, at least 650).
   show(m) {
     if (!this.arena()) return 650;

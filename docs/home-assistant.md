@@ -24,7 +24,7 @@ Values of `/api/ha/status`:
 | `day_closed`, `battle_open` | day already settled, battle waiting |
 | `died_today` | fell in battle today (for "hard" consequences) |
 | `pause_today` | today is a pause day |
-| `boss`, `boss_hp`, `boss_hp_max` | current boss (`boss` is its key, e.g. `dust_dragon`). All three are `null` after a win, until the next boss comes |
+| `boss`, `boss_hp`, `boss_hp_max` | current boss (`boss` is its key, e.g. `dust_dragon`). All three are `null` after a win, until the next boss comes, and on a new game's first day |
 | `pet`, `pet_sad`, `care` | pet (care in %) |
 | `limits` | bad habits with a weekly limit: `[{"title", "taps", "limit", "free_left"}]` (taps this week, free taps left) |
 | `projects` | open projects: `[{"id", "title", "hp", "hp_max", "deadline", "deadline_days", "next_check", "overdue_tasks"}]`, see below |

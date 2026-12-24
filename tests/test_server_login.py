@@ -83,7 +83,7 @@ class TestServerLogin(ServerCase):
 
     def test_9_a_new_account_starts_on_its_own_clock(self):
         # The admin's clock runs a month ahead (dev mode's time travel). The account they create must
-        # still start today on its own clock: first day = trial day, and the first boss a day longer.
+        # still start today on its own clock: first day = trial day, without a boss.
         self.log_in()
         server.DB.execute("UPDATE accounts SET time_offset = ? WHERE name = 'admin'", (31 * 24 * 60,))
         server.DB.commit()
@@ -95,8 +95,7 @@ class TestServerLogin(ServerCase):
         self.log_in("nele", "secret123")
         state = json.loads(self.request("/api/state")[1])
         self.assertTrue(state["trial_today"])
-        self.assertEqual(state["boss"]["start_day"], state["today"])
-        self.assertEqual(state["boss"]["end_day"], server.game.day_plus(state["today"], state["limits"]["boss_days"]))
+        self.assertIsNone(state["boss"])
 
     def test_9_user_management(self):
         def as_cookie(cookie, path, data=None):   # one request with a given cookie, returns the status
