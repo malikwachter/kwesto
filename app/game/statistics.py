@@ -1,45 +1,20 @@
-"""Statistics page. Only reads, never changes the game.
+"""Statistics page: the activity graph, the look back, weekdays and weeks, lives, the logbooks, and everything put
+together (stats). What the topics tell about the whole game is in history.py. Only reads, never changes the game.
 """
 from datetime import date, datetime, timedelta
 
 from items import BOSSES, ENCOUNTERS, ITEMS
 
-from .knobs import (BOSS_MEDALS, HABIT_REWARDED_TAPS, HEATMAP_WEEKS, REVIEW_PERIODS,
-                    STATS_TOP_STREAKS, STATS_WEEKDAY_MIN_DAYS, STATS_WEEKS)
-from .core import day_change_hour, game_day, player, read_plan, today_of, week_start_day
-from .quests import with_parent
+from .knobs import BOSS_MEDALS, REVIEW_PERIODS, STATS_WEEKDAY_MIN_DAYS, STATS_WEEKS
+from .core import day_change_hour, game_day, player, today_of, week_start_day
+from .history import (all_battles, boss_ends, dailies, facts, gold_stats, habits, journey, label_stars, nemesis, pet_stats,
+                      quest_dates, rarely_fits, rate, records, star_rows)
 from .mood import mood_stats
 
 
 # ---------------------------------------------------------------------------
-# Statistics page. Only reads, never changes the game.
+# The activity graph
 # ---------------------------------------------------------------------------
-def stars_by_day(db, uid, first, last):
-    """Stars earned per game day, for the activity map: dailies and to-dos with their weight,
-    good habits for at most HABIT_REWARDED_TAPS taps a day (like their reward, so tapping 50 times
-    gives no darker square). Bad habits never count: the map only shows what went well.
-    A habit's plan counts once, as the tap it is (it has no completions row of its own).
-    A "keep working on" daily ticks itself with a task, which counts as the to-do it is: not twice."""
-    rows = db.execute("""
-        SELECT c.day, q.weight FROM completions c JOIN quests q ON q.id = c.quest_id
-        WHERE q.user_id = ? AND q.project_id IS NULL AND c.day BETWEEN ? AND ?
-        UNION ALL
-        SELECT done_day, weight FROM quests WHERE user_id = ? AND kind = 'todo' AND done_day BETWEEN ? AND ?
-        UNION ALL
-        SELECT t.day, q.weight * min(t.taps, ?) FROM habit_taps t JOIN quests q ON q.id = t.quest_id
-        WHERE q.user_id = ? AND q.bad = 0 AND t.day BETWEEN ? AND ?""",
-        (uid, first, last, uid, first, last, HABIT_REWARDED_TAPS, uid, first, last))
-    stars = {}
-    for day, value in rows:
-        stars[day] = stars.get(day, 0) + value
-    return stars
-
-
-def heat_level(value, cuts):
-    """0 = nothing done, 1 to 4 = shades of green."""
-    return 0 if value <= 0 else 1 + sum(value > c for c in cuts)
-
-
 def heat_cuts(values):
     """Like GitHub: the shades are cut at the quarters of your own active days.
     So someone with 3 quests a day sees as much colour as someone with 20."""
@@ -50,24 +25,19 @@ def heat_cuts(values):
     return [filled[max(0, len(filled) * k // 4 - 1)] for k in (1, 2, 3)]
 
 
-def heatmap(db, uid, today):
-    """The last HEATMAP_WEEKS weeks up to today, each starting on the account's start weekday.
-    Only a picture: older weeks are simply shown the way weeks start now."""
-    start_day = week_start_day(db, uid, today.isoformat())
-    first = today - timedelta(days=(today.weekday() - start_day) % 7, weeks=HEATMAP_WEEKS - 1)
-    stars = stars_by_day(db, uid, first.isoformat(), today.isoformat())
-    paused = {r[0] for r in db.execute("SELECT day FROM days WHERE user_id = ? AND pause = 1 UNION "
-                                       "SELECT day FROM pauses WHERE user_id = ?", (uid, uid))}
-    cuts = heat_cuts(stars.values())
-    days = []
-    for i in range((today - first).days + 1):
-        day = (first + timedelta(days=i)).isoformat()
-        value = stars.get(day, 0)
-        days.append({"day": day, "stars": value, "level": heat_level(value, cuts), "pause": day in paused})
-    return {"first": first.isoformat(), "days": days, "active_days": sum(1 for d in days if d["stars"]),
-            "stars": sum(stars.values())}
+def activity(db, uid, start, today, stars):
+    """The stars of every day since the first one, for one graph per calendar year (the page sorts them into it).
+    Each year has shades of its own (cuts), so a strong year doesn't make the first one pale."""
+    days = [(start + timedelta(days=i)).isoformat() for i in range((today - start).days + 1)]
+    return {"first": days[0], "stars": [stars.get(day, 0) for day in days],
+            "cuts": {year: heat_cuts(n for day, n in stars.items() if day.startswith(year)) for year in sorted({d[:4] for d in days})},
+            "pauses": sorted({r[0] for r in db.execute("SELECT day FROM days WHERE user_id = ? AND pause = 1 UNION SELECT day FROM pauses"
+                                                       " WHERE user_id = ?", (uid, uid))} & set(days))}
 
 
+# ---------------------------------------------------------------------------
+# Lives and logbooks
+# ---------------------------------------------------------------------------
 def life_stats(db, uid, today):
     """Deaths come from the chronicle (event.died). A life runs from the start (first chronicle
     entry) or a death up to the next death or today."""
@@ -101,13 +71,9 @@ def encounter_logbook(db, uid, today):
             for key, info in ENCOUNTERS.items()]
 
 
-def rate(due):
-    """Completion rate in percent from (planned, done) pairs, weighted like the battle.
-    None when nothing was due: "no data" is not the same as 0 %."""
-    planned = sum(p for p, _ in due)
-    return round(sum(d for _, d in due) / planned * 100) if planned else None
-
-
+# ---------------------------------------------------------------------------
+# Look back, weekdays, weeks
+# ---------------------------------------------------------------------------
 def settled_days(db, uid, first="", last="9999"):
     """Settled days with something due, without pause days: {day: (planned, done)}. All of them, or only
     those from `first` to `last` (days are text, so "" comes before and "9999" after every day)."""
@@ -116,64 +82,29 @@ def settled_days(db, uid, first="", last="9999"):
         " AND day BETWEEN ? AND ?", (uid, first, last))}
 
 
-def nemesis(db, uid, first, last):
-    """The quest that attacked most often in the battles of these days. Counted by quest_id, so a
-    renamed quest stays one quest (with today's title). Battles from before quest_id was stored
-    count by their title. Newest battles first, so a tie goes to the more recent troublemaker."""
-    counts, titles = {}, {}
-    for battle in db.execute("SELECT plan FROM battles WHERE user_id = ? AND day BETWEEN ? AND ? ORDER BY day DESC",
-                             (uid, first, last)):
-        for attack in read_plan(battle)["attacks"]:
-            key = attack.get("quest_id") or attack["title"]
-            counts[key] = counts.get(key, 0) + 1
-            titles.setdefault(key, attack["title"])
-    if not counts:
-        return None
-    key = max(counts, key=counts.get)
-    row = db.execute("SELECT title FROM quests WHERE id = ? AND user_id = ?", (key, uid)).fetchone() \
-        if isinstance(key, int) else None
-    return {"title": row[0] if row else titles[key], "attacks": counts[key]}
-
-
-def period(db, uid, first, last, settled, events):
-    """The numbers of one look-back, from day `first` to day `last` (both included)."""
+def period(first, last, settled, stars, ends):
+    """The numbers of one look back, from day `first` to day `last` (both included)."""
     f, l = first.isoformat(), last.isoformat()
-    stars = stars_by_day(db, uid, f, l)
-    best = max(stars.items(), key=lambda kv: kv[1], default=None)
-    return {
-        "rate": rate([v for day, v in settled.items() if f <= day <= l]),
-        "stars": sum(stars.values()),
-        "active_days": sum(1 for v in stars.values() if v > 0),
-        "best_day": {"day": best[0], "stars": best[1]} if best and best[1] > 0 else None,
-        "bosses": sum(1 for day, key in events if key == "event.boss_defeated" and f <= day <= l),
-        "deaths": sum(1 for day, key in events if key == "event.died" and f <= day <= l),
-        "items": db.execute("SELECT count(*) FROM discoveries WHERE user_id = ? AND kind = 'item'"
-                            " AND day BETWEEN ? AND ?", (uid, f, l)).fetchone()[0],
-        "nemesis": nemesis(db, uid, f, l),
-    }
+    done = [n for day, n in stars.items() if f <= day <= l and n > 0]
+    return {"rate": rate([v for day, v in settled.items() if f <= day <= l]), "stars": sum(done), "active_days": len(done),
+            "bosses": sum(1 for e in ends if e["medal"] and f <= e["day"] <= l)}
 
 
-def reviews(db, uid, today, settled):
-    """Look-backs over the last 7/30/182/365 days, each compared with the same number of days before.
-    They end yesterday: today is not settled yet and would make every period look worse.
+def reviews(db, uid, today, settled, stars, ends):
+    """Look back over the last 7/30/182/365 days, each compared with the same number of days before, and over
+    everything. They end yesterday: today is not settled yet and would make every period look worse.
     The period before is only compared when it lies completely after the start of the game,
     otherwise empty days before your first day would count as a "bad" period."""
     last = today - timedelta(days=1)
     start = db.execute("SELECT min(day) FROM days WHERE user_id = ?", (uid,)).fetchone()[0]
-    hour = day_change_hour(db, uid)
-    events = [(game_day(datetime.fromisoformat(t), hour).isoformat(), key) for t, key in db.execute(
-        "SELECT time, key FROM events WHERE user_id = ? AND key IN ('event.boss_defeated', 'event.died')", (uid,))]
     result = {}
     for name, length in REVIEW_PERIODS.items():
-        first = last - timedelta(days=length - 1)
-        before = first - timedelta(days=length)
-        complete = bool(start) and before.isoformat() >= start
-        result[name] = {
-            "first": first.isoformat(), "last": last.isoformat(),
-            "partial": not start or first.isoformat() < start,   # the game started inside this period
-            "now": period(db, uid, first, last, settled, events),
-            "before": period(db, uid, before, first - timedelta(days=1), settled, events) if complete else None,
-        }
+        first = last - timedelta(days=length - 1) if length else date.fromisoformat(start) if start else last
+        before = first - timedelta(days=length or 0)
+        compare = bool(length and start) and before.isoformat() >= start
+        result[name] = {"first": first.isoformat(), "last": last.isoformat(),
+                        "now": period(first, last, settled, stars, ends),
+                        "before": period(before, first - timedelta(days=1), settled, stars, ends) if compare else None}
     return result
 
 
@@ -201,10 +132,17 @@ def week_bars(settled, today, start_day):
     return bars
 
 
+# ---------------------------------------------------------------------------
+# The whole page
+# ---------------------------------------------------------------------------
 def stats(db, uid, now):
-    today = today_of(db, uid, now)
-    p = player(db, uid)
-    settled = settled_days(db, uid)
+    today, p, hour = today_of(db, uid, now), player(db, uid), day_change_hour(db, uid)
+    settled, start_day = settled_days(db, uid), week_start_day(db, uid, today.isoformat())
+    battles, ends, life = all_battles(db, uid), boss_ends(db, uid, hour), life_stats(db, uid, today)
+    start = min(date.fromisoformat(life["started"]), today)
+    stars = {}
+    for day, _, n in star_rows(db, uid, start.isoformat(), today.isoformat()):
+        stars[day] = stars.get(day, 0) + n
 
     def count(sql):   # one number from the database, for the totals below
         return db.execute(sql, (uid,)).fetchone()[0]
@@ -217,50 +155,42 @@ def stats(db, uid, now):
         "habit_taps": count("SELECT coalesce(sum(t.taps), 0) FROM habit_taps t JOIN quests q ON q.id = t.quest_id"
                             " WHERE q.user_id = ? AND q.bad = 0"),
     }
-    def top(kind, bad):
-        """The longest streaks of one kind. A habit's plan has the habit's streak, so it is left out.
-        A "keep working on" daily ends with its project (see work_ended): from then on it is gone here too.
-        Its title comes from the project (with_parent), so a renamed project shows its new name."""
-        return [{k: q[k] for k in ("kind", "project_id", "title", "streak", "best_streak", "week_goal")}
-                for q in (with_parent(db, r) for r in db.execute(
-            "SELECT * FROM quests WHERE user_id = ? AND deleted_from IS NULL"
-            " AND kind = ? AND bad = ? AND habit_id IS NULL AND best_streak > 0"
-            " AND NOT EXISTS (SELECT 1 FROM quests p WHERE p.id = quests.project_id AND p.done_day < ?)"
-            " ORDER BY streak DESC, best_streak DESC LIMIT ?", (uid, kind, bad, today.isoformat(), STATS_TOP_STREAKS)))]
     owned = {r[0]: r[1] for r in db.execute("SELECT item, count(*) FROM inventory WHERE user_id = ? GROUP BY item",
                                             (uid,))}
     items = logbook(db, uid, "item", ITEMS)
     for entry in items:
         entry["owned"] = owned.get(entry["key"], 0)
-    medals = {}   # boss key -> how many wins with which medal; together they are all its wins
-    for r in db.execute("SELECT key, medal, count(*) AS n FROM bosses WHERE user_id = ? AND status = 'defeated'"
-                        " GROUP BY key, medal", (uid,)):
-        # Beaten before there were medals (or a made-up one in an imported file): bronze, which every win brings
-        medal = r["medal"] if r["medal"] in BOSS_MEDALS else "bronze"
-        medals.setdefault(r["key"], dict.fromkeys(BOSS_MEDALS, 0))[medal] += r["n"]
     bosses = logbook(db, uid, "boss", BOSSES)
     for entry in bosses:
-        entry["medals"] = medals.get(entry["key"], dict.fromkeys(BOSS_MEDALS, 0))
+        entry["medals"] = {m: sum(1 for e in ends if e["key"] == entry["key"] and e["medal"] == m) for m in BOSS_MEDALS}
         entry["defeated"] = sum(entry["medals"].values())
-    return {
-        "heatmap": heatmap(db, uid, today),
+    dates = quest_dates(db, uid, battles)
+    rows = dailies(db, uid, today, dates)
+    month = (today - timedelta(days=REVIEW_PERIODS["month"])).isoformat()
+    page = {
+        "activity": activity(db, uid, start, today, stars),
+        "journey": journey(db, uid, hour),
         "totals": {"created": count("SELECT count(*) FROM quests WHERE user_id = ?"),
                    "done": sum(done.values()), **done,
                    # not part of "done": a project is finished by its tasks, which are counted already
                    "projects": count("SELECT count(*) FROM quests WHERE user_id = ? AND kind = 'project'"
                                      " AND done_day IS NOT NULL")},
-        "streak": {"now": p["streak"], "best": p["best_streak"],
-                   # Separate lists: a bad habit's streak counts clean days, that is not the same as a done daily.
-                   "dailies": top("daily", 0), "good_habits": top("habit", 0), "bad_habits": top("habit", 1),
-                   "best_quest": count("SELECT coalesce(max(best_streak), 0) FROM quests WHERE user_id = ?")},
-        "life": life_stats(db, uid, today),
-        "bosses": {"defeated": sum(sum(m.values()) for m in medals.values()),
-                   "fled": count("SELECT count(*) FROM bosses WHERE user_id = ? AND status = 'fled'"),
+        "quests": {"dailies": rows, "rare": rarely_fits(rows), "habits": habits(db, uid, today), "labels": label_stars(db, uid, today)},
+        "streak": {"now": p["streak"], "best": p["best_streak"]},
+        "life": life,
+        "battles": {"dealt": sum(b["dealt"] for b in battles), "best_hit": max((b["best_hit"] for b in battles), default=0),
+                    "nemesis": nemesis(db, uid, battles, month, today.isoformat()),
+                    "ends": [[e["day"], e["medal"]] for e in ends]},
+        "bosses": {"defeated": sum(1 for e in ends if e["medal"]), "fled": sum(1 for e in ends if not e["medal"]),
                    "logbook": bosses},
         "items": {"logbook": items},
         "encounters": {"logbook": encounter_logbook(db, uid, today.isoformat())},
-        "reviews": reviews(db, uid, today, settled),
+        "reviews": reviews(db, uid, today, settled, stars, ends),
         "weekdays": weekdays(settled),
-        "weeks": week_bars(settled, today, week_start_day(db, uid, today.isoformat())),
+        "weeks": week_bars(settled, today, start_day),
+        "records": records(today, start, settled, start_day, stars, battles, ends),
+        "gold": gold_stats(db, uid, p["gold"]),
+        "pet": pet_stats(db, uid, battles),
         "mood": mood_stats(db, uid, today),   # private: only here
     }
+    return page | {"facts": facts(db, uid, today, page, dates)}

@@ -569,7 +569,7 @@ function openTab(page, withTour = true) {
   if (menu.matches(":popover-open")) menu.hidePopover();
   window.scrollTo(0, 0);
   try { sessionStorage.setItem(TAB_STORAGE, tab.dataset.page); } catch { /* blocked: the start page after a reload */ }
-  if (tab.dataset.page === "stats") loadStats();
+  if (tab.dataset.page === "stats") loadStats(true);
   if (tab.dataset.page === "help") loadHelp();
   if (tab.dataset.page === "chronicle") loadArchive();
   if (tab.dataset.page === "settings") loadSessions();

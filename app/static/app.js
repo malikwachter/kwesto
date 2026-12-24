@@ -99,18 +99,18 @@ const JUMPS = ["new", "today", "battle", "close", "hero", "shop", "encounter"];
 globalThis.kwestoJumps = JUMPS;
 
 // Android's back gesture: the app asks the page first. Closes the topmost open thing (a dialog, the ☰ menu,
-// the battle) or goes one step back in the settings or the help's search, and returns true; false when nothing was open, then the app goes back itself.
+// the battle) or goes one step back in the settings, the statistics or the help's search, and returns true; false when nothing was open, then the app goes back itself.
 globalThis.kwestoBack = () => {
   const dialogs = document.querySelectorAll("dialog[open]");
   if (dialogs.length) { dialogs[dialogs.length - 1].close(); return true; }
   const popover = document.querySelector(":popover-open");
   if (popover) { popover.hidePopover(); return true; }
   if (!$("#battle").hidden) { Battle.close(); return true; }
-  return settingsBack() || helpBack();
+  return settingsBack() || helpBack() || statsBack();
 };
 // Would back do something on the page although no popup is open? For the app, to know whether to ask
-// kwestoBack at all (else Android's own back leaves the page). The settings on a phone and the help's search have such steps.
-globalThis.kwestoCanGoBack = () => settingsCanGoBack() || helpCanGoBack();
+// kwestoBack at all (else Android's own back leaves the page). The settings and the statistics on a phone and the help's search have such steps.
+globalThis.kwestoCanGoBack = () => settingsCanGoBack() || helpCanGoBack() || statsCanGoBack();
 let pendingJump = null;   // came before the login: done after the first draw()
 
 function readJump() {
@@ -293,6 +293,7 @@ document.addEventListener("click", async (e) => {
   if (tab) {
     if (!(await leaveDrafts(tab.dataset.page))) return;   // unsaved fields ask first
     if (tab.dataset.page === "settings" && PHONE.matches) settingsHome();   // a tap on ⚙ always starts at the overview
+    if (tab.dataset.page === "stats") statsTopic = null;
     if (tab.dataset.page === "help") helpHome();
     openTab(tab.dataset.page);
     return;
@@ -543,7 +544,14 @@ document.addEventListener("click", async (e) => {
       showLogin();
       break;
     case "rail": savePref("rail", !prefs.rail); break;   // fold/unfold the sidebar, remembered in the account
+    case "stats-topic": openStatsTopic(id); break;
+    case "stats-back": statsBack(); break;
+    case "activity-year": showActivityYear(id); break;
+    case "pet-fact": nextFact(); break;
     case "review-period": reviewPeriod = id; drawStats(); break;
+    case "all-dailies": allDailies = !allDailies; drawStats(); break;
+    case "quest-stats": await openQuestStats(id); break;
+    case "logbook": logbookOpen = id; drawStats(); break;
     case "mood-yesterday": await askYesterday(); break;
     case "suggestion": await run("/api/suggestion", { kind: el.dataset.kind, action: id }); break;
     case "plan-pause": openTab("settings"); openSettingsGroup("game", "pause"); break;

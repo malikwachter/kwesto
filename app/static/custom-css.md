@@ -52,6 +52,7 @@ Their wish is at the end of this file.
 | `--rare`, `--epic` | item rarity backgrounds |
 | `--scene`, `--sky`, `--ground` | battle scene |
 | `--heat0` … `--heat3` | activity calendar, empty to busy (busiest = `--green`) |
+| `--medal-gold`, `--medal-silver`, `--medal-bronze` | the boss wall on the statistics page, one color per medal |
 | `--scheme` | `dark` or `light`: how the browser draws scrollbars and form parts |
 | `--pixel` | border width (3px) |
 | `--shadow` | card shadow (`4px 4px 0 var(--border)`) |
@@ -133,6 +134,10 @@ the sidebar appears on the left.
 | `.friends`, `.heart-row` | the friendship on the pet's card: its level and the row of hearts |
 | `.enc-banner`, `.enc-banner.fresh` | the banner under the header when a random traveller (or a festival) waits; `.fresh` until its card was opened (the picture hops, the `.bang` blinks) |
 | `#encounter-dialog`, `.enc-card`, `#encounter-body`, `.bubble` | a traveller's or festival's card: picture, speech bubble (`.bubble`) and the offer |
+| `.stats-menu`, `.stats-back`, `.stats-main` | on the statistics page: the topics (tiles on a phone, a list on the left on wide screens), the way back on a phone, and what is open |
+| `.journey-picture`, `.gold-picture` | the painted pictures there: your journey and your gold (each a `<canvas>`) |
+| `.bars`, `.lying`, `.wall`, `.records` | standing bars (weeks, weekdays), lying bars, the boss wall and the records |
+| `#quest-stats`, `.quest-calendar` | the popup of one daily or habit and its calendar |
 | `#boss-story`, `.story-scene`, `.story-foe`, `.story-stamp` | who a boss is, tapped in its logbook: the popup, the picture on top (`.story-foe` = the boss) and the stamp of the wanted poster in the Seal scheme |
 | `#lucky`, `.lucky-scene`, `.lucky-title`, `.lucky-won` | the Lucky Day (the pet beat the boss alone): the popup, the scene with the bed (also on the result card after a battle), its title and the line with the medal |
 | `.medal`, `.slot-medal`, `.medals` | the medals for beaten bosses: on the result card after a battle, on the boss in its logbook, counted in its story |

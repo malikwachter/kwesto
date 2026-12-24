@@ -18,6 +18,7 @@ no import cycles (a module half loaded while another one needs it):
     calendar    moon, seasons, festivals, New Year's resolution, anniversary, seasonal goods
     pets        the pet: care, mood, bite, food, name
     shop        using items, shop, rewards
+    history     what the statistics page tells about the whole game: quests, battles, journey, records, gold, pet
     statistics  statistics page
     chronicle   the archive of the chronicle
     battle      boss, the battle
@@ -57,6 +58,7 @@ from .quests import *  # noqa: F401,F403
 from .calendar import *  # noqa: F401,F403
 from .pets import *  # noqa: F401,F403
 from .shop import *  # noqa: F401,F403
+from .history import *  # noqa: F401,F403
 from .statistics import *  # noqa: F401,F403
 from .chronicle import *  # noqa: F401,F403
 from .battle import *  # noqa: F401,F403

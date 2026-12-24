@@ -160,6 +160,7 @@ html[data-theme="handheld"] {   /* handheld: four tones only, light */
      the slider's zone is solid, a see-through one would mix a fifth tone */
   --scene: #f3d6c1; --sky: #f3d6c1; --ground: #c4503f; --zone: #c4503f;
   --px-tones: #2a0e10 #6e1f25 #c4503f #f3d6c1;   /* pixel pictures in these four tones too (sprites.js) */
+  --medal-gold: #c4503f; --medal-silver: #f3d6c1; --medal-bronze: #6e1f25;
   /* only the four tones, so the calendar shows three steps (busiest = --green) */
   --heat0: #f3d6c1; --heat1: #c4503f; --heat2: #c4503f; --heat3: #6e1f25; --scheme: light;
   /* labels in the four tones: they differ by name, hardly by color */

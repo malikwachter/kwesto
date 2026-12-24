@@ -28,6 +28,7 @@
   --heat1: #1d5c40;
   --heat2: #23824f;
   --heat3: #29a560;
+  --medal-gold: #ffcf4a; --medal-silver: #ccd3e0; --medal-bronze: #cf8a55;   /* the boss wall on the statistics page */
   --scheme: dark;        /* tells the browser to draw scrollbars and form parts dark or light */
   --pixel: 3px;
   --shadow: 4px 4px 0 var(--border);

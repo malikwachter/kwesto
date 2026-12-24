@@ -115,8 +115,6 @@ SAVINGS_SURE_DAYS = 14          # … with fewer than 14 days known, the estimat
 SAVINGS_MIN_DAYS = 3            # … and with fewer than 3 there is none
 PET_NAME_MAX = 30
 RHYTHM_MAX = 100                # a rhythm expression is short ("1-5 * *"); more is never needed
-HEATMAP_WEEKS = 53              # statistics: the activity map shows the last 53 weeks (one year)
-STATS_TOP_STREAKS = 5           # statistics: the quests with the longest streaks
 ARCHIVE_SIZE = 15               # chronicle: archive entries per page ("load more" fetches the next ones)
 ARCHIVE_SEARCH_MAX = 100        # longest search text for the archive (like the 🔍 search field)
 PREVIEW_DAYS = 7                # week preview: the next 7 days from tomorrow on (today is in the quest list already)
@@ -139,9 +137,21 @@ STICKY_MAX = 9                  # at most 9 entries: places a group leaves free 
 STICKY_HOME_MAX = 20            # the home screen widget: as many as fit its size (scrolls), same groups and order
 #                                 of its due day (0 = at that hour, 24 = the evening before, 168 = a week before)
 BADGE_NEWS_MAX = 5              # new badges not shown yet: the newest 5 by name (toast, notification), the rest only counted
-REVIEW_PERIODS = {"week": 7, "month": 30, "half_year": 182, "year": 365}   # statistics: look-backs in days
+REVIEW_PERIODS = {"week": 7, "month": 30, "half_year": 182, "year": 365, "all": None}   # statistics: look back over so many days
 STATS_WEEKS = 52                # statistics: one bar per week for the last 52 weeks
 STATS_WEEKDAY_MIN_DAYS = 3      # best weekday: only weekdays with at least 3 settled days take part
+QUEST_RATE_DAYS = 90            # statistics: how a daily goes, over its dates of the last 90 days …
+QUEST_LAST_DATES = 14           # … with its last 14 dates one by one
+QUEST_MIN_DATES = 10            # "rarely fits, fewer days?": only a daily with 10 dates in that time …
+QUEST_RARE = 60                 # … and less than 60 % of them done
+QUEST_CALENDAR_WEEKS = 26       # one quest's popup: the calendar of the last 26 weeks
+LABEL_STARS_DAYS = 30           # stars by label: the last 30 days
+RECORDS_FROM_DAY = 7            # records: from the 7th day on, before that every day is one …
+RECORD_NEW_DAYS = 7             # … marked as new for 7 days
+RECORD_WEEK_MIN_DAYS = 4        # best week: only weeks with 4 days that counted
+# The pet's facts on the statistics page wait for this much (times, percent, stars, days …); week: so many points better
+FACT_MIN = {"quest": 10, "habit": 10, "weekday": 60, "bosses": 3, "bites": 100, "streak": 7, "stars": 100, "meals": 5,
+            "hearts": 5, "together": 14, "best_day": 5, "week": 5, "reward": 3}
 ID_MAX = 2**63 - 1              # biggest number SQLite can store; a bigger "id" cannot exist
 DEV_GOLD = 100                  # dev mode: gold per click
 DEV_JUMP_MAX_DAYS = 400         # dev mode: the time jump reaches at most this far ahead (a year and a bit: Jan 1, Feb 29)

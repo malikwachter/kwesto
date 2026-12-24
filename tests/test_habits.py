@@ -438,5 +438,6 @@ class TestWeekStart(TestWeekGoal):
         self.sunday()
         self.later(days=7)
         s = game.stats(self.db, UID, self.now)
-        self.assertEqual(date.fromisoformat(s["heatmap"]["first"]).weekday(), 6)
+        first = game.quest_history(self.db, UID, self.now, self.h)["first"]   # a quest's calendar too
+        self.assertEqual(date.fromisoformat(first).weekday(), 6)
         self.assertEqual(s["weeks"][-1]["week"], "2026-12-13")   # the Sunday-week today lies in

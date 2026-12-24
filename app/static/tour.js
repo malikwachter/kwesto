@@ -31,7 +31,7 @@ const TOURS = {
   ],
   stats: [
     { at: '#page-stats [data-tour="activity"]', key: "stats_activity" },
-    { at: '#page-stats [data-tour="numbers"]', key: "stats_numbers" },
+    { at: '#page-stats [data-tour="topics"]', key: "stats_topics" },
   ],
   settings: [
     { at: "#page-settings .settings-menu", key: "settings_menu", before: () => settingsHome() },

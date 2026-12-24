@@ -421,6 +421,9 @@
   <!-- A boss you have met, tapped in its logbook: who it is (openBossStory in stats.js draws the inside). -->
   <dialog id="boss-story" aria-labelledby="boss-story-name"><form method="dialog" class="card" id="boss-story-body"></form></dialog>
 
+  <!-- One daily or good habit with its calendar, from the statistics page (openQuestStats in stats.js) -->
+  <dialog id="quest-stats" aria-labelledby="quest-stats-name"><form method="dialog" class="card" id="quest-stats-body"></form></dialog>
+
   <!-- Our own popup instead of the browser's confirm()/prompt(), filled by ask() in core.js.
        The class on <dialog> (info, warn, danger) sets the color: how serious the question is. -->
   <dialog id="ask">
@@ -483,6 +486,7 @@
   <script src="/encounters.js"></script>
   <script src="/mood.js"></script>
   <script src="/calendar.js"></script>
+  <script src="/journey.js"></script>
   <script src="/stats.js"></script>
   <script src="/find.js"></script>
   <script src="/help.js"></script>

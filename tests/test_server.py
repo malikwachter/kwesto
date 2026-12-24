@@ -343,3 +343,5 @@ class TestServer(ServerCase):
         status, body, _ = self.request("/api/stats")
         self.assertEqual(status, 200)
         self.assertNotIn("leaderboard", json.loads(body))
+        # One quest's calendar needs the login too, and answers only for a quest of one's own
+        self.assertEqual(self.request("/api/stats/quest/999")[0], 400)

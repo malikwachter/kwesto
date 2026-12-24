@@ -147,6 +147,10 @@ const SPRITES = {
   st_raincloud: ["...aaa....", "..aAAAaa..", ".aAAAAAAa.", "aAAAAAAAAa", ".aaaaaaaa.", "..b..b..b.", ".b..b..b.."],
   st_cloud: ["...aaa....", "..awwaaa..", ".awwaaaaa.", "aaaaaaaaaa", ".AAAAAAAA."],
   st_flag: ["ayyyy.", "ayyyyy", "ayNyyy", "ayyyy.", "ay....", "a.....", "a.....", "a.....", "a....."],
+  // What stands on the way in the journey on the statistics page (journey.js); a level's number goes onto the sign
+  jr_sign: ["111111111", "1nnnnnnn1", "1nnnnnnn1", "1nnnnnnn1", "1nnnnnnn1", "1nnnnnnn1", "111111111", "...1N1...", "...1N1...", "...1N1..."],
+  jr_tent: ["....1....", "...1o1...", "..1owo1..", ".1owNwo1.", "1owNNNwo1", "111111111"],
+  jr_grave: ["..111..", ".1waa1.", ".1w1a1.", ".1waa1.", ".1waa1.", ".1waa1.", "1111111"],
   st_petal: ["r.", "rr"],
   st_leaf: ["oo.", ".oo"],
   st_flake: ["w.w", ".w.", "w.w"],
@@ -466,6 +470,13 @@ SPRITES.bed_up = [...SPRITES.bed.slice(0, 2), "4444ihhhksssttt7777777...........
   ...SPRITES.bed.slice(5)];
 SPRITE_COLORS.bed = SPRITE_COLORS.bed_up = { ...HERO_COLORS, 1: "#f1ead8", 2: "#cdbf9f", 3: "#8b7f66", 4: "#322014", 5: "#c2473d",
   6: "#93302f", 7: "#571d20", 8: "#f5c542" };
+
+SPRITE_COLORS.jr_sign = { n: "#e8bd80", N: "#7a4f28", 1: "#2a1708" };
+SPRITE_COLORS.jr_tent = { o: "#d6711f", w: "#e8e8f0", N: "#3a1a10", 1: "#2a120a" };
+SPRITE_COLORS.jr_grave = { w: "#cdd3e0", a: "#8e98ad", 1: "#262b38" };
+// Digits of 3 × 5 pixels, for painting onto something small
+const TINY_DIGITS = ["xxx x.x x.x x.x xxx", ".x. xx. .x. .x. xxx", "xxx ..x xxx x.. xxx", "xxx ..x .xx ..x xxx", "x.x x.x xxx ..x ..x",
+  "xxx x.. xxx ..x xxx", "xxx x.. xxx x.x xxx", "xxx ..x ..x .x. .x.", "xxx x.x xxx x.x xxx", "xxx x.x xxx ..x xxx"].map((d) => d.split(" "));
 
 // The medals for beaten bosses (BOSS_MEDALS in knobs.py), best first. Only the metal differs, the ribbon stays blue.
 const medalColors = (y, Y, w, O) => withEdges({ b: "#4f8fcb", l: "#b9dcf4", B: "#2f6299", D: "#7fb2dc", y, Y, w, O, 1: "b", 2: "B", 3: "Y" });

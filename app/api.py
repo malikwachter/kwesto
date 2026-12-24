@@ -60,8 +60,13 @@ def api_help(db, uid, now, data, g):
 
 
 def api_stats(db, uid, now, data, g):
-    """The statistics page. Its own address, so the year of data is only read when the page is opened."""
+    """The statistics page. Its own address, so the years of data are only read when the page is opened."""
     return game.stats(db, uid, now)
+
+
+def api_quest_stats(db, uid, now, data, g):
+    """One daily or good habit with its calendar: only read when its popup opens."""
+    return game.quest_history(db, uid, now, int(g[0]))
 
 
 def api_archive(db, uid, now, data, g):
@@ -635,6 +640,7 @@ ROUTES = [
     ("POST", r"/api/dev/(\w+)", api_dev_tool, "tester"),
     ("GET", r"/api/state", api_state, "app"),
     ("GET", r"/api/stats", api_stats, "app"),
+    ("GET", r"/api/stats/quest/(\d{1,18})", api_quest_stats, "app"),
     ("GET", r"/api/help", api_help, "app"),
     ("GET", r"/api/archive", api_archive, "app"),
     ("GET", r"/api/archive/(\d{1,18})", api_archive_project, "app"),

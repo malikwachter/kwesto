@@ -166,11 +166,15 @@ def battle_turn(db, uid, now, action, quality=0.0, inventory_id=None):
     day = b["day"]
     boss = active_boss(db, uid, day, now)
     if not st["turn_i"] and not st["attack_i"]:
-        st["dealt"] = st["taken"] = 0   # added up for the battle report: the log below keeps only its last lines
+        # Added up for the battle report and the statistics (history.fight_numbers): the log below keeps only its last lines
+        st["dealt"] = st["taken"] = st["bitten"] = st["caught"] = st["best_hit"] = 0
 
     boss_hp, hit = hero_turn(db, uid, now, day, plan, st, boss, action, quality, inventory_id, messages)
     st["hits"] = st.get("hits", []) + ([] if hit is None else [round(hit, 3)])   # for win_score
     add_up(st, "dealt", messages, ("you", "pet"))
+    add_up(st, "bitten", messages, ("pet",))
+    if "best_hit" in st:   # your own hit, not a finished project's
+        st["best_hit"] = max([st["best_hit"]] + [m["damage"] for m in messages if m["who"] == "you" and not m.get("crit")])
     db.execute("UPDATE bosses SET hp = ? WHERE id = ?", (max(0, boss_hp), boss["id"]))
     if boss_hp <= 0:
         boss_defeated(db, uid, now, boss, plan, messages, *win_score(db, uid, boss, day, st["hits"]))
@@ -178,6 +182,7 @@ def battle_turn(db, uid, now, action, quality=0.0, inventory_id=None):
 
     dead = boss_turn(db, uid, now, day, plan, st, boss, messages)
     add_up(st, "taken", messages, ("boss",))
+    add_up(st, "caught", messages, ("boss",), "caught")
     if dead:
         return end_battle(db, uid, now, b, plan, st, "death", messages)
 
@@ -196,10 +201,10 @@ def battle_turn(db, uid, now, action, quality=0.0, inventory_id=None):
     return {"messages": messages, "over": False}
 
 
-def add_up(st, key, messages, who):
+def add_up(st, key, messages, who, what="damage"):
     """Adds this turn's damage of `who` to the battle's sum. A battle begun before v0.13 has no sum: it gets none."""
     if key in st:
-        st[key] += sum(m["damage"] for m in messages if m.get("who") in who)
+        st[key] += sum(m.get(what, 0) for m in messages if m.get("who") in who)
 
 
 def hero_turn(db, uid, now, day, plan, st, boss, action, quality, inventory_id, messages):
