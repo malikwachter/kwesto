@@ -25,15 +25,15 @@ async function loadStats(arrived = false) {
 }
 
 // ------------------------------------------------------------------ The frame
-// text: the small line on the topic's tile. Topics without anything to show are left out.
+// pic(n): its picture, an icon n times as big. text: the small line below its name. Topics without anything to show are left out.
 const STATS_TOPICS = {
   quests: { pic: () => sprite("scroll", 2), text: () => t("stats.tile_quests", { n: num(ST.totals.done) }), draw: () => drawQuestStats() },
-  battles: { pic: () => icon("swords", 3), text: () => t(ST.bosses.defeated === 1 ? "stats.tile_battles_1" : "stats.tile_battles", { n: num(ST.bosses.defeated) }), draw: () => drawBattleStats() },
-  hero: { pic: () => icon("trophy", 3), text: () => t(freshRecords() ? "stats.tile_record" : "stats.tile_hero", { level: S.player.level }), draw: () => drawHeroStats() },
+  battles: { pic: (n) => icon("swords", n), text: () => t(ST.bosses.defeated === 1 ? "stats.tile_battles_1" : "stats.tile_battles", { n: num(ST.bosses.defeated) }), draw: () => drawBattleStats() },
+  hero: { pic: (n) => icon("trophy", n), text: () => t(freshRecords() ? "stats.tile_record" : "stats.tile_hero", { level: S.player.level }), draw: () => drawHeroStats() },
   pet: { pic: () => sprite(petPicture(S.pet), 1), name: () => petName(S.pet), on: () => ST.pet && S.pet,
     text: () => t("stats.tile_pet", { level: S.pet.level }), draw: () => drawPetStats() },
-  mood: { pic: () => sprite("st_sun", 3), on: () => ST.mood, text: () => t("mood.level_" + usualMood()), draw: () => drawMoodStats(ST.mood) },
-  logbooks: { pic: () => icon("book", 3), text: () => t("stats.tile_logbooks", {
+  mood: { pic: (n) => sprite("st_sun", n), on: () => ST.mood, text: () => t("mood.level_" + usualMood()), draw: () => drawMoodStats(ST.mood) },
+  logbooks: { pic: (n) => icon("book", n), text: () => t("stats.tile_logbooks", {
     n: num(LOGBOOKS.reduce((sum, kind) => sum + ST[LOGBOOK_OF[kind]].logbook.filter((e) => e.found).length, 0)) }), draw: () => drawLogbooks() },
 };
 // The mood picked most often in the calendar's weeks; if none of them has one, the middle.
@@ -45,6 +45,7 @@ const statsTopics = () => Object.keys(STATS_TOPICS).filter((key) => !STATS_TOPIC
 const topicName = (key) => esc(STATS_TOPICS[key].name?.() ?? t("stats.topic_" + key));
 
 const num = (n) => n.toLocaleString(LANG);
+const daysPlayed = () => t(ST.activity.stars.length === 1 ? "stats.day_1" : "stats.days_n", { n: num(ST.activity.stars.length) });   // with today
 const kpi = (value, label) => `<div class="kpi"><b>${value}</b><span>${label}</span></div>`;
 const statsCard = (title, side, body, cls = "") => `<div class="card ${cls}"><h2 class="stats-title">${title}${side ? `<small>${side}</small>` : ""}</h2>${body}</div>`;
 // A row of bars lying down: [name, share 0-100, text, color], names and colors are ready for the page.
@@ -55,15 +56,15 @@ function drawStats(arrived = false) {
   if (!ST) return;
   if (statsTopic && !statsTopics().includes(statsTopic)) statsTopic = null;   // e.g. the mood logbook was switched off
   const page = $("#page-stats");
+  const line = (key, cls, pic, name, text) => `<button type="button" class="${cls}${key === (statsTopic || "") ? " on" : ""}" data-action="stats-topic" data-id="${key}">${pic}<span>${name}<small>${text}</small></span></button>`;
   page.dataset.view = statsTopic ? "topic" : "home";
   page.innerHTML = `
-    <nav class="stats-menu" data-tour="topics">
-      <button type="button" class="stats-home${statsTopic ? "" : " on"}" data-action="stats-topic" data-id="">${icon("home", 3)}<b>${t("stats.overview")}</b></button>
-      ${statsTopics().map((key) => `<button type="button" class="${key === statsTopic ? "on" : ""}" data-action="stats-topic" data-id="${key}">
-        ${STATS_TOPICS[key].pic()}<b>${topicName(key)}</b><small>${esc(STATS_TOPICS[key].text())}</small></button>`).join("")}
+    <nav class="stats-menu${PHONE.matches ? "" : " side-menu card"}" data-tour="topics">
+      ${line("", "stats-home", icon("home", 2), t("stats.overview"), daysPlayed())}
+      ${statsTopics().map((key) => line(key, "", STATS_TOPICS[key].pic(PHONE.matches ? 3 : 2), topicName(key), esc(STATS_TOPICS[key].text()))).join("")}
     </nav>
     <div class="stats-main">
-      ${statsTopic ? `<button type="button" class="stats-back" data-action="stats-back">${icon("left")}${STATS_TOPICS[statsTopic].pic()}<b>${topicName(statsTopic)}</b></button>` : ""}
+      ${statsTopic ? `<button type="button" class="stats-back" data-action="stats-back">${icon("left")}${STATS_TOPICS[statsTopic].pic(3)}<b>${topicName(statsTopic)}</b></button>` : ""}
       ${statsTopic ? STATS_TOPICS[statsTopic].draw() : drawOverview()}
     </div>`;
   drawPictures(arrived);
@@ -94,7 +95,7 @@ function drawPictures(walk = false) {
   if (gold) paintGold(gold, ST.gold.days);
 }
 const YEAR_ROWS = matchMedia("(max-width: 999.98px)");   // the activity graph's year in two rows, the same width as in pages.css
-YEAR_ROWS.addEventListener("change", () => { if (ST && !$("#page-stats").hidden) drawStats(); });
+for (const width of [YEAR_ROWS, PHONE]) width.addEventListener("change", () => { if (ST && !$("#page-stats").hidden) drawStats(); });   // PHONE: tiles or a list
 let statsWidth = innerWidth;
 addEventListener("resize", () => {
   if (innerWidth === statsWidth || !ST || $("#page-stats").hidden) return;   // a phone's bars come and go: only the height
@@ -199,7 +200,7 @@ function reviewCard() {
 function journeyCard() {
   const j = ST.journey;
   if (!j || j.rates.length < 3) return "";
-  return `<div class="card journey-card"><h2 class="stats-title">${t("stats.journey")}<small>${t("stats.days_n", { n: num(j.rates.length) })}</small></h2>
+  return `<div class="card journey-card"><h2 class="stats-title">${t("stats.journey")}<small>${daysPlayed()}</small></h2>
     <div class="journey-picture" role="img" aria-label="${esc(t("stats.journey"))}"><canvas></canvas><span class="jr-hero">${sprite("hero", CELL)}</span></div>
     ${dayAxis(j.first, j.rates.length)}<p class="journey-text">${t("stats.journey_tap")}</p></div>`;
 }
@@ -374,7 +375,7 @@ const blackOut = (image) => Object.fromEntries([...(SPRITES[image] || SPRITES.eg
 // A logbook like a collector's album: found entries in colour with the day of the first find,
 // the rest as a black silhouette with "???", so nothing is given away but the count.
 function drawLogbook(kind, entries) {
-  const found = entries.filter((e) => e.found).length, size = kind === "boss" ? 3 : 4;   // bosses have finer pixels
+  const found = entries.filter((e) => e.found).length, size = kind === "item" ? 4 : 3;   // items are small pictures; 4 for a tall visitor would not fit into its box
   const name = (e) => kind === "item" ? itemName(e.key) : t(kind + "." + e.key);
   const count = (e) => ({ boss: () => t("stats.defeated_n", { n: e.defeated }), item: () => t("stats.owned_n", { n: e.owned }),
     encounter: () => t("stats.met_n", { n: e.times }) })[kind]();
@@ -387,7 +388,7 @@ function drawLogbook(kind, entries) {
     : `<div class="slot unknown">${sprite(e.image, size, "silhouette", blackOut(e.image))}<span>???</span></div>`).join("");
   return `<div class="card wide">
       <h2>${t("stats.log_" + kind)} <span class="muted">${found} / ${entries.length}</span></h2>
-      <div class="grid">${slots}</div>
+      <div class="grid logbook">${slots}</div>
     </div>`;
 }
 

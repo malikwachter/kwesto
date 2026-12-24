@@ -140,12 +140,13 @@
 .settings-find:focus-within { outline: 2px solid var(--gold); }
 .settings-find input { flex: 1; min-width: 0; background: none; border: 0; padding: .5rem 0; }
 .settings-find input:focus { outline: 0; }
-.settings-menu.card, .set-card.card, .settings-groups.card { padding: 0; }
-.settings-menu button { width: 100%; min-height: 56px; padding: .5rem .8rem; display: grid; grid-template-columns: 24px minmax(0, 1fr) auto auto;
+/* .side-menu: the topics of the statistics on a wide screen look the same (stats.js) */
+:is(.settings-menu, .side-menu, .set-card, .settings-groups).card { padding: 0; }
+:is(.settings-menu, .side-menu) button { width: 100%; min-height: 56px; padding: .5rem .8rem; display: grid; grid-template-columns: 24px minmax(0, 1fr) auto auto;
   gap: .6rem; align-items: center; font: inherit; color: inherit; text-align: left; background: none; border: 0; cursor: pointer; }
-.settings-menu button + button { border-top: 2px solid var(--rows, var(--night)); }
-.settings-menu .icon, .set-go .icon, .settings-back .icon { color: var(--gold); }
-.settings-menu small { display: block; font-size: .8rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+:is(.settings-menu, .side-menu) button + button { border-top: 2px solid var(--rows, var(--night)); }
+:is(.settings-menu, .side-menu, .set-go, .settings-back) .icon { color: var(--gold); }
+:is(.settings-menu, .side-menu) small { display: block; font-size: .8rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .settings-menu .num { display: none; }   /* how many results: only next to the menu on a wide screen */
 .settings-back { display: flex; align-items: center; gap: .6rem; min-height: 44px; padding: 0 0 .5rem; font: inherit; font-weight: 700;
   color: var(--gold); background: none; border: 0; cursor: pointer; }
@@ -347,14 +348,11 @@ input[type="checkbox"].switch:disabled { opacity: .45; }
 /* --- Statistics page (stats.js) ---
    data-view = home (the overview) or topic. On a phone one of them shows at a time, and the topics are tiles below the
    overview. Wide screens: the topics stand on the left, below under "Responsive". */
-.stats-menu button, .stats-back, .quest-stat { font: inherit; text-transform: inherit; letter-spacing: inherit; }
-.stats-menu button, .stats-back { color: inherit; text-align: left; cursor: pointer; display: grid; align-items: center; }
-.stats-menu button { grid-template-columns: 34px minmax(0, 1fr); gap: 0 .6rem; padding: .55rem; background: var(--panel); border: var(--pixel) solid var(--border); }
-.stats-menu button > :first-child { grid-row: 1 / 3; justify-self: center; }
-.stats-menu :is(b, small) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.stats-menu small { color: var(--muted); font-size: .75rem; }
+.stats-back, .quest-stat { font: inherit; text-transform: inherit; letter-spacing: inherit; }
+.stats-menu button > :first-child { justify-self: center; }
+.stats-menu span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .stats-menu .icon, .stats-back .icon { color: var(--gold); }
-.stats-back { grid-template-columns: auto auto 1fr; gap: .7rem; width: 100%; min-height: 44px; padding: 0 0 .6rem; background: none; border: 0; color: var(--gold); }
+.stats-back { display: grid; align-items: center; text-align: left; cursor: pointer; grid-template-columns: auto auto 1fr; gap: .7rem; width: 100%; min-height: 44px; padding: 0 0 .6rem; background: none; border: 0; color: var(--gold); }
 .stats-title { display: flex; justify-content: space-between; align-items: center; gap: .6rem; }
 .stats-title small { font-size: .75rem; font-weight: 400; color: var(--muted); text-transform: none; letter-spacing: 0; text-align: right; }
 .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(5.8rem, 1fr)); gap: .4rem; }
@@ -483,9 +481,19 @@ h2 + .quest-stat { border-top: 0; padding-top: 0; }
 @media (max-width: 719.98px) {
   #page-stats { display: flex; flex-direction: column; }
   .stats-menu { order: 2; display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; margin-bottom: 1rem; }
+  .stats-menu button { display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 0 .6rem; align-items: center; padding: .55rem; font: inherit; font-weight: 700;
+    text-transform: inherit; letter-spacing: inherit; text-align: left; color: inherit; background: var(--panel); border: var(--pixel) solid var(--border); cursor: pointer; }
+  .stats-menu small { display: block; overflow: hidden; text-overflow: ellipsis; font-size: .75rem; font-weight: 400; color: var(--muted); }
   .stats-home, [data-view="topic"] .stats-menu { display: none !important; }
+  .logbook { --lines: 3; }   /* narrow boxes: "Letter from your past self" */
 }
 
+/* Logbooks: every box is as tall as every other one, whatever its picture and name: a fixed place for the picture,
+   --lines lines for the name, one for the count. A longer name would make all of them taller (1fr). */
+.logbook { grid-auto-rows: 1fr; }
+.logbook .slot { grid-template-rows: 84px minmax(calc(var(--lines, 2) * 1.25em), 1fr) 1.3em; align-items: center; line-height: 1.25; }
+.logbook .slot > span { max-width: 100%; overflow-wrap: anywhere; }
+.logbook small { font-size: inherit; white-space: nowrap; }
 .slot.unknown { opacity: .7; }
 .slot:not([data-action]) { cursor: default; }   /* in the logbooks only a boss you have met can be tapped */
 .px.silhouette { opacity: .8; }   /* undiscovered: only the outline, drawn in one color (stats.js) */
@@ -523,7 +531,7 @@ h2 + .quest-stat { border-top: 0; padding-top: 0; }
   .slot[data-action]:hover { border-color: var(--muted); }
   #tabs button:hover { color: var(--text); }
   .x:hover { color: var(--red); }
-  .settings-menu button:not(.on):hover, .set-row:not(:has(input:disabled)):hover { background: var(--panel-light); }
+  :is(.settings-menu, .side-menu) button:not(.on):hover, .set-row:not(:has(input:disabled)):hover { background: var(--panel-light); }
 }
 
 @keyframes num-pop { from { transform: translateY(6px); } }
@@ -546,12 +554,12 @@ h2 + .quest-stat { border-top: 0; padding-top: 0; }
   #page-settings { grid-template-columns: 15.5rem minmax(0, 1fr); }
   .settings-side { display: block; position: sticky; top: calc(var(--header-h, 3rem) + 1rem); }
   .settings-side .settings-find { position: static; }
-  .settings-menu.card { margin: 0; }
-  .settings-menu button { min-height: 48px; padding: .3rem .7rem; font-size: .95rem; }
+  :is(.settings-menu, .side-menu).card { margin: 0; }
+  :is(.settings-menu, .side-menu) button { min-height: 48px; padding: .3rem .7rem; font-size: .95rem; }
   .settings-menu button > .icon:last-child { display: none; }
-  .settings-menu small { font-size: .72rem; }
-  .settings-menu button.on { background: var(--green); color: var(--ink); font-weight: 700; }
-  .settings-menu button.on small { color: var(--ink); font-weight: 400; }
+  :is(.settings-menu, .side-menu) small { font-size: .72rem; }
+  :is(.settings-menu, .side-menu) button.on { background: var(--green); color: var(--ink); font-weight: 700; }
+  :is(.settings-menu, .side-menu) button.on small { color: var(--ink); font-weight: 400; }
   .settings-menu button.none { opacity: .4; }
   .settings-menu .num:not(:empty) { display: block; min-width: 20px; padding: 1px 4px; font-size: .75rem; font-style: normal; font-weight: 700;
     text-align: center; background: var(--gold); color: var(--ink); animation: num-pop .16s steps(2, end); }
@@ -562,13 +570,9 @@ h2 + .quest-stat { border-top: 0; padding-top: 0; }
   .set-body { padding: .8rem 1rem 1.1rem; }
   .set-more.unfold { animation: unfold .18s steps(3, end); }
   .settings-version { margin-top: 1.2rem; }
-  /* Statistics: the topics on the left, the open one (or the overview) on the right */
-  #page-stats { grid-template-columns: 13rem minmax(0, 1fr); }
-  .stats-menu { display: grid; position: sticky; top: calc(var(--header-h, 3rem) + 1rem); }
-  .stats-menu button { background: none; border-color: transparent; }
-  .stats-menu button:hover { background: var(--panel-light); }
-  .stats-menu button.on { background: var(--panel); border-color: var(--border); color: var(--gold); }
-  .stats-home b { grid-row: 1 / 3; }
+  /* Statistics: the topics on the left like in the settings, the open one (or the overview) on the right */
+  #page-stats { grid-template-columns: 15.5rem minmax(0, 1fr); }
+  .stats-menu { position: sticky; top: calc(var(--header-h, 3rem) + 1rem); }
   .stats-back { display: none; }
   .stats-main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.2rem; align-items: start; }
   .stats-main > * { margin: 0; }
