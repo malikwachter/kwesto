@@ -668,16 +668,15 @@ dialog .card { display: grid; gap: .8rem; margin: 0; }
   position: relative;   /* so later item layers can lie exactly on top of the hero */
   background: var(--night); border: var(--pixel) solid var(--border); box-shadow: var(--shadow); padding: 12px;
 }
-.hero-stage .px { width: 120px; height: auto; }   /* 20 pixels wide: 6 screen pixels each */
-.hero-stage .px.paw { width: 96px; opacity: .3; }   /* no pet yet: a pale paw */
+.hero-stage > .px { width: 120px; height: auto; }   /* 20 pixels wide: 6 screen pixels each. Only the picture itself: a tapped pet's hearts keep their size */
+.hero-stage > .px.paw { width: 96px; opacity: .3; }   /* no pet yet: a pale paw */
 .hero-stage.pet-pic { --p: 8px; }
-.hero-stage.pet-pic .px { width: 96px; }                  /* 12 wide: 8 each */
-.hero-stage.pet-pic .love { width: auto; }
-@media (min-width: 1000px) { .hero-stage .px { width: 160px; } .hero-stage.pet-pic .px { width: 120px; } .hero-stage.pet-pic { --p: 10px; } }
+.hero-stage.pet-pic > .px { width: 96px; }                  /* 12 wide: 8 each */
+@media (min-width: 1000px) { .hero-stage > .px { width: 160px; } .hero-stage.pet-pic > .px { width: 120px; } .hero-stage.pet-pic { --p: 10px; } }
 @media (max-width: 350px) {   /* else the values next to them don't fit */
-  .hero-stage .px { width: 80px; }
-  .hero-stage .px.paw { width: 72px; }
-  .hero-stage.pet-pic .px { width: 72px; }
+  .hero-stage > .px { width: 80px; }
+  .hero-stage > .px.paw { width: 72px; }
+  .hero-stage.pet-pic > .px { width: 72px; }
   .hero-stage.pet-pic { --p: 6px; }
 }
 .pet-rename { padding: .3rem; background: none; border: 0; color: var(--muted); cursor: pointer; vertical-align: middle; }
