@@ -420,8 +420,10 @@ input[type="checkbox"].switch:disabled { opacity: .45; }
 .fill :is(.journey-picture, .gold-picture) canvas { animation: picture-in .5s steps(10); }
 .fill .jr-hero { animation: day-in .5s step-end; }
 @keyframes picture-in { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
-.day-axis { display: flex; justify-content: space-between; margin-top: .25rem; font-size: .7rem; color: var(--muted); }
-.day-axis.each span { flex: 1; text-align: center; }
+.day-axis { position: relative; height: 1.5em; margin-top: .25rem; font-size: .7rem; color: var(--muted); }
+.day-axis span { position: absolute; left: calc(var(--at) * 100%); transform: translateX(calc(var(--at) * -100%)); white-space: nowrap; }   /* the first starts at the left edge, the last ends at the right one */
+.day-axis.each { display: flex; height: auto; }
+.day-axis.each span { position: static; flex: 1; transform: none; text-align: center; white-space: normal; }
 .journey-text { margin: .4rem 0 0; font-size: .85rem; color: var(--muted); }
 
 /* Quests: a row per daily and habit, its last dates as squares (done = filled) */

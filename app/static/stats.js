@@ -123,7 +123,8 @@ function pictureYear(kind) {
 const pictureChooser = (kind) => pictureYears(kind).length ? yearChooser(["", ...pictureYears(kind)], pictureYear(kind), "picture-year", kind) : "";
 function pictureAxis(kind) {
   const [first, days] = PICTURES[kind](), { a, z } = shownDays(first, days, pictureYear(kind));
-  return dayAxis(isoOf(dayNumber(first) + a), z - a + 1);
+  const free = kind === "journey" && !pictureYear(kind) ? JOURNEY_FREE * CELL : 0;   // the land of the whole game ends before the edge
+  return dayAxis(isoOf(dayNumber(first) + a), z - a + 1, free);
 }
 // Another year: the picture opens from left to right.
 function showPictureYear(kind, year) {
@@ -238,11 +239,12 @@ function journeyCard() {
     ${pictureAxis("journey")}<p class="journey-text">${t("stats.journey_tap")}</p></div>`;
 }
 // The dates below a picture that shows `days` days from `first` on: months, in a young game days, over years with the year.
-function dayAxis(first, days) {
+// Each stands exactly below its day; free = px on the right that the picture leaves empty.
+function dayAxis(first, days, free = 0) {
   const start = dayNumber(first), long = days > 400, points = long ? 4 : days > 120 ? 5 : 3;
-  return `<div class="day-axis">${Array.from({ length: points }, (_, i) => {
-    const iso = isoOf(start + Math.round(i * (days - 1) / (points - 1)));
-    return `<span>${esc(days > 120 ? monthName(+iso.slice(5, 7)) + (long ? " " + iso.slice(0, 4) : "") : fmtDate(iso))}</span>`;
+  return `<div class="day-axis" style="margin-right:${free}px">${Array.from({ length: points }, (_, i) => {
+    const day = Math.round(i * (days - 1) / (points - 1)), iso = isoOf(start + day);
+    return `<span style="--at:${day / (days - 1)}">${esc(days > 120 ? monthName(+iso.slice(5, 7)) + (long ? " " + iso.slice(0, 4) : "") : fmtDate(iso))}</span>`;
   }).join("")}</div>`;
 }
 const journeyPage = () => ({ pauses: ST.activity.pauses, ends: ST.battles.ends, year: pictureYear("journey") });
