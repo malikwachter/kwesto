@@ -335,6 +335,13 @@ class TestWeekPreview(Basics):
         self.assertEqual(days["2026-12-13"]["week_goals"], [{"id": read, "done": 1, "goal": 3}])
         self.assertEqual(sum(len(v["week_goals"]) for v in days.values()), 1)   # only on the week's last day
 
+    def test_a_date_changed_today_shows_at_once(self):
+        tax = game.add_quest(self.db, UID, self.now, "Tax", "todo", 2, due="2026-12-09")
+        free = game.add_quest(self.db, UID, self.now, "Shelf", "todo", 2, due="2026-12-09")
+        game.edit_quest(self.db, UID, self.now, tax, "Tax", 2, due="2026-12-12")   # counts from tomorrow on
+        game.edit_quest(self.db, UID, self.now, free, "Shelf", 2, due=None)
+        self.assertEqual({d: v["todos"] for d, v in self.preview().items() if v["todos"]}, {"2026-12-12": [tax]})
+
     def test_leaves_out_what_is_done(self):
         pid = game.add_quest(self.db, UID, self.now, "Move", "project", 2, due="2026-12-09", milestones=1)
         game.add_quest(self.db, UID, self.now, "Work", "daily", 2, work_of=pid)

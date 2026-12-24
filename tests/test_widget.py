@@ -120,6 +120,13 @@ class TestReminders(Basics):
                           ("2026-12-08T17:00:00", 2, ["Letter", "Tax"])])   # 4 hours before Tuesday 21:00
         self.assertEqual(self.found("due", remind_due=False), [])
 
+    def test_a_deadline_moved_today_reminds_on_its_new_day(self):
+        tax = game.add_quest(self.db, UID, self.now, "Tax", "todo", 2, due=TOMORROW, reminder={"remind_before": 4})
+        bill = game.add_quest(self.db, UID, self.now, "Bill", "todo", 2, due="2026-12-07", reminder={"remind_before": 4})
+        game.edit_quest(self.db, UID, self.now, tax, "Tax", 2, due="2026-12-20")
+        game.edit_quest(self.db, UID, self.now, bill, "Bill", 2, due="2026-12-20")   # tonight it still attacks
+        self.assertEqual([(e["at"], e["titles"]) for e in self.found("due")], [("2026-12-07T17:00:00", ["Bill"])])
+
     def test_milestone_with_tasks_missing(self):
         pid = game.add_quest(self.db, UID, self.now, "Move", "project", 2, due="2026-12-13", milestones=3,
                              reminder={"remind_before": 24})

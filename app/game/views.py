@@ -52,8 +52,9 @@ def week_preview(db, uid, now):
     result = {d: {"day": d, "pause": d in pauses, "dailies": [], "todos": [], "checks": [], "week_goals": []}
               for d in days}
     for q in rows:
-        if q["kind"] == "todo" and q["due"] and not q["done_day"]:
-            due = deadline_day(db, uid, q["due"])   # no battle on a pause day: the deadline moves on
+        if q["kind"] == "todo" and not q["done_day"]:
+            due = planned(q, days[0])["due"]   # a date changed today counts from tomorrow on, like all days here
+            due = due and deadline_day(db, uid, due)   # no battle on a pause day: the deadline moves on
             if due in result:
                 result[due]["todos"].append(q["id"])
         elif q["kind"] == "project" and not q["done_day"]:

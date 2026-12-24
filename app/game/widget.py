@@ -145,8 +145,10 @@ class Reminders:
             if q["kind"] not in ("todo", "project") or q["done"] or q["remind_before"] is None:
                 continue
             before = timedelta(hours=min(q["remind_before"], remind_before_max(self.db, q)))
-            if q["due"]:
-                due = deadline_day(self.db, self.uid, q["due"])   # no battle on a pause day: it moves on
+            # A date changed today counts from tomorrow on: only a deadline that still counts tonight keeps the old one
+            due = q["due"] if q["due"] and q["due"] <= self.today else (q["pending"] or {}).get("due", q["due"])
+            if due:
+                due = deadline_day(self.db, self.uid, due)   # no battle on a pause day: it moves on
                 if due > self.today or due in self.running:
                     # a project is done by its tasks, only a to-do can be checked off right here
                     self.add("due", due, self.on(due, self.evening) - before, 1, q, checkable=q["kind"] == "todo")
