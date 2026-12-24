@@ -61,6 +61,7 @@ BOSS_WIN_BONUS = 0.5            # … and up to half more for how the days with 
 BOSS_WIN_GOOD = 0.85            # the bonus starts above this score (0 to 1) and is full at 1
 BOSS_WIN_HITS = 0.2             # so much of the score is how well you hit, the rest how much of your quests you did
 BOSS_WIN_PERFECT_HIT = 0.9      # an average hit this good counts as perfect: nobody hits the middle every time
+BOSS_MEDALS = {"gold": 0.5, "silver": 1 / 30, "bronze": 0}   # so much of the bonus a win's medal needs (75, 61, 60 XP), best first
 BOSS_WIN_DAYS = 4               # beaten after fewer days, the bonus counts only in part: one perfect day is easy
 BOSS_WIN_GOLD = 40
 PAUSE_MAX_DAYS_AHEAD = 30       # a planned pause starts at most 30 days ahead …

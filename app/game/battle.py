@@ -7,9 +7,9 @@ from datetime import date
 import rhythm
 from items import ACHIEVEMENTS, BOSSES, PETS, STREAK_MILESTONES
 
-from .knobs import (AUTO_BATTLE_HIT, BOSS_DAYS, BOSS_REST, BOSS_SIZE_DAYS, BOSS_SIZE_MIN_DAYS, BOSS_WIN_BONUS,
-                    BOSS_WIN_DAYS, BOSS_WIN_GOLD, BOSS_WIN_GOOD, BOSS_WIN_HITS, BOSS_WIN_PERFECT_HIT, BOSS_WIN_XP,
-                    CLOSE_CALL_HP, DAMAGE_FULL_MISSED_DAY, DEATH_ITEM_LOSS_CHANCE, DIFFICULTIES, FATIGUE_MAX,
+from .knobs import (AUTO_BATTLE_HIT, BOSS_DAYS, BOSS_MEDALS, BOSS_REST, BOSS_SIZE_DAYS, BOSS_SIZE_MIN_DAYS,
+                    BOSS_WIN_BONUS, BOSS_WIN_DAYS, BOSS_WIN_GOLD, BOSS_WIN_GOOD, BOSS_WIN_HITS, BOSS_WIN_PERFECT_HIT,
+                    BOSS_WIN_XP, CLOSE_CALL_HP, DAMAGE_FULL_MISSED_DAY, DEATH_ITEM_LOSS_CHANCE, DIFFICULTIES, FATIGUE_MAX,
                     HEAL_GOOD_DAY, HINT_CANDIDATES, HINT_CARDS, HINT_CARE_MIN, HINT_SAD_FORGET, HINT_STEPS, HIT_TIERS,
                     HP_MAX, WEAR_SHARE)
 from .core import (base_damage, day_plus, discover, drop, equipped, equipped_joker, event,
@@ -378,12 +378,14 @@ def win_bonus(db, uid, boss, day, hits):
 
 
 def boss_defeated(db, uid, now, boss, plan, messages, bonus=0):
-    """The boss is beaten. bonus: 0 to 1, how much of the extra XP comes on top (win_bonus)."""
-    db.execute("UPDATE bosses SET status = 'defeated', hp = 0, quiet_until = ? WHERE id = ?",
-               (today_of(db, uid, now).isoformat(), boss["id"]))
+    """The boss is beaten. bonus: 0 to 1, how much of the extra XP comes on top (win_bonus). It also decides the
+    medal, not the XP: they depend on the difficulty."""
+    medal = next(m for m, least in BOSS_MEDALS.items() if bonus >= least)
+    db.execute("UPDATE bosses SET status = 'defeated', hp = 0, quiet_until = ?, medal = ? WHERE id = ?",
+               (today_of(db, uid, now).isoformat(), medal, boss["id"]))
     factor = DIFFICULTIES[plan["difficulty"]]["pay"] * phase_factor(plan.get("phase"), "pay")
     xp, gold = round(BOSS_WIN_XP * (1 + BOSS_WIN_BONUS * bonus) * factor), round(BOSS_WIN_GOLD * factor)
-    found = [msg("battle.boss_defeated", boss=boss["key"], xp=xp, gold=gold)]
+    found = [msg("battle.boss_defeated", boss=boss["key"], xp=xp, gold=gold, medal=medal)]
     event(db, uid, now, "event.boss_defeated", boss=boss["key"])
     set_player(db, uid, gold=player(db, uid)["gold"] + gold)
     give_xp(db, uid, now, xp, found)

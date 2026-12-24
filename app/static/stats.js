@@ -162,11 +162,12 @@ function drawLogbook(kind, entries) {
   const name = (e) => kind === "item" ? itemName(e.key) : t(kind + "." + e.key);
   const count = (e) => ({ boss: () => t("stats.defeated_n", { n: e.defeated }), item: () => t("stats.owned_n", { n: e.owned }),
     encounter: () => t("stats.met_n", { n: e.times }) })[kind]();
+  const best = (e) => Object.keys(MEDALS).find((m) => e.medals?.[m]);   // only bosses have medals
   const slots = entries.map((e) => e.found
     ? `<div class="slot ${e.rarity || ""}" ${kind === "boss" ? `data-action="boss-story" data-id="${e.key}" role="button" tabindex="0"`
       : `title="${esc(t("stats.found_on", { date: fmtDate(e.found) }))}"`}>
         ${sprite(e.image, size)}<span>${esc(name(e))}</span>
-        <small class="muted">${count(e)}</small></div>`
+        <small class="muted">${count(e)}</small>${best(e) ? `<span class="slot-medal" title="${esc(t("medal." + best(e)))}">${medalPic(best(e), 2)}</span>` : ""}</div>`
     : `<div class="slot unknown">${sprite(e.image, size, "silhouette", blackOut(e.image))}<span>???</span></div>`).join("");
   return `<div class="card wide">
       <h2>${t(`stats.${kind}_log`)} <span class="muted">${found} / ${entries.length}</span></h2>
@@ -193,6 +194,8 @@ function openBossStory(key) {
     </div>
     <h2 id="boss-story-name">${esc(t("boss." + key))}</h2>
     <p>${esc(t(`boss.${key}.story`))}</p>
+    ${b.defeated ? `<div class="medals">${Object.keys(MEDALS).filter((m) => b.medals[m]).map((m) =>
+      `<span title="${esc(t("medal." + m))}">${medalPic(m, 2)}${b.medals[m]}×</span>`).join("")}</div>` : ""}
     <small class="muted">${esc(t("boss.met_on", { date: fmtDate(b.found) }))}<span class="story-wins"> · ${wins}</span></small>
     <button class="btn">${t("close")}</button>`;
   $("#boss-story").showModal();

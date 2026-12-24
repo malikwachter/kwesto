@@ -65,6 +65,16 @@ class TestStats(Basics):
         entry = next(e for e in game.stats(self.db, UID, self.now)["items"]["logbook"] if e["key"] == "healing_potion")
         self.assertEqual((entry["found"], entry["owned"]), (self.today(), 0))
 
+    def test_medals_of_beaten_bosses(self):
+        """A win from before there were medals counts as bronze, and so does a medal somebody made up."""
+        for medal, status in (("gold", "defeated"), ("gold", "defeated"), (None, "defeated"), ("tin", "defeated"), (None, "fled")):
+            self.db.execute("INSERT INTO bosses (user_id, key, strength, hp_max, hp, start_day, end_day, status, medal)"
+                            " VALUES (?, 'dust_dragon', 1, 9, 0, '2026-12-01', '2026-12-02', ?, ?)", (UID, status, medal))
+        bosses = game.stats(self.db, UID, self.now)["bosses"]
+        dragon = next(e for e in bosses["logbook"] if e["key"] == "dust_dragon")
+        self.assertEqual((dragon["medals"], dragon["defeated"], bosses["defeated"]), ({"gold": 2, "silver": 0, "bronze": 2}, 4, 4))
+        self.assertEqual(sum(sum(e["medals"].values()) for e in bosses["logbook"]), 4)
+
     def test_old_games_get_their_logbook(self):
         game.state(self.db, UID, self.now)
         self.db.execute("DELETE FROM discoveries")

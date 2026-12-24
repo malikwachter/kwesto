@@ -100,6 +100,15 @@ class TestBattle(Basics):
                 result = game.battle_turn(self.db, UID, self.now, "attack", 1.0)
         won = next(m for m in result["messages"] if m["key"] == "battle.boss_defeated")
         self.assertEqual((won["params"]["xp"], won["params"]["gold"]), (90, game.BOSS_WIN_GOLD))
+        self.assertEqual(won["params"]["medal"], "gold")
+        self.assertEqual(self.db.execute("SELECT medal FROM bosses WHERE status = 'defeated'").fetchone()[0], "gold")
+
+    def test_medals_follow_the_bonus_not_the_difficulty(self):
+        for difficulty in ("easy", "hardcore"):
+            for bonus, medal in ((0, "bronze"), (0.02, "bronze"), (0.04, "silver"), (0.49, "silver"), (0.5, "gold"), (1, "gold")):
+                messages, boss = [], game.active_boss(self.db, UID, "2026-12-07", self.now)
+                battle.boss_defeated(self.db, UID, self.now, boss, {"difficulty": difficulty}, messages, bonus)
+                self.assertEqual(messages[0]["params"]["medal"], medal, (difficulty, bonus))
 
     def test_a_beaten_boss_sits_out_two_rolls(self):
         def met(key, status):

@@ -182,7 +182,8 @@ CREATE TABLE IF NOT EXISTS bosses (
     start_day TEXT NOT NULL,
     end_day   TEXT NOT NULL,
     status    TEXT NOT NULL DEFAULT 'active', -- 'active', 'defeated', 'fled'
-    quiet_until TEXT                         -- beaten: no next boss through this game day (game.boss_now); a quest done ends it
+    quiet_until TEXT,                        -- beaten: no next boss through this game day (game.boss_now); a quest done ends it
+    medal     TEXT                           -- beaten: 'gold', 'silver', 'bronze' (BOSS_MEDALS in knobs.py)
 );
 
 -- At most one pet per account.
@@ -575,13 +576,15 @@ def to_v0_13(db):
 
 
 def to_v0_14(db):
-    """v0.14.0: the lonely pet and its joy when you come back, its food, a while without a boss after a win."""
+    """v0.14.0: the lonely pet and its joy when you come back, its food, a while without a boss after a win,
+    a medal for every win."""
     add_column(db, "pet", "alone INTEGER NOT NULL DEFAULT 0")   # starts counting now
     add_column(db, "pet", "lonely_since TEXT")   # NULL = never lonely, as every pet from before
     add_column(db, "pet", "back_on TEXT")
     add_column(db, "pet", "met INTEGER NOT NULL DEFAULT 1")   # every pet from before is known already
     add_column(db, "pet", "fed_on TEXT")
     add_column(db, "bosses", "quiet_until TEXT")   # NULL = the next boss comes at once, as before
+    add_column(db, "bosses", "medal TEXT")   # NULL = beaten before there were medals: counts as bronze
 
 
 def replace_old_boss(db):

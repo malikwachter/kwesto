@@ -1242,6 +1242,7 @@ STRINGS.de = {
   "boss.thirsty_plant.story": "Sie war ein liebes kleines Pflänzchen auf der Fensterbank, mit einem Zettel: „Einmal pro Woche gießen.“ In welcher Woche, stand nicht drauf. Seitdem bedient sie sich selbst, und wählerisch ist sie nicht.",
   "boss.met_on": "Zuerst getroffen am {date}",
   "boss.wanted": "Gesucht",   // on the poster of the Siegel scheme
+  "medal.gold": "Goldmedaille", "medal.silver": "Silbermedaille", "medal.bronze": "Bronzemedaille",   // for a beaten boss
   "pet.fox": "Fuchs",
   "pet.owl": "Eule",
   "pet.baby_dragon": "Drache",
@@ -1529,7 +1530,7 @@ STRINGS.de = {
   "help.items.3": "# Nur als Fund\n{i:shield} **Halber Schild:** Der nächste Angriff trifft nur halb so stark.\n{i:jester} **Narr:** blockt den nächsten Angriff ganz und gibt dieser Quest ihre Serie zurück.\n{i:joker} **Joker:** wird angelegt, nicht benutzt. Er rettet deine Serie nach einem schwachen Tag, den du überlebst.\n{i:search} **Röntgenbrille** fürs Haustier: Es sagt vor jedem Angriff, welche Quest als Nächstes angreift.",
   "help.items.4": "{i:box} Deine Gegenstände findest du beim [Helden](hero).\n{i:coin} Was du nicht trägst, kannst du dort verkaufen: [[{sell_common} / {sell_rare} / {sell_epic} {i:coin}]] für gewöhnlich / selten / episch, nie mehr als der halbe Ladenpreis.",
   "help.boss": "Boss",
-  "help.boss.1": "{i:monster} Jeder Boss bleibt [[{boss_days}]] Tage. Seine HP sind sein Land auf der Quest-Seite: Jeder Treffer holt dir etwas davon.\n{i:trophy} Besiegt gibt er [[ok:{boss_xp}–{boss_xp_max} XP]], [[{boss_gold} {i:coin}]] und einen {i:gift} Fund. Die XP richten sich danach, wie viel du geschafft hast, solange er da war, und ein wenig nach deinen Treffern. Dann gehört dir das ganze Land bis zu deiner nächsten Quest, höchstens bis zum nächsten Tag.",
+  "help.boss.1": "{i:monster} Jeder Boss bleibt [[{boss_days}]] Tage. Seine HP sind sein Land auf der Quest-Seite: Jeder Treffer holt dir etwas davon.\n{i:trophy} Besiegt gibt er [[ok:{boss_xp}–{boss_xp_max} XP]], [[{boss_gold} {i:coin}]] und einen {i:gift} Fund. Die XP richten sich danach, wie viel du geschafft hast, solange er da war, und ein wenig nach deinen Treffern. Die Medaille zeigt es. Dann gehört dir das ganze Land bis zu deiner nächsten Quest, höchstens bis zum nächsten Tag.",
   "help.boss.2": "{i:target} Seine HP richten sich nach deinen Dailies und deinem Level: Mit etwa drei Vierteln erledigt schaffst du ihn. Triffst du im Schnitt mehr (To-dos, Aufgaben, Gewohnheiten), wächst er mit.\n{i:door} Nicht besiegt flieht er ohne Beute. Am nächsten Tag kommt ein neuer.",
   "help.pet": "Haustier",
   "help.pet.1": "{i:egg} Der erste besiegte Boss lässt ein Ei fallen. Daraus schlüpft dein Haustier, es steht neben dem Boss auf der [Quest-Seite](quests).",

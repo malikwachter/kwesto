@@ -132,6 +132,7 @@ the sidebar appears on the left.
 | `.enc-banner`, `.enc-banner.fresh` | the banner under the header when a random traveller (or a festival) waits; `.fresh` until its card was opened (the picture hops, the `.bang` blinks) |
 | `#encounter-dialog`, `.enc-card`, `#encounter-body`, `.bubble` | a traveller's or festival's card: picture, speech bubble (`.bubble`) and the offer |
 | `#boss-story`, `.story-scene`, `.story-foe`, `.story-stamp` | who a boss is, tapped in its logbook: the popup, the picture on top (`.story-foe` = the boss) and the stamp of the wanted poster in the Seal scheme |
+| `.medal`, `.slot-medal`, `.medals` | the medals for beaten bosses: on the result card after a battle, on the boss in its logbook, counted in its story |
 | `.enc-effects`, `.enc-effect`, `.enc-steps` | on the quest page: running effects of travellers and the calendar (full moon, market, resolution …), one small card each; `.enc-steps` counts days (`i.on` = done) |
 | `.chron-pic` | the small picture in front of a chronicle line about a traveller or the calendar |
 | `.goal-card`, `.goal-btn`, `.goal-btn.on` | in the shop: the reward you save for (its card with a gold bar), the target button of each reward (`.on` = the goal) |

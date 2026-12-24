@@ -4,7 +4,7 @@ from datetime import date, datetime, timedelta
 
 from items import BOSSES, ENCOUNTERS, ITEMS
 
-from .knobs import (HABIT_REWARDED_TAPS, HEATMAP_WEEKS, REVIEW_PERIODS,
+from .knobs import (BOSS_MEDALS, HABIT_REWARDED_TAPS, HEATMAP_WEEKS, REVIEW_PERIODS,
                     STATS_TOP_STREAKS, STATS_WEEKDAY_MIN_DAYS, STATS_WEEKS)
 from .core import day_change_hour, game_day, player, read_plan, today_of, week_start_day
 from .quests import with_parent
@@ -232,11 +232,16 @@ def stats(db, uid, now):
     items = logbook(db, uid, "item", ITEMS)
     for entry in items:
         entry["owned"] = owned.get(entry["key"], 0)
-    defeated = {r[0]: r[1] for r in db.execute("SELECT key, count(*) FROM bosses WHERE user_id = ?"
-                                               " AND status = 'defeated' GROUP BY key", (uid,))}
+    medals = {}   # boss key -> how many wins with which medal; together they are all its wins
+    for r in db.execute("SELECT key, medal, count(*) AS n FROM bosses WHERE user_id = ? AND status = 'defeated'"
+                        " GROUP BY key, medal", (uid,)):
+        # Beaten before there were medals (or a made-up one in an imported file): bronze, which every win brings
+        medal = r["medal"] if r["medal"] in BOSS_MEDALS else "bronze"
+        medals.setdefault(r["key"], dict.fromkeys(BOSS_MEDALS, 0))[medal] += r["n"]
     bosses = logbook(db, uid, "boss", BOSSES)
     for entry in bosses:
-        entry["defeated"] = defeated.get(entry["key"], 0)
+        entry["medals"] = medals.get(entry["key"], dict.fromkeys(BOSS_MEDALS, 0))
+        entry["defeated"] = sum(entry["medals"].values())
     return {
         "heatmap": heatmap(db, uid, today),
         "totals": {"created": count("SELECT count(*) FROM quests WHERE user_id = ?"),
@@ -249,7 +254,7 @@ def stats(db, uid, now):
                    "dailies": top("daily", 0), "good_habits": top("habit", 0), "bad_habits": top("habit", 1),
                    "best_quest": count("SELECT coalesce(max(best_streak), 0) FROM quests WHERE user_id = ?")},
         "life": life_stats(db, uid, today),
-        "bosses": {"defeated": sum(defeated.values()),
+        "bosses": {"defeated": sum(sum(m.values()) for m in medals.values()),
                    "fled": count("SELECT count(*) FROM bosses WHERE user_id = ? AND status = 'fled'"),
                    "logbook": bosses},
         "items": {"logbook": items},

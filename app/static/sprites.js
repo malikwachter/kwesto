@@ -288,6 +288,14 @@ const SPRITES = {
     ".2...2...2.", "2y2.2y2.2y2", "2yy2yyy2yy2", "2yyyyyyyyy2", "2ybyyryyby2", "2yyyyyyyyy2", "1YYYYYYYYY1",
     ".111111111.",
   ],
+  // For a beaten boss, in the metal of MEDALS below: b/l and B/D = the two halves of the ribbon, O = the skull
+  medal: [
+    ".11111.....22222.", "1bblbb1...2BBDBB2", "1bblbb1...2BBDBB2", ".1bblbb1.2BBDBB2.", ".1bblbb1.2BBDBB2.",
+    "..1bblbb1BBDBB2..", "...1bblbbBDBB2...", "...1bblbbBDBB2...", "....1bblbbBB2....", ".....1bblbb2.....",
+    ".....33YYY33.....", "....3YYYYYYY3....", "...3YwwyyyyYY3...", "..3YwwyyyyyyYY3..", "..3YwyyOOOyyyY3..",
+    ".3YYyyOOOOOyyYY3.", ".3YYyyOyOyOyyYY3.", ".3YYyyOOOOOyyYY3.", "..3YyyyOyOyyyY3..", "..3YYyyyyyyyYY3..",
+    "...3YYyyyyyYY3...", "....3YYYYYYY3....", ".....33YYY33.....", ".......333.......",
+  ],
   // A project's raid boss: a living fortress, stormed task by task (only a picture, see raid_hp in game/projects.py)
   raid_fort: [
     ".666..6666..666.", ".6n6..6nn6..6n6.", ".6n6666nn6666n6.", ".6nnnnnnnnnnnn6.", ".6nNnnnnnnnnNn6.",
@@ -441,6 +449,15 @@ Object.entries({ bowl_2: ["..............", "....33133.....", "...3nnonn33...", 
     SPRITE_COLORS[name] = SPRITE_COLORS.bowl;
   });
 SPRITES.enc_friend = ["......YYYYYYYY......", ".....YyyyyyyyyY.....", ".....YrrrrrrrrY.....", "..YYYyyyyyyyyyyYYY..", ...SPRITES.hero.slice(4)];
+
+// The medals for beaten bosses (BOSS_MEDALS in knobs.py), best first. Only the metal differs, the ribbon stays blue.
+const medalColors = (y, Y, w, O) => withEdges({ b: "#4f8fcb", l: "#b9dcf4", B: "#2f6299", D: "#7fb2dc", y, Y, w, O, 1: "b", 2: "B", 3: "Y" });
+const MEDALS = {
+  gold: medalColors("#ffcf4a", "#d1952a", "#fff3bd", "#a86f14"),
+  silver: medalColors("#ccd3e0", "#8e98ad", "#ffffff", "#4a5268"),   // the skull dark: in four tones (toTones) it differs from gold only there
+  bronze: medalColors("#cf8a55", "#9c5f33", "#f6c79c", "#7a4422"),
+};
+const medalPic = (kind, size) => sprite("medal", size, "", MEDALS[kind]);
 
 // ------------------------------------------------------------------ Badges (wax seals)
 // A seal is put together from a frame and a 5×5 symbol pressed into its middle (x = 4, y = 4).

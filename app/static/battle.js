@@ -315,8 +315,10 @@ const Battle = {
     // A pet has just hatched: first the way back, there its egg waits to be opened (hatch.js).
     const egg = r.messages.some((m) => m.key === "battle.egg_hatched");
     const another = !egg && (await api("/api/battle")).battle;
+    const medal = r.messages.find((m) => m.key === "battle.boss_defeated")?.params.medal;
     $("#battle").innerHTML = `<div class="result card">
         <h1>${t("result." + r.result)}</h1>
+        ${medal ? `<div class="medal ${medal}">${medalPic(medal, 5)}<i></i><i></i><i></i></div><p class="medal-name">${t("medal." + medal)}</p>` : ""}
         ${r.messages.filter((m) => m.who === "info").map((m) => `<p>${esc(tm(m))}</p>`).join("")}
         <button class="btn big" data-battle="${another ? "next" : "close"}">${t(another ? "battle.next" : "battle.back")}</button>
       </div>`;
