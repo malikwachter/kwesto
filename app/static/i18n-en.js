@@ -403,6 +403,7 @@ STRINGS.en = {
   "settings.app_widget_habits": "Habits",
   "settings.app_widget_habit": "One habit",
   "settings.app_widget_pet": "Pet",
+  "settings.app_widget_stage": "Pet & boss",
   "settings.app_icon": "Icon in your colors",
   "settings.app_icon_hint": "Changes once you leave the app.",
   "settings.app_lock": "App lock",
