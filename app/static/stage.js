@@ -113,12 +113,7 @@ function stagePicture(show, W) {
     `<span style="right:${STAGE_FOE + 8 + i * 40}px">${i % 2 ? sprite("st_rock", 3, "", { a: "#5a4058", A: "#3d2a3c" }) : sprite(BOSS_MESS[image] || "st_rock", 3)}</span>`).join("");
 
   // The two of them
-  const petAt = show.petAt ?? (won ? petHome(W) : petAtBorder(G)), mood = alone ? null : S.pet.mood;
-  const pet = show.age ? { ...S.pet, age: show.age } : S.pet;   // while it grows (growFrames)
-  const look = alone ? "" : asleep ? sprite(petPicture(pet, "_low"), STAGE_SIZE)
-    : show.joy ? (show.eat === 0 || show.age || show.heart ? `<i class="stage-mood">${sprite("heart", 3)}</i>` : "") + sprite(petPicture(pet, "_joy"), STAGE_SIZE, "hop")
-    : (mood === "lonely" ? `<i class="stage-mood">${sprite("st_raincloud", 3)}</i>`
-      : mood === "overjoyed" ? `<i class="stage-mood joy">${sprite("heart", 2)}${sprite("heart", 2)}</i>` : "") + sprite(...petLook(pet, STAGE_SIZE));
+  const petAt = show.petAt ?? (won ? petHome(W) : petAtBorder(G)), look = alone ? "" : stagePet(show);
   const petHere = alone ? "" : `<span class="stage-pet pet-pic" style="right:${W - petAt - STAGE_PET}px;bottom:${show.nod ? -6 : show.step ? 6 : 0}px" data-action="pet-tap">${look}</span>`;   // from the right: a narrower one stands at the border too
   // Food: the bowl is the button. For the meal it lands next to the pet and gets emptier (show.eat, mealFrames).
   const { food, feed } = S.pet || {}, bowlAt = party.land && petAt >= 76 + STAGE_BOWL ? 76 : 4;   // a special day's decoration keeps its place, if there is room
@@ -148,6 +143,16 @@ function stagePicture(show, W) {
     <div class="stage-turf" style="${vars};--g:${G}px">${G > STAGE_HOME && !won ? `<s style="left:${STAGE_HOME}px;width:${G - STAGE_HOME}px"></s>` : ""}</div>
     <div class="stage-bars" style="${vars};--g:${G}px"><div class="mine${won ? " all" : ""}" title="${alone || won ? "" : esc(t("pet.care", { care: show.care }))}">${mine}</div>${
       won ? "" : `<div class="his" title="${esc(all)}"><span class="sr">HP</span><b>${hp}</b>${room ? `<span>/ ${max}</span>` : ""}</div>`}</div>`;
+}
+
+// The pet itself, with what floats above it: asleep on a pause day and at night, happy in a play, or as it feels.
+function stagePet(show) {
+  const { mood } = S.pet, pet = show.age ? { ...S.pet, age: show.age } : S.pet;   // while it grows (growFrames)
+  if (S.pause_today) return sprite(petPicture(pet, "_low"), STAGE_SIZE);
+  if (petNaps()) return petBed();
+  if (show.joy) return (show.eat === 0 || show.age || show.heart ? `<i class="stage-mood">${sprite("heart", 3)}</i>` : "") + sprite(petPicture(pet, "_joy"), STAGE_SIZE, "hop");
+  return (mood === "lonely" ? `<i class="stage-mood">${sprite("st_raincloud", 3)}</i>`
+    : mood === "overjoyed" ? `<i class="stage-mood joy">${sprite("heart", 2)}${sprite("heart", 2)}</i>` : "") + sprite(...petLook(pet, STAGE_SIZE));
 }
 
 // Decorations of special days: on the land (they take the first two plants' place), over it, or in the night.
@@ -182,7 +187,8 @@ function stageBubble(petAt, W) {
     back ? `right:${W - petAt + 8}px` : `left:${petAt + STAGE_PET + 12}px`}"><span>${esc(stageTalk)}</span></span>`;
 }
 
-// Only the bubble changes, not the whole picture: a pet that hops (petTap in hero.js) hops on.
+// Only the bubble changes, not the whole picture: a pet that hops (petTap in hero.js) hops on. At night it wakes up
+// for what it says and falls asleep again afterwards (petRest).
 function stageSay(text, thinks = false) {
   stageTalk = text;
   stageThinks = thinks;
@@ -193,6 +199,7 @@ function stageSay(text, thinks = false) {
   view.querySelector(".stage-talk")?.remove();
   view.classList.toggle("talking", !!text);
   view.insertAdjacentHTML("beforeend", stageBubble(Number(view.dataset.pet), stageWidth()));
+  petRest();
 }
 
 // Each situation has two lines; the date picks one, so it stays the same all day and changes tomorrow.
@@ -212,6 +219,60 @@ function petTalks() {
   const wish = openWish();
   if (wish && stageTalk !== wish) stageSay(wish, true); else stageSay(petLine(petMood()));
 }
+
+// ------------------------------------------------------------------ When nothing happens
+// The pet blinks now and then, and at night it sleeps under a blanket like the one on your own bed. Only pictures, no
+// effect on the game. A timer changes them for a moment, so no animation runs all day; a hidden page has no timer.
+const PET_NIGHT = [22, 6];           // hours on your own clock. Not the game day: that one ends early in the morning
+const PET_BLINK_MS = [4000, 8000];   // the next blink comes after so long, by chance: a fixed beat looks like a machine
+const PET_BREATH_MS = 1100;
+let petTimer = 0, petBreath = 0;
+
+// It wakes up for everything that happens (a play, or something it says). A pet in trouble doesn't sleep: a lonely one
+// has its eyes closed too, and you would not notice.
+function petNaps() {
+  const p = S?.pet, clock = p && accountMinutes();
+  if (!p || clock === null || p.mood === "lonely" || p.sad || S.pause_today || stagePlay || stageTalk) return false;
+  const hour = Math.floor(clock / 60) % 24;   // past midnight the clock counts on: 25 is one o'clock
+  return hour >= PET_NIGHT[0] || hour < PET_NIGHT[1];
+}
+
+function petBed() {
+  const name = petPicture(S.pet, "_low"), grid = SPRITES[name], cover = blanket(grid[0].length + 2, petBreath % 2);
+  // It lies on something soft, so high that the blanket (up to 7 pixels) ends below its face ("k" = eyes and mouth)
+  const face = grid.findLastIndex((row) => row.includes("k")), up = Math.max(2, face + 8 - grid.length);
+  return `<span class="pet-bed" style="padding-bottom:${up * STAGE_SIZE}px">${sprite(name, STAGE_SIZE)}${sprite(cover, STAGE_SIZE)}</span><i class="stage-zz" aria-hidden="true">${["z Z", "z Z z", "z Z", "z"][petBreath % 4]}</i>`;
+}
+
+// Only the pet on the stage: the next breath, or it falls asleep or wakes up. Awake it stays as it is (it may be hopping).
+function petRest() {
+  const box = $("#stage .stage-pet.pet-pic");
+  if (box && (petNaps() || box.querySelector(".pet-bed"))) box.innerHTML = stagePet(stageNow());
+}
+
+// Twice quickly, on the stage or the hero page. Only a pet that looks as always has its eyes open; a sad one keeps still.
+function petBlinks() {
+  const el = [...document.querySelectorAll("#stage .stage-pet > .px, #page-hero .hero-stage.pet-pic > .px")].find((x) => x.offsetWidth);
+  if (!el || !S.pet || S.pet.sad) return;
+  const name = petPicture(S.pet), size = Math.round(el.getAttribute("height") / SPRITES[name].length);
+  const [open, closed] = ["", "_blink"].map((face) => drawSprite(name + face, size, "", null).src);
+  if (el.getAttribute("src") !== open) return;
+  [closed, open, closed, open].forEach((src, i) => setTimeout(() => (el.src = src), [0, 120, 250, 370][i]));
+}
+
+function petIdle() {
+  clearTimeout(petTimer);
+  if (document.hidden) return;   // the listener below starts it again
+  const calm = isCalm(), [least, most] = PET_BLINK_MS;
+  if (S && !calm) {
+    petBreath++;
+    petBlinks();
+  }
+  if (S) petRest();   // in calm mode too: day and night still change, only the breath stands still
+  petTimer = setTimeout(petIdle, !calm && petNaps() ? PET_BREATH_MS : least + Math.random() * (most - least));
+}
+document.addEventListener("visibilitychange", petIdle);
+petIdle();
 
 // ------------------------------------------------------------------ What is new since the last look
 // This browser remembers what the stage showed last. When the page opens after a battle, the border moves from

@@ -7,6 +7,8 @@
 //   baby    pets: up to level 4 -> "fox_baby", with its own baby_low and baby_joy
 //   old     pets: from level 30 -> "fox_old": the rows with the master's headband (colors BAND) and white brows,
 //           old_low the same for low. Happy is put together: the band of old over the face of joy
+//   ring    pets with a ring around their eyes: its letter and the one it closes to when they blink
+//           (blinking itself is worked out: "fox_blink", "fox_baby_blink", "fox_old_blink", see closeEyes below)
 //   mess    bosses: what they leave lying around on the stage: a picture, or the name of one (st_…) in sprites.js
 // Your own monster? Add it here and enter its name as "image" for the boss in app/items.py.
 
@@ -53,6 +55,7 @@ const CREATURES = {
   owl: {
     colors: { h: "#ffffff", N: "#6d4629", n: "#9a6844", o: "#e8892c", S: "#d0a57a", s: "#f2d3ac", 1: "N", 2: "n", 3: "o",
       4: "s" },
+    ring: "ys",
     look: [
       "..2..............2..", ".2n2............2n2.", ".2nn222222222222nn2.", ".2nnnnnnnnnnnnnnnn2.",
       ".2nnnnnnnnnnnnnnnn2.", ".2nssssnnnnnnssssn2.", ".4syyyysnnnnsyyyys4.", ".4sykkysnoonsykkys4.",
@@ -239,6 +242,7 @@ const CREATURES = {
   frog: {
     colors: { G: "#5f9a34", g: "#8fcf4a", h: "#ffffff", L: "#c0d088", l: "#e6f0b8", r: "#f0a08a", 1: "G", 2: "g",
       3: "r" },
+    ring: "hg",
     look: [
       "...222........222...", "..2ggg2......2ggg2..", ".2ghhhg2....2ghhhg2.", ".2ghkkg222222gkkhg2.",
       ".2ghkhggggggggkhhg2.", ".2gggggggggggggggg2.", "2gggggggggggggggggg2", "2gggggggkggkggggggg2",
@@ -695,8 +699,23 @@ function changeRows(grid, rows) {
 // Both changes at once: the pixels in which `look` and `old` differ are put over `joy`.
 const bandOver = (joy, look, old) => old.map((row, y) => [...row].map((c, x) => c === (look[y][x] || ".") ? joy[y][x] || "." : c).join(""));
 
+// The same face with closed eyes, for blinking. Every pet's open eye is "kk" above "kh" (the highlight on either side):
+// the lid closes from above, only the lower row stays dark. A ring around the eye closes with it.
+function closeEyes(grid, ring = "") {
+  const out = grid.map((row) => [...row]);
+  grid.forEach((row, y) => [...row].forEach((_, x) => {
+    if (row.slice(x, x + 2) !== "kk" || !["kh", "hk"].includes(grid[y + 1]?.slice(x, x + 2))) return;
+    for (let v = y - 2; ring && v < y + 4; v++) {
+      for (let u = x - 2; u < x + 4; u++) if (out[v]?.[u] === ring[0]) out[v][u] = ring[1];
+    }
+    out[y][x] = out[y][x + 1] = ring ? ring[1] : row[x - 1];   // the color next to the eye
+    out[y + 1][x] = out[y + 1][x + 1] = "k";
+  }));
+  return out.map((row) => row.join(""));
+}
+
 const BOSS_MESS = {};   // picture of the boss -> picture of its mess
-for (const [name, { colors, look, low, joy, baby, baby_low, baby_joy, old, old_low, mess }] of Object.entries(CREATURES)) {
+for (const [name, { colors, look, low, joy, baby, baby_low, baby_joy, old, old_low, ring, mess }] of Object.entries(CREATURES)) {
   const add = (key, grid) => {
     SPRITES[key] = grid;
     SPRITE_COLORS[key] = palette;
@@ -712,6 +731,9 @@ for (const [name, { colors, look, low, joy, baby, baby_low, baby_joy, old, old_l
     add(name + "_old", master);
     add(name + "_old_low", changeRows(low, old_low));
     add(name + "_old_joy", bandOver(happy, look, master));
+    add(name + "_blink", closeEyes(look, ring));
+    add(name + "_baby_blink", closeEyes(baby, ring));
+    add(name + "_old_blink", closeEyes(master, ring));
   }
   if (Array.isArray(mess)) add(name + "_mess", mess);
   if (mess) BOSS_MESS[name] = Array.isArray(mess) ? name + "_mess" : "st_" + mess;

@@ -290,6 +290,10 @@ button.stage-bowl::after { content: ""; position: absolute; inset: -6px -6px 0; 
 .stage-bowl .dim { filter: grayscale(.8); }
 .stage-bowl.no em { background: var(--panel-light); color: var(--text); }
 .stage-zz { position: absolute; top: 34px; z-index: 5; font: 700 14px/16px var(--font); color: #f6e7e2; }
+/* The pet at night (petBed in stage.js): the blanket covers its feet and is one pixel wider on both sides */
+.pet-bed { display: block; position: relative; }
+.pet-bed > .px + .px { position: absolute; left: -3px; bottom: 0; }
+.stage-pet > .stage-zz { left: calc(100% - 14px); top: -6px; white-space: nowrap; }
 .stage-view > .stage-tag { bottom: auto; top: 4px; right: 5px; display: flex; gap: .6em; padding: 1px 5px;
   font: 700 11px/13px var(--font); background: var(--n-sky1); color: var(--n-name); border: 2px solid var(--n-line); }
 .stage-tag em { font-style: normal; color: var(--n-days); }
@@ -851,6 +855,17 @@ dialog .card { display: grid; gap: .8rem; margin: 0; }
   75% { transform: translateY(10px); }
 }
 @keyframes slide-in { from { transform: translateY(-20px); opacity: 0; } }
+/* The hero on good news (party.js), on a message or on the card after a battle: like .peek, the box cuts off what is
+   still behind it. A badge he holds up needs more room. */
+.toast.with-hero { position: relative; margin-top: 86px; }
+.toast.with-hero.holds { margin-top: 104px; }
+.top-hero { position: absolute; right: 14px; bottom: calc(100% + var(--pixel)); height: 84px; padding: 0 12px; overflow: hidden; display: flex; align-items: flex-end; line-height: 0; }
+.top-hero:has(.held) { overflow: visible; }
+.top-hero b { position: relative; min-width: 60px; }
+.held { position: absolute; left: 0; right: 0; bottom: calc(100% - 12px); display: grid; justify-items: center; }
+.held.shine { filter: brightness(1.25); }
+.confetti { position: fixed; inset: 0; z-index: 60; overflow: hidden; pointer-events: none; }
+.confetti i { position: absolute; left: 0; top: 0; width: 8px; height: 8px; }
 
 /* Quest form: rhythm */
 dialog .card { max-height: 92dvh; overflow-y: auto; }

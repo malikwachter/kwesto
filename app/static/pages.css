@@ -96,6 +96,8 @@
 /* The result card is alone on the battle screen: across all three grid rows, in their middle */
 .result { text-align: center; grid-row: 1 / -1; align-self: center; }
 .result h1 { font-size: 2rem; }
+.result.with-hero { position: relative; margin-top: 90px; }   /* the hero dances on it for a new level (party.js) */
+.result .top-hero { right: 50%; margin-right: -42px; }
 /* The medal for a beaten boss: it falls into the card, swings on its ribbon and glints, silver once, gold three
    times (each <i> is a glint). --p: one pixel of the picture on the screen, so it moves in whole pixels. */
 .medal { --p: 5px; position: relative; width: calc(17 * var(--p)); margin: .6rem auto; line-height: 0; animation: medal-swing 1s step-end; }

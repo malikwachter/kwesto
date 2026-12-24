@@ -95,6 +95,22 @@ class TestPictures(unittest.TestCase):
             self.assertLessEqual(len(look[0]), 28 if name not in PETS else 24, name)   # what the stage has room for
             self.assertLessEqual(len(look), 28 if name not in PETS else 21, name)
 
+    def test_every_pet_can_blink(self):
+        """closeEyes() in creatures.js finds the open eyes by their pixels. A pet drawn differently would
+        just never blink, and nobody would notice."""
+        for name in PETS:
+            body = creatures()[name]
+            look, baby = part(body, "look"), part(body, "baby")
+            old = [changes(body, "old").get(y, row) for y, row in enumerate(look)]
+            for age, grid in (("grown", look), ("baby", baby), ("old", old)):
+                eyes = [(x, y) for y, row in enumerate(grid[:-1]) for x in range(len(row) - 1)
+                        if row[x:x + 2] == "kk" and grid[y + 1][x:x + 2] in ("kh", "hk")]
+                self.assertEqual(len(eyes), 2, f"{name}, {age}")
+                self.assertEqual(len({y for _, y in eyes}), 1, f"{name}, {age}: one eye higher than the other")
+            ring = re.search(r'^    ring: "(\w)(\w)",$', body, re.M)
+            if ring:   # the ring's letter stands in the picture, else the eye would close without it
+                self.assertIn(ring.group(1), "".join(look), name)
+
     def test_every_boss_and_pet_has_a_name(self):
         for language in ("en", "de"):
             text = (STATIC / f"i18n-{language}.js").read_text(encoding="utf-8")

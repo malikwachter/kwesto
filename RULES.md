@@ -210,7 +210,8 @@ With the **x-ray glasses** on your pet, it predicts before **every** boss attack
 - **After a win all the land is yours.** The next boss comes with the next quest you do (a good habit counts too), at the latest when the day changes or when you close the day. After a win in the evening, with the day closed, it always waits for the new day. So missed quests always find a boss to attack for them, and every boss gets its full 7 days.
 - **Which one comes** is pure chance, every kind equally likely. Only a boss you just beat sits out the next 2 rolls, so the same one never comes twice in a row. One that fled can come back right away.
 - Not defeated after 7 days: it **flees without loot**, once the battle of its last day is over (also if you fight it on the morning after). The next one comes at once.
-- **What you see on the quest page** (only a picture, no effect on the game): your land on the left, the boss's night on the right. The border between them is its HP: every hit wins you land, a new boss brings the night back. The numbers stand below. On a pause day both sleep.
+- **What you see on the quest page** (only a picture, no effect on the game): your land on the left, the boss's night on the right. The border between them is its HP: every hit wins you land, a new boss brings the night back. The numbers stand below. On a pause day both sleep. From 22:00 to 6:00 on your own clock the pet sleeps under a blanket (the boss doesn't); a tap or anything that happens wakes it for a moment, and a lonely or sad pet stays awake.
+- **Party** (only a picture): for a new level the hero dances on the message, also when you win back a level you lost by dying; a new badge he holds up, the best one if there are several.
 
 ## Pet
 

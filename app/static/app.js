@@ -462,7 +462,7 @@ document.addEventListener("click", async (e) => {
       break;
     }
     case "pause-today": if (await ask(t("confirm.pause_today"))) await run("/api/pauses", { from: S.today, on: true }); break;
-    case "pet-tap": petTap(el); if (el.closest(".stage")) petTalks(); break;
+    case "pet-tap": if (el.closest(".stage")) petTalks(); petTap(el); break;   // in this order: talking wakes it up at night
     case "stage-hush": stageSay(null); break;   // the pet's bubble, tapped away
     case "stage-skip": skipStage(); break;
     case "feed": await feedPet(); break;

@@ -488,6 +488,40 @@ SPRITES.bed_up = [...SPRITES.bed.slice(0, 2), "4444ihhhksssttt7777777...........
 SPRITE_COLORS.bed = SPRITE_COLORS.bed_up = { ...HERO_COLORS, 1: "#f1ead8", 2: "#cdbf9f", 3: "#8b7f66", 4: "#322014", 5: "#c2473d",
   6: "#93302f", 7: "#571d20", 8: "#f5c542" };
 
+// The pet's blanket at night (stage.js), in the colors of the one on the hero's bed: `width` pixels wide, each row given
+// as its left edge and what fills it. up: the pet breathes in.
+function blanket(width, up) {
+  const name = `blanket:${width}:${up ? 1 : 0}`;
+  if (!SPRITES[name]) {   // put together once, then it is a sprite like the others
+    const top = up ? [["....", "7"], ["..77", "5"]] : [["..", "7"]];
+    SPRITES[name] = [...top, [".7", "5"], ["7", "5"], ["7", "8"], ["7", "6"], ["7", "7"]].map(([edge, fill]) =>
+      edge + fill.repeat(width - 2 * edge.length) + [...edge].reverse().join(""));
+    SPRITE_COLORS[name] = SPRITE_COLORS.bed;
+  }
+  return name;
+}
+
+// The hero has good news (party.js): joy = laughing, up = both arms in the air, left and right = one arm and the other
+// leg. Put together from his picture, so his skin and hair stay one thing to change.
+{
+  const change = (grid, rows) => grid.map((row, y) => rows[y] || row), { hero } = SPRITES;
+  const joy = change(hero, { 5: "....tksskssksskt....", 7: "....tssskkkkssst....", 8: ".....uSssrrssSu....." });
+  const up = change(hero, { 4: ".tt.ihkksssskkhi.tt.", 5: ".ts.tksskssksskt.st.", 6: ".dc.uSssssssssSu.cd.", 7: ".dcdtssskkkkssstdcd.",
+    8: "..dc.uSssrrssSu.cd..", 9: "..dcd.ukSSSSku.dcd..", 10: "...dcdkcccccckdcd...", 11: "....dccccccccccd....", 12: "....ddCccccccCdd....",
+    13: ".....dccccccccd.....", 14: ".....dCccccccCd.....", 15: ".....dCCCCCCCCd.....", 16: ".....knnnnnnnnk.....", 17: ".....dccccccccd....." });
+  const lifted = ["......lLLk", ".....fFFFk", ".....fffff", ".........."];   // the left foot, one pixel up (rows 19 to 22)
+  const mirrored = (row) => [...row].reverse().join("");
+  // His left half from one picture, the right one from the other; the foot on the side of the raised arm stays down.
+  const halves = (left, right, foot) => left.map((row, y) => {
+    const a = row.slice(0, 10), b = right[y].slice(10), raised = lifted[y - 19];
+    return !raised ? a + b : foot === "left" ? raised + b : a + mirrored(raised);
+  });
+  for (const [pose, grid] of Object.entries({ joy, up, left: halves(up, joy, "right"), right: halves(joy, up, "left") })) {
+    SPRITES["hero_" + pose] = grid;
+    SPRITE_COLORS["hero_" + pose] = HERO_COLORS;
+  }
+}
+
 SPRITE_COLORS.jr_sign = { n: "#e8bd80", N: "#7a4f28", 1: "#2a1708" };
 SPRITE_COLORS.jr_tent = { o: "#d6711f", w: "#e8e8f0", N: "#3a1a10", 1: "#2a120a" };
 SPRITE_COLORS.jr_grave = { w: "#cdd3e0", a: "#8e98ad", 1: "#262b38" };

@@ -324,7 +324,8 @@ const Battle = {
         <button class="btn big" data-battle="${another ? "next" : "close"}">${t(another ? "battle.next" : "battle.back")}</button>
       </div>`;
     $("#battle").scrollTop = 0;   // the battle was longer than the screen: start at the top again
-    if (lucky) playLucky($("#battle .lucky-scene"), lucky);
+    if (lucky) playLucky($("#battle .lucky-scene"), lucky);   // there the hero lies in bed
+    else if (r.messages.some((m) => m.key === "msg.level_up")) heroDances($("#battle .result"), medal ? 1100 : 400);   // party.js; first the medal falls
   },
 };
 

@@ -77,6 +77,7 @@ function showMessages(messages) {
     if (["msg.wish", "msg.friendship"].includes(m.key) && wishJump()) return;   // the pet on the stage says it (quest-fx.js)
     const el = toast(tm(m));
     if (m.key === "msg.quest_done") petPeeks(el);
+    if (m.key === "msg.level_up") heroDances(el);   // party.js
   });
   if (messages.some((m) => m.key === "msg.level_up")) buzz("level_up");
 }
@@ -144,16 +145,21 @@ async function load() {
 }
 
 // New badges the player wasn't shown yet (game.badge_news): mostly from the day change, which nobody
-// watches. One toast each, with its seal, then the server forgets them: the Android app sends no
-// notification for what the page already showed (and the other way round). A hidden page shows nothing:
-// it would use the news up unseen, and it loads again anyway when it comes back (visibilitychange).
+// watches. One toast each, with its seal (the hero holds up the best one, party.js), then the server forgets
+// them: the Android app sends no notification for what the page already showed (and the other way round). A
+// hidden page shows nothing: it would use the news up unseen, and it loads again anyway when it comes back
+// (visibilitychange).
 let badgeNewsShown = 0;
 function showBadgeNews() {
   const news = S.badge_news;
   if (!news || document.hidden || news.steps <= badgeNewsShown) return;   // the "seen" may still be on its way
   badgeNewsShown = news.steps;
-  [...news.new].reverse().forEach((b) =>   // oldest first, so the newest ends up at the bottom
-    toast(t("battle.achievement", { badge: b.key, step: b.step }), "", seal(b.key, b.tier, 2)));
+  const best = news.new.reduce((a, b) => (b.tier > a.tier ? b : a), news.new[0]);   // the newest of equals
+  const busy = heroBusy();   // he dances for a new level
+  [...news.new].reverse().forEach((b) => {   // oldest first, so the newest ends up at the bottom
+    const held = b === best && !busy, el = toast(t("battle.achievement", { badge: b.key, step: b.step }), "", held ? "" : seal(b.key, b.tier, 2));
+    if (held) heroHolds(el, b);
+  });
   if (news.count > news.new.length) toast(t("badges.more", { n: news.count - news.new.length }));
   api("/api/badges/seen", { steps: news.steps }).catch((e) => toast(e.message, "error"));
 }
