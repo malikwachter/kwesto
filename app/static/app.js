@@ -460,6 +460,7 @@ document.addEventListener("click", async (e) => {
     case "stage-skip": skipStage(); break;
     case "feed": await feedPet(); break;
     case "hatch": tapEgg(); break;
+    case "boss-story": openBossStory(id); break;
     case "pet-name": {
       const name = await ask(t("prompt.pet_name"), { level: "info", value: petName(S.pet) });
       if (name) await run("/api/pet/name", { name });

@@ -1239,6 +1239,22 @@ STRINGS.en = {
   "boss.doomscroll_eye": "Doomscroll Eye",
   "boss.thirsty_plant": "Thirsty Plant",
   "boss.grumble_ghost": "Grumble Ghost",   // OLD_BOSSES in app/items.py: only old chronicles still name it
+  // Who they are: a tap on a boss in the logbook of the statistics page (openBossStory in stats.js)
+  "boss.shuffle_slime.story": "Nobody has ever seen it hurry. It shuffles through the house at one room per day and swallows every to-do note on its way. It means no harm, it just thinks everything can wait until tomorrow.",
+  "boss.laundry_golem.story": "He used to be a perfectly good washing machine, until someone left him standing with a full drum for a whole week. He is still looking for the person who said “I'll hang it up in a minute”.",
+  "boss.dust_dragon.story": "He hatched under the bed, out of a dust bunny that nobody ever swept away. There he guards his treasure: three coins, a hair tie and the cap of a pen.",
+  "boss.sock_hydra.story": "Every sock that vanishes in the wash ends up with her. For each one you find again, two new ones go missing. Her heads have been arguing for years about which of them is the left one.",
+  "boss.dish_kraken.story": "He was a tiny octopus on a sponge, until someone said “that just has to soak”. The water stayed, the plates piled up, and he grew with them. He knows every cup by name and gives none of them back.",
+  "boss.snooze_clock.story": "For years he rang on time every morning and got hit on the head for it. Now he gives everyone five more minutes, whether they want them or not.",
+  "boss.cable_spider.story": "She lives in the drawer with the chargers that don't seem to fit anything any more. At night she ties them all into knots. Throw a cable away and you will need it the next day, she makes sure of that.",
+  "boss.bin_troll.story": "He was only looking for a banana, and then he stayed in the bin. “There's still room” is his motto, and he stamps everything down to prove it.",
+  "boss.couch_ogre.story": "He was the softest sofa in town, and whoever sat down stayed for “just one episode”. He got used to the company, and now he doesn't let anyone get up. He lives on coins, crumbs and lost remote controls.",
+  "boss.mail_mimic.story": "It pretends to be an ordinary letterbox and waits for someone to say “I'll open that tomorrow”. Unopened letters are its favourite food, and the ones with a deadline taste best.",
+  "boss.crumb_king.story": "He came for a single crumb after breakfast and stayed to found a kingdom. His throne is a biscuit, his crown came out of a cereal packet. To him, a wiped table is a declaration of war.",
+  "boss.doomscroll_eye.story": "It only wanted to look something up, and that was four years ago. It hasn't blinked since, because the very next post could be the good one. What it was looking for, it forgot long ago.",
+  "boss.thirsty_plant.story": "She was a sweet little plant on the windowsill with a note that said “water once a week”. Nobody wrote down which week. Since then she has been helping herself, and she isn't picky.",
+  "boss.met_on": "First met on {date}",
+  "boss.wanted": "Wanted",   // on the poster of the Siegel scheme
   "pet.fox": "Fox",
   "pet.owl": "Owl",
   "pet.baby_dragon": "Dragon",

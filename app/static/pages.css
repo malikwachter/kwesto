@@ -368,7 +368,25 @@ input[type="checkbox"].switch:disabled { opacity: .45; }
 .kpis + h3, .shop-row + h3 { margin-top: 1rem; }
 
 .slot.unknown { opacity: .7; }
+.slot:not([data-action]) { cursor: default; }   /* in the logbooks only a boss you have met can be tapped */
 .px.silhouette { opacity: .8; }   /* undiscovered: only the outline, drawn in one color (stats.js) */
+
+/* Who a boss is (openBossStory in stats.js). One pixel of the pictures = 5 px. The colors --n-… of the night come from
+   the stage. For half a second it is dark and only the black shape stands there, then the light goes on and it jumps. */
+#boss-story .card { width: 100%; }
+#boss-story :is(h2, p) { margin: 0; }
+.story-scene { position: relative; height: 168px; margin: -1rem -1rem 0; overflow: hidden; border-bottom: var(--pixel) solid var(--border);
+  background: linear-gradient(var(--n-sky1) 0 34%, var(--n-sky2) 34% 62%, var(--n-sky3) 62% calc(100% - 25px), var(--n-turf) calc(100% - 25px) calc(100% - 20px), var(--n-soil) calc(100% - 20px)); }
+.story-scene::before { content: ""; position: absolute; inset: 0; z-index: 1; background: var(--n-sky1); opacity: 0; animation: story-dark 1.1s step-end; }
+.story-scene > span { position: absolute; bottom: 10px; line-height: 0; }
+.story-scene > :is(.story-foe, .story-dark) { left: 0; right: 0; display: grid; justify-items: center; }
+.story-foe { animation: story-foe 1.1s step-end; }
+.story-dark { z-index: 2; opacity: 0; animation: story-dark 1.1s step-end; }
+.story-mess { left: 15px; animation: story-mess 1.1s step-end; }
+.story-mess.right { left: auto; right: 15px; }
+@keyframes story-dark { 0% { opacity: 1; } 45%, 100% { opacity: 0; } }
+@keyframes story-foe { 0%, 45%, 85%, 100% { transform: none; } 55%, 75% { transform: translateY(-10px); } 65% { transform: translateY(-15px); } }
+@keyframes story-mess { 0%, 95%, 100% { transform: none; } 85% { transform: translateY(-5px); } }   /* hops when the boss lands */
 
 .board-scroll { overflow-x: auto; }
 .check-line { display: flex; gap: .5rem; align-items: center; margin: .6rem 0; }
@@ -378,7 +396,7 @@ input[type="checkbox"].switch:disabled { opacity: .45; }
   .check:not(:disabled):hover { background: var(--panel); }
   /* An open "keep working on" box shows where the click leads: a small arrow, gently swaying */
   .quest:not(.done) .check.linked:hover::after { content: "→"; font-size: 1rem; animation: sway 1.4s ease-in-out infinite; }
-  .slot:hover { border-color: var(--muted); }
+  .slot[data-action]:hover { border-color: var(--muted); }
   #tabs button:hover { color: var(--text); }
   .x:hover { color: var(--red); }
   .settings-menu button:not(.on):hover, .set-row:not(:has(input:disabled)):hover { background: var(--panel-light); }

@@ -163,7 +163,8 @@ function drawLogbook(kind, entries) {
   const count = (e) => ({ boss: () => t("stats.defeated_n", { n: e.defeated }), item: () => t("stats.owned_n", { n: e.owned }),
     encounter: () => t("stats.met_n", { n: e.times }) })[kind]();
   const slots = entries.map((e) => e.found
-    ? `<div class="slot ${e.rarity || ""}" title="${esc(t("stats.found_on", { date: fmtDate(e.found) }))}">
+    ? `<div class="slot ${e.rarity || ""}" ${kind === "boss" ? `data-action="boss-story" data-id="${e.key}" role="button" tabindex="0"`
+      : `title="${esc(t("stats.found_on", { date: fmtDate(e.found) }))}"`}>
         ${sprite(e.image, size)}<span>${esc(name(e))}</span>
         <small class="muted">${count(e)}</small></div>`
     : `<div class="slot unknown">${sprite(e.image, size, "silhouette", blackOut(e.image))}<span>???</span></div>`).join("");
@@ -172,3 +173,28 @@ function drawLogbook(kind, entries) {
       <div class="grid">${slots}</div>
     </div>`;
 }
+
+// A tap on a boss you have met: who it is. It stands in its own night like on the stage (stage.js), first only as the
+// black shape from the logbook, then the light goes on (pages.css). In Siegel it is a wanted poster instead: "wanted",
+// the seal and the stamp are always in the page, the CSS (themes.css) shows them only there and hides the night.
+const STORY_SIZE = 5;   // as big as in battle
+const STORY_STARS = [[6, 20], [19, 48], [31, 14], [68, 26], [80, 60], [91, 16], [11, 82], [86, 96]];   // % from the left, px from the top
+function openBossStory(key) {
+  const b = ST.bosses.logbook.find((e) => e.key === key), night = stageColors(STAGE_NIGHT_COLORS);
+  const mess = sprite(BOSS_MESS[b.image], STORY_SIZE), wins = t("stats.defeated_n", { n: b.defeated });
+  $("#boss-story-body").innerHTML = `
+    <div class="story-wanted">${seal("bosses", 3, 3)}<b>${t("boss.wanted")}</b></div>
+    <div class="story-scene" style="${Object.entries(night).map(([k, v]) => `--n-${k}:${v}`).join(";")}">
+      ${STORY_STARS.map(([x, y]) => `<b class="stage-star" style="left:${x}%;top:${y}px"></b>`).join("")}
+      <span class="story-mess">${mess}</span><span class="story-mess right">${mess}</span>
+      <span class="story-dark">${sprite(b.image, STORY_SIZE, "", blackOut(b.image))}</span>
+      <span class="story-foe">${sprite(b.image, STORY_SIZE)}</span>
+      ${b.defeated ? `<span class="story-stamp">${wins}</span>` : ""}
+    </div>
+    <h2 id="boss-story-name">${esc(t("boss." + key))}</h2>
+    <p>${esc(t(`boss.${key}.story`))}</p>
+    <small class="muted">${esc(t("boss.met_on", { date: fmtDate(b.found) }))}<span class="story-wins"> · ${wins}</span></small>
+    <button class="btn">${t("close")}</button>`;
+  $("#boss-story").showModal();
+}
+$("#boss-story").addEventListener("click", (e) => { if (e.target === e.currentTarget) e.currentTarget.close(); });   // tap beside it

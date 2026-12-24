@@ -1226,6 +1226,22 @@ STRINGS.de = {
   "boss.doomscroll_eye": "Doomscroll-Auge",
   "boss.thirsty_plant": "Durstpflanze",
   "boss.grumble_ghost": "Grummelgeist",   // OLD_BOSSES in app/items.py: only old chronicles still name it
+  // Wer sie sind: Tippen auf einen Boss in der Boss-Sammlung der Statistik-Seite (openBossStory in stats.js)
+  "boss.shuffle_slime.story": "Niemand hat ihn je rennen sehen. Er schlurft durchs Haus, ein Zimmer pro Tag, und verschluckt unterwegs jeden Merkzettel. Böse meint er es nicht, er findet nur, dass alles bis morgen warten kann.",
+  "boss.laundry_golem.story": "Er war eine ganz normale Waschmaschine, bis ihn jemand eine Woche lang mit voller Trommel stehen ließ. Seitdem sucht er den, der „häng ich gleich auf“ gesagt hat.",
+  "boss.dust_dragon.story": "Er schlüpfte unter dem Bett, aus einer Wollmaus, die nie jemand weggefegt hat. Dort bewacht er seinen Schatz: drei Münzen, ein Haargummi und die Kappe eines Stifts.",
+  "boss.sock_hydra.story": "Jede Socke, die in der Wäsche verschwindet, landet bei ihr. Für jede, die du wiederfindest, gehen zwei neue verloren. Ihre Köpfe streiten seit Jahren, wer von ihnen die linke ist.",
+  "boss.dish_kraken.story": "Er war ein winziger Krake auf einem Schwamm, bis jemand sagte: „Das muss nur kurz einweichen.“ Das Wasser blieb, die Teller stapelten sich, und er wuchs mit. Er kennt jede Tasse beim Namen und gibt keine wieder her.",
+  "boss.snooze_clock.story": "Jahrelang klingelte er jeden Morgen pünktlich und bekam dafür eins auf den Kopf. Jetzt schenkt er allen noch fünf Minuten, ob sie wollen oder nicht.",
+  "boss.cable_spider.story": "Sie wohnt in der Schublade mit den Ladekabeln, von denen niemand mehr weiß, wozu sie gehören. Nachts verknotet sie alle miteinander. Wirfst du ein Kabel weg, brauchst du es am nächsten Tag, dafür sorgt sie.",
+  "boss.bin_troll.story": "Eigentlich suchte er nur eine Banane, dann blieb er in der Tonne wohnen. „Da passt noch was rein“ ist sein Motto, und zum Beweis trampelt er alles platt.",
+  "boss.couch_ogre.story": "Er war das weichste Sofa der Stadt, und wer sich setzte, blieb für „nur eine Folge“. An die Gesellschaft hat er sich gewöhnt, jetzt lässt er niemanden mehr aufstehen. Er lebt von Kleingeld, Krümeln und verschollenen Fernbedienungen.",
+  "boss.mail_mimic.story": "Sie tut, als wäre sie ein ganz normaler Briefkasten, und wartet, bis jemand sagt: „Den mache ich morgen auf.“ Ungeöffnete Briefe sind ihr Leibgericht, die mit Frist schmecken am besten.",
+  "boss.crumb_king.story": "Er kam nach dem Frühstück wegen eines einzigen Krümels und gründete gleich ein Königreich. Sein Thron ist ein Keks, seine Krone lag in einer Müslipackung. Ein abgewischter Tisch ist für ihn eine Kriegserklärung.",
+  "boss.doomscroll_eye.story": "Es wollte nur schnell etwas nachschauen, das war vor vier Jahren. Seitdem hat es nicht mehr geblinzelt, denn gleich der nächste Beitrag könnte der gute sein. Was es gesucht hat, weiß es längst nicht mehr.",
+  "boss.thirsty_plant.story": "Sie war ein liebes kleines Pflänzchen auf der Fensterbank, mit einem Zettel: „Einmal pro Woche gießen.“ In welcher Woche, stand nicht drauf. Seitdem bedient sie sich selbst, und wählerisch ist sie nicht.",
+  "boss.met_on": "Zuerst getroffen am {date}",
+  "boss.wanted": "Gesucht",   // on the poster of the Siegel scheme
   "pet.fox": "Fuchs",
   "pet.owl": "Eule",
   "pet.baby_dragon": "Drache",
