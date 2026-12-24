@@ -48,7 +48,8 @@ NUMBER_MAX = 10**9
 CLAMPED = {("player", "hp"): (0, game.HP_MAX),
            ("quests", "catch_up"): (0, 1),
            ("quests", "milestones"): (1, game.PROJECT_MILESTONES_MAX),
-           ("labels", "color"): (1, game.LABEL_COLORS)}
+           ("labels", "color"): (1, game.LABEL_COLORS),
+           ("pet", "alone"): (0, game.PET_LONELY_DAYS)}
 
 # Tables with a user_id column. The order matters for the import: quests first, the
 # tables below point at them.
@@ -373,6 +374,9 @@ def write_tables(db, uid, tables):
                     values[column] = min(max(values[column], lowest), highest)
             if table in ("player", "pet"):
                 check_levels(table, values)
+            if table == "pet":   # days are counted from these: a broken date refuses the file
+                for column in ("lonely_since", "back_on"):
+                    values[column] = values.get(column) and date.fromisoformat(values[column]).isoformat()
             old_id = values.pop("id", None) if table in NEW_IDS else None
             if table == "quests":
                 check_reminders(values)

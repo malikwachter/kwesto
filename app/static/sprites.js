@@ -148,6 +148,7 @@ const SPRITES = {
   ],
   // The stage on the quest page (stage.js): sky, what grows in which season, what a boss leaves lying around
   st_sun: ["...oo...", ".oyyyyo.", ".yyyyyy.", "oyywyyyo", "oyyyyyyo", ".yyyyyy.", ".oyyyyo.", "...oo..."],
+  st_raincloud: ["...aaa....", "..aAAAaa..", ".aAAAAAAa.", "aAAAAAAAAa", ".aaaaaaaa.", "..b..b..b.", ".b..b..b.."],
   st_cloud: ["...aaa....", "..awwaaa..", ".awwaaaaa.", "aaaaaaaaaa", ".AAAAAAAA."],
   st_flag: ["ayyyy.", "ayyyyy", "ayNyyy", "ayyyy.", "ay....", "a.....", "a.....", "a.....", "a....."],
   st_petal: ["r.", "rr"],

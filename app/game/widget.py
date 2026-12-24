@@ -7,22 +7,22 @@ from datetime import date, datetime, time, timedelta
 from items import ENCOUNTERS
 
 from .knobs import (CATCH_UP_PAY, HABIT_REWARDED_TAPS, HP_MAX, REMIND_AHEAD_HOURS, REMIND_BATTLE_BEFORE,
-                    REMIND_EVENING_HOURS, REMIND_HP_LOW, REMIND_LATE_MINUTES, REMIND_MORNING_HOURS,
+                    REMIND_EVENING_HOURS, REMIND_HP_LOW, REMIND_LATE_MINUTES, REMIND_LONELY_DAYS, REMIND_MORNING_HOURS,
                     REMIND_OVERDUE_DAYS, REMIND_RESULT_AFTER,
                     REMIND_WEEK_GOAL_DAYS, REMIND_WEEK_GOAL_HOUR, STICKY_AHEAD_HOURS,
                     STICKY_HOME_MAX, STICKY_MAX, STICKY_SLOTS, WEEK_GOAL_BONUS, ENC_STAY_DAYS)
-from .core import (battle_deadline_hour, day_change_hour, day_plus, game_day, pay, pet, planned, player,
+from .core import (battle_deadline_hour, day_change_hour, day_plus, game_day, pay, planned, player,
                    today_of, week_of, week_start, xp_needed)
 from .projects import (check_days, days_until, deadline_day, project_bonus, project_tasks,
                        remind_before_max, shortfall)
-from .badges import badge_news
+from .badges import badge_news, hatch_day
 from .habits import habit_items, habit_taps, tapped_days
 from .quests import catch_up_of, is_work, scheduled_on, work_ended
 from .shop import goal_view
-from .battle import is_sad, open_battle
+from .battle import care, open_battle
 from .encounters import open_encounter
-from .calendar import calendar_view
-from .day import day_balance, streak_quests, streak_status, week_goal_missing
+from .calendar import calendar_view, years_on
+from .day import day_balance, pet_today, streak_quests, streak_status, week_goal_missing
 from .phases import phase_status
 from .statistics import rate, settled_days
 from .views import due_of, open_today, visible_quests
@@ -223,10 +223,15 @@ class Reminders:
                 "streak": self.player["streak"], "boss": dict(boss) if boss else None}
 
     def morning_kinds(self):
-        """In the morning: HP low, and the overview of the day (quests, deadlines, battle waiting)."""
+        """In the morning: HP low, the lonely pet, and the overview of the day (quests, deadlines, battle waiting)."""
         b = open_battle(self.db, self.uid)
+        pt = pet_today(self.db, self.uid, self.today)
+        # Twice, then silence: whoever is really gone shall not be nagged. Not on a pause day (self.days has none).
+        misses = [day_plus(pt["lonely_since"], n) for n in REMIND_LONELY_DAYS] if pt and pt["mood"] == "lonely" else []
         for day in self.days:
             at = self.on(day, self.morning)
+            if day in misses:
+                self.add("lonely", day, at, 1, name=pt["name"], species=pt["species"])
             if self.player["hp"] < REMIND_HP_LOW:
                 self.add("hp", day, at, 1, hp=self.player["hp"], hp_max=HP_MAX)
             due = [q for q in self.quests if q["kind"] in ("todo", "project") and not q["done"] and due_of(q)
@@ -405,14 +410,18 @@ def day_summary(db, uid, day, p, closed):
 
 def hero_card(db, uid, now):
     """For the app's home screen widget "hero": the hero's bars and the pet, only to read.
-    pet = None before the first boss (the widget shows the egg then). Gold may be below 0 (debt)."""
+    pet = None before the first boss (the widget shows the egg then): mood "lonely", "overjoyed" or None,
+    until = its last overjoyed day, sad is true for a lonely pet too (older apps know only that), care in
+    percent, birthday = today. Gold may be below 0 (debt)."""
     p = player(db, uid)
-    pt = pet(db, uid)
     today = today_of(db, uid, now).isoformat()
+    pt = pet_today(db, uid, today)
     return {"level": p["level"], "xp": p["xp"], "xp_needed": xp_needed(p["level"]),
             "hp": p["hp"], "hp_max": HP_MAX, "gold": p["gold"],
             "pet": ({"species": pt["species"], "name": pt["name"], "level": pt["level"],
-                     "sad": is_sad(pt, today)} if pt else None)}
+                     "sad": pt["sad"], "mood": pt["mood"], "until": pt["until"],
+                     "care": round(care(db, uid, today) * 100),
+                     "birthday": years_on(hatch_day(db, uid), today) > 0} if pt else None)}
 
 
 def reminders(db, uid, now, settings, home=False, hero=False, boss=False, habits=False):
@@ -473,7 +482,7 @@ def boss_card(db, uid, r):
     in tonight's battle (day_balance), battle_until = seconds to that battle (the day change). On a pause
     day, on a new game's trial day (no battle that night) and once today is closed ("close day") nothing
     threatens: 0 and None, like the page's boss card. paused = today is a pause day, so the widget can say
-    so (a closed day looks the same otherwise)."""
+    so (a closed day looks the same otherwise). days_left = days until it flees, today included."""
     b = db.execute("SELECT * FROM bosses WHERE user_id = ? AND status = 'active' ORDER BY id DESC LIMIT 1",
                    (uid,)).fetchone()
     if not b:
@@ -481,6 +490,7 @@ def boss_card(db, uid, r):
     paused = r.today not in r.days
     quiet = r.closed or paused or r.player["trial_day"] == r.today
     return {"key": b["key"], "hp": b["hp"], "hp_max": b["hp_max"], "paused": paused,
+            "days_left": days_until(r.today, b["end_day"]) + 1,
             "threatened_hits": 0 if quiet else len(day_balance(db, uid, r.today)[0]),
             "battle_until": None if quiet else r.seconds(r.on(r.tomorrow, r.change))}
 

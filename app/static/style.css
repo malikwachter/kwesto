@@ -279,6 +279,8 @@ main { padding: 1rem; padding-bottom: 6rem; max-width: 640px; margin: 0 auto; }
 @keyframes stage-rain { to { background-position: 0 112px; } }
 .stage-view > .stage-pet { z-index: 4; }
 .stage-view > .stage-foe { right: 10px; z-index: 3; }
+.stage-mood { position: absolute; left: 0; right: 0; bottom: 100%; margin-bottom: -12px; display: flex; justify-content: center; }   /* above the ears: a cloud or hearts */
+.stage-mood.joy { justify-content: space-between; margin-bottom: -4px; }
 .stage-zz { position: absolute; top: 34px; z-index: 5; font: 700 14px/16px var(--font); color: #f6e7e2; }
 .stage-view > .stage-tag { bottom: auto; top: 5px; right: 5px; display: grid; justify-items: end; padding: 1px 5px;
   font: 700 11px/13px var(--font); background: var(--n-sky1); color: var(--n-name); border: 2px solid var(--n-line); }

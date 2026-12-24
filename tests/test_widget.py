@@ -372,7 +372,8 @@ class TestReminders(Basics):
                                 "hp_max": game.HP_MAX, "gold": -7, "pet": None})
         self.db.execute("INSERT INTO pet (user_id, species, name, sad_until) VALUES (?, 'fox', 'Fuchsi', '2099-01-01')", (UID,))
         pet = game.reminders(self.db, UID, self.now, self.ALL_ON, hero=True)["hero"]["pet"]
-        self.assertEqual(pet, {"species": "fox", "name": "Fuchsi", "level": 1, "sad": True})
+        self.assertEqual(pet, {"species": "fox", "name": "Fuchsi", "level": 1, "sad": True, "mood": None, "until": None,
+                               "care": 50, "birthday": False})   # lonely and overjoyed: test_lonely.py
 
     def test_boss_widget(self):
         """The widget "boss & encounter": only when asked; nobody before the first boss; open quests threaten,
@@ -386,7 +387,7 @@ class TestReminders(Basics):
         boss = game.reminders(self.db, UID, self.now, {}, boss=True)["boss"]
         b = self.db.execute("SELECT * FROM bosses WHERE user_id = ? AND status = 'active'", (UID,)).fetchone()
         self.assertEqual(boss, {"key": b["key"], "hp": b["hp"], "hp_max": b["hp_max"], "threatened_hits": 2,
-                                "battle_until": 20 * 3600, "paused": False})   # Monday 8:00, the battle at the day change 4:00
+                                "battle_until": 20 * 3600, "paused": False, "days_left": 7})   # Monday 8:00, the battle at the day change 4:00
         game.close_day(self.db, UID, self.now)
         boss = game.reminders(self.db, UID, self.now, {}, boss=True)["boss"]
         self.assertEqual((boss["threatened_hits"], boss["battle_until"], boss["paused"]), (0, None, False))

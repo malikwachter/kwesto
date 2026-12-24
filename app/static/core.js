@@ -212,6 +212,9 @@ const labelDots = (q) => {
   return dots.length ? `<span class="label-dots">${dots.join("")}</span>` : "";
 };
 const petName = (p) => p.name || t("pet." + p.species);
+// How the pet looks, for sprite(...petLook(p, size)): lonely with closed eyes, overjoyed, sad without color, or as always.
+const petLook = (p, size) => p.mood === "lonely" ? [p.species + "_low", size] : p.mood === "overjoyed" ? [p.species + "_joy", size]
+  : [p.species, size, p.sad ? "sad-image dim" : ""];
 // Finds a quest, item or account by its id. Number() because ids from data-id arrive as text.
 const byId = (list, id) => list.find((x) => x.id === Number(id));
 
@@ -492,7 +495,7 @@ let doneOpen = false;         // the folded done quests stay open while you work
 function loadPrefs() {
   let saved = {};
   try { saved = JSON.parse(localStorage.getItem(PREFS_STORAGE)) || {}; } catch { /* blocked or broken: defaults */ }
-  return { start: "quests", font: "normal", calm: false, vibrate: true, sound: false, rail: false, done: "fold", confirm_delete: true, weight: 2, milestones: 1, sort: "weight", order: ["daily", "todo", "project", "habit"], smart: false, compact: false, theme: "glut", bars: "standard", css: true, date: "auto", clock: "24", remind_battle: true, remind_result: true, remind_badge: true, remind_evening: true, remind_hour: 21, remind_daily: true, remind_due: true, remind_week_goal: true, remind_hp: true, remind_overdue: true, remind_encounter: true, remind_goal: true, remind_morning: false, remind_morning_hour: 8, remind_review: false, remind_sticky: false, remind_promote: false, bag: "all", tour: [], ...saved };
+  return { start: "quests", font: "normal", calm: false, vibrate: true, sound: false, rail: false, done: "fold", confirm_delete: true, weight: 2, milestones: 1, sort: "weight", order: ["daily", "todo", "project", "habit"], smart: false, compact: false, theme: "glut", bars: "standard", css: true, date: "auto", clock: "24", remind_battle: true, remind_result: true, remind_badge: true, remind_evening: true, remind_hour: 21, remind_daily: true, remind_due: true, remind_week_goal: true, remind_hp: true, remind_lonely: true, remind_overdue: true, remind_encounter: true, remind_goal: true, remind_morning: false, remind_morning_hour: 8, remind_review: false, remind_sticky: false, remind_promote: false, bag: "all", tour: [], ...saved };
 }
 
 function cachePrefs() {

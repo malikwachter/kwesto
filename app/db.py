@@ -191,7 +191,10 @@ CREATE TABLE IF NOT EXISTS pet (
     species   TEXT NOT NULL,                 -- key from PETS in items.py
     level     INTEGER NOT NULL DEFAULT 1,
     xp        INTEGER NOT NULL DEFAULT 0,
-    sad_until TEXT                           -- sad up to and including this game day
+    sad_until TEXT,                          -- sad up to and including this game day
+    alone     INTEGER NOT NULL DEFAULT 0,    -- days in a row with something planned and nothing done (game.settle_pet)
+    lonely_since TEXT,                       -- the game day that made it lonely; stays after the return, see back_on
+    back_on   TEXT                           -- the first streak day after that: the loneliness ends, the joy begins
 );
 
 CREATE TABLE IF NOT EXISTS inventory (
@@ -568,9 +571,16 @@ def to_v0_13(db):
     add_column(db, "quests", "catch_up INTEGER NOT NULL DEFAULT 0")   # off: old dailies behave as before
 
 
+def to_v0_14(db):
+    """v0.14.0: the lonely pet and its joy when you come back."""
+    add_column(db, "pet", "alone INTEGER NOT NULL DEFAULT 0")   # starts counting now
+    add_column(db, "pet", "lonely_since TEXT")   # NULL = never lonely, as every pet from before
+    add_column(db, "pet", "back_on TEXT")
+
+
 # In the order of the versions. Versions without a change to the tables have no step.
 UPGRADES = [to_v0_1, to_v0_2, to_v0_3, to_v0_4, to_v0_5, to_v0_7, to_v0_8, to_v0_9, to_v0_10, to_v0_11, to_v0_12,
-            to_v0_13]
+            to_v0_13, to_v0_14]
 
 
 def every_start(db):

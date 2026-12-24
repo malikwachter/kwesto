@@ -8,14 +8,14 @@ from datetime import date, datetime, time, timedelta
 from .knobs import (CATCH_UP_PAY, HABIT_REWARDED_TAPS, LATE_CHECK_MAX_DAYS, PAUSE_MAX_DAYS_AHEAD, PAUSE_RANGE_MAX_DAYS, PAUSE_SPONTANEOUS_MAX, PAUSE_SPONTANEOUS_WINDOW,
                     STREAK_MIN_SHARE, TURNS_PERFECT_DAY, WEEK_GOAL_MAX_ATTACKS)
 from .core import (add_gold, battle_deadline_hour, counts_on, create_if_new, day_plus, difficulty_on, event,
-                   GameError, give_xp, is_pause, msg, own_quest, pay, phase_on, player, read_plan, rng, running_encounter, set_player,
+                   GameError, give_xp, is_pause, msg, own_quest, pay, pet, phase_on, player, read_plan, rng, running_encounter, set_player,
                    today_of, week_of, week_start)
 from .projects import check_days, note_milestones, project_attacks, project_crits, settle_projects
 from .badges import check_achievements
 from .habits import bad_habit_attacks, habit_taps, tap_habit, tapped_days, week_goal_tap, week_taps
 from .quests import (apply_pending, catch_up_of, check_quest, is_done, is_work, kept_since, note_missed, scheduled_on,
                      streak_bonus, with_parent, work_ended)
-from .battle import auto_battles
+from .battle import auto_battles, is_lonely, pet_mood, settle_pet, settle_pet_late
 from .encounters import encounter_morning
 from .calendar import calendar_morning
 
@@ -254,6 +254,8 @@ def resettle_day(db, uid, day, quest_id=None):
     never attacked: a to-do without a date, a habit's tap). Returns True if the quest's attack left the battle."""
     attacks, hits, planned, done = day_balance(db, uid, day)
     db.execute("UPDATE days SET planned = ?, done = ? WHERE user_id = ? AND day = ?", (planned, done, uid, day))
+    if hits:
+        settle_pet_late(db, uid, day, streak_status(streak_quests(attacks), streak_quests(hits))["met"])
     b = db.execute("SELECT * FROM battles WHERE user_id = ? AND day = ? AND status = 'open'", (uid, day)).fetchone()
     if not b:
         return False
@@ -415,6 +417,21 @@ def streak_status(attacks, hits):
             "percent": round(STREAK_MIN_SHARE * 100)}   # for the app's hint, so the number lives only here
 
 
+def pet_today(db, uid, today):
+    """The pet as it is right now (None before the first boss), with its mood (battle.pet_mood). As soon as
+    today counts for the streak, a lonely pet notices you: it shows that at once, not only after the day
+    change (unticked again, it is as lonely as before; settle_pet decides for good)."""
+    p = pet(db, uid)
+    if not p:
+        return None
+    p = dict(p)
+    if is_lonely(p, today) and not is_pause(db, uid, today):
+        attacks, hits = day_balance(db, uid, today)[:2]
+        if streak_status(streak_quests(attacks), streak_quests(hits))["met"]:
+            p.update(back_on=today, sad_until=None)
+    return p | pet_mood(p, today)
+
+
 def settle_quest_streaks(db, attacks, hits):
     """At the day change: every daily's own streak, +1 if done, 0 if missed.
     Days a quest is not scheduled are not in attacks/hits, so they change nothing."""
@@ -457,6 +474,7 @@ def prepare_day(db, uid, day, now):
     attacks, hits, planned, done = day_balance(db, uid, day)
     db.execute("INSERT OR REPLACE INTO days (user_id, day, planned, done, pause, gold) VALUES (?, ?, ?, ?, 0, ?)",
                (uid, day, planned, done, player(db, uid)["gold"]))
+    settle_pet(db, uid, day, planned, hits, streak_status(streak_quests(attacks), streak_quests(hits))["met"])
     settle_habit_streaks(db, uid, day)   # before the early return: a clean day without a battle counts too
     settle_week_goals(db, uid, day)
     settle_projects(db, uid, day)

@@ -8,7 +8,7 @@ the dummy's HP itself and sends them along; a wrong value only changes what that
 from .knobs import DAMAGE_FULL_MISSED_DAY, DIFFICULTIES, HP_MAX, PRACTICE_DUMMY_HP, PRACTICE_MISSED, PRACTICE_QUESTS
 from .core import (attack_value, clean_int, difficulty_on, GameError, msg, pet, pet_params, player,
                    protection_percent, today_of)
-from .battle import fatigue, hit_tier, is_sad, pet_damage
+from .battle import fatigue, hit_tier, pet_damage, pet_mood
 
 WEIGHT = 2   # every pretend quest has 2 stars
 
@@ -30,7 +30,7 @@ def practice_view(db, uid, now):
         "max_damage": round(practice_damage(db, uid)), "shield": None, "hint": None, "log": [],
         "player": {"hp": p["hp"], "hp_max": HP_MAX, "level": p["level"], "fatigue": round(fatigue(p["hp"]), 2)},
         "boss": {"key": "training_dummy", "image": "dummy", "hp": max(1, hp), "hp_max": max(1, hp)},
-        "pet": ({"name": pt["name"], "species": pt["species"], "sad": is_sad(pt, day)} if pt else None),
+        "pet": ({"name": pt["name"], "species": pt["species"]} | pet_mood(pt, day) if pt else None),
         "items": [],
     }
 
@@ -52,7 +52,8 @@ def practice_turn(db, uid, now, turn, quality, dummy_hp):
     if pt and dummy_hp > 0:
         bite = pet_damage(db, uid, day, PRACTICE_MISSED)
         dummy_hp -= bite
-        messages.append({"who": "pet", "damage": bite, **msg("battle.pet_bites", damage=bite, **pet_params(pt))})
+        if bite:   # none from a lonely pet
+            messages.append({"who": "pet", "damage": bite, **msg("battle.pet_bites", damage=bite, **pet_params(pt))})
     if dummy_hp <= 0:
         messages.append({"who": "info", **msg("practice.won")})
         return {"messages": messages, "hp": 0, "over": True}

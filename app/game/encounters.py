@@ -30,7 +30,7 @@ from .core import (add_gold, add_item, day_plus, difficulty_on, drop, equipped, 
                    is_pause, msg, pet, pet_params, player, rng, running_encounter, set_player, today_of,
                    xp_needed)
 from .calendar import is_new_moon, season, SEASON_GOODS
-from .battle import care, is_sad
+from .battle import care, is_lonely, is_sad
 
 
 # How many days each running effect lasts at most (counted from the day it starts), for cap_running().
@@ -117,7 +117,7 @@ def situation(db, uid, day):
              income=income, gold_days=max(0, p["gold"]) / income, level_days=xp_needed(p["level"]) / ENC_REF_PACE,
              stuck_days=days_since_level_up(db, uid, day),
              played=db.execute("SELECT COUNT(*) FROM days WHERE user_id = ? AND day < ?", (uid, day)).fetchone()[0],
-             died=died, pet=pt is not None, pet_sad=bool(pt and is_sad(pt, day)),
+             died=died, pet=pt is not None and not is_lonely(pt, day), pet_sad=bool(pt and is_sad(pt, day)),
              armor_min=min(armor) if armor else 100,
              potions=inventory.count("healing_potion"), joker="joker" in inventory,
              difficulty=difficulty_on(db, uid, day))

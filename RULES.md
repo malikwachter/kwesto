@@ -218,6 +218,9 @@ With the **x-ray glasses** on your pet, it predicts before **every** boss attack
 - **Where you see it:** on the quest page it stands at the border to the boss's land (an egg stays where it is). The sky shows its care: rain below 25 %, clear from 75 % on, and the higher the sun, the better. The ground follows the season, with a decoration on the four festivals, on the pet's birthday, on the day your game started and on New Year's Eve. It says something once when there is news, and when you tap it. Its numbers (one full bite today, care, XP) are on the hero page.
 - It can wear **x-ray glasses** (one pair, equip in the inventory), see "Hints".
 - If you die, it is **sad** and only deals 20 % damage: 1 day with 100 % care, up to 4 days with bad care. After that it helps with full strength again.
+- **Lonely:** after **3 days in a row** with something planned and nothing at all done, it stops biting. Days without anything planned and pause days neither count nor break the row. One small thing done breaks it.
+- **Overjoyed:** a lonely pet notices you on the first day that counts for your streak (35 %), not when you only open the app. In that day's battle and for **5 more days** one full bite is 1.5 times what it would be with 100 % care, whatever its care is (not on top of the friendly animal or the full moon: the strongest counts). Its sadness is gone, and dying doesn't make it sad in that time. Every day away costs far more than this gives, so staying away never pays.
+- The Android app can tell you that it misses you: on the morning after it got lonely and once more 10 days later, then never again.
 
 ## Armor and wear
 

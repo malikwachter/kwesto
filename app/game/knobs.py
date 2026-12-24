@@ -39,6 +39,9 @@ SAD_FACTOR = 0.2                # a sad pet only deals 20 % damage
 PET_BITE_BASE = 5               # one full pet bite = (5 + 2.5 × pet level) × care
 PET_BITE_PER_LEVEL = 2.5
 PET_BITES_PER_BATTLE = 3        # the pet's budget: 3 full bites per battle, spread over the turns
+PET_LONELY_DAYS = 3             # this many days in a row with something planned and nothing done: the pet is lonely
+PET_JOY_DAYS = 5                # back after that: overjoyed in that day's battle and this many days more …
+PET_JOY_BITE = 1.5              # … and bites this much harder than with 100 % care, whatever its care is
 XP_PER_WEIGHT = 10
 XP_LEVEL_STEP = 40              # each level needs 40 XP more than the one before (100, 140, 180 …);
                                 # was 50 before v0.10: level-ups heal fully, so they must not get too rare
@@ -102,6 +105,7 @@ REMIND_LATE_MINUTES = 15        # times up to 15 minutes ago stay in the answer:
                                 # goes off (often a few minutes late) and shows a reminder only if it is still there
 REMIND_EVENING_HOURS = (21, 18, 19, 20, 22, 23)   # "close the day?": the account picks the hour, the first is the default
 REMIND_MORNING_HOURS = (8, 6, 7, 9, 10, 11)       # morning overview, HP low, project overdue: after every day change (6:00 at most)
+REMIND_LONELY_DAYS = (1, 11)     # "your pet misses you": the morning after it got lonely, once more 10 days later, then never again
 REMIND_WEEK_GOAL_HOUR = 16      # "weekly goal tight": at 16:00 …
 REMIND_WEEK_GOAL_DAYS = 2       # … 2 days before the week's last day, only if every day left is needed
 REMIND_HP_LOW = 30              # "HP low": in the morning below 30 of HP_MAX

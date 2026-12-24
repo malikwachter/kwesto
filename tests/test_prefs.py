@@ -65,7 +65,7 @@ class TestPrefs(unittest.TestCase):
                                    "done": "fold", "confirm_delete": False, "weight": 2, "milestones": 1,
                                    "sort": "weight", "theme": "glut", "bars": "standard", "css": True, "date": "auto", "clock": "24",
                                "remind_battle": True, "remind_result": True, "remind_badge": True, "remind_evening": True, "remind_hour": 21,
-                               "remind_daily": True, "remind_due": True, "remind_week_goal": True, "remind_hp": True,
+                               "remind_daily": True, "remind_due": True, "remind_week_goal": True, "remind_hp": True, "remind_lonely": True,
                                "remind_overdue": True, "remind_encounter": True, "remind_goal": True, "remind_morning": False, "remind_morning_hour": 8,
                                "remind_review": False, "remind_sticky": False, "remind_promote": False, "tour": [],
                                "order": ["daily", "todo", "project", "habit"], "smart": False, "compact": False})

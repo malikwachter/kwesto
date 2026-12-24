@@ -107,8 +107,10 @@ function stagePicture(show, W) {
 
   // The two of them
   const petAt = egg ? STAGE_EGG_AT : won ? Math.min(W - STAGE_PET - 8, Math.round(W * 0.4)) : G - 4 - STAGE_PET - 6;
+  const mood = egg ? null : S.pet.mood;
   const look = egg ? sprite("egg", 5) : asleep ? sprite(S.pet.species + "_low", 5) : show.joy ? sprite(S.pet.species + "_joy", 5, "hop")
-    : sprite(S.pet.species, 5, S.pet.sad ? "sad-image dim" : "");
+    : (mood === "lonely" ? `<i class="stage-mood">${sprite("st_raincloud", 3)}</i>`
+      : mood === "overjoyed" ? `<i class="stage-mood joy">${sprite("heart", 2)}${sprite("heart", 2)}</i>` : "") + sprite(...petLook(S.pet, 5));
   const petHere = `<span class="stage-pet${egg ? "" : " pet-pic"}" style="left:${petAt}px" ${egg ? "" : 'data-action="pet-tap"'}>${look}</span>`;
   const daysLeft = Math.round((new Date(S.boss.end_day) - new Date(S.today)) / 864e5) + 1;
   const flees = t("boss.flees_in", { days: daysLeft });
@@ -178,7 +180,7 @@ const petLine = (key, params = {}) => t(`pet.say_${key}_${Number(S.today.slice(-
 // A tap: how it is doing.
 function petMood() {
   const p = S.pet;
-  return p.sad ? "sad"
+  return p.mood === "lonely" ? "lonely_tap" : p.mood ? p.mood : p.sad ? "sad"
     // a friendly animal ended its sadness today: a cheered-up line that day, weak or strong by care.
     : p.cheered ? (p.care < 50 ? "cheered" : "cheered_good")
     : p.care < 50 ? "care"   // below 50 % care it also sees worse in battle (HINT_CARE_MIN in game/knobs.py)
@@ -204,7 +206,12 @@ function stageNews(old) {
   const b = S.boss, p = S.pet, { said } = old, news = [];
   const once = (what, mark, line) => { if (said[what] !== mark) news.push([what, mark, line]); };
   if (!p || S.pause_today) return news;
-  if (p.sad) once("sad", p.sad_until, petLine("sad"));
+  if (p.mood === "lonely") {   // nothing else reaches it
+    once("lonely", p.lonely_since, petLine("lonely"));
+    return news;
+  }
+  if (p.mood === "overjoyed") once("overjoyed", p.back_on, petLine("overjoyed"));
+  else if (p.sad) once("sad", p.sad_until, petLine("sad"));
   if (old.boss && old.boss !== b.id && bossEnd() === "event.boss_defeated") news.push(["won", b.id, petLine("won")]);
   if (old.boss === b.id && b.hp < old.hp) news.push(["hit", b.hp, petLine("hit", { n: old.hp - b.hp })]);
   if (p.cheered) once("cheered", S.today, petLine(petMood()));

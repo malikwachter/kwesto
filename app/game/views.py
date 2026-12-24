@@ -23,9 +23,9 @@ from .habits import habit_taps, tapped_days, week_taps
 from .quests import (catch_up_of, check_quest, checklist_rows, clean_title, is_done, is_work, item_done, scheduled_on,
                      with_parent, work_ended)
 from .shop import goal_view, rewards_view, sell_price
-from .battle import (active_boss, boss_view, care, fatigue, full_bite, is_sad, make_hint, max_damage,
-                     open_battle)
-from .day import day_balance, pause_quota, streak_quests, streak_status, week_check_day, week_goal_missing
+from .battle import (active_boss, boss_view, care, fatigue, full_bite, make_hint, max_damage,
+                     open_battle, pet_mood)
+from .day import day_balance, pause_quota, pet_today, streak_quests, streak_status, week_check_day, week_goal_missing
 from .phases import phase_status
 from .mood import mood_view
 from .dev import dev_view
@@ -187,11 +187,10 @@ def state(db, uid, now):
     p = dict(player(db, uid))
     p.update(hp_max=HP_MAX, xp_needed=xp_needed(p["level"]),
              attack=round(attack_value(db, uid, p["level"])), protection=protection_percent(db, uid))
-    pt = pet(db, uid)
+    pt = pet_today(db, uid, today)
     if pt:
-        pt = dict(pt)
-        pt.update(care=round(care(db, uid, today) * 100), sad=is_sad(pt, today),
-                  bite=max(1, round(full_bite(db, uid, pt, today))), xp_needed=pet_xp_needed(pt["level"]),
+        pt.update(care=round(care(db, uid, today) * 100),
+                  bite=max(1, round(full_bite(db, uid, pt, today))) if pt["mood"] != "lonely" else 0, xp_needed=pet_xp_needed(pt["level"]),
                   birthday=years_on(hatch_day(db, uid), today) > 0,
                   # a friendly animal ended its sadness today (no effect that runs on: that is the cheering-up)
                   cheered=db.execute("SELECT 1 FROM encounters WHERE user_id = ? AND key = 'playmate' AND status = 'done'"
@@ -272,7 +271,7 @@ def battle_view(db, uid, now):
         "log": st["log"],
         "player": {"hp": p["hp"], "hp_max": HP_MAX, "level": p["level"], "fatigue": round(fatigue(p["hp"]), 2)},
         "boss": {k: v for k, v in boss_view(boss).items() if k in ("key", "image", "hp", "hp_max")},
-        "pet": ({"name": pt["name"], "species": pt["species"], "sad": is_sad(pt, b["day"])} if pt else None),
+        "pet": ({"name": pt["name"], "species": pt["species"]} | pet_mood(pt, b["day"]) if pt else None),
         "items": inventory_view(r for r in db.execute("SELECT * FROM inventory WHERE user_id = ?", (uid,))
                                 if ITEMS[r["item"]]["type"] == "consumable"
                                 and ITEMS[r["item"]]["effect"] not in ("joker", "deadline", "gold", "warmth")),
@@ -315,7 +314,7 @@ def ha_status(db, uid, now):
     p = player(db, uid)
     quests = visible_quests(db, uid, today)
     open_quests = open_today(quests, today)
-    pt = pet(db, uid)
+    pt = pet_today(db, uid, today)
     boss = active_boss(db, uid, today, now)
     db.commit()
     return {
@@ -331,7 +330,7 @@ def ha_status(db, uid, now):
         "pause_today": db.execute("SELECT 1 FROM pauses WHERE user_id = ? AND day = ?", (uid, today)).fetchone() is not None,
         "boss": boss["key"], "boss_hp": boss["hp"], "boss_hp_max": boss["hp_max"],
         "pet": (pt["name"] or pt["species"]) if pt else None,
-        "pet_sad": bool(pt and is_sad(pt, today)),
+        "pet_sad": bool(pt and pt["sad"]),
         "care": round(care(db, uid, today) * 100),
         # A bad habit's weekly limit: how many free taps are left this week (week_days counts its taps).
         "limits": [{"title": q["title"], "taps": q["week_days"], "limit": q["week_goal"],

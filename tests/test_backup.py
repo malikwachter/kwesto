@@ -495,6 +495,8 @@ class TestBackup(unittest.TestCase):
         content = json.loads(self.export())
         content["tables"]["pet"] = [{"species": "fox", "name": None, "level": 0, "xp": 0}]   # level 0: endless loop
         self.refused(content)
+        content["tables"]["pet"] = [{"species": "fox", "name": None, "level": 2, "xp": 0, "back_on": "soon"}]   # days are counted from it
+        self.refused(content)
         self.assertEqual(len(self.quests(self.anna)), 6)   # the real game is untouched
 
     def test_honest_numbers_still_fit(self):

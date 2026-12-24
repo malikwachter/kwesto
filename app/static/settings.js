@@ -176,7 +176,7 @@ async function importFile(form) {
 // app sends. "Advanced" (sound, importance …) is Android's own channel screen: only an app that can open it.
 const REMIND_GROUPS = {
   day: ["remind_evening", "remind_hour", "remind_daily", "remind_morning", "remind_morning_hour"],
-  battle: ["remind_battle", "remind_result", "remind_hp", "remind_badge", "remind_encounter"],
+  battle: ["remind_battle", "remind_result", "remind_hp", "remind_lonely", "remind_badge", "remind_encounter"],
   deadlines: ["remind_due", "remind_overdue", "remind_week_goal", "remind_goal"],
   review: ["remind_review", "remind_sticky", "remind_promote"],
 };

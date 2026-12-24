@@ -168,7 +168,7 @@ const Battle = {
     // Hint from the pet with x-ray glasses, as a speech bubble above it:
     // possible attackers plus facts (cards) about the real one.
     const h = b.hint;
-    // Without candidates the pet says why it saw nothing (item turn, sad).
+    // Without candidates the pet says why it saw nothing (item turn, sad, lonely).
     const hint = h && b.pet && h.reason ? `<div class="pet-hint"><span>${esc(t("battle.hint_" + h.reason, { pet: petName(b.pet) }))}</span></div>`
       : h && b.pet ? `<div class="pet-hint">
         <span>${esc(t(h.candidates.length === 1 ? "battle.hint_one" : "battle.hint_many", { pet: petName(b.pet) }))}</span>
@@ -181,7 +181,7 @@ const Battle = {
         <div class="arena">
           <div class="fighter" id="f-hero">
             ${hint}
-            <div class="team">${sprite("hero", 6)}${b.pet ? sprite(b.pet.species, 4, b.pet.sad ? "sad-image dim" : "") : ""}</div>
+            <div class="team">${sprite("hero", 6)}${b.pet ? sprite(...petLook(b.pet, 4)) : ""}</div>
             <span class="name">${t("battle.you")} ${b.player.fatigue < 0.9 ? t("battle.tired") : ""}</span>
             ${bar(b.player.hp, b.player.hp_max, "hp", `${b.player.hp}/${b.player.hp_max}`)}
             ${b.practice ? `<small class="muted">${t("practice.no_loss")}</small>` : ""}

@@ -30,12 +30,14 @@ function petCard(p) {
   if (!p) return `<div class="card hero-card"><div class="hero-stage">${sprite("egg", 8)}</div>
       <div><h2>${t("pet.title")}</h2><p class="muted">${t("pet.egg_hint")}</p></div></div>`;
   return `<div class="card hero-card">
-      <div class="hero-stage pet-pic" data-action="pet-tap">${sprite(p.species, 8, p.sad ? "sad-image dim" : "")}</div>
+      <div class="hero-stage pet-pic" data-action="pet-tap">${sprite(...petLook(p, 8))}</div>
       <div>
         <h2>${esc(t("pet.level", { name: petName(p), level: p.level }))}
           <button class="pet-rename" data-action="pet-name" title="${esc(t("pet.rename"))}" aria-label="${esc(t("pet.rename"))}">${icon("edit")}</button></h2>
         <p>${esc(t("pet.stats", { bite: p.bite, care: p.care }))}</p>
-        ${p.sad ? `<p class="sad">${esc(t("pet.sad_until", { date: fmtDate(p.sad_until) }))}</p>` : ""}
+        ${p.mood === "lonely" ? `<p class="sad">${esc(t("pet.lonely"))}</p>`
+          : p.mood === "overjoyed" ? `<p>${esc(t("pet.overjoyed", { date: fmtDate(p.until) }))}</p>`
+          : p.sad ? `<p class="sad">${esc(t("pet.sad_until", { date: fmtDate(p.sad_until) }))}</p>` : ""}
         ${meter(p.xp, p.xp_needed, "xp", "XP")}
       </div>
     </div>`;
@@ -46,7 +48,7 @@ function petTap(el) {
   if (isCalm()) return;
   const sad = S.pet.sad;
   el.querySelectorAll(".love").forEach((h) => h.remove());
-  restart(el.querySelector(".px"), sad ? "stir" : "hop");
+  restart(el.querySelector(":scope > .px"), sad ? "stir" : "hop");
   if (!sad) el.insertAdjacentHTML("beforeend", [0, 1, 2].map((i) => `<i class="love" style="--n:${i}">${sprite("heart", 2)}</i>`).join(""));
 }
 

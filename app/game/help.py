@@ -10,7 +10,7 @@ from items import ITEMS, STREAK_MILESTONES
 from .knobs import (AUTO_BATTLE_HIT, BOSS_DAYS, BOSS_WIN_GOLD, BOSS_WIN_XP, CATCH_UP_PAY, DAMAGE_FULL_MISSED_DAY,
                     DEATH_ITEM_LOSS_CHANCE, DIFFICULTIES, GOLD_PER_WEIGHT, HABIT_BAD_MAX_ATTACKS,
                     HABIT_REWARDED_TAPS, HEAL_GOOD_DAY, LABELS_MAX, LABELS_PER_QUEST, PAUSE_MAX_DAYS_AHEAD, PAUSE_RANGE_MAX_DAYS,
-                    PAUSE_SPONTANEOUS_MAX, PAUSE_SPONTANEOUS_WINDOW, PET_BITES_PER_BATTLE, PHASE_DAYS,
+                    PAUSE_SPONTANEOUS_MAX, PAUSE_SPONTANEOUS_WINDOW, PET_BITES_PER_BATTLE, PET_JOY_BITE, PET_JOY_DAYS, PET_LONELY_DAYS, PHASE_DAYS,
                     PHASE_SPACING, PHASES, QUEST_STREAK_BONUS, QUEST_STREAK_BONUS_MAX, QUICK_ADD_MAX,
                     SAD_FACTOR, SELL_PRICE, STREAK_MIN_SHARE, TURNS_PERFECT_DAY, WEEK_GOAL_MAX, WEEK_GOAL_MAX_ATTACKS,
                     WEEK_LIMIT_MAX, XP_LEVEL_STEP, XP_PER_WEIGHT)
@@ -64,6 +64,7 @@ def help_view(db, uid, now):
         "boss_gold": round(BOSS_WIN_GOLD * pay),
         "pet_bites": PET_BITES_PER_BATTLE,
         "pet_sad": pct(SAD_FACTOR),
+        "pet_lonely": PET_LONELY_DAYS, "pet_joy": PET_JOY_DAYS, "pet_joy_bite": pct(PET_JOY_BITE - 1),
         "item_loss": pct(min(1, DEATH_ITEM_LOSS_CHANCE * rules["item_loss"])),
         "streak_share": pct(STREAK_MIN_SHARE),
         "streak_finds": ", ".join(map(str, STREAK_MILESTONES)),
