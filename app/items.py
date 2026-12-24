@@ -18,7 +18,7 @@ Fields:
   slot        weapons/armor/pet gear only: weapon, head, body, feet, pet
   attack_percent  bonus damage in percent of the base damage (weapon)
   protection  percent less boss damage (armor, as long as it is not broken)
-  image       name of the pixel image in static/sprites.js
+  image       name of the pixel image in static/sprites.js (bosses and pets: static/creatures.js)
 """
 
 ITEMS = {
@@ -52,25 +52,25 @@ ITEMS = {
     "xray_glasses": dict(type="pet_gear", slot="pet", rarity="epic", image="glasses"),
 
     # --- Weapons ---
-    "wooden_sword": dict(type="weapon", slot="weapon", attack_percent=5, rarity="common", image="sword"),
-    "iron_sword": dict(type="weapon", slot="weapon", attack_percent=12, rarity="rare", image="sword"),
-    "crystal_blade": dict(type="weapon", slot="weapon", attack_percent=20, rarity="epic", image="sword"),
+    "wooden_sword": dict(type="weapon", slot="weapon", attack_percent=5, rarity="common", image="wooden_sword"),
+    "iron_sword": dict(type="weapon", slot="weapon", attack_percent=12, rarity="rare", image="iron_sword"),
+    "crystal_blade": dict(type="weapon", slot="weapon", attack_percent=20, rarity="epic", image="crystal_blade"),
 
     # --- Armor (wears down when you get hit) ---
-    "leather_cap": dict(type="armor", slot="head", protection=3, rarity="common", image="helmet"),
-    "iron_helmet": dict(type="armor", slot="head", protection=6, rarity="rare", image="helmet"),
-    "dragon_helmet": dict(type="armor", slot="head", protection=10, rarity="epic", image="helmet"),
-    "leather_vest": dict(type="armor", slot="body", protection=4, rarity="common", image="armor"),
-    "chainmail": dict(type="armor", slot="body", protection=8, rarity="rare", image="armor"),
-    "mithril_armor": dict(type="armor", slot="body", protection=12, rarity="epic", image="armor"),
-    "cloth_shoes": dict(type="armor", slot="feet", protection=2, rarity="common", image="boots"),
-    "iron_boots": dict(type="armor", slot="feet", protection=4, rarity="rare", image="boots"),
-    "wind_boots": dict(type="armor", slot="feet", protection=7, rarity="epic", image="boots"),
+    "leather_cap": dict(type="armor", slot="head", protection=3, rarity="common", image="leather_cap"),
+    "iron_helmet": dict(type="armor", slot="head", protection=6, rarity="rare", image="iron_helmet"),
+    "dragon_helmet": dict(type="armor", slot="head", protection=10, rarity="epic", image="dragon_helmet"),
+    "leather_vest": dict(type="armor", slot="body", protection=4, rarity="common", image="leather_vest"),
+    "chainmail": dict(type="armor", slot="body", protection=8, rarity="rare", image="chainmail"),
+    "mithril_armor": dict(type="armor", slot="body", protection=12, rarity="epic", image="mithril_armor"),
+    "cloth_shoes": dict(type="armor", slot="feet", protection=2, rarity="common", image="cloth_shoes"),
+    "iron_boots": dict(type="armor", slot="feet", protection=4, rarity="rare", image="iron_boots"),
+    "wind_boots": dict(type="armor", slot="feet", protection=7, rarity="epic", image="wind_boots"),
 
     # --- Decor (only for collecting and showing off) ---
     "rubber_duck": dict(type="decor", rarity="common", image="duck"),
     "potted_plant": dict(type="decor", rarity="common", image="plant"),
-    "cat_statue": dict(type="decor", rarity="rare", image="cat"),
+    "cat_statue": dict(type="decor", rarity="rare", image="cat_statue"),
     "pixel_crown": dict(type="decor", rarity="epic", image="crown"),
 }
 
@@ -111,11 +111,23 @@ BOSSES = {
     "laundry_golem": dict(image="golem", strength=1.0),
     "dust_dragon": dict(image="dragon", strength=1.1),
     "sock_hydra": dict(image="hydra", strength=1.0),
-    "grumble_ghost": dict(image="ghost", strength=1.15),
+    "dish_kraken": dict(image="kraken", strength=1.05),
+    "snooze_clock": dict(image="snooze_clock", strength=0.9),
+    "cable_spider": dict(image="cable_spider", strength=1.1),
+    "bin_troll": dict(image="bin_troll", strength=1.0),
+    "couch_ogre": dict(image="couch_ogre", strength=1.05),
+    "mail_mimic": dict(image="mail_mimic", strength=1.0),
+    "crumb_king": dict(image="crumb_king", strength=0.95),
+    "doomscroll_eye": dict(image="doomscroll_eye", strength=1.15),
+    "thirsty_plant": dict(image="thirsty_plant", strength=1.0),
 }
+# Bosses of older versions: none comes any more, but the ones you met still count (wins, chronicle, backups).
+# One that is still there when the update comes changes into another boss (replace_old_boss in db.py).
+OLD_BOSSES = {"grumble_ghost"}
 
 # Pets that can hatch from the egg. The key is also the name of the pixel image.
-PETS = ["fox", "owl", "baby_dragon", "blob"]
+PETS = ["fox", "owl", "baby_dragon", "blob", "cat", "hedgehog", "frog", "axolotl", "bat", "turtle", "mushling",
+        "ember_chick"]
 
 # Random encounters (game/encounters.py): key -> kind and pixel image. kind decides how often the
 # difficulty lets it come (help rarer the harder, challenge more often) and how the card asks:

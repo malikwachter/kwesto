@@ -157,7 +157,7 @@ A daily can get the option **"Catch up later if missed"** (off by default), for 
 
 - A **completely missed day costs 60 % HP**, no matter how many quests you have. Each missed quest gets its share of that by weight.
   Example: 3 quests (★, ★★, ★★★) → if you only miss the ★★★, it costs 30 % HP.
-- Bosses differ in strength (factor 0.9 to 1.15).
+- There are 13 bosses. They differ in strength (factor 0.9 to 1.15).
 - Armor reduces the damage by its protection value in percent.
 
 ### Your damage: the slider
@@ -211,7 +211,7 @@ With the **x-ray glasses** on your pet, it predicts before **every** boss attack
 
 ## Pet
 
-- The first defeated boss drops an **egg**. Back on the page you tap it open, three taps, and your pet hatches. You can name it right away or later.
+- The first defeated boss drops an **egg**. Back on the page you tap it open, three taps, and your pet hatches: one of 12 kinds, chance decides. They all fight alike. You can name it right away or later.
 - It gets half your XP and levels up along with you: the next level costs 100 × its level XP, from pet level 20 on always 2,000. Unchecking a quest takes its half back too (never a level).
 - **Care** = your completion rate over the last 7 days that were no pause days (days with nothing planned don't count either), so a holiday changes nothing. It decides how hard it strikes, and whether it eats.
 - **Food:** one bowl fills it up to its next level, with 100 % care one level more. It eats from **75 % care** on, once a day, and not while it is lonely. Below that the food waits in your inventory, it never spoils.

@@ -584,6 +584,15 @@ def to_v0_14(db):
     add_column(db, "bosses", "quiet_until TEXT")   # NULL = the next boss comes at once, as before
 
 
+def replace_old_boss(db):
+    """The Grumble Ghost is no boss any more (OLD_BOSSES in items.py). Where one still stands (a database or a backup
+    from before v0.14), the Doomscroll Eye takes its place: as strong as it was, with the same HP and days.
+    Beaten and fled ghosts stay as they are, they are part of your story."""
+    db.execute("INSERT OR IGNORE INTO discoveries (user_id, kind, key, day)"
+               " SELECT user_id, 'boss', 'doomscroll_eye', start_day FROM bosses WHERE key = 'grumble_ghost' AND status = 'active'")
+    db.execute("UPDATE bosses SET key = 'doomscroll_eye' WHERE key = 'grumble_ghost' AND status = 'active'")
+
+
 # In the order of the versions. Versions without a change to the tables have no step.
 UPGRADES = [to_v0_1, to_v0_2, to_v0_3, to_v0_4, to_v0_5, to_v0_7, to_v0_8, to_v0_9, to_v0_10, to_v0_11, to_v0_12,
             to_v0_13, to_v0_14]
@@ -594,6 +603,7 @@ def every_start(db):
     # Games from before the logbooks (v0.2) get them filled once from what there is.
     if not db.execute("SELECT 1 FROM discoveries LIMIT 1").fetchone():
         backfill_discoveries(db)
+    replace_old_boss(db)   # after the logbooks: it adds to them
     # The archive goes back to the very first quest. An index lets SQLite jump to one account's quests
     # of one kind instead of reading the whole table. Here, after any rebuild_quests() (a rebuilt table
     # loses its indexes), so it is there after every start.

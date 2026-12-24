@@ -25,8 +25,8 @@ import accounts
 import game
 import prefs
 import rhythm
-from db import columns, delete_game
-from items import BOSSES, ENCOUNTERS, ITEMS, PETS, achievement_step_ok
+from db import columns, delete_game, replace_old_boss
+from items import BOSSES, ENCOUNTERS, ITEMS, OLD_BOSSES, PETS, achievement_step_ok
 
 # ---------------------------------------------------------------------------
 # Tuning knobs
@@ -255,7 +255,8 @@ def unknown_key(table, row):
     """'item:x', 'boss:x' or 'pet:x' if the row names something items.py doesn't have, otherwise None."""
     if not isinstance(row, dict):
         return None
-    check = {"inventory": ("item", "item", ITEMS), "bosses": ("key", "boss", BOSSES), "pet": ("species", "pet", PETS)}
+    bosses = BOSSES.keys() | OLD_BOSSES
+    check = {"inventory": ("item", "item", ITEMS), "bosses": ("key", "boss", bosses), "pet": ("species", "pet", PETS)}
     if table in check:
         column, kind, known = check[table]
         value = row.get(column)
@@ -263,7 +264,7 @@ def unknown_key(table, row):
     if table == "encounters":
         return None if row.get("key") in ENCOUNTERS else f"encounter:{row.get('key')}"
     if table == "discoveries":
-        known = ITEMS if row.get("kind") == "item" else BOSSES
+        known = ITEMS if row.get("kind") == "item" else bosses
         return None if row.get("key") in known else f"{row.get('kind')}:{row.get('key')}"
     if table == "achievements":   # a badge or step this version doesn't know (or made up): skipped
         key = row.get("key") if isinstance(row.get("key"), str) else None
@@ -466,6 +467,7 @@ def write_tables(db, uid, tables):
         params = json.loads(row["params"])
         params["id"] = quest_ids.get(params.get("id"))
         db.execute("UPDATE events SET params = ? WHERE id = ?", (json.dumps(params), row["id"]))
+    replace_old_boss(db)
     return label_ids
 
 

@@ -8,7 +8,9 @@
 // stands in the bar below as text.
 
 // Screen pixels. The land is never narrower than HOME (else the pet has no room), the night never than NIGHT.
-const STAGE_HOME = 108, STAGE_NIGHT = 84, STAGE_PET = 60, STAGE_PLANT = 32, STAGE_BOWL = 36;
+const STAGE_HOME = 120, STAGE_NIGHT = 104, STAGE_PET = 72, STAGE_PLANT = 32, STAGE_BOWL = 42;
+const STAGE_SIZE = 3;      // screen pixels per pixel of the pet and the boss. The widest pet is as wide as STAGE_PET
+const STAGE_FOE = 90;      // the boss and its distance to the right edge
 const STAGE_EGG_AT = 70;   // the egg lies where its boss stood: so far from the right edge
 
 // Five levels of care (0 worst … 4 perfect): the sky's four bands from top to bottom, and how much of the
@@ -37,8 +39,6 @@ const STAGE_SEASONS = {
   winter: { turf: "#e6eef8", soil: "#8296b3", hills: "#8fa3c2", air: "flake",
     grow: [["fir", 4], ["rock", 3, SNOWY], ["snowman", 4], ["rock", 3, SNOWY], ["fir", 3], ["fir", 4]] },
 };
-// What each boss leaves lying around on its side (by its picture)
-const BOSS_MESS = { slime: "puddle", golem: "shirt", dragon: "dust", hydra: "sock", ghost: "fog" };
 
 // The hills, repeated along the horizon ("x" gets the color of the land), and the tiles of what falls:
 // one tile is 128 × 112 screen pixels and moves as a whole (style.css .stage-air).
@@ -109,30 +109,31 @@ function stagePicture(show, W) {
     const plant = i < 2 && party.land || !i && bowlHere ? null : lv >= 3 ? season.grow[i % 6] : [tired, dry, buds][lv][i % 3];
     return plant ? put(4 + i * STAGE_PLANT, "st_" + plant[0], plant[1], plant[2]) : "";
   }).join("");
-  const mess = won || N < STAGE_NIGHT ? "" : Array.from({ length: Math.max(1, Math.floor((N - 74) / 40)) }, (_, i) =>
-    `<span style="right:${72 + i * 40}px">${i % 2 ? sprite("st_rock", 3, "", { a: "#5a4058", A: "#3d2a3c" }) : sprite("st_" + (BOSS_MESS[image] || "rock"), 3)}</span>`).join("");
+  const mess = won ? "" : Array.from({ length: Math.max(0, Math.floor((N - STAGE_FOE - 8) / 40)) }, (_, i) =>
+    `<span style="right:${STAGE_FOE + 8 + i * 40}px">${i % 2 ? sprite("st_rock", 3, "", { a: "#5a4058", A: "#3d2a3c" }) : sprite(BOSS_MESS[image] || "st_rock", 3)}</span>`).join("");
 
   // The two of them
   const petAt = show.petAt ?? (won ? petHome(W) : petAtBorder(G)), mood = alone ? null : S.pet.mood;
-  const look = alone ? "" : asleep ? sprite(S.pet.species + "_low", 5)
-    : show.joy ? (show.eat === 0 ? `<i class="stage-mood">${sprite("heart", 3)}</i>` : "") + sprite(S.pet.species + "_joy", 5, "hop")
+  const look = alone ? "" : asleep ? sprite(S.pet.species + "_low", STAGE_SIZE)
+    : show.joy ? (show.eat === 0 ? `<i class="stage-mood">${sprite("heart", 3)}</i>` : "") + sprite(S.pet.species + "_joy", STAGE_SIZE, "hop")
     : (mood === "lonely" ? `<i class="stage-mood">${sprite("st_raincloud", 3)}</i>`
-      : mood === "overjoyed" ? `<i class="stage-mood joy">${sprite("heart", 2)}${sprite("heart", 2)}</i>` : "") + sprite(...petLook(S.pet, 5));
-  const petHere = alone ? "" : `<span class="stage-pet pet-pic" style="left:${petAt}px;bottom:${show.nod ? -5 : show.step ? 5 : 0}px" data-action="pet-tap">${look}</span>`;
+      : mood === "overjoyed" ? `<i class="stage-mood joy">${sprite("heart", 2)}${sprite("heart", 2)}</i>` : "") + sprite(...petLook(S.pet, STAGE_SIZE));
+  const petHere = alone ? "" : `<span class="stage-pet pet-pic" style="right:${W - petAt - STAGE_PET}px;bottom:${show.nod ? -6 : show.step ? 6 : 0}px" data-action="pet-tap">${look}</span>`;   // from the right: a narrower one stands at the border too
   // Food: the bowl is the button. For the meal it lands next to the pet and gets emptier (show.eat, mealFrames).
-  const { food, feed } = S.pet || {}, bowlAt = party.land && petAt >= 76 + STAGE_BOWL ? 76 : 8;   // a special day's decoration keeps its place, if there is room
-  const bowl = show.eat !== undefined ? `<span class="stage-bowl" style="left:${Math.max(8, petAt - STAGE_BOWL - 4)}px;bottom:${show.drop || 0}px">${sprite(show.eat === 3 ? "bowl" : "bowl_" + show.eat, 3)}</span>`
+  const { food, feed } = S.pet || {}, bowlAt = party.land && petAt >= 76 + STAGE_BOWL ? 76 : 4;   // a special day's decoration keeps its place, if there is room
+  const bowl = show.eat !== undefined ? `<span class="stage-bowl" style="left:${Math.max(4, petAt - STAGE_BOWL - 4)}px;bottom:${show.drop || 0}px">${sprite(show.eat === 3 ? "bowl" : "bowl_" + show.eat, 3)}</span>`
     : !bowlHere ? ""
     : `<button type="button" class="stage-bowl${feed === "now" ? "" : " no"}" style="left:${bowlAt}px" data-action="feed" aria-label="${esc(t("stage.feed_pet", { pet: petName(S.pet), n: food }))}">${
       sprite("bowl", 3, feed === "now" ? "" : "dim")}<em aria-hidden="true">${esc(t("stage.feed_" + feed, { percent: S.limits.feed_care }))}</em></button>`;
   // The egg lies where the boss dropped it, but never in the next one's night
-  const egg = show.egg === null ? "" : `<span class="stage-pet" style="left:${show.past ? W - STAGE_EGG_AT : Math.min(W - STAGE_EGG_AT, petAtBorder(G))}px;bottom:${show.egg * 5}px">${sprite("egg", 5)}</span>`;
+  const egg = show.egg === null ? "" : `<span class="stage-pet" style="left:${show.past ? W - STAGE_EGG_AT : Math.min(W - STAGE_EGG_AT, petAtBorder(G))}px;bottom:${show.egg * 5}px">${sprite("egg", 3)}</span>`;
   // On the morning after its last day it still has to fight that day's battle: "last day" until then.
   const daysLeft = won || show.past ? 0 : Math.max(1, Math.round((new Date(S.boss.end_day) - new Date(S.today)) / 864e5) + 1);
   const flees = t("boss.flees_in", { days: daysLeft });
-  const tag = !daysLeft ? "" : `<span class="stage-tag" title="${esc(flees)}"><span class="sr">${esc(flees)}</span>${N >= 150 ? `<b aria-hidden="true">${esc(t("boss." + boss))}</b>` : ""}<em aria-hidden="true">${
-    esc(asleep ? t("stage.pause") : daysLeft === 1 ? t("stage.last_day") : t("stage.days", { days: daysLeft }))}</em></span>`;
-  const sleepers = asleep ? `${alone ? "" : `<i class="stage-zz" style="left:${petAt + 48}px">z Z</i>`}${won ? "" : `<i class="stage-zz" style="right:8px">z Z</i>`}` : "";
+  const time = asleep ? t("stage.pause") : daysLeft === 1 ? t("stage.last_day") : t("stage.days", { days: daysLeft });
+  const name = won ? "" : t("boss." + boss), named = (name.length + time.length + 1) * 7 + 20 < N;   // in one line above the boss, if there is room
+  const tag = !daysLeft ? "" : `<span class="stage-tag" title="${esc(flees)}"><span class="sr">${esc(flees)}</span>${named ? `<b aria-hidden="true">${esc(name)}</b>` : ""}<em aria-hidden="true">${esc(time)}</em></span>`;
+  const sleepers = asleep ? `${alone ? "" : `<i class="stage-zz" style="left:${petAt + STAGE_PET - 12}px">z Z</i>`}${won ? "" : `<i class="stage-zz" style="right:8px">z Z</i>`}` : "";
 
   // The numbers. A big boss on little night keeps only what it has left.
   const all = `${hp} / ${max}`, room = all.length * 9 < N - 6;
@@ -141,7 +142,7 @@ function stagePicture(show, W) {
       ${won ? "" : `<div class="stage-dark"></div>`}${stars}<span class="stage-sun" style="left:${Math.min(34, Math.round(G * 0.2))}px;bottom:${sunAt}px">${sprite("st_sun", 4, "", lv <= 1 ? SUN_PALE : null)}</span>
       ${clouds.join("")}${party.sky}${hills(land.hills, 5, `left:0;width:${G}px`)}${won ? "" : hills(night.hills, 4, `left:${G}px;right:0`)}
       ${air}${tag}${plants}${party.land}${mess}${won ? "" : put(G - 4, "st_flag", 4)}${petHere}${bowl}${egg}
-      ${won || !image ? "" : `<span class="stage-foe" title="${esc(t("boss." + boss))}">${sprite(image, 4)}</span>`}${sleepers}${stageBubble(petAt, W)}
+      ${won || !image ? "" : `<span class="stage-foe" title="${esc(name)}">${sprite(image, STAGE_SIZE)}</span>`}${sleepers}${stageBubble(petAt, W)}
     </div>
     <div class="stage-turf" style="${vars};--g:${G}px">${G > STAGE_HOME && !won ? `<s style="left:${STAGE_HOME}px;width:${G - STAGE_HOME}px"></s>` : ""}</div>
     <div class="stage-bars" style="${vars};--g:${G}px"><div class="mine${won ? " all" : ""}" title="${alone || won ? "" : esc(t("pet.care", { care: show.care }))}">${mine}</div>${

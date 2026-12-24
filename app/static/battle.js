@@ -17,6 +17,10 @@ function hitQuality(pos, zone) {
 // Aiming by ear (⚙ Display → battle sound, meant for screen readers, who can't see the pointer):
 // inside the zone a tone sounds that gets higher towards the golden middle, outside it is quiet.
 // Web Audio makes the tone itself, so there is no sound file. Also used by encounters.js.
+// Screen pixels per picture pixel in battle. Hero and boss are drawn alike; the pet's pixels are finer, so it stays the
+// small one next to the hero. The training dummy is a coarser drawing (8).
+const BOSS_SIZE = 5;
+
 const AimSound = {
   osc: null, gain: null,
   loud: 0, pitch: 0,   // what was last set: a new value is only sent when it changed
@@ -181,13 +185,13 @@ const Battle = {
         <div class="arena">
           <div class="fighter" id="f-hero">
             ${hint}
-            <div class="team">${sprite("hero", 6)}${b.pet ? sprite(...petLook(b.pet, 4)) : ""}</div>
+            <div class="team">${sprite("hero", 5)}${b.pet ? sprite(...petLook(b.pet, 3)) : ""}</div>
             <span class="name">${t("battle.you")} ${b.player.fatigue < 0.9 ? t("battle.tired") : ""}</span>
             ${bar(b.player.hp, b.player.hp_max, "hp", `${b.player.hp}/${b.player.hp_max}`)}
             ${b.practice ? `<small class="muted">${t("practice.no_loss")}</small>` : ""}
           </div>
           <div class="fighter" id="f-boss">
-            ${sprite(b.boss.image, 8)}
+            ${sprite(b.boss.image, b.practice ? 8 : BOSS_SIZE)}
             <span class="name">${esc(t("boss." + b.boss.key))}${b.practice ? ` <span class="practice-tag">${t("practice.tag")}</span>` : ""}</span>
             ${bar(b.boss.hp, b.boss.hp_max, "boss", `${b.boss.hp}/${b.boss.hp_max}`)}
           </div>

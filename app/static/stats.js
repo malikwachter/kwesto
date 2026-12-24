@@ -151,22 +151,22 @@ function drawHeatmap(h) {
     <div class="heat-legend"><span>${t("stats.less")}</span>${legend}<span>${t("stats.more")}</span><i class="pause"></i><span>${t("stats.pause_day")}</span></div>`;
 }
 
-// Every color of a picture becomes black. Drawn this way (not with a CSS filter), a scheme with
+// Every letter of a picture becomes black. Drawn this way (not with a CSS filter), a scheme with
 // only a few tones (--px-tones) still turns it into one of its own tones.
-const SILHOUETTE = Object.fromEntries(Object.keys({ ...COLORS, ...ENC_PEOPLE_COLORS }).map((char) => [char, "#000000"]));
+const blackOut = (image) => Object.fromEntries([...(SPRITES[image] || SPRITES.egg).join("").replaceAll(".", "")].map((char) => [char, "#000000"]));
 
 // A logbook like a collector's album: found entries in colour with the day of the first find,
 // the rest as a black silhouette with "???", so nothing is given away but the count.
 function drawLogbook(kind, entries) {
-  const found = entries.filter((e) => e.found).length;
+  const found = entries.filter((e) => e.found).length, size = kind === "boss" ? 3 : 4;   // bosses have finer pixels
   const name = (e) => kind === "item" ? itemName(e.key) : t(kind + "." + e.key);
   const count = (e) => ({ boss: () => t("stats.defeated_n", { n: e.defeated }), item: () => t("stats.owned_n", { n: e.owned }),
     encounter: () => t("stats.met_n", { n: e.times }) })[kind]();
   const slots = entries.map((e) => e.found
     ? `<div class="slot ${e.rarity || ""}" title="${esc(t("stats.found_on", { date: fmtDate(e.found) }))}">
-        ${sprite(e.image, 4)}<span>${esc(name(e))}</span>
+        ${sprite(e.image, size)}<span>${esc(name(e))}</span>
         <small class="muted">${count(e)}</small></div>`
-    : `<div class="slot unknown">${sprite(e.image, 4, "silhouette", SILHOUETTE)}<span>???</span></div>`).join("");
+    : `<div class="slot unknown">${sprite(e.image, size, "silhouette", blackOut(e.image))}<span>???</span></div>`).join("");
   return `<div class="card wide">
       <h2>${t(`stats.${kind}_log`)} <span class="muted">${found} / ${entries.length}</span></h2>
       <div class="grid">${slots}</div>

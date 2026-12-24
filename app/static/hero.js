@@ -28,10 +28,10 @@ function drawHero() {
 // The pet's card: its numbers, built like the hero's. Before the first win there is only a pale paw: the egg
 // isn't there until a boss drops it. The pet itself stands on the quest page (stage.js).
 function petCard(p) {
-  if (!p) return `<div class="card hero-card"><div class="hero-stage">${S.egg ? sprite("egg", 8) : sprite("paw", 8, "paw")}</div>
+  if (!p) return `<div class="card hero-card"><div class="hero-stage">${S.egg ? sprite("egg", 5, "egg-pic") : sprite("paw", 8, "paw")}</div>
       <div><h2>${t("pet.title")}</h2><p class="muted">${t("pet.egg_hint")}</p></div></div>`;
   return `<div class="card hero-card">
-      <div class="hero-stage pet-pic" data-action="pet-tap">${sprite(...petLook(p, 8))}</div>
+      <div class="hero-stage pet-pic" data-action="pet-tap">${sprite(...petLook(p, 4))}</div>
       <div>
         <h2>${esc(t("pet.level", { name: petName(p), level: p.level }))}
           <button class="pet-rename" data-action="pet-name" title="${esc(t("pet.rename"))}" aria-label="${esc(t("pet.rename"))}">${icon("edit")}</button></h2>

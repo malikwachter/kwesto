@@ -437,6 +437,19 @@ class TestBackup(unittest.TestCase):
         self.assertIsNone(self.db.execute("SELECT 1 FROM bosses WHERE user_id = ? AND start_day >= '2026-12-08'",
                                           (self.anna,)).fetchone())
 
+    def test_a_boss_of_an_older_version_comes_along(self):
+        """The Grumble Ghost is gone from the game: a beaten one still counts, one that still stands becomes another boss."""
+        content = json.loads(self.export())
+        ghost = {"key": "grumble_ghost", "strength": 1.15, "hp_max": 90, "hp": 40, "end_day": "2026-12-12"}
+        content["tables"]["bosses"] = [ghost | {"id": 1, "hp": 0, "start_day": "2026-11-20", "status": "defeated"},
+                                       ghost | {"id": 2, "start_day": "2026-12-06", "status": "active"}]
+        text = json.dumps(content)
+        self.assertEqual(backup.read(self.db, self.anna, self.now, KEY, text)[1]["unknown"], [])
+        self.import_(text)
+        bosses = [(r["key"], r["status"], r["hp"]) for r in self.db.execute(
+            "SELECT * FROM bosses WHERE user_id = ? ORDER BY id", (self.anna,))]
+        self.assertEqual(bosses, [("grumble_ghost", "defeated", 0), ("doomscroll_eye", "active", 40)])
+
     def test_test_account_stays_test(self):
         self.db.execute("UPDATE accounts SET test_account = 1 WHERE id = ?", (self.anna,))
         text = self.export()

@@ -206,15 +206,15 @@ const APP_WIDGET_PREVIEW = {
     <span>${icon("checkbox")}<i class="stroke"></i></span><span>${icon("checkbox")}<i class="stroke"></i></span>`,
   hero: () => `<span>${sprite("hero", 2)}<span class="widget-bars"><span class="bar xp"><i style="width:60%"></i></span>
     <span class="bar hp"><i style="width:80%"></i></span></span></span>`,
-  boss: () => `<span>${sprite("slime", 3)}<span class="widget-bars"><span class="bar boss"><i style="width:55%"></i></span>
+  boss: () => `<span>${sprite("slime", 2)}<span class="widget-bars"><span class="bar boss"><i style="width:55%"></i></span>
     <span>${icon("swords")}<i class="stroke"></i></span></span></span>`,
   habits: () => `<b>${t("settings.app_widget_habits")}</b>
     <span><i class="stroke"></i>${icon("checkbox")}</span><span><i class="stroke"></i>${icon("checkbox")}</span>`,
   habit: () => `<span>${icon("checkbox")}<i class="stroke"></i></span>`,
   // The player's own pet, or a fox while the egg has not hatched yet
-  pet: () => `<div class="meadow">${sprite(S.pet?.species || "fox", 2)}</div><b>${esc(S.pet ? petName(S.pet) : t("settings.app_widget_pet"))}</b>`,
+  pet: () => `<div class="meadow">${sprite(S.pet?.species || "fox", 1)}</div><b>${esc(S.pet ? petName(S.pet) : t("settings.app_widget_pet"))}</b>`,
   // The quest page's stage, tiny: the pet at the flag, the boss in its night
-  stage: () => `<div class="tiny-stage"><span>${sprite(S.pet?.species || "fox", 2)}</span>${sprite("st_flag", 2)}<span>${sprite(S.boss?.image || "slime", 2)}</span></div>`,
+  stage: () => `<div class="tiny-stage"><span>${sprite(S.pet?.species || "fox", 1)}</span>${sprite("st_flag", 2)}<span>${sprite(S.boss?.image || "slime", 1)}</span></div>`,
 };
 
 // Daily backup into a folder the player picked on the phone (the app saves POST /api/export there).

@@ -87,7 +87,7 @@ function petPeeks(el) {
   const sitting = $("#toasts .peek .px");
   if (sitting) return restart(sitting, "hop");
   el.classList.add("with-pet");
-  el.insertAdjacentHTML("beforeend", `<span class="peek">${sprite(S.pet.species, 3)}</span>`);
+  el.insertAdjacentHTML("beforeend", `<span class="peek">${sprite(S.pet.species, 2)}</span>`);
 }
 
 // Calm mode, or the device asks for less motion: nothing moves on its own then.
@@ -193,8 +193,9 @@ function meter(value, max, kind, text) {
   // Life rounds up: a hero with 1 HP still has a heart. XP rounds down: a gem is only full when earned.
   const full = kind === "hp" ? Math.ceil(share * 10) : Math.floor(share * 10);
   const fill = kind === "hp" ? color("--red") : color("--xp") || color("--green");
-  const on = { k: color("--border"), r: fill, w: "#ffffff" };
-  const off = { k: color("--border"), r: color("--panel-light"), w: color("--panel-light") };
+  // The edge is a darker tone of the fill. A scheme's color may be written in another way than #rrggbb: then its border's.
+  const edge = (c) => /^#[0-9a-f]{6}$/i.test(c) ? edgeTone(c) : color("--border"), empty = color("--panel-light");
+  const on = { R: edge(fill), r: fill, w: "#ffffff" }, off = { R: edge(empty), r: empty, w: empty };
   const shape = kind === "hp" ? "heart" : "gem";
   const row = Array.from({ length: 10 }, (_, i) => sprite(shape, 2, "", i < full ? on : off)).join("");
   return `<div class="icons ${kind}" role="img" aria-label="${esc(text)}" title="${esc(text)}">${row}</div>`;

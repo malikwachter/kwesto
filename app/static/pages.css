@@ -15,6 +15,13 @@
 .fighter .name { font-size: .8rem; font-weight: 700; text-transform: uppercase; }
 .fighter .bar { width: 100%; }
 .team { display: flex; align-items: end; gap: .5rem; }
+.team > .px:first-child { margin: 0 -10px; }   /* the hero's picture has empty pixels on both sides (room for hats) */
+@media (max-width: 480px) { .arena { grid-template-columns: auto auto; gap: .5rem; padding: 1rem .45rem; } }
+@media (max-width: 359.98px) {   /* narrow phones: hero and boss with 4 instead of 5 screen pixels, the pet with 2 instead of 3 */
+  .team > .px:first-child, #f-boss > .px { zoom: .8; }
+  .team > .px:nth-child(2) { zoom: .66667; }
+  #f-boss:has(.practice-tag) > .px { zoom: .75; }   /* the training dummy: 6 instead of 8 */
+}
 @keyframes shake { 25% { transform: translateX(-6px); } 50% { transform: translateX(6px); } 75% { transform: translateX(-3px); } }
 .number {
   position: absolute; top: 10%; left: 50%; font-size: 1.6rem; font-weight: 900; color: var(--gold);

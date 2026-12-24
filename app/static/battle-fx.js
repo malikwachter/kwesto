@@ -237,9 +237,9 @@ const BattleFx = {
     if (!boss) return 0;
     const spot = this.box(boss), gone = () => (boss.style.visibility = "hidden");
     const drop = () => {
-      this.arena()?.insertAdjacentHTML("beforeend", sprite("egg", 5, "egg-drop"));
+      this.arena()?.insertAdjacentHTML("beforeend", sprite("egg", 3, "egg-drop"));
       const el = this.arena()?.querySelector(".egg-drop");
-      if (el) el.style.cssText = `left:${spot.x + spot.w / 2 - 25}px;top:${spot.y + spot.h - 45}px`;
+      if (el) el.style.cssText = `left:${spot.x + spot.w / 2 - 24}px;top:${spot.y + spot.h - 48}px`;
     };
     if (this.calm()) {
       gone();
@@ -248,7 +248,7 @@ const BattleFx = {
     }
     let ms = 0;
     for (const [name, wait] of dyingPictures(Battle.data.boss.image)) {
-      setTimeout(() => (boss.src = drawSprite(name, 8, "", null).src), ms);
+      setTimeout(() => (boss.src = drawSprite(name, Battle.data.practice ? 8 : BOSS_SIZE, "", null).src), ms);
       ms += wait;
     }
     setTimeout(gone, ms);

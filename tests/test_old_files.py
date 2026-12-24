@@ -103,6 +103,27 @@ class TestOldDatabases(unittest.TestCase):
                 game.settle(db, 1, now + timedelta(days=1))
                 db.close()
 
+    def test_a_ghost_that_still_stands_becomes_another_boss(self):
+        path = Path(self.folder.name) / "ghost.db"
+        db = database.connect(path)
+        accounts.create(db, "admin", "secret123", "admin")
+        for status, start in (("defeated", "2026-12-01"), ("active", "2026-12-08")):
+            db.execute("INSERT INTO bosses (user_id, key, strength, hp_max, hp, start_day, end_day, status)"
+                       " VALUES (1, 'grumble_ghost', 1.15, 90, 40, ?, '2026-12-14', ?)", (start, status))
+        db.commit()
+        db.close()
+        db = database.connect(path)   # the update
+        beaten, active = db.execute("SELECT * FROM bosses ORDER BY id").fetchall()
+        self.assertEqual((beaten["key"], beaten["status"]), ("grumble_ghost", "defeated"))   # still counts as a win
+        self.assertEqual((active["key"], active["hp"], active["end_day"]), ("doomscroll_eye", 40, "2026-12-14"))
+        now = datetime(2026, 12, 9, 9)
+        game.settle(db, 1, now)
+        self.assertEqual(game.state(db, 1, now)["boss"]["image"], "doomscroll_eye")
+        stats = game.stats(db, 1, now)["bosses"]
+        self.assertEqual(stats["defeated"], 1)
+        self.assertEqual([b["key"] for b in stats["logbook"] if b["found"]], ["doomscroll_eye"])
+        db.close()
+
     def test_opening_twice_changes_nothing_more(self):
         for dump in old_databases():
             with self.subTest(dump.name):

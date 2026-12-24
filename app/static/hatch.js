@@ -23,9 +23,9 @@ function drawEgg() {
   $("#hatch-text").textContent = t(out ? "hatch.done" : "hatch.tap");
   $("#hatch-egg").setAttribute("aria-label", out ? t("pet." + species) : t("hatch.tap"));
   $("#hatch-egg").innerHTML = out
-    ? sprite("shell_low", 8, "shell-low") + sprite("shell_top", 8, "shell-top") + sprite(species + "_joy", 8, "hatchling")
+    ? sprite("shell_low", 5, "shell-low") + sprite("shell_top", 5, "shell-top") + sprite(species + "_joy", 5, "hatchling")
       + [0, 1, 2].map((i) => `<i class="love" style="--n:${i}">${sprite("heart", 3)}</i>`).join("")
-    : sprite(EGG_PICTURES[eggTaps], 8, eggTaps ? "wobble" : "waits");
+    : sprite(EGG_PICTURES[eggTaps], 5, eggTaps ? "wobble" : "waits");
 }
 
 function tapEgg() {
