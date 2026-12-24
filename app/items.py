@@ -128,6 +128,10 @@ OLD_BOSSES = {"grumble_ghost"}
 # Pets that can hatch from the egg. The key is also the name of the pixel image.
 PETS = ["fox", "owl", "baby_dragon", "blob", "cat", "hedgehog", "frog", "axolotl", "bat", "turtle", "mushling",
         "ember_chick"]
+# What each kind is good at (game/pets.py talent_strength). Chance decides which kind hatches, so the four are about
+# equally good; their numbers (TALENT_… in game/knobs.py) come from a simulation.
+TALENTS = {"finder": ("fox", "cat", "mushling"), "lookout": ("owl", "bat", "frog"),
+           "fighter": ("baby_dragon", "ember_chick", "hedgehog"), "guardian": ("turtle", "blob", "axolotl")}
 
 # Random encounters (game/encounters.py): key -> kind and pixel image. kind decides how often the
 # difficulty lets it come (help rarer the harder, challenge more often) and how the card asks:

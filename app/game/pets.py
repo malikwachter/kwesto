@@ -1,8 +1,11 @@
 """The pet: its care, mood and bite, its food, its name.
 """
+from items import TALENTS
 from .knobs import (CAL_FULL_MOON_BITE, ENC_PLAYMATE, FEED_CARE, FOOD_FIND, PET_AGES, PET_BITE_BASE, PET_BITE_PER_LEVEL,
-                    PET_BITES_PER_BATTLE, PET_JOY_BITE, PET_JOY_DAYS, PET_LONELY_DAYS, PET_NAME_MAX, SAD_FACTOR)
-from .core import (clean_text, day_plus, event, GameError, give_food, is_pause, pet, pet_level_ups, pet_params, rng, running_encounter)
+                    PET_BITES_PER_BATTLE, PET_JOY_BITE, PET_JOY_DAYS, PET_LONELY_DAYS, PET_NAME_MAX, SAD_FACTOR,
+                    TALENT_BITE, TALENT_CATCH, TALENT_COINS, TALENT_FOOD, TALENT_OLD, TALENT_ZONE)
+from .core import (clean_text, day_plus, event, GameError, give_food, is_pause, pet, pet_level_ups, pet_params, player, rng,
+                   running_encounter, set_player)
 from .badges import hatch_day
 from .calendar import is_full_moon, years_on
 
@@ -95,6 +98,7 @@ def full_bite(db, uid, p, day):
                       CAL_FULL_MOON_BITE if is_full_moon(day) else 1)
     if is_overjoyed(p, day):   # after a long absence its care is low: the joy doesn't ask for it
         factor = max(factor, PET_JOY_BITE)
+    factor *= 1 + TALENT_BITE * talent_strength(p, "fighter", day)
     return (PET_BITE_BASE + PET_BITE_PER_LEVEL * p["level"]) * factor
 
 
@@ -104,6 +108,37 @@ def pet_damage(db, uid, day, turns):
     bites, so missing never brings more pet damage. A lonely pet doesn't bite (0)."""
     bite = full_bite(db, uid, pet(db, uid), day)
     return max(1, round(bite * PET_BITES_PER_BATTLE / max(1, turns))) if bite else 0
+
+
+# ---------------------------------------------------------------------------
+# Talent
+# ---------------------------------------------------------------------------
+def talent_strength(p, talent, day):
+    """How much of its talent the pet `p` shows on `day`: 0 = none (another kind, a baby, no pet, or lonely:
+    then nothing reaches it), 1 from "grown" on, TALENT_OLD as an old master. It goes by the level, not by the look."""
+    if not p or p["species"] not in TALENTS[talent] or p["level"] < PET_AGES["grown"] or is_lonely(p, day):
+        return 0
+    return TALENT_OLD if p["level"] >= PET_AGES["old"] else 1
+
+
+def talent_view(p):
+    """For the pet's card: which talent, and the number in its text (percent, HP). None as long as it is a baby."""
+    if p["level"] < PET_AGES["grown"]:
+        return None
+    talent = next(key for key, kinds in TALENTS.items() if p["species"] in kinds)
+    strength = TALENT_OLD if p["level"] >= PET_AGES["old"] else 1
+    amount = {"finder": 0, "lookout": TALENT_ZONE * 100, "fighter": TALENT_BITE * 100, "guardian": TALENT_CATCH}[talent]
+    return {"key": talent, "n": round(amount * strength)}
+
+
+def zone_width(p, day):
+    """The good zone on the battle's bar, as a factor for the browser."""
+    return 1 + TALENT_ZONE * talent_strength(p, "lookout", day)
+
+
+def catches(p, day):
+    """How many HP of damage the pet takes off your shoulders in the battle of `day`."""
+    return round(TALENT_CATCH * talent_strength(p, "guardian", day))
 
 
 # ---------------------------------------------------------------------------
@@ -161,8 +196,13 @@ def pet_morning(db, uid, day, now):
         give_food(db, uid, now, p, "event.food_birthday")
     if is_pause(db, uid, new) or is_lonely(p, new) or not care_days(db, uid, new)[1]:
         return
-    if rng.random() < FOOD_FIND * care(db, uid, new):
+    finder = talent_strength(p, "finder", new)
+    if rng.random() < FOOD_FIND * (1 + TALENT_FOOD * finder) * care(db, uid, new):
         give_food(db, uid, now, p, "event.food_found")
+    elif finder and rng.random() < TALENT_COINS[0] * care(db, uid, new):   # one find a morning
+        coins = round(TALENT_COINS[1] * finder)
+        set_player(db, uid, gold=player(db, uid)["gold"] + coins)
+        event(db, uid, now, "event.pet_coins", gold=coins, **pet_params(p))
 
 
 # ---------------------------------------------------------------------------

@@ -43,6 +43,13 @@ PET_LONELY_DAYS = 3             # this many days in a row with something planned
 PET_JOY_DAYS = 5                # back after that: overjoyed in that day's battle and this many days more …
 PET_JOY_BITE = 1.5              # … and bites this much harder than with 100 % care, whatever its care is
 PET_AGES = {"baby": 1, "grown": 5, "old": 30}   # how the pet looks from this level on. Only a look, it bites by its level
+TALENT_OLD = 1.5                # a talent (TALENTS in items.py) works from "grown" on, an old master's this much stronger. Then ×:
+TALENT_FOOD = 1.5               # finder: this much more often food (1.5 = 2.5 times as often) …
+TALENT_COINS = (0.1, 10)        # … and coins: chance in the morning × its care, how many
+TALENT_ZONE = 0.1               # lookout: the good zone on the battle's bar is this much wider
+TALENT_BITE = 0.25              # fighter: bites this much harder
+TALENT_CATCH = 4                # guardian: catches the first HP of damage in every battle. A fixed number per battle,
+                                # not per hit, else it would help most whoever misses most
 PET_LEVEL_STEP = 100            # each pet level needs 100 XP more than the one before (100, 200, 300 …) …
 PET_LEVEL_STEP_UNTIL = 20       # … up to level 20; from there every level needs the same 2,000 XP
 FEED_CARE = 75                  # the pet eats from this much care (percent) on, once a day; the animal friend comes from there too

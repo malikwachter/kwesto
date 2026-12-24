@@ -689,6 +689,8 @@ dialog .card { display: grid; gap: .8rem; margin: 0; }
   .hero-stage.pet-pic { --p: 6px; min-width: 72px; }
   .hero-stage.pet-pic > .px { zoom: .75; }
 }
+.talent { color: var(--muted); }
+.talent b { color: var(--green); }
 .pet-rename { padding: .3rem; background: none; border: 0; color: var(--muted); cursor: pointer; vertical-align: middle; }
 .sad { color: var(--purple); }
 

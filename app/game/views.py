@@ -24,7 +24,7 @@ from .quests import (catch_up_of, check_quest, checklist_rows, clean_title, is_d
                      with_parent, work_ended)
 from .shop import goal_view, rewards_view, sell_price
 from .battle import active_boss, boss_now, boss_view, fatigue, make_hint, max_damage, open_battle
-from .pets import care_percent, feed_state, food_left, full_bite, grows_to, pet_mood
+from .pets import care_percent, feed_state, food_left, full_bite, grows_to, pet_mood, talent_view, zone_width
 from .day import day_balance, pause_quota, pet_today, streak_quests, streak_status, week_check_day, week_goal_missing
 from .phases import phase_status
 from .mood import mood_view
@@ -193,6 +193,7 @@ def state(db, uid, now):
         pt.update(care=care_percent(db, uid, today), food=food_left(db, uid), feed=feed_state(db, uid, pt, today),
                   bite=max(1, round(full_bite(db, uid, pt, today))) if pt["mood"] != "lonely" else 0, xp_needed=pet_xp_needed(pt["level"]),
                   birthday=years_on(hatch_day(db, uid), today) > 0, grows=grows_to(pt),
+                  talent=talent_view(pt),
                   # a friendly animal ended its sadness today (no effect that runs on: that is the cheering-up)
                   cheered=db.execute("SELECT 1 FROM encounters WHERE user_id = ? AND key = 'playmate' AND status = 'done'"
                                      " AND answered = ? AND until IS NULL", (uid, today)).fetchone() is not None)
@@ -266,6 +267,7 @@ def battle_view(db, uid, now):
         "turns": plan["turns"],
         "perfect": not plan["attacks"],
         "budget": plan["budget"],
+        "zone": zone_width(pt, b["day"]),
         "max_damage": round(max_damage(db, uid, p["level"], plan)),
         "shield": st["shield"],
         "hint": st.get("hint"),   # battles from before hints have none

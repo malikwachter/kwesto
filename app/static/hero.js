@@ -36,6 +36,7 @@ function petCard(p) {
         <h2>${esc(t("pet.level", { name: petName(p), level: p.level }))}
           <button class="pet-rename" data-action="pet-name" title="${esc(t("pet.rename"))}" aria-label="${esc(t("pet.rename"))}">${icon("edit")}</button></h2>
         <p>${esc(t("pet.stats", { bite: p.bite, care: p.care }))}</p>
+        ${p.talent ? `<p class="talent"><b>${esc(t("talent." + p.talent.key))}</b> ${esc(t(`talent.${p.talent.key}_does`, { n: p.talent.n }))}</p>` : ""}
         ${p.mood === "lonely" ? `<p class="sad">${esc(t("pet.lonely"))}</p>`
           : p.mood === "overjoyed" ? `<p>${esc(t("pet.overjoyed", { date: fmtDate(p.until) }))}</p>`
           : p.sad ? `<p class="sad">${esc(t("pet.sad_until", { date: fmtDate(p.sad_until) }))}</p>` : ""}

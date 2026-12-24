@@ -9,7 +9,7 @@ from .knobs import DAMAGE_FULL_MISSED_DAY, DIFFICULTIES, HP_MAX, PRACTICE_DUMMY_
 from .core import (attack_value, clean_int, difficulty_on, GameError, msg, pet, pet_params, player,
                    protection_percent, today_of)
 from .battle import fatigue, hit_tier
-from .pets import pet_damage, pet_mood
+from .pets import pet_damage, pet_mood, zone_width
 
 WEIGHT = 2   # every pretend quest has 2 stars
 
@@ -27,7 +27,7 @@ def practice_view(db, uid, now):
     hp = round(practice_damage(db, uid) * fatigue(p["hp"]) * PRACTICE_MISSED * PRACTICE_DUMMY_HP)
     return {
         "practice": True, "day": day, "deadline": None,
-        "turns": PRACTICE_MISSED, "turns_left": PRACTICE_MISSED, "perfect": False, "budget": 1,
+        "turns": PRACTICE_MISSED, "turns_left": PRACTICE_MISSED, "perfect": False, "budget": 1, "zone": zone_width(pt, day),
         "max_damage": round(practice_damage(db, uid)), "shield": None, "hint": None, "log": [],
         "player": {"hp": p["hp"], "hp_max": HP_MAX, "level": p["level"], "fatigue": round(fatigue(p["hp"]), 2)},
         "boss": {"key": "training_dummy", "image": "dummy", "hp": max(1, hp), "hp_max": max(1, hp)},

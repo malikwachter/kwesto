@@ -214,13 +214,22 @@ With the **x-ray glasses** on your pet, it predicts before **every** boss attack
 
 ## Pet
 
-- The first defeated boss drops an **egg**. Back on the page you tap it open, three taps, and your pet hatches: one of 12 kinds, chance decides. They all fight alike. You can name it right away or later.
+- The first defeated boss drops an **egg**. Back on the page you tap it open, three taps, and your pet hatches: one of 12 kinds, chance decides. Every kind has a talent (below). You can name it right away or later.
 - It gets half your XP and levels up along with you: the next level costs 100 × its level XP, from pet level 20 on always 2,000. Unchecking a quest takes its half back too (never a level).
-- **It grows up:** it hatches as a baby, is **grown from level 5** on, and from **level 30** on it is an old master with a headband. Only its look changes, how hard it strikes depends on its level. It grows in front of your eyes on the quest page, not while it is lonely or on a pause day, and it never gets smaller again.
+- **It grows up:** it hatches as a baby, is **grown from level 5** on, and from **level 30** on it is an old master with a headband. How hard it strikes depends on its level, not on its look. It grows in front of your eyes on the quest page, not while it is lonely or on a pause day, and it never gets smaller again.
+- **Talent:** from level 5 on, and 1.5 times as strong from level 30 on (in brackets). None is much better than the others: in a simulated year each brings about 0 to 4 more wins. A lonely pet's talent rests.
+
+  | Talent | Kinds | What it does |
+  |---|---|---|
+  | **Finder** | fox, cat, mushling | finds food 150 % (225 %) more often, and in the other mornings coins with a chance of 10 % × its care: 10 (15) gold |
+  | **Lookout** | owl, bat, frog | the good zone on the battle's bar is 10 % (15 %) wider |
+  | **Fighter** | dragon, ember chick, hedgehog | bites 25 % (38 %) harder |
+  | **Guardian** | turtle, blob, axolotl | catches the first 4 (6) HP of damage in every battle, however many quests were missed. What it catches doesn't wear your armor |
+
 - **Care** = your completion rate over the last 7 days that were no pause days (days with nothing planned don't count either), so a holiday changes nothing. It decides how hard it strikes, and whether it eats.
 - **Food:** one bowl fills it up to its next level, with 100 % care one level more. It eats from **75 % care** on, once a day, and not while it is lonely. Below that the food waits in your inventory, it never spoils.
-- **Where food comes from:** your pet finds it. Every morning the chance is 2 % × its care (not on pause days, not while it is lonely, not if nothing was planned in the last 7 days). There is always one on its birthday, and one in the gift of each festival. Food is never in the shop and not among the normal finds, and it doesn't count for the collector badge. Otherwise it is a rare item like others: it can be sold, and lost at a death.
-- **Its damage:** one full bite = (5 + 2.5 × pet level) × care. Like your own damage it comes from a budget: **3 full bites per battle**, spread over your turns. One turn = one triple bite, six turns = six half bites. So missing more quests never brings more pet damage. It bites after each of your hits (not after an item), at least 1.
+- **Where food comes from:** your pet finds it. Every morning the chance is 2 % × its care, more for a finder (not on pause days, not while it is lonely, not if nothing was planned in the last 7 days). There is always one on its birthday, and one in the gift of each festival. Food is never in the shop and not among the normal finds, and it doesn't count for the collector badge. Otherwise it is a rare item like others: it can be sold, and lost at a death.
+- **Its damage:** one full bite = (5 + 2.5 × pet level) × care, a fighter's is harder. Like your own damage it comes from a budget: **3 full bites per battle**, spread over your turns. One turn = one triple bite, six turns = six half bites. So missing more quests never brings more pet damage. It bites after each of your hits (not after an item), at least 1.
 - The boss never attacks the pet.
 - **Where you see it:** on the quest page it stands at the border to the boss's land (after a win in the middle of it). The first boss drops its egg there, before that there is neither pet nor egg. The sky shows its care: rain below 25 %, clear from 75 % on, and the higher the sun, the better. The ground follows the season, with a decoration on the four festivals, on the pet's birthday, on the day your game started and on New Year's Eve. It says something once when there is news, and when you tap it. Its numbers (one full bite today, care, XP) are on the hero page. While you have food, its bowl stands on the land: tap it to feed.
 - It can wear **x-ray glasses** (one pair, equip in the inventory), see "Hints".

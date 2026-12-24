@@ -164,7 +164,11 @@ const BattleFx = {
   // 3 jump, the ground shakes, shards fly. A shield ("guard") changes the end.
   bossAttack(m) {
     const tier = m.tier || 2, boss = this.boss(), hero = this.hero(), gap = this.gap();
-    if (m.guard === "block") {   // jester: the boss bounces off the shield
+    if (m.caught) {   // a guardian: it jumps in between
+      this.move(this.pet(), [[0], [gap * 0.2, -16], [gap * 0.2], [gap * 0.2], [0]], 600);
+      if (m.damage) this.shield("half");
+    }
+    if (m.guard === "block") {   // jester, or the guardian caught all of it: the boss bounces off the shield
       this.shield("block");
       this.move(boss, [[0], [-gap * 0.7], [-gap * 0.5], [0]], 600);
       return 750;

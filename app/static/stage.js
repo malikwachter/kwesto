@@ -239,6 +239,7 @@ function stageNews(old) {
   if (old.boss === null && b) news.push(["next", b.id, petLine("next")]);
   if (b && old.boss === b.id && b.hp < old.hp) news.push(["hit", b.hp, petLine("hit", { n: old.hp - b.hp })]);
   since("meal", () => petLine("fed", { level: p.level }));
+  since("coins", () => petLine("coins"));
   if (p.food) since("food", () => petLine(lastMark("food").startsWith("event.food_birthday") ? "food_birthday" : "food"));
   if (p.cheered) once("cheered", S.today, petLine(petMood()));
   if (p.level > said.level) once("level", p.level, petLine("level", { level: p.level }));
@@ -250,7 +251,8 @@ function stageNews(old) {
 
 // What the pet got to eat: the bowl you gave it, or the animal friend's; and where its newest food came from. The mark
 // of the newest chronicle line about it, null without one.
-const STAGE_LINES = { meal: ["event.pet_fed", "event.enc.friend", "event.enc.friend_cheered"], food: ["event.food_found", "event.food_birthday"] };
+const STAGE_LINES = { meal: ["event.pet_fed", "event.enc.friend", "event.enc.friend_cheered"], food: ["event.food_found", "event.food_birthday"],
+  coins: ["event.pet_coins"] };
 function lastMark(what) {
   const e = S.events.find((x) => STAGE_LINES[what].includes(x.key));
   return e ? `${e.key} ${e.time}` : null;
@@ -368,7 +370,7 @@ function openStage() {
   if (news.length) said[news[0][0]] = news[0][1];
   if (p) {   // nothing to say about how things already were at the first look
     said.level = news[0]?.[0] === "meal" ? p.level : said.level ?? p.level;   // it says its new level right after the meal
-    for (const what of ["meal", "food"]) if (said[what] === undefined) said[what] = lastMark(what);
+    for (const what of ["meal", "food", "coins"]) if (said[what] === undefined) said[what] = lastMark(what);
     said.sun = p.care >= 75 && (said.sun ?? true);
   }
   try {

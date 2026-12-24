@@ -131,7 +131,7 @@ const Battle = {
   // A new zone after every hit: different place, a bit narrower, pointer a bit faster. Gently, and only
   // down to a width of 0.14 and up to a speed of 1.3: long fights must stay hittable for everyone.
   newZone(hitNo) {
-    const width = Math.max(0.14, 0.24 - 0.012 * hitNo);
+    const width = Math.max(0.14, 0.24 - 0.012 * hitNo) * (this.data.zone || 1);   // zone: a lookout makes it wider
     this.zone = { middle: width / 2 + 0.05 + Math.random() * (0.9 - width), width };
     this.speed = Math.min(1.3, 0.9 + 0.05 * hitNo);
   },

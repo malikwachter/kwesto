@@ -18,7 +18,7 @@ from .core import (base_damage, day_plus, discover, drop, equipped, equipped_jok
 from .badges import badge_news, badges_seen, check_achievements, count_events, give_badge
 from .quests import with_parent
 from .calendar import note_streak_day
-from .pets import care, is_lonely, is_sad, pet_damage, pet_mood
+from .pets import care, catches, is_lonely, is_sad, pet_damage, pet_mood
 from .shop import use_item
 
 
@@ -176,7 +176,7 @@ def battle_turn(db, uid, now, action, quality=0.0, inventory_id=None):
         boss_defeated(db, uid, now, boss, plan, messages, *win_score(db, uid, boss, day, st["hits"]))
         return end_battle(db, uid, now, b, plan, st, "victory", messages)
 
-    dead = boss_turn(db, uid, now, plan, st, boss, messages)
+    dead = boss_turn(db, uid, now, day, plan, st, boss, messages)
     add_up(st, "taken", messages, ("boss",))
     if dead:
         return end_battle(db, uid, now, b, plan, st, "death", messages)
@@ -265,7 +265,7 @@ def attack_tier(attack):
     return min(3, max(1, attack.get("weight", 2)))   # .get: in case an old stored plan lacks it
 
 
-def boss_turn(db, uid, now, plan, st, boss, messages):
+def boss_turn(db, uid, now, day, plan, st, boss, messages):
     """The boss's half: the next missed quest attacks, unless a shield catches it.
     Returns True when the hit was deadly."""
     if st["attack_i"] >= len(plan["attacks"]):
@@ -288,12 +288,22 @@ def boss_turn(db, uid, now, plan, st, boss, messages):
         if st["shield"] == "half":
             damage /= 2
         damage = max(1, round(damage))
+        p = pet(db, uid)
+        left = st.setdefault("catch", catches(p, day))   # a guardian: so many HP of this battle are its
+        caught = min(damage, left)
+        st["catch"] = left - caught
+        damage -= caught
         hp -= damage
-        st["was_hit"] = True
-        messages.append({"who": "boss", "damage": damage, "tier": attack_tier(attack),
-                         "guard": "half" if st["shield"] == "half" else None,
-                         **msg("battle.boss_hits", boss=boss["key"], quest=attack["title"], damage=damage)})
-        wear(db, uid, now, damage, messages)
+        texts = {"boss": boss["key"], "quest": attack["title"], "damage": damage}
+        key = "battle.boss_hits"
+        if caught:
+            key = "battle.pet_catches" if damage else "battle.pet_blocks"
+            texts |= {"caught": caught, **pet_params(p)}
+        messages.append({"who": "boss", "damage": damage, "tier": attack_tier(attack), "caught": caught,
+                         "guard": "half" if st["shield"] == "half" else "block" if not damage else None, **msg(key, **texts)})
+        if damage:
+            st["was_hit"] = True
+            wear(db, uid, now, damage, messages)
     st["shield"] = None
     set_player(db, uid, hp=max(0, hp))
     return hp <= 0

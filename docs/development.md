@@ -43,7 +43,7 @@ from files above it. Lint checks each file alone, so a `let` that another file c
 | `app/game/help.py` | the numbers of the help page: rule values from `knobs.py` and the player's own (day change, difficulty, pause days left) | a number a help text needs |
 | `app/game/quests.py`, `habits.py`, `projects.py` | quests and checklists; taps, weekly goals and limits of habits; projects, milestones, deadlines | quest rules |
 | `app/game/day.py`, `battle.py` | the daily settlement and pause days; boss and the battle | battle rules |
-| `app/game/pets.py` | the pet: care, moods (sad, lonely, overjoyed), its bite, food (finding, feeding), growing up, hatching and name | pet rules, where food comes from |
+| `app/game/pets.py` | the pet: care, moods (sad, lonely, overjoyed), its bite, food (finding, feeding), growing up, talents, hatching and name | pet rules, where food comes from |
 | `app/game/phases.py` | rest and boost time (Schonzeit, Schwungzeit; table `phases`), `core.phase_on` says which runs on a day | how long, how often |
 | `app/game/mood.py` | the mood logbook (table `moods`, off by default), the rest/boost suggestions it leads to, its statistics card. Private: never in the widget, Home Assistant or admin views | when it suggests what |
 | `app/game/encounters.py` | random encounters: who may come (`RULES`), the morning roll, the answers and their effects (table `encounters`) | new travellers, their chances |
