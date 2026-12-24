@@ -306,8 +306,9 @@ main { padding: 1rem; padding-bottom: 6rem; max-width: 640px; margin: 0 auto; }
 /* Week and search sit right below the boss: on a phone side by side, on a wide screen stacked in its column */
 .quest-tools { margin-bottom: 1rem; }
 /* "+ Quest" and "close day" stay in view. In the bar (.day-bar) up to 1400px, from there among the tools
-   below the boss (pages.css): each place hides its own pair. */
-.quest-tools :is(.day-add, .day-view, .day-close) { display: none; }
+   below the boss (pages.css): each place hides its own pair. The whole .add-line goes: empty it would still
+   take the row's gap and push "week" to the right. */
+.quest-tools :is(.add-line, .day-close) { display: none; }
 .btn.day-view { flex: none; width: 3.4rem; padding-inline: 0; }
 .day-close .glyph { color: var(--gold); }
 .battle-call {
