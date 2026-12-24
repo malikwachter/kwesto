@@ -111,8 +111,22 @@
 }
 @keyframes medal-glint { 0% { opacity: 1; } 70%, 100% { opacity: 0; } }
 .medal-name { color: var(--gold); font-weight: 700; }
+/* The Lucky Day (lucky.js): on the result card or in a popup of its own. The scene is redrawn for every picture,
+   its sky and ground come with it. */
+#lucky .card { text-align: center; }
+#lucky :is(h2, p) { margin: 0; }
+.lucky-scene { position: relative; height: 150px; margin: -1rem -1rem 0; overflow: hidden; line-height: 0; cursor: pointer; border-bottom: var(--pixel) solid var(--border);
+  background: linear-gradient(var(--sky1) 0 34%, var(--sky2) 34% 64%, var(--sky3) 64% calc(100% - 22px), var(--turf) calc(100% - 22px) calc(100% - 16px), var(--soil) calc(100% - 16px)); }
+.lucky-room { position: absolute; inset: auto 0 0; margin: auto; height: 100%; }
+.lucky-room > span { position: absolute; }
+.lucky-room > .stage-zz { color: var(--zz); }
+.lucky-title { color: var(--gold); font-size: 1.5rem; }
+.result .lucky-title { margin: 1rem 0 .6rem; }
+.lucky-won { display: flex; gap: .6rem; align-items: center; justify-content: center; }
+.lucky-won > .px { flex: none; }
+.lucky-won > span { max-width: 17rem; }   /* close to its medal */
 /* Centred text in lines of about the same length: no line that breaks off after a word or two */
-.result p, .enc-card p, .battle-call, .center .card p { text-wrap: balance; }
+.result p, #lucky p, .enc-card p, .battle-call, .center .card p { text-wrap: balance; }
 .own-line { display: block; }   /* a sentence that starts on its own line, balanced by itself */
 .sad-image { filter: grayscale(.8) brightness(.7); }
 

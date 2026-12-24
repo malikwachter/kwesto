@@ -434,6 +434,7 @@ function nextStageFrame() {
   if (stagePlay) stageTimer = setTimeout(() => { stagePlay?.shift(); nextStageFrame(); }, stagePlay[0][1]);
   else {
     openEgg();    // hatch.js: the play was still without the new pet
+    openLucky();  // lucky.js
     openMood();   // mood.js: "How was yesterday?" waits until the play is over
   }
 }

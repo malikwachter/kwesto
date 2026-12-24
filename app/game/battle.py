@@ -440,6 +440,8 @@ def end_battle(db, uid, now, b, plan, st, result, messages):
     if result == "death":
         death(db, uid, now, b["day"], plan, messages)
     settle_profile_streak(db, uid, now, b["day"], plan, result, messages)
+    if result == "victory" and not plan["budget"]:   # nothing done, so all your hits were 0: the pet did it alone
+        lucky_day(db, uid, now, st, messages)
     if result != "death":
         battle_badges(db, uid, now, b["day"], plan, st, messages)   # before healing: "close call" looks at the HP left
         if not plan["attacks"] and DIFFICULTIES[plan["difficulty"]]["heal"]:   # hardcore never heals
@@ -452,7 +454,37 @@ def end_battle(db, uid, now, b, plan, st, result, messages):
                (json.dumps(st), uid, b["day"]))
     event(db, uid, now, "event.battle_over", day=b["day"], result=result)
     db.commit()
-    return {"messages": messages, "over": True, "result": result}
+    return {"messages": messages, "over": True, "result": result, "lucky": lucky_news(db, uid)}
+
+
+def lucky_day(db, uid, now, st, messages):
+    """Lucky Day: after a day with nothing done the pet beat the boss alone. The day counts like any win. That is no
+    reward for missing: it takes strong days before (a boss nearly beaten, a pet well cared for), and skipping a day
+    on purpose for it costs more XP than it brings (simulated). A secret badge, so no rule invites to try it.
+    What the win brought is kept in the battle, for the picture the page shows once (lucky_news)."""
+    st["lucky"] = next(m["params"] for m in messages if m["key"] == "battle.boss_defeated")
+    give_badge(db, uid, now, "lucky_day", messages)
+    event(db, uid, now, "event.lucky_day", boss=st["lucky"]["boss"], **pet_params(pet(db, uid)))
+
+
+def lucky_news(db, uid):
+    """The Lucky Day the page hasn't shown yet, or None. Most come in an auto battle, while nobody looks. Only the
+    last battle counts: once the next one is over, it would be old news (the chronicle still knows it)."""
+    b = db.execute("SELECT day, state FROM battles WHERE user_id = ? AND status = 'done' ORDER BY day DESC LIMIT 1",
+                   (uid,)).fetchone()
+    st = json.loads(b["state"]) if b else {}
+    if "lucky" not in st or st.get("lucky_seen"):
+        return None
+    return {"day": b["day"], "image": BOSSES[st["lucky"]["boss"]]["image"], **st["lucky"]}
+
+
+def lucky_seen(db, uid, day):
+    """The page showed the Lucky Day of this battle: no news any more, on no device."""
+    b = db.execute("SELECT state FROM battles WHERE user_id = ? AND day = ?", (uid, day)).fetchone()
+    if b and "lucky" in (st := json.loads(b["state"])):
+        db.execute("UPDATE battles SET state = ? WHERE user_id = ? AND day = ?",
+                   (json.dumps(st | {"lucky_seen": True}), uid, day))
+        db.commit()
 
 
 def battle_badges(db, uid, now, day, plan, st, messages):

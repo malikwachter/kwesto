@@ -423,11 +423,12 @@ def write_tables(db, uid, tables):
             if row.get(column) in quest_ids and row.get("id") in quest_ids:
                 db.execute(f"UPDATE quests SET {column} = ? WHERE id = ?", (quest_ids[row[column]], quest_ids[row["id"]]))
     for day in plans:   # the boss's attacks remember their quest (quest_id), see game.prepare_day
-        row = db.execute("SELECT plan FROM battles WHERE user_id = ? AND day = ?", (uid, day)).fetchone()
-        plan = json.loads(row["plan"])
+        row = db.execute("SELECT plan, state FROM battles WHERE user_id = ? AND day = ?", (uid, day)).fetchone()
+        plan, state = json.loads(row["plan"]), json.loads(row["state"])
+        state.pop("lucky", None)   # a Lucky Day still to be shown is read on every page: nothing from a file gets there
         for attack in plan.get("attacks", []):
             attack["quest_id"] = quest_ids.get(attack.get("quest_id"))
-        db.execute("UPDATE battles SET plan = ? WHERE user_id = ? AND day = ?", (json.dumps(plan), uid, day))
+        db.execute("UPDATE battles SET plan = ?, state = ? WHERE user_id = ? AND day = ?", (json.dumps(plan), json.dumps(state), uid, day))
     # An encounter's data is JSON the game reads on every page: a broken one is emptied, so the page still
     # loads. A bounty notice points at its to-do there. Data the game can't use (game.data_ok): a waiting
     # encounter moves on, a running effect ends. The row stays, for the chronicle and the badges.

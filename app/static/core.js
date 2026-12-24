@@ -139,6 +139,7 @@ async function load() {
   showNews();
   showBadgeNews();
   openEgg();
+  openLucky();
   openMood();
 }
 

@@ -303,7 +303,7 @@ Most badges have **6 steps**: bronze, silver, gold, ruby, sapphire, amethyst. Th
 | Wheel of the year | once | the gift taken at all four festivals (over any years) |
 | Good intentions | once | a New Year's resolution won |
 
-- **Secret badges:** 10 more. Which and how is up to you to find out.
+- **Secret badges:** 11 more. Which and how is up to you to find out.
 - **On the hero page** every badge is a wax seal in the color of its highest step (single and secret badges: emerald; from ruby on with ribbons, amethyst with a crown). Badges not earned yet are not shown at all, only a bar with how many you have found ("12/35"). Tap a seal for the day you earned it and its next step. In the chronicle, a small seal marks each new badge. Home Assistant gets the same numbers, never a badge not earned yet (see `docs/home-assistant.md`).
 - **When:** at the day change and at the end of a battle, so only settled days count: a tick taken back can't earn one. A few happen in a moment no table remembers (in battle, saving a setting): those come right then.
 - **You hear about each new badge once:** most come at the day change, when nobody looks. The page shows them as toasts the next time you open it; the Android app sends a notification "New badge" if the game isn't open (switch: ⚙ → Notifications, "New badge"). Whichever shows it first, the other stays quiet. Badges from a battle you fight show in the battle itself. In the app you can share a badge as a picture (hero page, tap a seal, "Share"). Sharing earns nothing.

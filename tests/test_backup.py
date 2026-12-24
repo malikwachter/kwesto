@@ -251,6 +251,15 @@ class TestBackup(unittest.TestCase):
         self.assertEqual([c["text"] for c in checklist], ["forms"])
         self.assertEqual(len(self.quests(self.anna)), 6)   # Anna's game is untouched
 
+    def test_a_lucky_day_from_a_file_is_not_shown(self):
+        """The page reads it on every load (game.lucky_news): a made-up boss in there would break them all."""
+        self.db.execute("UPDATE battles SET status = 'done', state = ? WHERE user_id = ?",
+                        (json.dumps({"log": [], "lucky": {"boss": "nobody", "medal": "tin"}}), self.anna))
+        self.import_(self.export(), uid=self.ben, password="secret456")
+        state = json.loads(self.db.execute("SELECT state FROM battles WHERE user_id = ?", (self.ben,)).fetchone()["state"])
+        self.assertEqual(state, {"log": []})
+        self.assertIsNone(game.lucky_news(self.db, self.ben))
+
     def test_a_lists_label_filter_follows_the_labels_new_ids(self):
         """The saved list views hold label ids. The import gives the labels new ones, so the filter is
         mapped: left as it was, it pointed at nothing, or at another label that got the old number."""

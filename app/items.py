@@ -216,6 +216,7 @@ ACHIEVEMENTS = {
     "got_up": [1],                                    # the streak broke, the very next day everything done
     "weekend_warrior": [1],                           # Saturday and Sunday of one weekend fully done
     "pet_birthday": [1],                              # the pet turned one year old
+    "lucky_day": [1],                                 # nothing done all day, and the pet still beat the boss alone
     "archivist": [100],                               # to-dos and projects done
 }
 SKIN_TONES = 5   # the hero's skin palette (sprites.js SKIN_TONES): a visiting person gets one of them by chance

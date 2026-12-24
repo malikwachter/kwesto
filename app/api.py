@@ -120,6 +120,11 @@ def api_badges_seen(db, uid, now, data, g):
     game.badges_seen(db, uid, data.get("steps"))
 
 
+def api_lucky_seen(db, uid, now, data, g):
+    """The page showed the Lucky Day (its popup, or the end of the battle)."""
+    game.lucky_seen(db, uid, str(data.get("day")))
+
+
 def api_quest_new(db, uid, now, data, g, source="app"):
     labels = game.clean_quest_labels(db, uid, data["labels"]) if "labels" in data else None   # before: all or nothing
     new_id = game.add_quest(db, uid, now, data.get("title"), data.get("kind", "todo"), data.get("weight", 2),
@@ -644,6 +649,7 @@ ROUTES = [
     ("GET", r"/api/practice", api_practice, "app"),
     ("POST", r"/api/practice/turn", api_practice_turn, "app"),
     ("POST", r"/api/badges/seen", api_badges_seen, "app"),
+    ("POST", r"/api/lucky/seen", api_lucky_seen, "app"),
     ("POST", r"/api/quests", api_quest_new, "app"),
     ("POST", r"/api/quests/many", api_quest_many, "app"),
     ("POST", r"/api/rhythm", api_rhythm, "app"),

@@ -449,6 +449,23 @@ Object.entries({ bowl_2: ["..............", "....33133.....", "...3nnonn33...", 
     SPRITE_COLORS[name] = SPRITE_COLORS.bowl;
   });
 SPRITES.enc_friend = ["......YYYYYYYY......", ".....YyyyyyyyyY.....", ".....YrrrrrrrrY.....", "..YYYyyyyyyyyyyYYY..", ...SPRITES.hero.slice(4)];
+// The hero asleep, for the Lucky Day (lucky.js): the head from the side in the hero's own letters, so skin and hair can
+// change later; the rest is under the blanket. 1–3 linen, 5–7 blanket, 8 its stripe, n N 4 wood. In bed_up it breathes in.
+SPRITES.bed = [
+  "4444.....tt..........................", "4nn4.iiitsst.........................",
+  "4444ihhhksssttt......................", "4n4ihhhhksssSst7777777.......777.....",
+  "4n4ihhhhsssss772555555777...75557....", "4n4ihhhuuhss711255555555577755557....",
+  "4n4ihHhuSuhs7112555556555555556557444", "4n4iHHhhuhhS7112555655555555655557nn4",
+  "4n43iHHhhhhu7112565555555565555557444", "4n431iiiiiii71126666666666666666674n4",
+  "4n433333333371126666666666666666674n4", "4n432222222271128888888888888888874n4",
+  "4n433333333371126666666666666666674n4", "4n4nnnnnnnnn77777777777777777777774n4",
+  "4n4NNNNNNNNNNNNNNNNNNNNNNNNNNNNNNN4n4", "4n444444444444444444444444444444444n4",
+  "4n4...............................4n4", "444...............................444",
+];
+SPRITES.bed_up = [...SPRITES.bed.slice(0, 2), "4444ihhhksssttt7777777...............", "4n4ihhhhksssSs725555557......777.....", "4n4ihhhhsssss712555555577...75557....",
+  ...SPRITES.bed.slice(5)];
+SPRITE_COLORS.bed = SPRITE_COLORS.bed_up = { ...HERO_COLORS, 1: "#f1ead8", 2: "#cdbf9f", 3: "#8b7f66", 4: "#322014", 5: "#c2473d",
+  6: "#93302f", 7: "#571d20", 8: "#f5c542" };
 
 // The medals for beaten bosses (BOSS_MEDALS in knobs.py), best first. Only the metal differs, the ribbon stays blue.
 const medalColors = (y, Y, w, O) => withEdges({ b: "#4f8fcb", l: "#b9dcf4", B: "#2f6299", D: "#7fb2dc", y, Y, w, O, 1: "b", 2: "B", 3: "Y" });
@@ -513,6 +530,7 @@ const BADGE_SYMBOLS = {
   back_from_holiday: ["x.x.x", ".xxx.", "xxxxx", ".xxx.", "x.x.x"],   // sun
   final_whistle: ["xxxxx", ".x.x.", "..x..", ".xxx.", "xxxxx"],   // hourglass
   got_up: ["..x..", ".xxx.", "..x..", ".x.x.", "x...x"],          // standing figure
+  lucky_day: [".x.x.", "xx.xx", "..x..", "xx.xx", ".x.x."],       // clover
   weekend_warrior: ["x...x", ".x.x.", "..x..", ".x.x.", "x...x"], // crossed blades
   pet_birthday: ["..x..", "..x..", "xxxxx", "x...x", "xxxxx"],    // cake
   archivist: ["xx.xx", "x.x.x", "x.x.x", "xxxxx", "....."],       // book

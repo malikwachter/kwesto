@@ -316,12 +316,15 @@ const Battle = {
     const egg = r.messages.some((m) => m.key === "battle.egg_hatched");
     const another = !egg && (await api("/api/battle")).battle;
     const medal = r.messages.find((m) => m.key === "battle.boss_defeated")?.params.medal;
+    const lucky = S.pet && r.lucky;   // the pet did it alone: its scene instead of the plain "Victory!" (lucky.js)
     $("#battle").innerHTML = `<div class="result card">
-        <h1>${t("result." + r.result)}</h1>
-        ${medal ? `<div class="medal ${medal}">${medalPic(medal, 5)}<i></i><i></i><i></i></div><p class="medal-name">${t("medal." + medal)}</p>` : ""}
-        ${r.messages.filter((m) => m.who === "info").map((m) => `<p>${esc(tm(m))}</p>`).join("")}
+        ${lucky ? luckyCard(lucky) : `<h1>${t("result." + r.result)}</h1>`}
+        ${medal && !lucky ? `<div class="medal ${medal}">${medalPic(medal, 5)}<i></i><i></i><i></i></div><p class="medal-name">${t("medal." + medal)}</p>` : ""}
+        ${r.messages.filter((m) => m.who === "info" && !(lucky && m.key === "battle.boss_defeated")).map((m) => `<p>${esc(tm(m))}</p>`).join("")}
         <button class="btn big" data-battle="${another ? "next" : "close"}">${t(another ? "battle.next" : "battle.back")}</button>
       </div>`;
+    $("#battle").scrollTop = 0;   // the battle was longer than the screen: start at the top again
+    if (lucky) playLucky($("#battle .lucky-scene"), lucky);
   },
 };
 

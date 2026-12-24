@@ -24,7 +24,7 @@ from .wishes import friendship, hearts, wish_view
 from .quests import (catch_up_of, check_quest, checklist_rows, clean_title, is_done, is_work, item_done, scheduled_on,
                      with_parent, work_ended)
 from .shop import goal_view, rewards_view, sell_price
-from .battle import active_boss, boss_now, boss_view, fatigue, make_hint, max_damage, open_battle
+from .battle import active_boss, boss_now, boss_view, fatigue, lucky_news, make_hint, max_damage, open_battle
 from .pets import care_percent, feed_state, food_left, full_bite, grows_to, pet_mood, talent_view, zone_width
 from .day import day_balance, pause_quota, pet_today, streak_quests, streak_status, week_check_day, week_goal_missing
 from .phases import phase_status
@@ -245,6 +245,7 @@ def state(db, uid, now):
         "events": [event_view(e) for e in db.execute("SELECT * FROM events WHERE user_id = ? ORDER BY id DESC LIMIT 30", (uid,))],
         "achievements": achievement_list(db, uid),
         "badge_news": badge_news(db, uid),
+        "lucky": lucky_news(db, uid),
         "dev": dev_view(db, uid, now),
     }
 
