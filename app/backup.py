@@ -376,7 +376,7 @@ def write_tables(db, uid, tables):
             if table in ("player", "pet"):
                 check_levels(table, values)
             if table == "pet":   # days are counted from these: a broken date refuses the file
-                for column in ("lonely_since", "back_on"):
+                for column in ("lonely_since", "back_on", "fed_on"):
                     values[column] = values.get(column) and date.fromisoformat(values[column]).isoformat()
             old_id = values.pop("id", None) if table in NEW_IDS else None
             if table == "quests":
@@ -502,6 +502,8 @@ def check_levels(table, values):
         # Before v0.10 each level needed 50 XP more (now XP_LEVEL_STEP): a file from then may hold
         # more XP than the new curve allows. Fine: the next XP the hero earns levels them up.
         needed = max(needed, 100 + 50 * (level - 1))
+    else:   # … and before v0.14 a pet's level needed 100 XP more each time, without an end
+        needed = max(needed, 100 * level)
     if level < 1 or not 0 <= xp < needed:
         raise ValueError(f"impossible {table}")
 

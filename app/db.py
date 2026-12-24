@@ -196,6 +196,7 @@ CREATE TABLE IF NOT EXISTS pet (
     alone     INTEGER NOT NULL DEFAULT 0,    -- days in a row with something planned and nothing done (game.settle_pet)
     lonely_since TEXT,                       -- the game day that made it lonely; stays after the return, see back_on
     back_on   TEXT,                          -- the first streak day after that: the loneliness ends, the joy begins
+    fed_on    TEXT,                          -- the game day the player last fed it (once a day, game.feed_pet)
     met       INTEGER NOT NULL DEFAULT 1     -- 0 = hatched, but the player hasn't opened the egg yet (hatch.js)
 );
 
@@ -574,11 +575,12 @@ def to_v0_13(db):
 
 
 def to_v0_14(db):
-    """v0.14.0: the lonely pet and its joy when you come back, a while without a boss after a win."""
+    """v0.14.0: the lonely pet and its joy when you come back, its food, a while without a boss after a win."""
     add_column(db, "pet", "alone INTEGER NOT NULL DEFAULT 0")   # starts counting now
     add_column(db, "pet", "lonely_since TEXT")   # NULL = never lonely, as every pet from before
     add_column(db, "pet", "back_on TEXT")
     add_column(db, "pet", "met INTEGER NOT NULL DEFAULT 1")   # every pet from before is known already
+    add_column(db, "pet", "fed_on TEXT")
     add_column(db, "bosses", "quiet_until TEXT")   # NULL = the next boss comes at once, as before
 
 

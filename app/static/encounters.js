@@ -44,7 +44,7 @@ function drawEncounterCard() {
   if (!e) return $("#encounter-dialog").close();
   const say = { ...e, item: e.item ?? "", to: e.to ?? "" };   // t() translates item names (apprentice)
   $("#encounter-body").innerHTML = `
-    ${encounterPicture(e, 4)}
+    ${e.key === "friend" && S.pet ? `<div class="enc-meal">${encounterPicture(e, 4)}${sprite("bowl", 3)}${sprite(...petLook(S.pet, 4))}</div>` : encounterPicture(e, 4)}
     <h2>${esc(t("encounter." + e.key))}</h2>
     <div class="bubble">${esc(t(`encounter.${e.key}.say`, say))}</div>
     <div id="encounter-fight"></div>

@@ -201,8 +201,8 @@ class TestAchievements(Basics):
 
     def test_the_last_collector_step_can_be_reached(self):
         """Only drop() writes "found", and it never hands out seasonal goods: "all" of every item was 27
-        while 23 kinds can drop."""
-        loot = {k for k, v in items.ITEMS.items() if not v.get("season")}
+        while 23 kinds can drop. Food comes from the pet, not from a drop either."""
+        loot = {k for k, v in items.ITEMS.items() if not v.get("season") and k != "pet_food"}
         self.assertEqual(items.ACHIEVEMENTS["collector"][-1], len(loot))
         for key in loot:
             game.event(self.db, UID, self.now, "event.found", item=key)

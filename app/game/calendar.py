@@ -4,7 +4,7 @@ Everything here goes by the real date of the game day, never by chance, so it ca
   full moon     the pet bites CAL_FULL_MOON_BITE harder in that day's battle (not on top of the playmate)
   new moon      shooting stars come more often (encounters.RULES)
   weekend       the merchant comes more often (encounters.weight); he also sells the season's goods
-  festivals     four fixed days (FESTIVALS in items.py): visit on the day for a gift (a streak drop)
+  festivals     four fixed days (FESTIVALS in items.py): visit on the day for a gift (a streak drop, food for the pet)
                 and the season's goods at half price. Missed = nothing lost, it comes again next year.
   resolution    1 to 30 January: keep the profile streak every day, with at least 20 days not paused
                 → a boss find. One broken day ends it.
@@ -18,7 +18,7 @@ from datetime import date, datetime, time
 from items import FESTIVALS, ITEMS
 
 from .knobs import CAL_FESTIVAL_BUY, CAL_FESTIVAL_PRICE, CAL_RESOLUTION, CAL_WARMTH, HP_MAX
-from .core import add_item, day_plus, drop, event, GameError, is_pause, msg, player, running_boost, set_player, today_of
+from .core import add_item, day_plus, drop, event, GameError, give_food, is_pause, msg, pet, player, running_boost, set_player, today_of
 
 # The good of each season: {"spring": "spring_herbs", …}
 SEASON_GOODS = {v["season"]: k for k, v in ITEMS.items() if v.get("season")}
@@ -188,6 +188,9 @@ def answer_festival(db, uid, now, action):
         data["gift"] = True
         event(db, uid, now, "event.cal.festival", festival=key)
         drop(db, uid, now, "streak", messages)
+        p = pet(db, uid)
+        if p and p["met"]:
+            messages.append(give_food(db, uid, now, p, "event.food_festival"))
     elif action == "buy":
         item = SEASON_GOODS[FESTIVALS[key][2]]
         if data.get("bought", 0) >= CAL_FESTIVAL_BUY:

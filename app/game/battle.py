@@ -1,4 +1,4 @@
-"""Boss, pet and the battle: the plan of a day's battle, turns, hits, hints, winning and dying,
+"""Boss and battle: the plan of a day's battle, turns, hits, hints, winning and dying,
 and what the battle decides about the streak.
 """
 import json
@@ -7,18 +7,18 @@ from datetime import date
 import rhythm
 from items import ACHIEVEMENTS, BOSSES, PETS, STREAK_MILESTONES
 
-from .knobs import (AUTO_BATTLE_HIT, BOSS_DAYS, BOSS_SIZE_DAYS, BOSS_SIZE_MIN_DAYS, BOSS_WIN_GOLD, BOSS_WIN_XP, CAL_FULL_MOON_BITE, CLOSE_CALL_HP,
-                    DAMAGE_FULL_MISSED_DAY, DEATH_ITEM_LOSS_CHANCE, DIFFICULTIES, ENC_PLAYMATE, FATIGUE_MAX,
+from .knobs import (AUTO_BATTLE_HIT, BOSS_DAYS, BOSS_SIZE_DAYS, BOSS_SIZE_MIN_DAYS, BOSS_WIN_GOLD, BOSS_WIN_XP, CLOSE_CALL_HP,
+                    DAMAGE_FULL_MISSED_DAY, DEATH_ITEM_LOSS_CHANCE, DIFFICULTIES, FATIGUE_MAX,
                     HEAL_GOOD_DAY, HINT_CANDIDATES, HINT_CARDS, HINT_CARE_MIN, HINT_SAD_FORGET,
-                    HINT_STEPS, HIT_TIERS, HP_MAX, PET_BITE_BASE, PET_BITE_PER_LEVEL,
-                    PET_BITES_PER_BATTLE, PET_JOY_BITE, PET_JOY_DAYS, PET_LONELY_DAYS, SAD_FACTOR, WEAR_SHARE)
+                    HINT_STEPS, HIT_TIERS, HP_MAX, WEAR_SHARE)
 from .core import (base_damage, day_plus, discover, drop, equipped, equipped_joker, event,
                    GameError, give_xp, info, msg, pet, pet_params, player, protection_percent,
-                   phase_factor, read_plan, rng, running_encounter, set_player, today_of, attack_value)
+                   phase_factor, read_plan, rng, set_player, today_of, attack_value)
 from .badges import badge_news, badges_seen, check_achievements, count_events, give_badge
 from .quests import with_parent
+from .calendar import note_streak_day
+from .pets import care, is_lonely, is_sad, pet_damage, pet_mood
 from .shop import use_item
-from .calendar import is_full_moon, note_streak_day
 
 
 def settle_profile_streak(db, uid, now, day, plan, result, messages):
@@ -55,7 +55,7 @@ def settle_profile_streak(db, uid, now, day, plan, result, messages):
 
 
 # ---------------------------------------------------------------------------
-# Boss and pet
+# The boss
 # ---------------------------------------------------------------------------
 def boss_hp_for(db, uid, level, day):
     """Boss HP so that it falls within a week at about 75 % completed quests.
@@ -122,98 +122,6 @@ def active_boss(db, uid, day, now):
 def boss_view(b):
     """What the app needs to show a boss."""
     return dict(b) | {"image": BOSSES[b["key"]]["image"]}
-
-
-def care(db, uid, day):
-    """The pet's care = completion rate of the 7 days before `day` (0 to 1)."""
-    row = db.execute("SELECT SUM(done) AS done, SUM(planned) AS planned FROM days"
-                     " WHERE user_id = ? AND day < ? AND day >= ? AND planned > 0",
-                     (uid, day, day_plus(day, -7))).fetchone()
-    if not row["planned"]:
-        return 0.5
-    return row["done"] / row["planned"]
-
-
-def is_sad(p, day):
-    return p["sad_until"] is not None and day <= p["sad_until"]
-
-
-def is_lonely(p, day):
-    """Lonely: nothing done for PET_LONELY_DAYS (settle_pet), and no streak day since. It asks for a day, because
-    a battle can be fought after later days are settled already."""
-    since, back = p["lonely_since"], p["back_on"]
-    return since is not None and since <= day and not (back is not None and since < back <= day)
-
-
-def is_overjoyed(p, day):
-    """You are back: that day's battle and PET_JOY_DAYS more."""
-    return p["back_on"] is not None and p["back_on"] <= day <= day_plus(p["back_on"], PET_JOY_DAYS)
-
-
-def pet_mood(p, day):
-    """How the pet looks on `day`. until = the last overjoyed day. sad is also true for a lonely pet:
-    apps and pages that know no loneliness show the next best thing."""
-    if is_lonely(p, day):
-        return {"mood": "lonely", "until": None, "sad": True}
-    if is_overjoyed(p, day):
-        return {"mood": "overjoyed", "until": day_plus(p["back_on"], PET_JOY_DAYS), "sad": False}
-    return {"mood": None, "until": None, "sad": is_sad(p, day)}
-
-
-def settle_pet(db, uid, day, planned, hits, met):
-    """At the day change: does the pet get lonely, or are you back? planned = weight due that day, hits =
-    everything done, met = the day counts for the profile streak. Anything done at all ends the row of days
-    alone, but only a streak day ends the loneliness: opening the app and one quick tap are not coming back.
-    A day without anything planned, and pause days (never settled here), change nothing."""
-    p = pet(db, uid)
-    if not p:
-        return
-    alone, since, back, sad = p["alone"], p["lonely_since"], p["back_on"], p["sad_until"]
-    if hits:
-        alone = 0
-        if met and is_lonely(p, day):
-            back, sad = day, None   # the sadness of all the deaths meanwhile is forgotten
-    elif planned:
-        alone = min(alone + 1, PET_LONELY_DAYS)
-        if alone == PET_LONELY_DAYS and not is_lonely(p, day):
-            since, back = day, None
-    db.execute("UPDATE pet SET alone = ?, lonely_since = ?, back_on = ?, sad_until = ? WHERE user_id = ?",
-               (alone, since, back, sad, uid))
-
-
-def settle_pet_late(db, uid, day, met):
-    """A tick made offline on `day` arrived after its settlement (check_late): that day was not alone."""
-    p = pet(db, uid)
-    if not p:
-        return
-    db.execute("UPDATE pet SET alone = 0 WHERE user_id = ?", (uid,))
-    if p["lonely_since"] is not None and p["lonely_since"] >= day and not p["back_on"]:
-        db.execute("UPDATE pet SET lonely_since = NULL WHERE user_id = ?", (uid,))   # it was never that long alone
-    elif met and is_lonely(p, day):
-        db.execute("UPDATE pet SET back_on = ?, sad_until = NULL WHERE user_id = ?", (day, uid))
-
-
-def full_bite(db, uid, p, day):
-    """One full bite of the pet `p` in the battle of `day` (the hero page shows it, rounded). Lonely: none."""
-    if is_lonely(p, day):
-        return 0
-    factor = max(0.1, care(db, uid, day))
-    if is_sad(p, day):
-        factor *= SAD_FACTOR
-    else:   # a friendly animal played with it, or full moon: bites harder (the stronger one, not both)
-        factor *= max(ENC_PLAYMATE[0] if running_encounter(db, uid, "playmate", day) else 1,
-                      CAL_FULL_MOON_BITE if is_full_moon(day) else 1)
-    if is_overjoyed(p, day):   # after a long absence its care is low: the joy doesn't ask for it
-        factor = max(factor, PET_JOY_BITE)
-    return (PET_BITE_BASE + PET_BITE_PER_LEVEL * p["level"]) * factor
-
-
-def pet_damage(db, uid, day, turns):
-    """The pet's bite after one of your hits. Like your own damage it comes from a budget
-    (3 full bites per battle) spread over the turns: more missed quests = more but smaller
-    bites, so missing never brings more pet damage. A lonely pet doesn't bite (0)."""
-    bite = full_bite(db, uid, pet(db, uid), day)
-    return max(1, round(bite * PET_BITES_PER_BATTLE / max(1, turns))) if bite else 0
 
 
 # ---------------------------------------------------------------------------

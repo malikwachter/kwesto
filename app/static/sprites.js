@@ -38,6 +38,7 @@ const SPRITE_COLORS = {
   hero: HERO_COLORS,
   ...Object.fromEntries(["enc_witch", "enc_healer", "enc_smith", "enc_veteran", "enc_trader", "enc_trainer", "enc_bard",
     "enc_librarian", "enc_apprentice", "enc_robber", "enc_rival"].map((k) => [k, ENC_PEOPLE_COLORS])),
+  enc_friend: { ...HERO_COLORS, c: "#2fbf71", C: "#1e8a50", d: "#1a693e", D: "#114c2c" },   // the hero's body in green
 };
 
 const SPRITES = {
@@ -224,6 +225,8 @@ const SPRITES = {
   jester: [
     "y..r..y", "yy.r.yy", "yyrrryy", ".kssk..", ".swsws.", ".sksks.", "..srs..", ".PyPyP.", "PPyPyPP",
   ],
+  // The pet's food. It gets emptier while the pet eats (stage.js): bowl_2, bowl_1, bowl_0, below
+  bowl: ["...nnnnnn...", "..nonnonnn..", "kkkkkkkkkkkk", "krrrrrrrrrrk", "krrwwwwwwrrk", ".krrrrrrrrk.", ".kRRRRRRRRk.", "..kkkkkkkk.."],
   hourglass: [
     "NNNNNNNNNN", ".kwwwwwwk.", ".kwyyyywk.", "..kyyyyk..", "...kyyk...", "....yy....",
     "...kwyk...", "..kwwyyk..", ".kwyyyyyk.", ".kyyyyyyk.", "NNNNNNNNNN",
@@ -393,6 +396,10 @@ const SPRITES = {
   anniversary: ["....y.....", "....o.....", "....w.....", ".PPPPPPPP.", "PwpwpwpwpP", "PppppppppP", "PPPPPPPPPP", "PwwwwwwwwP", "PppppppppP", "PPPPPPPPPP"],
   stall: ["y.r.y.r.y.r.y.r.", ".ZZZZZZZZZZZZZZ.", "ZXwXwXwXwXwXwXwZ", "ZXwXwXwXwXwXwXwZ", ".ZZZZZZZZZZZZZZ.", ".Nn..........nN.", ".Nn..........nN.", ".Nn..........nN.", ".Nn..........nN.", "NNNNNNNNNNNNNNNN", "NnnnnnnnnnnnnnnN", "NNNNNNNNNNNNNNNN"],
 };
+// Made from the pictures above: the bowl with less and less in it, and the animal friend, the hero's body with a straw hat.
+Object.entries({ bowl_2: ["............", "...nonnon..."], bowl_1: ["............", ".....nn....."], bowl_0: ["............", "............"] })
+  .forEach(([name, top]) => { SPRITES[name] = [...top, ...SPRITES.bowl.slice(2)]; });
+SPRITES.enc_friend = ["......YYYYYYYY......", ".....YyyyyyyyyY.....", ".....YrrrrrrrrY.....", "..YYYyyyyyyyyyyYYY..", ...SPRITES.hero.slice(4)];
 
 // ------------------------------------------------------------------ Badges (wax seals)
 // A seal is put together from a frame and a 5×5 symbol pressed into its middle (x = 4, y = 4).

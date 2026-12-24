@@ -497,6 +497,13 @@ class TestBackup(unittest.TestCase):
         self.refused(content)
         content["tables"]["pet"] = [{"species": "fox", "name": None, "level": 2, "xp": 0, "back_on": "soon"}]   # days are counted from it
         self.refused(content)
+        content["tables"]["pet"] = [{"species": "fox", "name": None, "level": 2, "xp": 0, "fed_on": "soon"}]
+        self.refused(content)
+        content["tables"]["pet"] = [{"species": "fox", "name": None, "level": 45, "xp": 4501}]   # too much even for the old curve
+        self.refused(content)
+        content["tables"]["pet"] = [{"species": "fox", "name": None, "level": 45, "xp": 4300, "fed_on": "2026-12-24"}]
+        self.import_(json.dumps(content))   # fine before v0.14 (100 x level), above today's 2,000
+        self.assertEqual(game.pet(self.db, self.anna)["xp"], 4300)
         self.assertEqual(len(self.quests(self.anna)), 6)   # the real game is untouched
 
     def test_honest_numbers_still_fit(self):

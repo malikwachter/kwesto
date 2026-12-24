@@ -14,11 +14,12 @@ no import cycles (a module half loaded while another one needs it):
     labels      the player's own labels on quests (order only, no game effect)
     habits      taps of a habit, weekly goals and limits
     quests      creating, editing, checking off quests; checklists
+    calendar    moon, seasons, festivals, New Year's resolution, anniversary, seasonal goods
+    pets        the pet: care, mood, bite, food, name
     shop        using items, shop, rewards
     statistics  statistics page
     chronicle   the archive of the chronicle
-    calendar    moon, seasons, festivals, New Year's resolution, anniversary, seasonal goods
-    battle      boss, pet, the battle
+    battle      boss, the battle
     practice    practice fight against a training dummy
     encounters  random encounters: who comes in the morning, answers, effects that run for days
     day         the daily settlement, pause days
@@ -51,10 +52,11 @@ from .badges import *  # noqa: F401,F403
 from .labels import *  # noqa: F401,F403
 from .habits import *  # noqa: F401,F403
 from .quests import *  # noqa: F401,F403
+from .calendar import *  # noqa: F401,F403
+from .pets import *  # noqa: F401,F403
 from .shop import *  # noqa: F401,F403
 from .statistics import *  # noqa: F401,F403
 from .chronicle import *  # noqa: F401,F403
-from .calendar import *  # noqa: F401,F403
 from .battle import *  # noqa: F401,F403
 from .practice import *  # noqa: F401,F403
 from .encounters import *  # noqa: F401,F403

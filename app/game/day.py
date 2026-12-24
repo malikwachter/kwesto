@@ -15,7 +15,8 @@ from .badges import check_achievements
 from .habits import bad_habit_attacks, habit_taps, tap_habit, tapped_days, week_goal_tap, week_taps
 from .quests import (apply_pending, catch_up_of, check_quest, is_done, is_work, kept_since, note_missed, scheduled_on,
                      streak_bonus, with_parent, work_ended)
-from .battle import auto_battles, is_lonely, pet_mood, settle_pet, settle_pet_late
+from .battle import auto_battles
+from .pets import is_lonely, pet_morning, pet_mood, settle_pet, settle_pet_late
 from .encounters import encounter_morning
 from .calendar import calendar_morning
 
@@ -418,7 +419,7 @@ def streak_status(attacks, hits):
 
 
 def pet_today(db, uid, today):
-    """The pet as it is right now (None before the first boss), with its mood (battle.pet_mood). As soon as
+    """The pet as it is right now (None before the first boss), with its mood (pets.pet_mood). As soon as
     today counts for the streak, a lonely pet notices you: it shows that at once, not only after the day
     change (unticked again, it is as lonely as before; settle_pet decides for good)."""
     p = pet(db, uid)
@@ -469,6 +470,7 @@ def prepare_day(db, uid, day, now):
                    (uid, day, player(db, uid)["gold"]))
         encounter_morning(db, uid, day, now)
         calendar_morning(db, uid, day, now)
+        pet_morning(db, uid, day, now)
         return
 
     attacks, hits, planned, done = day_balance(db, uid, day)
@@ -482,6 +484,7 @@ def prepare_day(db, uid, day, now):
     check_achievements(db, uid, now, day)   # the day is fixed now: a tick taken back can't earn a badge any more
     encounter_morning(db, uid, day, now)    # the treasure map counts this day; maybe someone comes tomorrow
     calendar_morning(db, uid, day, now)     # hot water bottle, New Year's resolution, anniversary
+    pet_morning(db, uid, day, now)          # maybe the pet finds food
     if not attacks and not hits:
         return
     if day == player(db, uid)["trial_day"]:

@@ -8,7 +8,7 @@
 // stands in the bar below as text.
 
 // Screen pixels. The land is never narrower than HOME (else the pet has no room), the night never than NIGHT.
-const STAGE_HOME = 108, STAGE_NIGHT = 84, STAGE_PET = 60, STAGE_PLANT = 32;
+const STAGE_HOME = 108, STAGE_NIGHT = 84, STAGE_PET = 60, STAGE_PLANT = 32, STAGE_BOWL = 36;
 const STAGE_EGG_AT = 70;   // the egg lies where its boss stood: so far from the right edge
 
 // Five levels of care (0 worst … 4 perfect): the sky's four bands from top to bottom, and how much of the
@@ -103,10 +103,10 @@ function stagePicture(show, W) {
   const stars = won ? "" : Array.from({ length: Math.ceil(N / 26) }, (_, i) => `<b class="stage-star" style="left:${G + 8 + (i * 53) % Math.max(10, N - 14)}px;top:${6 + (i * 19) % 46}px"></b>`).join("");
 
   // The ground: plants from left to right. New land gets the next one, the old ones stay where they are.
-  const party = stageParty(put, G, N);
+  const party = stageParty(put, G, N), bowlHere = !stagePlay && !asleep && S.pet?.food > 0;
   const tired = [["branch", 4], null, null], dry = [["tuft", 3], null, ["rock", 3]], buds = [["grass", 3, { g: land.turf, G: land.soil }], ["bud", 3], null];
   const plants = Array.from({ length: Math.floor((G - 6) / STAGE_PLANT) }, (_, i) => {
-    const plant = i < 2 && party.land ? null : lv >= 3 ? season.grow[i % 6] : [tired, dry, buds][lv][i % 3];
+    const plant = i < 2 && party.land || !i && bowlHere ? null : lv >= 3 ? season.grow[i % 6] : [tired, dry, buds][lv][i % 3];
     return plant ? put(4 + i * STAGE_PLANT, "st_" + plant[0], plant[1], plant[2]) : "";
   }).join("");
   const mess = won || N < STAGE_NIGHT ? "" : Array.from({ length: Math.max(1, Math.floor((N - 74) / 40)) }, (_, i) =>
@@ -114,10 +114,17 @@ function stagePicture(show, W) {
 
   // The two of them
   const petAt = show.petAt ?? (won ? petHome(W) : petAtBorder(G)), mood = alone ? null : S.pet.mood;
-  const look = alone ? "" : asleep ? sprite(S.pet.species + "_low", 5) : show.joy ? sprite(S.pet.species + "_joy", 5, "hop")
+  const look = alone ? "" : asleep ? sprite(S.pet.species + "_low", 5)
+    : show.joy ? (show.eat === 0 ? `<i class="stage-mood">${sprite("heart", 3)}</i>` : "") + sprite(S.pet.species + "_joy", 5, "hop")
     : (mood === "lonely" ? `<i class="stage-mood">${sprite("st_raincloud", 3)}</i>`
       : mood === "overjoyed" ? `<i class="stage-mood joy">${sprite("heart", 2)}${sprite("heart", 2)}</i>` : "") + sprite(...petLook(S.pet, 5));
-  const petHere = alone ? "" : `<span class="stage-pet pet-pic" style="left:${petAt}px;bottom:${show.step ? 5 : 0}px" data-action="pet-tap">${look}</span>`;
+  const petHere = alone ? "" : `<span class="stage-pet pet-pic" style="left:${petAt}px;bottom:${show.nod ? -5 : show.step ? 5 : 0}px" data-action="pet-tap">${look}</span>`;
+  // Food: the bowl is the button. For the meal it lands next to the pet and gets emptier (show.eat, mealFrames).
+  const { food, feed } = S.pet || {}, bowlAt = party.land && petAt >= 76 + STAGE_BOWL ? 76 : 8;   // a special day's decoration keeps its place, if there is room
+  const bowl = show.eat !== undefined ? `<span class="stage-bowl" style="left:${Math.max(8, petAt - STAGE_BOWL - 4)}px;bottom:${show.drop || 0}px">${sprite(show.eat === 3 ? "bowl" : "bowl_" + show.eat, 3)}</span>`
+    : !bowlHere ? ""
+    : `<button type="button" class="stage-bowl${feed === "now" ? "" : " no"}" style="left:${bowlAt}px" data-action="feed" aria-label="${esc(t("stage.feed_pet", { pet: petName(S.pet), n: food }))}">${
+      sprite("bowl", 3)}<em aria-hidden="true">${esc(t("stage.feed_" + feed, { percent: S.limits.feed_care }))}</em></button>`;
   // The egg lies where the boss dropped it, but never in the next one's night
   const egg = show.egg === null ? "" : `<span class="stage-pet" style="left:${show.past ? W - STAGE_EGG_AT : Math.min(W - STAGE_EGG_AT, petAtBorder(G))}px;bottom:${show.egg * 5}px">${sprite("egg", 5)}</span>`;
   // On the morning after its last day it still has to fight that day's battle: "last day" until then.
@@ -133,7 +140,7 @@ function stagePicture(show, W) {
   return `<div class="stage-view${stageTalk ? " talking" : ""}" style="${vars};--g:${G}px" data-pet="${petAt}" data-action="stage-skip">
       ${won ? "" : `<div class="stage-dark"></div>`}${stars}<span class="stage-sun" style="left:${Math.min(34, Math.round(G * 0.2))}px;bottom:${sunAt}px">${sprite("st_sun", 4, "", lv <= 1 ? SUN_PALE : null)}</span>
       ${clouds.join("")}${party.sky}${hills(land.hills, 5, `left:0;width:${G}px`)}${won ? "" : hills(night.hills, 4, `left:${G}px;right:0`)}
-      ${air}${tag}${plants}${party.land}${mess}${won ? "" : put(G - 4, "st_flag", 4)}${petHere}${egg}
+      ${air}${tag}${plants}${party.land}${mess}${won ? "" : put(G - 4, "st_flag", 4)}${petHere}${bowl}${egg}
       ${won || !image ? "" : `<span class="stage-foe" title="${esc(t("boss." + boss))}">${sprite(image, 4)}</span>`}${sleepers}${stageBubble(petAt, W)}
     </div>
     <div class="stage-turf" style="${vars};--g:${G}px">${G > STAGE_HOME && !won ? `<s style="left:${STAGE_HOME}px;width:${G - STAGE_HOME}px"></s>` : ""}</div>
@@ -203,6 +210,7 @@ function petMood() {
 const STAGE_STORAGE = "kw-stage";   // key in localStorage, removed on logout (showLogin in app.js)
 const STAGE_STEPS = 8, STAGE_STEP_MS = 110;
 const STAGE_JOY_MS = 900;           // the pet hops
+const STAGE_NOD_MS = 100;           // eating: the pet nods into the bowl three times
 const STAGE_WALK = 14, STAGE_WALK_MS = 90;   // the pet walks so many px per step, in at most as many steps
 const STAGE_ALMOST = 0.15;          // "almost got it": this share of the boss's HP is left
 let stagePlay = null;               // the pictures still to come, or null
@@ -216,6 +224,8 @@ function stageMemory() {
 function stageNews(old) {
   const b = S.boss, p = S.pet, { said } = old, news = [];
   const once = (what, mark, line) => { if (said[what] !== mark) news.push([what, mark, line]); };
+  // Something from the chronicle, if this browser has looked before (else it would tell old news as new)
+  const since = (what, line) => { const mark = lastMark(what); if (mark && said[what] !== undefined) once(what, mark, line()); };
   if (!p || S.pause_today) return news;
   if (p.mood === "lonely") {   // nothing else reaches it
     once("lonely", p.lonely_since, petLine("lonely"));
@@ -226,12 +236,22 @@ function stageNews(old) {
   if (old.boss && old.boss !== b?.id && bossEnd() === "event.boss_defeated") news.push(["won", b?.id, petLine("won")]);
   if (old.boss === null && b) news.push(["next", b.id, petLine("next")]);
   if (b && old.boss === b.id && b.hp < old.hp) news.push(["hit", b.hp, petLine("hit", { n: old.hp - b.hp })]);
+  since("meal", () => petLine("fed", { level: p.level }));
+  if (p.food) since("food", () => petLine(lastMark("food").startsWith("event.food_birthday") ? "food_birthday" : "food"));
   if (p.cheered) once("cheered", S.today, petLine(petMood()));
   if (p.level > said.level) once("level", p.level, petLine("level", { level: p.level }));
   if (p.care >= 75 && said.sun === false) once("sun", true, petLine("sun"));
   if (b && b.hp / b.hp_max <= STAGE_ALMOST) once("almost", b.id, petLine("almost"));
   if (S.boss_threat?.due && !S.boss_threat.open) once("done", S.today, petLine("done"));
   return news;
+}
+
+// What the pet got to eat: the bowl you gave it, or the animal friend's; and where its newest food came from. The mark
+// of the newest chronicle line about it, null without one.
+const STAGE_LINES = { meal: ["event.pet_fed", "event.enc.friend", "event.enc.friend_cheered"], food: ["event.food_found", "event.food_birthday"] };
+function lastMark(what) {
+  const e = S.events.find((x) => STAGE_LINES[what].includes(x.key));
+  return e ? `${e.key} ${e.time}` : null;
 }
 
 // How the last boss went: the newest of the two chronicle lines ("beaten" or "fled").
@@ -283,6 +303,24 @@ function stageFrames(old, W) {
   return frames;
 }
 
+// The pet eats: the bowl lands next to it, three nods, it gets emptier with each, then the pet hops with a heart.
+function mealFrames() {
+  const now = stageNow(), frames = [18, 9].map((drop) => [{ ...now, eat: 3, drop }, 70]);
+  for (const eat of [3, 2, 1]) frames.push([{ ...now, eat }, STAGE_NOD_MS], [{ ...now, eat, nod: true }, STAGE_NOD_MS]);
+  frames.push([{ ...now, eat: 0 }, STAGE_NOD_MS], [{ ...now, eat: 0, joy: true }, STAGE_JOY_MS / 1.5]);
+  return frames;
+}
+
+// A tap on the bowl. No message above the page: the stage shows the meal and the pet says its new level.
+async function feedPet() {
+  const food = S.inventory.find((i) => i.item === "pet_food");
+  if (!food) return;
+  try {
+    await api(`/api/items/${food.id}/use`, {});
+    await load();
+  } catch (e) { toast(e.message, "error"); }
+}
+
 // ------------------------------------------------------------------ On the page
 const stageWidth = () => { const box = $("#stage"); return box ? Math.floor(box.clientWidth / 2) * 2 : 0; };   // 0: hidden, another page is open
 
@@ -299,11 +337,12 @@ function openStage() {
   if (!W) return;   // hidden: it stays new until you see it
   if (!$("#battle").hidden || document.hidden) return drawStage();   // the same behind the battle (closing it loads anew)
   const old = { said: {}, ...stageMemory() }, b = S.boss, p = S.pet, said = { ...old.said };
-  const news = stageNews(old).filter(([what]) => !stageTalk || ["hit", "won", "next"].includes(what));   // the rest waits until the bubble is gone
-  if (!stagePlay && !isCalm() && old.boss !== undefined) stagePlay = stageFrames(old, W);
+  const news = stageNews(old).filter(([what]) => !stageTalk || ["hit", "won", "next", "meal"].includes(what));   // the rest waits until the bubble is gone
+  if (!stagePlay && !isCalm() && old.boss !== undefined) stagePlay = [...stageFrames(old, W), ...(news[0]?.[0] === "meal" ? mealFrames() : [])];
   if (news.length) said[news[0][0]] = news[0][1];
   if (p) {   // nothing to say about how things already were at the first look
-    said.level ??= p.level;
+    said.level = news[0]?.[0] === "meal" ? p.level : said.level ?? p.level;   // it says its new level right after the meal
+    for (const what of ["meal", "food"]) if (said[what] === undefined) said[what] = lastMark(what);
     said.sun = p.care >= 75 && (said.sun ?? true);
   }
   try {
@@ -311,8 +350,11 @@ function openStage() {
       ...(b ? { boss: b.id, hp: b.hp, max: b.hp_max, key: b.key, image: b.image } : { boss: null }) }));
   } catch { /* blocked: then nothing moves, the stage just shows how things stand */ }
   const [what, , line] = news[0] || [];
-  // About a win it speaks when it is in the middle of its land (also if the page is drawn again before that)
-  if (what === "won" && stagePlay) stageLast = line;
+  // About a win it speaks when it is in the middle of its land (also if the page is drawn again before that), and not with its mouth full
+  if (["won", "meal"].includes(what) && stagePlay?.length) {
+    stageSay(null);
+    stageLast = line;
+  }
   else if (line) stageSay(line);
   nextStageFrame();
 }

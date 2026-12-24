@@ -7,11 +7,11 @@ import secrets
 import unicodedata
 from datetime import date, timedelta
 
-from items import DROP_TABLES, ITEMS, START_ITEMS
+from items import DROP_TABLES, ITEMS, LOOT, START_ITEMS
 
 from .knobs import (XP_LEVEL_STEP, XP_LEVEL_STEP_UNTIL, BATTLE_DEADLINE_HOUR, BATTLE_DEADLINE_HOURS, DAY_CHANGE_HOUR, DIFFICULTIES,
                     CAL_HARVEST, DIFFICULTY_DEFAULT, ENC_BARD, ENC_LIBRARIAN, GOLD_PER_WEIGHT, HP_MAX, ID_MAX, WEEK_STARTS,
-                    PHASE_DAYS, PHASES, XP_PER_WEIGHT)
+                    PET_LEVEL_STEP, PET_LEVEL_STEP_UNTIL, PHASE_DAYS, PHASES, XP_PER_WEIGHT)
 
 
 rng = random.Random()           # seeded in the tests so everything is repeatable
@@ -372,7 +372,15 @@ def add_gold(db, uid, amount):
 
 def pet_xp_needed(level):
     """XP the pet needs from this level to the next."""
-    return 100 * level
+    return PET_LEVEL_STEP * min(level, PET_LEVEL_STEP_UNTIL)
+
+
+def pet_level_ups(level, xp):
+    """(level, XP) after every level these XP are enough for."""
+    while xp >= pet_xp_needed(level):
+        xp -= pet_xp_needed(level)
+        level += 1
+    return level, xp
 
 
 def give_xp(db, uid, now, amount, messages):
@@ -396,11 +404,8 @@ def give_xp(db, uid, now, amount, messages):
 
     pt = pet(db, uid)
     if pt:  # the pet learns along: half the XP
-        pet_xp, pet_level = pt["xp"] + amount // 2, pt["level"]
-        while pet_xp >= pet_xp_needed(pet_level):
-            pet_xp -= pet_xp_needed(pet_level)
-            pet_level += 1
-            messages.append(msg("msg.pet_level_up", level=pet_level, **pet_params(pt)))
+        pet_level, pet_xp = pet_level_ups(pt["level"], pt["xp"] + amount // 2)
+        messages.extend(msg("msg.pet_level_up", level=n, **pet_params(pt)) for n in range(pt["level"] + 1, pet_level + 1))
         db.execute("UPDATE pet SET xp = ?, level = ? WHERE user_id = ?", (pet_xp, pet_level, uid))
 
 
@@ -409,6 +414,14 @@ def add_item(db, uid, now, key, equipped=False):
     so the logbook never misses a first find."""
     db.execute("INSERT INTO inventory (user_id, item, equipped) VALUES (?, ?, ?)", (uid, key, int(equipped)))
     discover(db, uid, "item", key, today_of(db, uid, now).isoformat())
+
+
+def give_food(db, uid, now, p, key):
+    """A bowl of food for the pet `p`, noted as `key`. Not "event.found": what the pet brings is no loot for
+    the collector's badge. Returns the message."""
+    add_item(db, uid, now, "pet_food")
+    event(db, uid, now, key, **pet_params(p))
+    return msg(key, **pet_params(p))
 
 
 def discover(db, uid, kind, key, day):
@@ -424,8 +437,8 @@ def drop(db, uid, now, source, messages):
     # (it cannot be sold), taking the place of a joker or half shield.
     deadline = db.execute("SELECT 1 FROM quests WHERE user_id = ? AND kind = 'project' AND due IS NOT NULL"
                           " AND done_day IS NULL AND deleted_from IS NULL LIMIT 1", (uid,)).fetchone()
-    key = rng.choice([k for k, v in ITEMS.items() if v["rarity"] == rarity and not v.get("season")
-                      and (deadline or v.get("effect") != "deadline")])   # seasonal goods: only bought
+    key = rng.choice([k for k in LOOT if ITEMS[k]["rarity"] == rarity
+                      and (deadline or ITEMS[k].get("effect") != "deadline")])
     add_item(db, uid, now, key)
     messages.append(msg("msg.found", item=key, rarity=rarity))
     event(db, uid, now, "event.found", item=key)

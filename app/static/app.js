@@ -458,6 +458,7 @@ document.addEventListener("click", async (e) => {
     case "pet-tap": petTap(el); if (el.closest(".stage")) stageSay(petLine(petMood())); break;
     case "stage-hush": stageSay(null); break;   // the pet's bubble, tapped away
     case "stage-skip": skipStage(); break;
+    case "feed": await feedPet(); break;
     case "hatch": tapEgg(); break;
     case "pet-name": {
       const name = await ask(t("prompt.pet_name"), { level: "info", value: petName(S.pet) });

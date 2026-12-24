@@ -8,7 +8,8 @@ the dummy's HP itself and sends them along; a wrong value only changes what that
 from .knobs import DAMAGE_FULL_MISSED_DAY, DIFFICULTIES, HP_MAX, PRACTICE_DUMMY_HP, PRACTICE_MISSED, PRACTICE_QUESTS
 from .core import (attack_value, clean_int, difficulty_on, GameError, msg, pet, pet_params, player,
                    protection_percent, today_of)
-from .battle import fatigue, hit_tier, pet_damage, pet_mood
+from .battle import fatigue, hit_tier
+from .pets import pet_damage, pet_mood
 
 WEIGHT = 2   # every pretend quest has 2 stars
 

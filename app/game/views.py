@@ -7,7 +7,7 @@ from datetime import date
 import rhythm
 from items import ACHIEVEMENTS, ITEMS, achievement_step_ok
 
-from .knobs import (BATTLE_DEADLINE_HOURS, BOSS_DAYS, DAY_CHANGE_HOURS, HINT_FIRST_QUALITY, HP_MAX,
+from .knobs import (BATTLE_DEADLINE_HOURS, BOSS_DAYS, DAY_CHANGE_HOURS, FEED_CARE, HINT_FIRST_QUALITY, HP_MAX,
                     LABEL_COLORS, LABEL_NAME_MAX, LABELS_MAX, LABELS_PER_QUEST,
                     PREVIEW_DAYS, PROJECT_MILESTONES_MAX, QUICK_ADD_MAX, REMIND_BEFORE_HOURS,
                     STATS_WEEKDAY_MIN_DAYS, STICKY_AHEAD_HOURS)
@@ -23,8 +23,8 @@ from .habits import habit_taps, tapped_days, week_taps
 from .quests import (catch_up_of, check_quest, checklist_rows, clean_title, is_done, is_work, item_done, scheduled_on,
                      with_parent, work_ended)
 from .shop import goal_view, rewards_view, sell_price
-from .battle import (active_boss, boss_now, boss_view, care, fatigue, full_bite, make_hint, max_damage,
-                     open_battle, pet_mood)
+from .battle import active_boss, boss_now, boss_view, fatigue, make_hint, max_damage, open_battle
+from .pets import care_percent, feed_state, food_left, full_bite, pet_mood
 from .day import day_balance, pause_quota, pet_today, streak_quests, streak_status, week_check_day, week_goal_missing
 from .phases import phase_status
 from .mood import mood_view
@@ -177,6 +177,7 @@ def limits_view():
         "labels_per_quest": LABELS_PER_QUEST,             # … labels on one quest, …
         "label_name_max": LABEL_NAME_MAX,                 # … and characters of a label's name
         "boss_days": BOSS_DAYS,                           # days a boss stays (the tour, if none is there)
+        "feed_care": FEED_CARE,                           # the pet eats from this much care (percent) on
         "up_next_hours": STICKY_AHEAD_HOURS,              # smart view: a daily this close to its time is "up next"
     }
 
@@ -189,7 +190,7 @@ def state(db, uid, now):
              attack=round(attack_value(db, uid, p["level"])), protection=protection_percent(db, uid))
     pt = pet_today(db, uid, today)
     if pt:
-        pt.update(care=round(care(db, uid, today) * 100),
+        pt.update(care=care_percent(db, uid, today), food=food_left(db, uid), feed=feed_state(db, uid, pt, today),
                   bite=max(1, round(full_bite(db, uid, pt, today))) if pt["mood"] != "lonely" else 0, xp_needed=pet_xp_needed(pt["level"]),
                   birthday=years_on(hatch_day(db, uid), today) > 0,
                   # a friendly animal ended its sadness today (no effect that runs on: that is the cheering-up)
@@ -274,7 +275,7 @@ def battle_view(db, uid, now):
         "pet": ({"name": pt["name"], "species": pt["species"]} | pet_mood(pt, b["day"]) if pt else None),
         "items": inventory_view(r for r in db.execute("SELECT * FROM inventory WHERE user_id = ?", (uid,))
                                 if ITEMS[r["item"]]["type"] == "consumable"
-                                and ITEMS[r["item"]]["effect"] not in ("joker", "deadline", "gold", "warmth")),
+                                and ITEMS[r["item"]]["effect"] not in ("joker", "deadline", "gold", "warmth", "feed")),
     }
 
 
@@ -332,7 +333,7 @@ def ha_status(db, uid, now):
            for name, column in (("boss", "key"), ("boss_hp", "hp"), ("boss_hp_max", "hp_max"))},
         "pet": (pt["name"] or pt["species"]) if pt and pt["met"] else None,   # None: also while its egg is still closed
         "pet_sad": bool(pt and pt["sad"]),
-        "care": round(care(db, uid, today) * 100),
+        "care": care_percent(db, uid, today),
         # A bad habit's weekly limit: how many free taps are left this week (week_days counts its taps).
         "limits": [{"title": q["title"], "taps": q["week_days"], "limit": q["week_goal"],
                     "free_left": max(0, q["week_goal"] - q["week_days"])}

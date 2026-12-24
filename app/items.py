@@ -9,9 +9,10 @@ Fields:
   type        "consumable" (single use), "weapon", "armor", "pet_gear" (worn by the pet) or "decor"
   rarity      "common", "rare" or "epic" (decides the drop chance)
   effect      consumables only: heal, joker, half, repair, jester, deadline, gold (more gold for some days),
-              warmth (HP every morning for some days)
+              warmth (HP every morning for some days), feed (the pet goes up a level)
   value       strength of the effect (HP when healing, durability when repairing)
   price       if set, the shop sells the item for this much gold
+  source      "pet": only from your pet (it finds it, its birthday, a festival's gift), never in the shop or a drop
   season      seasonal goods only: spring, summer, autumn or winter. Never in the shop or a drop: the
               merchant sells them in their season for season_price, the season's festival at half price
   slot        weapons/armor/pet gear only: weapon, head, body, feet, pet
@@ -43,6 +44,9 @@ ITEMS = {
     "hot_water_bottle": dict(type="consumable", rarity="common", effect="warmth", season="winter",
                              season_price=50, image="hot_water_bottle"),
 
+    # The pet's food (game/pets.py)
+    "pet_food": dict(type="consumable", rarity="rare", effect="feed", source="pet", image="bowl"),
+
     # --- Pet gear (the pet wears it) ---
     # With it the pet gives hints which quest attacks next (better hit = clearer hint).
     "xray_glasses": dict(type="pet_gear", slot="pet", rarity="epic", image="glasses"),
@@ -71,8 +75,9 @@ ITEMS = {
 }
 
 # How likely each rarity is, depending on where the drop comes from (weights, no percentages needed).
-# What a drop can hand out (game.drop): seasonal goods are only ever bought. The collector's "all" counts these.
-LOOT = [k for k, v in ITEMS.items() if not v.get("season")]
+# What a drop can hand out (game.drop): seasonal goods are only ever bought, food comes from the pet. The
+# collector's "all" counts these.
+LOOT = [k for k, v in ITEMS.items() if not v.get("season") and not v.get("source")]
 
 DROP_TABLES = {
     "level": {"common": 55, "rare": 35, "epic": 10},
@@ -124,6 +129,7 @@ ENCOUNTERS = {
     "veteran": dict(kind="help", image="enc_veteran", person=True),
     "playmate": dict(kind="pet", image="enc_playmate"),
     "dig": dict(kind="pet", image="enc_dig"),
+    "friend": dict(kind="bonus", image="enc_friend", person=True),   # feeds the pet: rewards good care, so also in hardcore
     "healer": dict(kind="trade", image="enc_healer", person=True),
     "trader": dict(kind="trade", image="enc_trader", person=True),
     "trainer": dict(kind="trade", image="enc_trainer", person=True),

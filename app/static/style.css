@@ -263,7 +263,7 @@ main { padding: 1rem; padding-bottom: 6rem; max-width: 640px; margin: 0 auto; }
    variables are the colors of the land (care and season) and of the night (--n-…), all set there. Its measures are in
    px, not rem: it is a picture, and only its bar of numbers grows with the text size. */
 .stage { padding: 0; overflow: hidden; }
-.stage-view { position: relative; height: 100px; overflow: hidden; line-height: 0;
+.stage-view { position: relative; isolation: isolate; height: 100px; overflow: hidden; line-height: 0;
   background: linear-gradient(var(--sky1) 0 24%, var(--sky2) 24% 46%, var(--sky3) 46% 64%, var(--sky4) 64%); }
 .stage-view > span { position: absolute; bottom: 0; z-index: 2; }
 .stage-dark { position: absolute; inset: 0 0 0 var(--g); background: linear-gradient(var(--n-sky1) 0 34%, var(--n-sky2) 34% 62%, var(--n-sky3) 62%); }
@@ -281,6 +281,13 @@ main { padding: 1rem; padding-bottom: 6rem; max-width: 640px; margin: 0 auto; }
 .stage-view > .stage-foe { right: 10px; z-index: 3; }
 .stage-mood { position: absolute; left: 0; right: 0; bottom: 100%; margin-bottom: -12px; display: flex; justify-content: center; }   /* above the ears: a cloud or hearts */
 .stage-mood.joy { justify-content: space-between; margin-bottom: -4px; }
+/* The pet's bowl. The label says what a tap does, or grey why it does nothing now. The tap area is larger than the picture. */
+.stage-bowl { position: absolute; bottom: 0; z-index: 5; width: 36px; display: grid; justify-items: center; gap: 3px; padding: 0; border: 0; background: none; line-height: 0; }
+button.stage-bowl { cursor: pointer; }
+button.stage-bowl::after { content: ""; position: absolute; inset: -6px -6px 0; }
+.stage-bowl em { font: 700 10px/13px var(--font); white-space: nowrap; padding: 0 3px; background: var(--green); color: var(--ink); border: 2px solid var(--border); margin-bottom: 3px; }
+.stage-bowl.no .px { filter: grayscale(.8); }
+.stage-bowl.no em { background: var(--panel-light); color: var(--text); }
 .stage-zz { position: absolute; top: 34px; z-index: 5; font: 700 14px/16px var(--font); color: #f6e7e2; }
 .stage-view > .stage-tag { bottom: auto; top: 5px; right: 5px; display: grid; justify-items: end; padding: 1px 5px;
   font: 700 11px/13px var(--font); background: var(--n-sky1); color: var(--n-name); border: 2px solid var(--n-line); }
@@ -334,6 +341,7 @@ main { padding: 1rem; padding-bottom: 6rem; max-width: 640px; margin: 0 auto; }
 /* The card: picture on top, a speech bubble, the offer, how long they stay. */
 .enc-card { text-align: center; box-shadow: inset 0 3px 0 var(--gold), var(--shadow); }
 #encounter-body { display: grid; gap: .6rem; justify-items: center; margin-bottom: .6rem; }
+.enc-meal { display: flex; gap: 10px; align-items: end; justify-content: center; }   /* the animal friend, the bowl, your pet */
 #encounter-body h2 { margin: 0; color: var(--gold); }
 #encounter-body .row { flex-wrap: wrap; justify-content: center; width: 100%; }
 #encounter-fight { width: 100%; }
