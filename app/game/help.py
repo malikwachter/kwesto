@@ -7,7 +7,7 @@ their own values. Nothing here changes the game.
 """
 from items import ITEMS, STREAK_MILESTONES
 
-from .knobs import (AUTO_BATTLE_HIT, BOSS_DAYS, BOSS_WIN_GOLD, BOSS_WIN_XP, CATCH_UP_PAY, DAMAGE_FULL_MISSED_DAY,
+from .knobs import (AUTO_BATTLE_HIT, BOSS_DAYS, BOSS_WIN_BONUS, BOSS_WIN_GOLD, BOSS_WIN_XP, CATCH_UP_PAY, DAMAGE_FULL_MISSED_DAY,
                     DEATH_ITEM_LOSS_CHANCE, DIFFICULTIES, FEED_CARE, GOLD_PER_WEIGHT, HABIT_BAD_MAX_ATTACKS,
                     HABIT_REWARDED_TAPS, HEAL_GOOD_DAY, LABELS_MAX, LABELS_PER_QUEST, PAUSE_MAX_DAYS_AHEAD, PAUSE_RANGE_MAX_DAYS,
                     PAUSE_SPONTANEOUS_MAX, PAUSE_SPONTANEOUS_WINDOW, PET_BITES_PER_BATTLE, PET_JOY_BITE, PET_JOY_DAYS, PET_LONELY_DAYS, PHASE_DAYS,
@@ -60,7 +60,8 @@ def help_view(db, uid, now):
         "week_goal_attacks": WEEK_GOAL_MAX_ATTACKS,
         "week_limit_max": WEEK_LIMIT_MAX,
         "boss_days": BOSS_DAYS,
-        "boss_xp": round(BOSS_WIN_XP * pay),        # like battle.py pays a victory
+        "boss_xp": round(BOSS_WIN_XP * pay),        # like battle.py pays a victory: at least, at most
+        "boss_xp_max": round(BOSS_WIN_XP * (1 + BOSS_WIN_BONUS) * pay),
         "boss_gold": round(BOSS_WIN_GOLD * pay),
         "pet_bites": PET_BITES_PER_BATTLE,
         "feed_care": FEED_CARE,

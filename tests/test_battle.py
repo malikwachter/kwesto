@@ -60,6 +60,47 @@ class TestBattle(Basics):
         self.assertIsNotNone(game.pet(self.db, UID))
         self.assertIsNone(game.pet(self.db, UID)["name"])   # no name yet: the app shows the species
 
+    def bonus(self, days, hits=(), earlier=None):
+        """win_bonus for a boss that came on Monday 2026-12-07, after these (planned, done[, pause]) days."""
+        self.db.execute("DELETE FROM days")
+        self.db.execute("DELETE FROM battles")
+        for i, (planned, done, *pause) in enumerate(days):
+            day = game.day_plus("2026-12-07", i)
+            self.db.execute("INSERT INTO days (user_id, day, planned, done, pause) VALUES (1, ?, ?, ?, ?)", (day, planned, done, *(pause or [0])))
+        if earlier is not None:   # the state of Monday's battle
+            self.db.execute("INSERT INTO battles (user_id, day, status, deadline, plan, state) VALUES (1, '2026-12-07', 'done', '', '{}', ?)",
+                            (json.dumps(earlier),))
+        return battle.win_bonus(self.db, UID, {"start_day": "2026-12-07"}, game.day_plus("2026-12-07", len(days) - 1), list(hits))
+
+    def test_win_bonus_follows_the_days_with_the_boss(self):
+        self.assertAlmostEqual(self.bonus([(4, 4)] * 4, [1, 0.8]), 1)      # all done, hits of 0.9 count as perfect
+        self.assertAlmostEqual(self.bonus([(4, 4)] * 4, [0.45]), 1 / 3)     # score 0.9
+        self.assertEqual(self.bonus([(4, 3)] * 4, [1]), 0)                  # 75 % done: the 60 XP of always
+        self.assertEqual(self.bonus([(4, 0)] * 4, [0]), 0)                  # never less than that
+        self.assertAlmostEqual(self.bonus([(20, 20)] * 6 + [(20, 6)], [1]), self.bonus([(20, 18)] * 7, [1]))   # the average counts
+        self.assertEqual(self.bonus([]), 0)
+
+    def test_win_bonus_counts_days_with_something_planned(self):
+        self.assertAlmostEqual(self.bonus([(4, 4)], [1]), 0.25)             # beaten on the first day: a quarter
+        self.assertAlmostEqual(self.bonus([(4, 4), (0, 0), (4, 0, 1), (4, 4)], [1]), 0.5)   # nothing planned, pause day
+
+    def test_win_bonus_knows_the_hits_of_earlier_battles(self):
+        self.assertAlmostEqual(self.bonus([(4, 4)] * 4, [0.9], {"hits": [0.9, 0]}), (0.8 + 0.2 * 2 / 3 - 0.85) / 0.15)
+        self.assertAlmostEqual(self.bonus([(4, 4)] * 4, [0.9], {}), 1)      # a battle from before v0.14 has none
+
+    def test_a_good_week_pays_more_for_the_boss(self):
+        q = game.add_quest(self.db, UID, self.now, "A", "daily", 3)
+        game.active_boss(self.db, UID, game.game_day(self.now).isoformat(), self.now)
+        for day in range(4):
+            self.db.execute("UPDATE bosses SET hp = ?", (1 if day == 3 else 5000,))
+            game.check_quest(self.db, UID, self.now, q)
+            self.later(days=1)
+            result = game.battle_turn(self.db, UID, self.now, "attack", 1.0)
+            while not result["over"]:
+                result = game.battle_turn(self.db, UID, self.now, "attack", 1.0)
+        won = next(m for m in result["messages"] if m["key"] == "battle.boss_defeated")
+        self.assertEqual((won["params"]["xp"], won["params"]["gold"]), (90, game.BOSS_WIN_GOLD))
+
     def test_a_beaten_boss_sits_out_two_rolls(self):
         def met(key, status):
             self.db.execute("INSERT INTO bosses (user_id, key, strength, hp_max, hp, start_day, end_day, status)"

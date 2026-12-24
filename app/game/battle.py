@@ -7,10 +7,11 @@ from datetime import date
 import rhythm
 from items import ACHIEVEMENTS, BOSSES, PETS, STREAK_MILESTONES
 
-from .knobs import (AUTO_BATTLE_HIT, BOSS_DAYS, BOSS_REST, BOSS_SIZE_DAYS, BOSS_SIZE_MIN_DAYS, BOSS_WIN_GOLD, BOSS_WIN_XP, CLOSE_CALL_HP,
-                    DAMAGE_FULL_MISSED_DAY, DEATH_ITEM_LOSS_CHANCE, DIFFICULTIES, FATIGUE_MAX,
-                    HEAL_GOOD_DAY, HINT_CANDIDATES, HINT_CARDS, HINT_CARE_MIN, HINT_SAD_FORGET,
-                    HINT_STEPS, HIT_TIERS, HP_MAX, WEAR_SHARE)
+from .knobs import (AUTO_BATTLE_HIT, BOSS_DAYS, BOSS_REST, BOSS_SIZE_DAYS, BOSS_SIZE_MIN_DAYS, BOSS_WIN_BONUS,
+                    BOSS_WIN_DAYS, BOSS_WIN_GOLD, BOSS_WIN_GOOD, BOSS_WIN_HITS, BOSS_WIN_PERFECT_HIT, BOSS_WIN_XP,
+                    CLOSE_CALL_HP, DAMAGE_FULL_MISSED_DAY, DEATH_ITEM_LOSS_CHANCE, DIFFICULTIES, FATIGUE_MAX,
+                    HEAL_GOOD_DAY, HINT_CANDIDATES, HINT_CARDS, HINT_CARE_MIN, HINT_SAD_FORGET, HINT_STEPS, HIT_TIERS,
+                    HP_MAX, WEAR_SHARE)
 from .core import (base_damage, day_plus, discover, drop, equipped, equipped_joker, event,
                    GameError, give_xp, info, msg, pet, pet_params, player, protection_percent,
                    phase_factor, read_plan, rng, set_player, today_of, attack_value)
@@ -168,10 +169,11 @@ def battle_turn(db, uid, now, action, quality=0.0, inventory_id=None):
         st["dealt"] = st["taken"] = 0   # added up for the battle report: the log below keeps only its last lines
 
     boss_hp, hit = hero_turn(db, uid, now, day, plan, st, boss, action, quality, inventory_id, messages)
+    st["hits"] = st.get("hits", []) + ([] if hit is None else [round(hit, 3)])   # for win_bonus
     add_up(st, "dealt", messages, ("you", "pet"))
     db.execute("UPDATE bosses SET hp = ? WHERE id = ?", (max(0, boss_hp), boss["id"]))
     if boss_hp <= 0:
-        boss_defeated(db, uid, now, boss, plan, messages)
+        boss_defeated(db, uid, now, boss, plan, messages, win_bonus(db, uid, boss, day, st["hits"]))
         return end_battle(db, uid, now, b, plan, st, "victory", messages)
 
     dead = boss_turn(db, uid, now, plan, st, boss, messages)
@@ -359,11 +361,28 @@ def wear(db, uid, now, damage, messages):
         event(db, uid, now, "event.broken", item=piece["item"])
 
 
-def boss_defeated(db, uid, now, boss, plan, messages):
+def win_bonus(db, uid, boss, day, hits):
+    """How well the days with this boss went, 0 to 1: that share of BOSS_WIN_BONUS comes on top of a win's XP.
+    Mostly the share of quests done over all its days up to the battle of `day` (one bad day is absorbed by good
+    ones; pause days and days with nothing planned don't count), a bit how well you hit. `hits` are those of the
+    battle that beat it, the earlier ones lie in their battles (a battle begun before v0.14 has none)."""
+    days = db.execute("SELECT SUM(done) AS done, SUM(planned) AS planned, COUNT(*) AS n FROM days WHERE user_id = ?"
+                      " AND day BETWEEN ? AND ? AND planned > 0 AND pause = 0", (uid, boss["start_day"], day)).fetchone()
+    if not days["n"]:
+        return 0
+    for b in db.execute("SELECT state FROM battles WHERE user_id = ? AND day >= ? AND day < ?", (uid, boss["start_day"], day)):
+        hits = hits + json.loads(b["state"]).get("hits", [])
+    hit = min(1, sum(hits) / len(hits) / BOSS_WIN_PERFECT_HIT) if hits else 0
+    score = (1 - BOSS_WIN_HITS) * days["done"] / days["planned"] + BOSS_WIN_HITS * hit
+    return max(0, (score - BOSS_WIN_GOOD) / (1 - BOSS_WIN_GOOD)) * min(1, days["n"] / BOSS_WIN_DAYS)
+
+
+def boss_defeated(db, uid, now, boss, plan, messages, bonus=0):
+    """The boss is beaten. bonus: 0 to 1, how much of the extra XP comes on top (win_bonus)."""
     db.execute("UPDATE bosses SET status = 'defeated', hp = 0, quiet_until = ? WHERE id = ?",
                (today_of(db, uid, now).isoformat(), boss["id"]))
     factor = DIFFICULTIES[plan["difficulty"]]["pay"] * phase_factor(plan.get("phase"), "pay")
-    xp, gold = round(BOSS_WIN_XP * factor), round(BOSS_WIN_GOLD * factor)
+    xp, gold = round(BOSS_WIN_XP * (1 + BOSS_WIN_BONUS * bonus) * factor), round(BOSS_WIN_GOLD * factor)
     found = [msg("battle.boss_defeated", boss=boss["key"], xp=xp, gold=gold)]
     event(db, uid, now, "event.boss_defeated", boss=boss["key"])
     set_player(db, uid, gold=player(db, uid)["gold"] + gold)
