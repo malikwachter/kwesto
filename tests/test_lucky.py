@@ -54,6 +54,20 @@ class LuckyDay(Basics):
         event = self.db.execute("SELECT params FROM events WHERE key = 'event.lucky_day'").fetchone()
         self.assertEqual(json.loads(event["params"])["species"], "fox")
 
+    def report(self):
+        return game.reminders(self.db, UID, self.now, {"remind_result": True})["last_auto_battle"]["report"]
+
+    def test_the_apps_notification_knows_it(self):
+        self.to_wednesday(1, hours=5)
+        news = self.shown()
+        self.assertEqual((self.report()["defeated"], self.report()["lucky"]), (True, True))
+        game.lucky_seen(self.db, UID, news["day"])   # the page was faster: the notification still tells it
+        self.assertIs(self.report()["lucky"], True)
+
+    def test_a_normal_auto_battle_is_not_lucky(self):
+        self.to_wednesday(5000, hours=5)
+        self.assertEqual((self.report()["defeated"], self.report()["lucky"]), (False, False))
+
     def test_the_next_battle_makes_it_old_news(self):
         self.to_wednesday(1, hours=5)
         self.assertIsNotNone(self.shown())

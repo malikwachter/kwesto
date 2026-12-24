@@ -527,7 +527,8 @@ def battle_report(db, uid, st, boss, before, messages):
     won = [m["params"] for m in messages if m["key"] == "battle.boss_defeated"]
     hero = player(db, uid)
     dead = st["result"] == "death"
-    return {"boss": boss["key"], "defeated": bool(won), "boss_hp_max": boss["hp_max"],
+    # lucky = the pet won it alone (lucky_day): the notification tells it, also after the page has shown the scene
+    return {"boss": boss["key"], "defeated": bool(won), "lucky": "lucky" in st, "boss_hp_max": boss["hp_max"],
             "boss_hp": db.execute("SELECT hp FROM bosses WHERE id = ?", (boss["id"],)).fetchone()["hp"],
             "dealt": st["dealt"], "taken": st["taken"], "hp": hero["hp"],
             "xp": sum(p["xp"] for p in won), "gold": sum(p["gold"] for p in won),
