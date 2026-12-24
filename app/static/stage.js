@@ -124,7 +124,7 @@ function stagePicture(show, W) {
   const bowl = show.eat !== undefined ? `<span class="stage-bowl" style="left:${Math.max(8, petAt - STAGE_BOWL - 4)}px;bottom:${show.drop || 0}px">${sprite(show.eat === 3 ? "bowl" : "bowl_" + show.eat, 3)}</span>`
     : !bowlHere ? ""
     : `<button type="button" class="stage-bowl${feed === "now" ? "" : " no"}" style="left:${bowlAt}px" data-action="feed" aria-label="${esc(t("stage.feed_pet", { pet: petName(S.pet), n: food }))}">${
-      sprite("bowl", 3)}<em aria-hidden="true">${esc(t("stage.feed_" + feed, { percent: S.limits.feed_care }))}</em></button>`;
+      sprite("bowl", 3, feed === "now" ? "" : "dim")}<em aria-hidden="true">${esc(t("stage.feed_" + feed, { percent: S.limits.feed_care }))}</em></button>`;
   // The egg lies where the boss dropped it, but never in the next one's night
   const egg = show.egg === null ? "" : `<span class="stage-pet" style="left:${show.past ? W - STAGE_EGG_AT : Math.min(W - STAGE_EGG_AT, petAtBorder(G))}px;bottom:${show.egg * 5}px">${sprite("egg", 5)}</span>`;
   // On the morning after its last day it still has to fight that day's battle: "last day" until then.

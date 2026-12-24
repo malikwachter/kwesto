@@ -492,7 +492,7 @@ function luminance(hex) {
 // A scheme can allow only four tones for all pictures (--px-tones in style.css, darkest first),
 // like the screen of an old handheld console. Every color then takes a tone by its brightness;
 // red stays the third tone, so hearts and wounds still stand out. Limits as in the Designkonzept.
-// darker: every tone one step darker (class "dim": a sad pet, a defeated raid boss, broken armor).
+// darker: every tone one step darker (class "dim": a sad pet, a defeated raid boss, broken armor, a bowl the pet can't eat from now).
 // Elsewhere CSS greys those out with a filter, which would leave the four tones.
 function toTones(palette, tones, darker = false) {
   const step = darker ? 1 : 0;

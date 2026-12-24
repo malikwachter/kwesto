@@ -45,6 +45,7 @@ PET_JOY_BITE = 1.5              # … and bites this much harder than with 100 %
 PET_LEVEL_STEP = 100            # each pet level needs 100 XP more than the one before (100, 200, 300 …) …
 PET_LEVEL_STEP_UNTIL = 20       # … up to level 20; from there every level needs the same 2,000 XP
 FEED_CARE = 75                  # the pet eats from this much care (percent) on, once a day; the animal friend comes from there too
+                                # (the Android app has this number built in as well: change it there, too)
 FOOD_FIND = 0.02                # the pet finds food in the morning with this chance × its care
 XP_PER_WEIGHT = 10
 XP_LEVEL_STEP = 40              # each level needs 40 XP more than the one before (100, 140, 180 …);
