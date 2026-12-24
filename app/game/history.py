@@ -298,14 +298,19 @@ def records(today, start, settled, start_day, stars, battles, ends):
 
 
 def gold_stats(db, uid, now_gold):
-    """The gold at the end of every settled day (known since v0.10) and what it was spent on."""
+    """The gold at the end of every day since the first one it is known for (v0.10), and what it was spent on."""
     rows = db.execute("SELECT day, gold FROM days WHERE user_id = ? AND gold IS NOT NULL ORDER BY day", (uid,)).fetchall()
+    days = []
+    for r in rows:   # a day that was never settled: as much as the day before, so every day has its place
+        while days and len(days) < (date.fromisoformat(r["day"]) - date.fromisoformat(rows[0]["day"])).days:
+            days.append(days[-1])
+        days.append(r["gold"])
     bought = [json.loads(r[0]) for r in db.execute("SELECT params FROM events WHERE user_id = ? AND key = 'event.reward_bought'", (uid,))]
     counts = {}
     for b in bought:
         counts[b.get("title")] = counts.get(b.get("title"), 0) + 1
     favorite = max(counts, key=counts.get, default=None)
-    return {"now": now_gold, "days": [r["gold"] for r in rows], "first": rows[0]["day"] if rows else None,
+    return {"now": now_gold, "days": days, "first": rows[0]["day"] if rows else None,
             "spent": sum(whole(b.get("price")) for b in bought), "rewards": len(bought),
             "favorite": {"title": favorite, "n": counts[favorite]} if favorite else None}
 

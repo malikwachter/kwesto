@@ -31,14 +31,27 @@ function paintSprite(ctx, name, x, y) {
   }));
 }
 
+// Which days a picture shows, as places in its list of n days: a to b, z = the day at its right edge (after b: days
+// still to come). year: "2027", or "" for the whole game.
+function shownDays(first, n, year) {
+  if (!year) return { a: 0, b: n - 1, z: n - 1 };
+  const from = dayNumber(first), z = dayNumber(year + "-12-31") - from;
+  return { a: Math.max(0, dayNumber(year + "-01-01") - from), b: Math.min(n - 1, z), z };
+}
+
 // ------------------------------------------------------------------ The journey
 // Paints it and returns what the page needs to know about it: at(x) = the days and numbers of a column, ground(x) = the
-// height of the land there and hero = the hero's column. mark: a column to point at (after a tap).
+// height of the land there and hero = the hero's column, null in a year that is over. page: the pauses, the bosses' ends
+// and the year to show. mark: a column to point at (after a tap).
 function paintJourney(canvas, journey, page, mark = null) {
-  const { rates } = journey, n = rates.length, from = dayNumber(journey.first), W = cellsIn(canvas), X = W - JOURNEY_FREE;
+  const { rates } = journey, n = rates.length, from = dayNumber(journey.first), W = cellsIn(canvas);
+  const { a, b, z } = shownDays(journey.first, n, page.year), today = b === n - 1;
+  const X = page.year ? Math.max(2, Math.round((b - a + 1) * W / (z - a + 1))) : W - JOURNEY_FREE;   // what comes after it is dark
   const ctx = sizeCanvas(canvas, W, JOURNEY_SKY + JOURNEY_STRIP), H = JOURNEY_SKY;
-  const dayAt = (x) => Math.min(n - 1, Math.max(0, Math.round(x * (n - 1) / (X - 1))));
-  const columnOf = (iso) => Math.round(Math.min(n - 1, Math.max(0, dayNumber(iso) - from)) * (X - 1) / Math.max(1, n - 1));
+  const dayAt = (x) => Math.min(b, Math.max(a, a + Math.round(x * (b - a) / (X - 1))));
+  const placeOf = (iso) => Math.min(n - 1, Math.max(0, dayNumber(iso) - from));   // something from today: at the last day
+  const here = (iso) => placeOf(iso) >= a && placeOf(iso) <= b;
+  const columnOf = (iso) => Math.round((placeOf(iso) - a) * (X - 1) / Math.max(1, b - a));
   // Before the first quest was due there is no rate: the land starts as high as the first one
   const first = rates.find((r) => r !== null) ?? 50, rate = rates.map((r) => r ?? first);
   const land = Array.from({ length: W }, (_, x) => JOURNEY_LOW + Math.round(rate[dayAt(x)] / 100 * JOURNEY_HILL));
@@ -77,7 +90,7 @@ function paintJourney(canvas, journey, page, mark = null) {
   const ground = (x, width = 1) => Math.min(...land.slice(Math.max(0, x), Math.min(W, x + width)));
   const taken = [];
   const place = (name, x, width) => {
-    const spot = [0, 6, -6, 10, -10, 14, -14].map((d) => x + d).find((left) => left >= 0 && left + width < X - 14 &&
+    const spot = [0, 6, -6, 10, -10, 14, -14].map((d) => x + d).find((left) => left >= 0 && left + width < X - (today ? 14 : 0) &&
       taken.every(([a, b]) => left + width < a || left > b));
     if (spot === undefined) return null;
     taken.push([spot, spot + width]);
@@ -85,28 +98,32 @@ function paintJourney(canvas, journey, page, mark = null) {
     paintSprite(ctx, name, spot, top);
     return [spot, top];
   };
-  const best = rate.reduce((top, r, i) => (i > 6 && r > rate[top] ? i : top), Math.min(7, n - 1));   // the best 7 days
-  if (n > 7) place("st_flag", columnOf(isoOf(from + best)), 6);
+  if (b - a > 6) {   // the best 7 days of what is shown
+    let best = Math.max(a, 7);
+    for (let i = best; i <= b; i++) if (rate[i] > rate[best]) best = i;
+    place("st_flag", columnOf(isoOf(from + best)), 6);
+  }
   let level = 1;
   for (const [day, now, died] of journey.levels) {
     if (!died && Math.floor(now / 10) > Math.floor(level / 10)) {   // a sign at level 10, 20, 30 …, the first time
-      const at = place("jr_sign", columnOf(day) - 4, 9);
+      const at = here(day) && place("jr_sign", columnOf(day) - 4, 9);
       if (at) paintNumber(ctx, Math.floor(now / 10) * 10, at[0] + 1, at[1] + 1);
     }
     level = Math.max(level, now);
   }
   page.pauses.forEach((day, i, all) => {   // a tent for a pause of three days or more
     const next = (k) => all[i + k] && dayNumber(all[i + k]) === dayNumber(day) + k;
-    if (next(1) && next(2) && !next(-1) && dayNumber(day) >= from) place("jr_tent", columnOf(day) - 3, 9);
+    if (next(1) && next(2) && !next(-1) && dayNumber(day) >= from && here(day)) place("jr_tent", columnOf(day) - 3, 9);
   });
-  journey.levels.filter((l) => l[2]).forEach(([day]) => place("jr_grave", columnOf(day) - 3, 7));
+  journey.levels.filter((l) => l[2] && here(l[0])).forEach(([day]) => place("jr_grave", columnOf(day) - 3, 7));
 
   // The strip below: every boss on its day, in the color of its medal
   ctx.fillStyle = strip.back;
   ctx.fillRect(0, H, W, JOURNEY_STRIP);
   for (const [day, medal] of page.ends) {
+    if (!here(day)) continue;
     ctx.fillStyle = strip[medal || "fled"];
-    ctx.fillRect(Math.min(X - 2, columnOf(day)), H + (medal ? 1 : 3), 2, medal ? 4 : 1);
+    ctx.fillRect(Math.max(0, Math.min(X - 2, columnOf(day))), H + (medal ? 1 : 3), 2, medal ? 4 : 1);
   }
   if (mark !== null) {
     ctx.fillStyle = strip.mark;
@@ -117,7 +134,7 @@ function paintJourney(canvas, journey, page, mark = null) {
     return { first: since, last, rate: rates[i], level: journey.levels.filter((l) => l[0] <= last).at(-1)?.[1] ?? 1,
       bosses: page.ends.filter(([day, medal]) => medal && day >= since && day <= last).length };
   };
-  return { at, ground, hero: X - 14, end: X };
+  return { at, ground, hero: today ? Math.max(0, Math.min(X - 14, W - 16)) : null, end: X };
 }
 
 function paintNumber(ctx, number, x, y) {
@@ -131,23 +148,27 @@ function paintNumber(ctx, number, x, y) {
 let heroWalk = null;
 function walkHero(el, picture, walk) {
   clearTimeout(heroWalk);
+  el.hidden = picture.hero === null;
+  if (el.hidden) return;
   const stand = (x) => {
     el.style.left = x * CELL + "px";
     el.style.bottom = (picture.ground(x + 5, 6) + JOURNEY_STRIP - 1) * CELL + "px";
   };
   const step = (left) => {
-    stand(picture.hero - left * 4);
+    stand(Math.max(0, picture.hero - left * 4));
     if (left) heroWalk = setTimeout(step, 140, left - 1);
   };
   step(walk && !isCalm() ? 5 : 0);
 }
 
 // ------------------------------------------------------------------ The gold
-function paintGold(canvas, days) {
+function paintGold(canvas, all, year) {   // days still to come stay empty
+  const { a, b, z } = shownDays(all.first, all.days.length, year), days = all.days.slice(a, b + 1);
   const W = cellsIn(canvas), H = 46, ctx = sizeCanvas(canvas, W, H + 2), top = Math.max(1, ...days);
+  const X = Math.max(2, Math.round(days.length * W / (z - a + 1)));
   const { gold, light } = stageColors({ gold: "#d1952a", light: "#ffcf4a" });
-  for (let x = 0; x < W; x++) {
-    const height = Math.round(Math.max(0, days[Math.round(x * (days.length - 1) / (W - 1))]) / top * H);   // debts: nothing there
+  for (let x = 0; x < X; x++) {
+    const height = Math.round(Math.max(0, days[Math.round(x * (days.length - 1) / (X - 1))]) / top * H);   // debts: nothing there
     ctx.fillStyle = gold;
     ctx.fillRect(x, H - height, 1, height);
     ctx.fillStyle = light;

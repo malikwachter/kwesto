@@ -367,7 +367,9 @@ input[type="checkbox"].switch:disabled { opacity: .45; }
    The squares grow with the card. Days to come are outlines. Another year fills up week by week. */
 .activity { display: grid; grid-template: "title years" "year year" "foot foot" / minmax(0, 1fr) auto; gap: .6rem; align-items: center; }
 .activity h2 { grid-area: title; margin: 0; }
-.years { grid-area: years; display: flex; gap: .25rem; max-width: 12rem; overflow-x: auto; }
+.years { display: flex; flex-wrap: wrap; gap: .25rem; }
+.activity .years { grid-area: years; flex-wrap: nowrap; max-width: 12rem; overflow-x: auto; }   /* next to the title: more than three are swiped */
+.card:not(.activity) > .years { margin-bottom: .6rem; }
 .years button { padding: .3rem .6rem; font: inherit; font-size: .8rem; color: var(--text); background: var(--night); border: 2px solid var(--border); cursor: pointer; }
 .years button.on { background: var(--green); color: var(--ink); font-weight: 700; }
 .activity-year { grid-area: year; display: grid; gap: .5rem; min-width: 0; }
@@ -414,6 +416,10 @@ input[type="checkbox"].switch:disabled { opacity: .45; }
 .journey-picture { position: relative; overflow: hidden; line-height: 0; cursor: pointer; }
 :is(.journey-picture, .gold-picture) canvas { display: block; image-rendering: pixelated; }
 .jr-hero { position: absolute; }
+/* Another year opens from left to right, then the hero stands in it */
+.fill :is(.journey-picture, .gold-picture) canvas { animation: picture-in .5s steps(10); }
+.fill .jr-hero { animation: day-in .5s step-end; }
+@keyframes picture-in { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
 .day-axis { display: flex; justify-content: space-between; margin-top: .25rem; font-size: .7rem; color: var(--muted); }
 .day-axis.each span { flex: 1; text-align: center; }
 .journey-text { margin: .4rem 0 0; font-size: .85rem; color: var(--muted); }
@@ -584,7 +590,7 @@ h2 + .quest-stat { border-top: 0; padding-top: 0; }
 @media (min-width: 1000px) {
   .stats-main { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .activity { grid-template: "title years" "year years" "foot years" / minmax(0, 1fr) auto; gap: .6rem 1rem; }
-  .years { flex-direction: column; align-self: start; }
+  .activity .years { display: grid; grid-auto-flow: column; grid-template-rows: repeat(5, auto); max-width: none; align-self: start; }   /* the sixth starts a new column */
 }
 
 /* --- Tablet and small desktop: "+ Quest" and "close day" as a bar that sticks to the bottom --- */

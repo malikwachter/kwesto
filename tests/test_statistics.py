@@ -342,6 +342,10 @@ class TestHistory(Basics):
         gold = self.stats()["gold"]
         self.assertEqual((gold["first"], gold["days"], gold["spent"], gold["rewards"], gold["favorite"]),
                          (self.day(2), [40, 25], 31, 3, {"title": "Tea", "n": 2}))
+        # Days that were never settled keep the gold of the day before: a picture of one year counts on every day
+        self.db.execute("INSERT INTO days (user_id, day, planned, done, gold) VALUES (?, ?, 1, 1, 10)", (UID, self.day(5)))
+        gold = self.stats()["gold"]
+        self.assertEqual((gold["first"], gold["days"]), (self.day(5), [10, 10, 10, 40, 25]))
 
     def test_the_pet_tells_facts_once_there_is_enough(self):
         self.played("Run", "1" * game.FACT_MIN["quest"])

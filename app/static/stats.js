@@ -8,6 +8,7 @@ let statsTopic = null;     // the open topic, null = the overview
 // deno-lint-ignore prefer-const -- changed in app.js (lint sees one file at a time)
 let reviewPeriod = "month";   // look back over: week, month, half_year, year or all
 let activityYear = null;   // the year of the activity graph, null = the newest
+const chosenYears = {};    // the years of the painted pictures (journey, gold): not chosen = the newest, "" = the whole game
 // deno-lint-ignore prefer-const -- changed in app.js (lint sees one file at a time)
 let logbookOpen = "boss";
 // deno-lint-ignore prefer-const -- changed in app.js (lint sees one file at a time)
@@ -45,7 +46,13 @@ const statsTopics = () => Object.keys(STATS_TOPICS).filter((key) => !STATS_TOPIC
 const topicName = (key) => esc(STATS_TOPICS[key].name?.() ?? t("stats.topic_" + key));
 
 const num = (n) => n.toLocaleString(LANG);
-const daysPlayed = () => t(ST.activity.stars.length === 1 ? "stats.day_1" : "stats.days_n", { n: num(ST.activity.stars.length) });   // with today
+// A date that may lie years back: with its year, unless that is this one.
+function farDate(iso) {
+  const date = fmtDate(iso), year = iso.slice(0, 4);
+  return year === S.today.slice(0, 4) || date.includes(year) ? date : date + (date.endsWith(".") ? "" : "/") + year;
+}
+const daysText = (n) => t(n === 1 ? "stats.day_1" : "stats.days_n", { n: num(n) });
+const daysPlayed = () => daysText(ST.activity.stars.length);   // with today
 const kpi = (value, label) => `<div class="kpi"><b>${value}</b><span>${label}</span></div>`;
 const statsCard = (title, side, body, cls = "") => `<div class="card ${cls}"><h2 class="stats-title">${title}${side ? `<small>${side}</small>` : ""}</h2>${body}</div>`;
 // A row of bars lying down: [name, share 0-100, text, color], names and colors are ready for the page.
@@ -89,10 +96,10 @@ let journeyPicture = null;
 function drawPictures(walk = false) {
   const way = $("#page-stats .journey-picture canvas"), gold = $("#page-stats .gold-picture canvas");
   if (way) {
-    journeyPicture = paintJourney(way, ST.journey, { pauses: ST.activity.pauses, ends: ST.battles.ends });
+    journeyPicture = paintJourney(way, ST.journey, journeyPage());
     walkHero($("#page-stats .jr-hero"), journeyPicture, walk);
   }
-  if (gold) paintGold(gold, ST.gold.days);
+  if (gold) paintGold(gold, ST.gold, pictureYear("gold"));
 }
 const YEAR_ROWS = matchMedia("(max-width: 999.98px)");   // the activity graph's year in two rows, the same width as in pages.css
 for (const width of [YEAR_ROWS, PHONE]) width.addEventListener("change", () => { if (ST && !$("#page-stats").hidden) drawStats(); });   // PHONE: tiles or a list
@@ -103,6 +110,31 @@ addEventListener("resize", () => {
   drawPictures();
 });
 
+// More than a year squeezed into one of them is too much: then they show one year, or all of it.
+const PICTURES = { journey: () => [ST.journey.first, ST.journey.rates.length], gold: () => [ST.gold.first, ST.gold.days.length] };
+function pictureYears(kind) {   // newest first; none while everything still fits
+  const [first, days] = PICTURES[kind](), start = +first.slice(0, 4), end = +isoOf(dayNumber(first) + days - 1).slice(0, 4);
+  return days > 365 ? Array.from({ length: end - start + 1 }, (_, i) => String(end - i)) : [];
+}
+function pictureYear(kind) {
+  const years = pictureYears(kind);
+  return years.length ? chosenYears[kind] ?? years[0] : "";
+}
+const pictureChooser = (kind) => pictureYears(kind).length ? yearChooser(["", ...pictureYears(kind)], pictureYear(kind), "picture-year", kind) : "";
+function pictureAxis(kind) {
+  const [first, days] = PICTURES[kind](), { a, z } = shownDays(first, days, pictureYear(kind));
+  return dayAxis(isoOf(dayNumber(first) + a), z - a + 1);
+}
+// Another year: the picture opens from left to right.
+function showPictureYear(kind, year) {
+  chosenYears[kind] = year;
+  $(`#page-stats .${kind}-card`).outerHTML = { journey: journeyCard, gold: goldCard }[kind]();
+  drawPictures();
+  $(`#page-stats .${kind}-card`).classList.add("fill");
+}
+const yearChooser = (years, chosen, action, kind = "") => `<div class="years">${years.map((y) =>
+  `<button type="button" class="${y === chosen ? "on" : ""}" data-action="${action}" data-kind="${kind}" data-id="${y}" aria-pressed="${y === chosen}">${y || t("stats.period_all")}</button>`).join("")}</div>`;
+
 // ------------------------------------------------------------------ The overview
 const drawOverview = () => activityCard() + factCard() + reviewCard() + journeyCard();
 
@@ -112,8 +144,7 @@ const drawOverview = () => activityCard() + factCard() + reviewCard() + journeyC
 function activityCard() {
   const years = Object.keys(ST.activity.cuts).reverse(), year = years.includes(activityYear) ? activityYear : years[0];
   const parts = YEAR_ROWS.matches ? [[0, 5, 27], [6, 11, 27]] : [[0, 11, 54]];
-  const chooser = years.length > 1 ? `<div class="years">${years.map((y) =>
-    `<button type="button" class="${y === year ? "on" : ""}" data-action="activity-year" data-id="${y}" aria-pressed="${y === year}">${y}</button>`).join("")}</div>` : "";
+  const chooser = years.length > 1 ? yearChooser(years, year, "activity-year") : "";
   const legend = `<span class="heat-legend"><span>${t("stats.less")}</span>${[0, 1, 2, 3, 4].map((l) => `<i class="l${l}"></i>`).join("")}<span>${t("stats.more")}</span></span>`;
   return `<div class="card wide activity" data-tour="activity"><h2>${t("stats.activity")}</h2>${chooser}
     <div class="activity-year">${parts.map((p) => yearPart(year, ...p)).join("")}</div>
@@ -170,6 +201,7 @@ function factCard() {
 function factText() {
   const today = dayNumber(ST.activity.first) + ST.activity.stars.length, f = ST.facts[(today + factShift) % ST.facts.length], p = { ...f.params };
   for (const key of ["n", "before"]) if (typeof p[key] === "number") p[key] = num(p[key]);
+  if (p.day) p.date = farDate(p.day);   // t() would write {day} without its year
   if (typeof p.weekday === "number") p.weekday = longWeekday(p.weekday);
   return esc(t(f.key, p));
 }
@@ -200,24 +232,26 @@ function reviewCard() {
 function journeyCard() {
   const j = ST.journey;
   if (!j || j.rates.length < 3) return "";
-  return `<div class="card journey-card"><h2 class="stats-title">${t("stats.journey")}<small>${daysPlayed()}</small></h2>
+  const year = pictureYear("journey"), { a, b } = shownDays(j.first, j.rates.length, year);   // plus today, which is not in the picture yet
+  return `<div class="card journey-card"><h2 class="stats-title">${t("stats.journey")}<small>${year ? daysText(b - a + (b === j.rates.length - 1 ? 2 : 1)) : daysPlayed()}</small></h2>${pictureChooser("journey")}
     <div class="journey-picture" role="img" aria-label="${esc(t("stats.journey"))}"><canvas></canvas><span class="jr-hero">${sprite("hero", CELL)}</span></div>
-    ${dayAxis(j.first, j.rates.length)}<p class="journey-text">${t("stats.journey_tap")}</p></div>`;
+    ${pictureAxis("journey")}<p class="journey-text">${t("stats.journey_tap")}</p></div>`;
 }
-// The dates below a picture that shows `days` days from `first` on: months, in a young game days.
+// The dates below a picture that shows `days` days from `first` on: months, in a young game days, over years with the year.
 function dayAxis(first, days) {
-  const start = dayNumber(first), points = days > 120 ? 5 : 3;
+  const start = dayNumber(first), long = days > 400, points = long ? 4 : days > 120 ? 5 : 3;
   return `<div class="day-axis">${Array.from({ length: points }, (_, i) => {
     const iso = isoOf(start + Math.round(i * (days - 1) / (points - 1)));
-    return `<span>${esc(days > 120 ? monthName(+iso.slice(5, 7)) : fmtDate(iso))}</span>`;
+    return `<span>${esc(days > 120 ? monthName(+iso.slice(5, 7)) + (long ? " " + iso.slice(0, 4) : "") : fmtDate(iso))}</span>`;
   }).join("")}</div>`;
 }
+const journeyPage = () => ({ pauses: ST.activity.pauses, ends: ST.battles.ends, year: pictureYear("journey") });
 function tapJourney(e) {
   const canvas = $("#page-stats .journey-picture canvas"), x = Math.floor((e.clientX - canvas.getBoundingClientRect().left) / CELL);
   if (!journeyPicture || x < 0 || x >= journeyPicture.end) return;
   const d = journeyPicture.at(x);
-  paintJourney(canvas, ST.journey, { pauses: ST.activity.pauses, ends: ST.battles.ends }, x);
-  $("#page-stats .journey-text").innerHTML = `<b>${fmtDate(d.first)} – ${fmtDate(d.last)}</b> · ${d.rate === null ? "–" : d.rate + " %"} · LV ${d.level}${d.bosses ? ` · ${icon("crown_s")} ${d.bosses}` : ""}`;
+  paintJourney(canvas, ST.journey, journeyPage(), x);
+  $("#page-stats .journey-text").innerHTML = `<b>${fmtDate(d.first)} – ${farDate(d.last)}</b> · ${d.rate === null ? "–" : d.rate + " %"} · LV ${d.level}${d.bosses ? ` · ${icon("crown_s")} ${d.bosses}` : ""}`;
 }
 
 // A tap on a day of the activity graph tells its stars, a tap on the journey the days around it. No data-action: hundreds of squares.
@@ -285,7 +319,7 @@ async function openQuestStats(id) {
   try { q = await api("/api/stats/quest/" + Number(id)); } catch (e) { return toast(e.message, "error"); }
   const habit = q.kind === "habit", most = habit ? Math.max(1, ...q.weekdays) : 100;
   $("#quest-stats-body").innerHTML = `<h2 id="quest-stats-name">${esc(questTitle(q))}</h2>
-    <p class="muted">${esc(t("stats.since", { date: fmtDate(q.since) }))}</p>
+    <p class="muted">${esc(t("stats.since", { date: farDate(q.since) }))}</p>
     <div class="kpis">${kpi(num(q.times) + "×", t("stats.done_n"))}${kpi(streakText(q), t("stats.best_short", { n: q.best_streak }))}
       ${habit ? "" : kpi(q.rate === null ? "–" : q.rate + " %", t("stats.last_90"))}</div>
     <div class="quest-calendar">${[...q.marks].map((m, i) => m === "." ? "<i></i>" : `<i class="${m === "1" ? "done" : "missed"}" title="${fmtDate(isoOf(dayNumber(q.first) + i))}"></i>`).join("")}</div>
@@ -328,27 +362,32 @@ function wallCard() {
 const freshRecords = () => Object.values(ST.records || {}).filter((r) => r?.fresh).length;
 
 function drawHeroStats() {
-  const l = ST.life, st = ST.streak, g = ST.gold;
+  const l = ST.life, st = ST.streak;
   return recordsCard()
     + statsCard(t("stats.life"), "", `<div class="kpis">${kpi(icon("fire") + " " + num(st.now), t("stats.best_days", { n: num(st.best) }))}
       ${kpi(num(l.alive_days), t("stats.alive_days"))}${kpi(icon("skull") + " " + l.deaths, t("stats.deaths"))}</div>`)
-    + (g.days.length > 2 ? statsCard(t("stats.gold"), `${icon("coin")} ${num(g.now)}`, `<div class="gold-picture"><canvas></canvas></div>${dayAxis(g.first, g.days.length)}
+    + goldCard();
+}
+
+function goldCard() {
+  const g = ST.gold;
+  if (g.days.length < 3) return "";
+  return statsCard(t("stats.gold"), `${icon("coin")} ${num(g.now)}`, `${pictureChooser("gold")}<div class="gold-picture"><canvas></canvas></div>${pictureAxis("gold")}
       ${g.rewards ? `<p class="muted">${esc(t(g.rewards === 1 ? "stats.gold_spent_1" : "stats.gold_spent", { gold: num(g.spent), n: num(g.rewards) }))}${
-        g.favorite.n > 1 ? " " + esc(t("stats.gold_favorite", { title: g.favorite.title, n: g.favorite.n })) : ""}</p>` : ""}`) : "");
+        g.favorite.n > 1 ? " " + esc(t("stats.gold_favorite", { title: g.favorite.title, n: g.favorite.n })) : ""}</p>` : ""}`, "gold-card");
 }
 
 function recordsCard() {
   const r = ST.records, l = ST.life, st = ST.streak;
   if (!r) return "";
   const line = (name, value, small, fresh) => `<div><span>${t("record." + name)}${fresh ? ` <em class="new">${t("record.new")}</em>` : ""}</span><b>${value}</b><small>${small}</small></div>`;
-  const days = (n) => t(n === 1 ? "stats.day_1" : "stats.days_n", { n: num(n) });
   return statsCard(t("stats.records"), icon("trophy"), `<div class="records">
-    ${r.day ? line("day", `${icon("star")} ${num(r.day.value)}`, fmtDate(r.day.day), r.day.fresh) : ""}
-    ${r.week ? line("week", r.week.value + " %", t("stats.week_of", { date: fmtDate(r.week.day) }), r.week.fresh) : ""}
-    ${st.best ? line("streak", days(st.best), t("record.now", { days: days(st.now) })) : ""}
-    ${r.hit ? line("hit", num(r.hit.value), fmtDate(r.hit.day), r.hit.fresh) : ""}
-    ${r.boss ? line("boss", days(r.boss.value), `${esc(t("boss." + r.boss.boss))}, ${fmtDate(r.boss.day)}`, r.boss.fresh) : ""}
-    ${line("life", days(l.longest_alive_days), t("record.now", { days: days(l.alive_days) }))}</div>`);
+    ${r.day ? line("day", `${icon("star")} ${num(r.day.value)}`, farDate(r.day.day), r.day.fresh) : ""}
+    ${r.week ? line("week", r.week.value + " %", t("stats.week_of", { date: farDate(r.week.day) }), r.week.fresh) : ""}
+    ${st.best ? line("streak", daysText(st.best), t("record.now", { days: daysText(st.now) })) : ""}
+    ${r.hit ? line("hit", num(r.hit.value), farDate(r.hit.day), r.hit.fresh) : ""}
+    ${r.boss ? line("boss", daysText(r.boss.value), `${esc(t("boss." + r.boss.boss))}, ${farDate(r.boss.day)}`, r.boss.fresh) : ""}
+    ${line("life", daysText(l.longest_alive_days), t("record.now", { days: daysText(l.alive_days) }))}</div>`);
 }
 
 // ------------------------------------------------------------------ The pet
@@ -356,7 +395,7 @@ function drawPetStats() {
   const p = S.pet, s = ST.pet, all = s.you + s.bitten, share = all ? Math.round(s.bitten / all * 100) : 0;
   return statsCard(esc(petName(p)), `${p.name ? esc(t("pet." + p.species)) + " · " : ""}LV ${p.level}`, `
     <div class="pet-stats"><span class="pet-pic" data-action="pet-tap">${sprite(...petLook(p, 4))}</span><div>
-      ${s.since ? `<p class="muted">${esc(t("stats.together", { date: fmtDate(s.since) }))}</p>` : ""}
+      ${s.since ? `<p class="muted">${esc(t("stats.together", { date: farDate(s.since) }))}</p>` : ""}
       ${meter(p.xp, p.xp_needed, "xp", `XP ${p.xp}/${p.xp_needed}`)}${friendRow(p.friendship)}</div></div>
     <div class="kpis">${kpi(num(s.bitten), t("stats.bitten"))}${s.caught ? kpi(num(s.caught), t("stats.caught")) : ""}
       ${kpi(num(s.meals), t(s.meals === 1 ? "stats.meals_1" : "stats.meals"))}${kpi(num(s.hearts), t(s.hearts === 1 ? "stats.wishes_1" : "stats.wishes"))}</div>
@@ -382,7 +421,7 @@ function drawLogbook(kind, entries) {
   const best = (e) => Object.keys(MEDALS).find((m) => e.medals?.[m]);   // only bosses have medals
   const slots = entries.map((e) => e.found
     ? `<div class="slot ${e.rarity || ""}" ${kind === "boss" ? `data-action="boss-story" data-id="${e.key}" role="button" tabindex="0"`
-      : `title="${esc(t("stats.found_on", { date: fmtDate(e.found) }))}"`}>
+      : `title="${esc(t("stats.found_on", { date: farDate(e.found) }))}"`}>
         ${sprite(e.image, size)}<span>${esc(name(e))}</span>
         <small class="muted">${count(e)}</small>${best(e) ? `<span class="slot-medal" title="${esc(t("medal." + best(e)))}">${medalPic(best(e), 2)}</span>` : ""}</div>`
     : `<div class="slot unknown">${sprite(e.image, size, "silhouette", blackOut(e.image))}<span>???</span></div>`).join("");
@@ -413,7 +452,7 @@ function openBossStory(key) {
     <p>${esc(t(`boss.${key}.story`))}</p>
     ${b.defeated ? `<div class="medals">${Object.keys(MEDALS).filter((m) => b.medals[m]).map((m) =>
       `<span title="${esc(t("medal." + m))}">${medalPic(m, 2)}${b.medals[m]}×</span>`).join("")}</div>` : ""}
-    <small class="muted">${esc(t("boss.met_on", { date: fmtDate(b.found) }))}<span class="story-wins"> · ${wins}</span></small>
+    <small class="muted">${esc(t("boss.met_on", { date: farDate(b.found) }))}<span class="story-wins"> · ${wins}</span></small>
     <button class="btn">${t("close")}</button>`;
   $("#boss-story").showModal();
 }

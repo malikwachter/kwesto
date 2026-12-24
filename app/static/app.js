@@ -547,6 +547,7 @@ document.addEventListener("click", async (e) => {
     case "stats-topic": openStatsTopic(id); break;
     case "stats-back": statsBack(); break;
     case "activity-year": showActivityYear(id); break;
+    case "picture-year": showPictureYear(el.dataset.kind, id); break;
     case "pet-fact": nextFact(); break;
     case "review-period": reviewPeriod = id; drawStats(); break;
     case "all-dailies": allDailies = !allDailies; drawStats(); break;
