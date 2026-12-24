@@ -363,6 +363,11 @@ def add_gold(db, uid, amount):
     set_player(db, uid, gold=player(db, uid)["gold"] + amount)
 
 
+def pet_xp_needed(level):
+    """XP the pet needs from this level to the next."""
+    return 100 * level
+
+
 def give_xp(db, uid, now, amount, messages):
     p = player(db, uid)
     xp, level, hp, best = p["xp"] + amount, p["level"], p["hp"], p["best_level"]
@@ -385,8 +390,8 @@ def give_xp(db, uid, now, amount, messages):
     pt = pet(db, uid)
     if pt:  # the pet learns along: half the XP
         pet_xp, pet_level = pt["xp"] + amount // 2, pt["level"]
-        while pet_xp >= 100 * pet_level:
-            pet_xp -= 100 * pet_level
+        while pet_xp >= pet_xp_needed(pet_level):
+            pet_xp -= pet_xp_needed(pet_level)
             pet_level += 1
             messages.append(msg("msg.pet_level_up", level=pet_level, **pet_params(pt)))
         db.execute("UPDATE pet SET xp = ?, level = ? WHERE user_id = ?", (pet_xp, pet_level, uid))

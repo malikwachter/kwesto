@@ -126,19 +126,22 @@ def is_sad(p, day):
     return p["sad_until"] is not None and day <= p["sad_until"]
 
 
-def pet_damage(db, uid, day, turns):
-    """The pet's bite after one of your hits. Like your own damage it comes from a budget
-    (3 full bites per battle) spread over the turns: more missed quests = more but smaller
-    bites, so missing never brings more pet damage."""
-    p = pet(db, uid)
+def full_bite(db, uid, p, day):
+    """One full bite of the pet `p` in the battle of `day` (the hero page shows it, rounded)."""
     factor = max(0.1, care(db, uid, day))
     if is_sad(p, day):
         factor *= SAD_FACTOR
     else:   # a friendly animal played with it, or full moon: bites harder (the stronger one, not both)
         factor *= max(ENC_PLAYMATE[0] if running_encounter(db, uid, "playmate", day) else 1,
                       CAL_FULL_MOON_BITE if is_full_moon(day) else 1)
-    bite = (PET_BITE_BASE + PET_BITE_PER_LEVEL * p["level"]) * factor
-    return max(1, round(bite * PET_BITES_PER_BATTLE / max(1, turns)))
+    return (PET_BITE_BASE + PET_BITE_PER_LEVEL * p["level"]) * factor
+
+
+def pet_damage(db, uid, day, turns):
+    """The pet's bite after one of your hits. Like your own damage it comes from a budget
+    (3 full bites per battle) spread over the turns: more missed quests = more but smaller
+    bites, so missing never brings more pet damage."""
+    return max(1, round(full_bite(db, uid, pet(db, uid), day) * PET_BITES_PER_BATTLE / max(1, turns)))
 
 
 # ---------------------------------------------------------------------------

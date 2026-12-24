@@ -74,7 +74,7 @@
       <tr><td><i class="swatch" style="background: var(--gold)"></i></td><td><code>--gold</code></td><td>accent: headings, gold, focus outline</td></tr>
       <tr><td><i class="swatch" style="background: var(--red)"></i></td><td><code>--red</code></td><td>HP, danger, overdue</td></tr>
       <tr><td><i class="swatch" style="background: var(--red-dark, var(--red))"></i></td><td><code>--red-dark</code></td><td>second color of the warning stripes on danger buttons (only some schemes set it)</td></tr>
-      <tr><td><i class="swatch" style="background: var(--frame, var(--text))"></i></td><td><code>--frame</code></td><td>frame of the dialog boxes (otherwise <code>--text</code>)</td></tr>
+      <tr><td><i class="swatch" style="background: var(--frame, var(--text))"></i></td><td><code>--frame</code></td><td>frame of cards and buttons in the schemes that have their own (Verlies, Arcade)</td></tr>
       <tr><td></td><td><code>--px-tones</code></td><td>four colors, darkest first (e.g. <code>#2a0e10 #6e1f25 #c4503f #f3d6c1</code>): all pixel pictures use only these, by brightness (Handheld)</td></tr>
       <tr><td><i class="swatch" style="background: var(--blue)"></i></td><td><code>--blue</code></td><td>extra color</td></tr>
       <tr><td><i class="swatch" style="background: var(--purple)"></i></td><td><code>--purple</code></td><td>boss HP bar</td></tr>
@@ -167,7 +167,8 @@
       <tr><td><code>#search-dialog</code>, <code>#search-input</code>, <code>#search-results</code></td><td>the search popup (🔍 below the boss), its field and its hits</td></tr>
       <tr><td><code>#move-field</code>, <code>#hourglass-field</code></td><td>in the edit form: moving a to-do into a project, using an hourglass on a project</td></tr>
       <tr><td><code>.bar</code></td><td>progress bars; <code>.bar.hp</code> <code>.bar.boss</code>, the fill is <code>.bar &gt; i</code></td></tr>
-      <tr><td><code>.boss-card</code></td><td>the boss on the quest page</td></tr>
+      <tr><td><code>.stage</code>, <code>.stage-view</code>, <code>.stage-bars</code></td><td>the card with pet and boss on the quest page, its picture and the numbers below it (<code>.mine</code> = care, <code>.his</code> = the boss's HP)</td></tr>
+      <tr><td><code>.stage-tag</code>, <code>.stage-talk</code></td><td>in that picture: the sign with the boss's name and days, and the pet's speech bubble</td></tr>
       <tr><td><code>.enc-banner</code>, <code>.enc-banner.fresh</code></td><td>the banner under the header when a random traveller (or a festival) waits; <code>.fresh</code> until its card was opened (the picture hops, the <code>.bang</code> blinks)</td></tr>
       <tr><td><code>#encounter-dialog</code>, <code>.enc-card</code>, <code>#encounter-body</code>, <code>.bubble</code></td><td>a traveller's or festival's card: picture, speech bubble (<code>.bubble</code>) and the offer</td></tr>
       <tr><td><code>.enc-effects</code>, <code>.enc-effect</code>, <code>.enc-steps</code></td><td>on the quest page: running effects of travellers and the calendar (full moon, market, resolution …), one small card each; <code>.enc-steps</code> counts days (<code>i.on</code> = done)</td></tr>
@@ -176,7 +177,6 @@
       <tr><td><code>.check.waiting</code></td><td>in the Android app: a tick made offline that is sent later (dashed)</td></tr>
       <tr><td><code>.raid</code> <code>.bar.raid</code></td><td>a project's raid boss in its view (picture and gold HP bar); <code>.raid.hit</code> twitches once when HP go down, <code>.raid.defeated</code> when all tasks are done</td></tr>
       <tr><td><code>.fx</code> <code>.arena.crit</code> <code>.number</code></td><td>battle animations: <code>.fx</code> pieces lie over the arena for a moment (colors <code>--fx-hit</code>, <code>--fx-strong</code>, <code>--fx-boss</code>, <code>--fx-heal</code>, <code>--fx-ray</code>, edge <code>--fx-edge</code>, set on <code>#battle</code>); <code>.arena.crit</code> blinks for a critical hit; <code>.number.small</code> / <code>.number.big</code> show how strong a hit was</td></tr>
-      <tr><td><code>.say</code></td><td>the boss's line in its card and the pet's line, as a dialog box with ▼</td></tr>
       <tr><td><code>.bar &gt; i</code> <code>.icons.hp</code> <code>.icons.xp</code></td><td>bars are cut into segments by a background pattern; with the bars setting "symbols" (Ruby starts with it) life and XP are rows of hearts and gems instead (<code>.icons</code>, one <code>img</code> each)</td></tr>
       <tr><td><code>.hud</code></td><td>the arcade score line (LV, SCORE, STREAK), hidden in the other schemes</td></tr>
       <tr><td><code>.stamp</code></td><td>the "Done" stamp on quests in the Seal scheme, hidden in the others</td></tr>

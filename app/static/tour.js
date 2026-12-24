@@ -9,8 +9,9 @@
 const TOURS = {
   quests: [
     // The first boss of a new game stays a day longer (the trial day), so the number comes from the boss.
-    { at: "#page-quests .boss-card", key: "quests_boss",
+    { at: "#page-quests .stage", key: "quests_boss",
       params: () => ({ days: S.boss ? Math.round((new Date(S.boss.end_day) - new Date(S.boss.start_day)) / 864e5) + 1 : S.limits.boss_days }) },
+    { at: "#page-quests .stage", key: () => (S.pet ? "quests_pet" : "quests_egg") },
     { at: '#page-quests [data-action="new"]', key: "quests_new" },
     { at: '#page-quests [data-tour="lists"]', key: "quests_lists" },
     { at: "#header", key: "quests_header" },
@@ -19,7 +20,6 @@ const TOURS = {
   ],
   hero: [
     { at: "#page-hero .hero-card", key: "hero_hero" },
-    { at: '#page-hero [data-tour="pet"]', key: () => (S.pet ? "hero_pet" : "hero_egg") },
     { at: '#page-hero [data-tour="bag"]', key: "hero_bag" },
   ],
   shop: [

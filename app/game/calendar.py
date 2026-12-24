@@ -99,9 +99,13 @@ def start_day(db, uid):
 
 
 def anniversary(db, uid, day):
-    """How many years the account turns on `day` (0 = not its anniversary). Started on 29 February:
-    28 February in the other years."""
-    first = start_day(db, uid)
+    """How many years the account turns on `day` (0 = not its anniversary)."""
+    return years_on(start_day(db, uid), day)
+
+
+def years_on(first, day):
+    """How many years ago `first` was, if `day` is its anniversary, else 0 (also without a first day).
+    29 February: 28 February in the other years."""
     if not first:
         return 0
     s, d = date.fromisoformat(first), date.fromisoformat(day)

@@ -112,6 +112,85 @@ const SPRITES = {
     "...kkkk...", "..kwwwwk..", ".kwwwwwwk.", ".kwgwwwgk.", "kwwwwwwwwk",
     "kwwgwwgwwk", "kwwwwwwwwk", ".kwwwwwwk.", "..kkkkkk..",
   ],
+  // The pets once more: worn out or asleep (_low), and very happy (_joy)
+  fox_low: [
+    "............", "............", ".kk......kk.", "kookkkkkkook", "kooooooooook", "kokkooookkok",
+    ".kwwwkkwwwk.", "..kwwwwwwkb.", "..koooooook.", "..kooooookwk", "..kkkkkkkk..",
+  ],
+  fox_joy: [
+    "k..........k", "kok......kok", "koo......ook", "koookkkkoook", "kookooookook", "kokokookokok",
+    ".kwwwkkwwwk.", "..kwwrrwwk..", "...kooook.wk", "..koooookwok", "..kooooookk.", "..kkkkkkkk..",
+  ],
+  owl_low: [
+    "............", ".kkkkkkkkkk.", "knnnnnnnnnnk", "knnnnnnnnnnk", "knnnnnnnnnnk", "knkkkyykkknk",
+    "knbnnyynnnnk", "knnssssssnnk", "knnssssssnnk", ".knnssssnnk.", "..kykkkkyk..", "..kkk..kkk..",
+  ],
+  owl_joy: [
+    ".kk........kk.", ".knnkkkkkknnk.", ".knnnnnnnnnnk.", ".kwkwnnnnwkwk.", ".kkwknnnnkwkk.",
+    "kkwwwnyynwwwkk", "knknnnyynnnknk", "knknssssssnknk", ".kknssssssnkk.", "..knnssssnnk..",
+    "...kykkkkyk...", "...kkk..kkk...",
+  ],
+  baby_dragon_low: [
+    "............", "............", "..kk....kk..", ".kggkkkkggk.", ".kggggggggk.", ".kkkggggkkk.",
+    ".kgbggggggk.", "..kggggggk..", ".kkkyyyykkk.", "kggkyyyykggk", ".kkkggggkkk.", "...kk..kk...",
+  ],
+  baby_dragon_joy: [
+    "..k......k..", "..kgk..kgk..", "..kggkkggk..", ".kggggggggk.", ".kgkggggkgk.", ".kkgkggkgkk.",
+    "k.kggrrggk.k", "kgkkyyyykkgk", "kggkyyyykggk", ".k.kyyyyk.k.", "...kggggkkk.", "...kk..kk...",
+  ],
+  blob_low: [
+    "............", "............", "............", "............", "...kkkkkk...", ".kkbbbbbbkk.",
+    "kbbbbbbbbbbk", "kbkkbbbbkkbk", "kbwbbkkbbbbk", "kBbbbbbbbbBk", "kBBBBBBBBBBk", ".kkkkkkkkkk.",
+  ],
+  blob_joy: [
+    "....kkkk....", "...kbbbbk...", "..kbbbbbbk..", ".kbkbbbbkbk.", ".kkbkbbkbkk.", ".kbbbrrbbbk.",
+    ".kbbbbbbbbk.", "..kbbbbbbk..", ".kBbbbbbbBk.", "kBBBBBBBBBBk", ".kkkkkkkkkk.",
+  ],
+  // The stage on the quest page (stage.js): sky, what grows in which season, what a boss leaves lying around
+  st_sun: ["...oo...", ".oyyyyo.", ".yyyyyy.", "oyywyyyo", "oyyyyyyo", ".yyyyyy.", ".oyyyyo.", "...oo..."],
+  st_cloud: ["...aaa....", "..awwaaa..", ".awwaaaaa.", "aaaaaaaaaa", ".AAAAAAAA."],
+  st_flag: ["ayyyy.", "ayyyyy", "ayNyyy", "ayyyy.", "ay....", "a.....", "a.....", "a.....", "a....."],
+  st_petal: ["r.", "rr"],
+  st_leaf: ["oo.", ".oo"],
+  st_flake: ["w.w", ".w.", "w.w"],
+  st_grass: ["g..g..g", ".g.gg.g", "GgGgGgG"],
+  st_tulip: ["r.r.r", "rrrrr", ".rrr.", "..g..", "g.g.g", ".ggg."],
+  st_bloom: [".rr..", "ryyr.", ".rr..", ".g.g.", "..Gg.", "..G.."],
+  st_bud: ["..r..", "..g..", ".Gg..", "..G.."],
+  st_sunflower: [".yyyyy.", "yyNNNyy", "yNNNNNy", "yyNNNyy", ".yyyyy.", "...G...", ".GGG...", "...GGG.", "...G..."],
+  st_bush: ["...gggg...", ".gggggggg.", "ggGgggGggg", "gGgggggGgg", "GGgGgGGgGG"],
+  st_shroom: [".rrrr.", "rwrrwr", "rrrrrr", "..ww..", "..ww.."],
+  st_fir: [
+    "....w....", "...gwg...", "..ggggg..", "...wgg...", "..gggww..", ".ggggggg.", "..wwgg...",
+    ".gggggww.", "ggggggggg", "....N....", "....N....",
+  ],
+  st_snowman: [
+    "..AAAA..", "..AAAA..", ".AAAAAA.", "..wwww..", "..wkwk..", "..wwow..", ".rrrrrr.", "wwwwwwww",
+    "wwwwwwww", ".wwwwww.",
+  ],
+  st_rock: ["..aaa...", ".aaaaA..", "aaaaaAA."],
+  st_tuft: ["N...N..", ".N.NN..", ".NNN.N."],
+  st_branch: ["N...N.", ".N.N..", ".NN..N", "..N.N.", "..NN..", "..N..."],
+  st_puddle: ["..ggggg..", "gggGgggGg"],
+  st_shirt: ["b.bb.b", "bbbbbb", ".bbbb.", ".bBbb."],
+  st_dust: [".aaa.", "aAaAa", ".aaA."],
+  st_sock: ["wwrr..", "rrrr..", "rrrr..", "rrrrrw", ".rrrrw"],
+  st_fog: ["..aaaaaa..", "aaaaaaaaaa"],
+  // … and its special days
+  st_pennants: ["NNNNNNNNNNNNNNNN", "rrr.yyy.bbb.ppp.", ".r...y...b...p.."],
+  st_lanterns: ["NNNNNNNNNNNNNNNN", "..N.......N.....", ".ooo.....rrr....", ".oyo.....ryr....", ".ooo.....rrr...."],
+  st_sheaf: ["y.y.y.y", "yyyyyyy", ".yyyyy.", ".rrrrr.", "..yyy..", ".yyyyy.", "yyyYyyy", "yY.y.Yy"],
+  st_pumpkin: ["....G....", ".oonoono.", "ooonooono", "ooonooono", "ooonooono", ".oonoono."],
+  st_logs: ["..NN..NN..", ".NNNNNNNN.", "nNNnNNnNNn"],
+  st_balloons: [".rr..yy.", "rwrrywyy", "rrrryyyy", ".rr..yy.", "..N..N..", "..N.N...", "...N...."],
+  st_burst: [
+    "....y....", ".y..y..y.", "..y...y..", "....y....", "yy.y.y.yy", "....y....", "..y...y..",
+    ".y..y..y.", "....y....",
+  ],
+  st_cake: [
+    ".....yo.....", ".....ww.....", ".....rr.....", "..kkkkkkkk..", ".kwwwwwwwwk.", ".kwwpwwwpwk.",
+    ".knwnnwnnnk.", ".knnnnnnnnk.", ".kppppppppk.", ".knnnnnnnnk.", "kwwwwwwwwwwk", ".kkkkkkkkkk.",
+  ],
   // Items
   potion: [
     "...knnk...", "...kkkk...", "...kwwk...", "..kwrrwk..", ".krrrrrrk.",

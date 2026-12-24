@@ -74,7 +74,7 @@
       <tr><td><i class="swatch" style="background: var(--gold)"></i></td><td><code>--gold</code></td><td>Akzent: Überschriften, Gold, Fokus-Rahmen</td></tr>
       <tr><td><i class="swatch" style="background: var(--red)"></i></td><td><code>--red</code></td><td>HP, Gefahr, überfällig</td></tr>
       <tr><td><i class="swatch" style="background: var(--red-dark, var(--red))"></i></td><td><code>--red-dark</code></td><td>zweite Farbe der Warnstreifen auf gefährlichen Knöpfen (nur manche Schemata)</td></tr>
-      <tr><td><i class="swatch" style="background: var(--frame, var(--text))"></i></td><td><code>--frame</code></td><td>Rahmen der Dialogfenster (sonst <code>--text</code>)</td></tr>
+      <tr><td><i class="swatch" style="background: var(--frame, var(--text))"></i></td><td><code>--frame</code></td><td>Rahmen von Karten und Knöpfen in den Schemen, die einen eigenen haben (Verlies, Arcade)</td></tr>
       <tr><td></td><td><code>--px-tones</code></td><td>vier Farben, dunkelste zuerst (z. B. <code>#2a0e10 #6e1f25 #c4503f #f3d6c1</code>): alle Pixelbilder nur in diesen, nach Helligkeit (Handheld)</td></tr>
       <tr><td><i class="swatch" style="background: var(--blue)"></i></td><td><code>--blue</code></td><td>Zusatzfarbe</td></tr>
       <tr><td><i class="swatch" style="background: var(--purple)"></i></td><td><code>--purple</code></td><td>HP-Balken des Bosses</td></tr>
@@ -167,7 +167,8 @@
       <tr><td><code>#search-dialog</code>, <code>#search-input</code>, <code>#search-results</code></td><td>das Such-Popup (🔍 unter dem Boss), sein Feld und die Treffer</td></tr>
       <tr><td><code>#move-field</code>, <code>#hourglass-field</code></td><td>im Bearbeiten-Formular: To-do in ein Projekt verschieben, Sanduhr an einem Projekt nutzen</td></tr>
       <tr><td><code>.bar</code></td><td>Fortschrittsbalken; <code>.bar.hp</code> <code>.bar.boss</code>, die Füllung ist <code>.bar &gt; i</code></td></tr>
-      <tr><td><code>.boss-card</code></td><td>der Boss auf der Quest-Seite</td></tr>
+      <tr><td><code>.stage</code>, <code>.stage-view</code>, <code>.stage-bars</code></td><td>die Karte mit Haustier und Boss auf der Quest-Seite, ihr Bild und die Zahlen darunter (<code>.mine</code> = Pflege, <code>.his</code> = HP des Bosses)</td></tr>
+      <tr><td><code>.stage-tag</code>, <code>.stage-talk</code></td><td>in diesem Bild: das Schild mit Name und Tagen des Bosses und die Sprechblase des Haustiers</td></tr>
       <tr><td><code>.enc-banner</code>, <code>.enc-banner.fresh</code></td><td>das Band unter der Kopfzeile, wenn ein Wanderer (oder ein Fest) wartet; <code>.fresh</code>, bis seine Karte geöffnet wurde (das Bild hüpft, das <code>.bang</code> blinkt)</td></tr>
       <tr><td><code>#encounter-dialog</code>, <code>.enc-card</code>, <code>#encounter-body</code>, <code>.bubble</code></td><td>die Karte eines Wanderers oder Fests: Bild, Sprechblase (<code>.bubble</code>) und das Angebot</td></tr>
       <tr><td><code>.enc-effects</code>, <code>.enc-effect</code>, <code>.enc-steps</code></td><td>auf der Quest-Seite: laufende Wirkungen von Wanderern und Kalender (Vollmond, Markt, Vorsatz …), je eine kleine Karte; <code>.enc-steps</code> zählt Tage (<code>i.on</code> = geschafft)</td></tr>
@@ -176,7 +177,6 @@
       <tr><td><code>.check.waiting</code></td><td>in der Android-App: ein offline gesetzter Haken, der später gesendet wird (gestrichelt)</td></tr>
       <tr><td><code>.raid</code> <code>.bar.raid</code></td><td>der Raid-Boss eines Projekts in seiner Ansicht (Bild und goldener HP-Balken); <code>.raid.hit</code> zuckt einmal, wenn die HP sinken, <code>.raid.defeated</code>, wenn alle Aufgaben erledigt sind</td></tr>
       <tr><td><code>.fx</code> <code>.arena.crit</code> <code>.number</code></td><td>Kampfanimationen: <code>.fx</code>-Teile liegen kurz über der Arena (Farben <code>--fx-hit</code>, <code>--fx-strong</code>, <code>--fx-boss</code>, <code>--fx-heal</code>, <code>--fx-ray</code>, Rand <code>--fx-edge</code>, gesetzt an <code>#battle</code>); <code>.arena.crit</code> blinkt beim kritischen Treffer; <code>.number.small</code> / <code>.number.big</code> zeigen, wie stark ein Treffer war</td></tr>
-      <tr><td><code>.say</code></td><td>der Spruch des Bosses in seiner Karte und der des Haustiers, als Dialogfenster mit ▼</td></tr>
       <tr><td><code>.bar &gt; i</code> <code>.icons.hp</code> <code>.icons.xp</code></td><td>Balken sind durch ein Hintergrundmuster in Segmente geteilt; mit der Leisten-Einstellung „Symbole“ (Rubin startet damit) sind Leben und XP stattdessen Reihen aus Herzen und Edelsteinen (<code>.icons</code>, je ein <code>img</code>)</td></tr>
       <tr><td><code>.hud</code></td><td>die Arcade-Punktezeile (LV, SCORE, SERIE), in den anderen Schemata versteckt</td></tr>
       <tr><td><code>.stamp</code></td><td>der Stempel „Erledigt“ auf Quests im Schema Siegel, in den anderen versteckt</td></tr>

@@ -12,25 +12,25 @@ from .knobs import (BATTLE_DEADLINE_HOURS, BOSS_DAYS, DAY_CHANGE_HOURS, HINT_FIR
                     PREVIEW_DAYS, PROJECT_MILESTONES_MAX, QUICK_ADD_MAX, REMIND_BEFORE_HOURS,
                     STATS_WEEKDAY_MIN_DAYS, STICKY_AHEAD_HOURS)
 from .core import (day_change_hour, day_plus, difficulty_on, equipped_joker, GameError,
-                   is_pause, pet, planned, player, protection_percent, read_plan, today_of, attack_value,
+                   is_pause, pet, pet_xp_needed, planned, player, protection_percent, read_plan, today_of, attack_value,
                    week_start_view, xp_needed)
 from .projects import (check_days, crit_factor, days_until, deadline_day, deadline_factor,
                        milestone_goal, milestones_of, next_check, overdue, project_tasks, raid_hp,
                        shortfall)
-from .badges import achievement_list, achievement_tier, badge_news
+from .badges import achievement_list, achievement_tier, badge_news, hatch_day
 from .labels import labels_view
 from .habits import habit_taps, tapped_days, week_taps
 from .quests import (catch_up_of, check_quest, checklist_rows, clean_title, is_done, is_work, item_done, scheduled_on,
                      with_parent, work_ended)
 from .shop import goal_view, rewards_view, sell_price
-from .battle import (active_boss, boss_view, care, fatigue, is_sad, make_hint, max_damage,
+from .battle import (active_boss, boss_view, care, fatigue, full_bite, is_sad, make_hint, max_damage,
                      open_battle)
 from .day import day_balance, pause_quota, streak_quests, streak_status, week_check_day, week_goal_missing
 from .phases import phase_status
 from .mood import mood_view
 from .dev import dev_view
 from .encounters import encounter_view, open_encounter
-from .calendar import calendar_view
+from .calendar import calendar_view, years_on
 
 
 # ---------------------------------------------------------------------------
@@ -191,6 +191,8 @@ def state(db, uid, now):
     if pt:
         pt = dict(pt)
         pt.update(care=round(care(db, uid, today) * 100), sad=is_sad(pt, today),
+                  bite=max(1, round(full_bite(db, uid, pt, today))), xp_needed=pet_xp_needed(pt["level"]),
+                  birthday=years_on(hatch_day(db, uid), today) > 0,
                   # a friendly animal ended its sadness today (no effect that runs on: that is the cheering-up)
                   cheered=db.execute("SELECT 1 FROM encounters WHERE user_id = ? AND key = 'playmate' AND status = 'done'"
                                      " AND answered = ? AND until IS NULL", (uid, today)).fetchone() is not None)
@@ -209,7 +211,7 @@ def state(db, uid, now):
         **week_start_view(db, uid, today),
         "streak_today": streak_status(*map(streak_quests, balance[:2])) | {"joker": equipped_joker(db, uid) is not None},
         "closed": closed,
-        # What the boss says on the quest page, counted like tonight's battle (and the app's boss widget):
+        # Who attacks tonight, for the pet's "all done" on the quest page and the app's boss widget:
         # open = quests that would attack, due = everything due today (done or not). Nothing on a closed or pause day.
         "boss_threat": ({"open": 0, "due": 0} if closed or is_pause(db, uid, today) or p["trial_day"] == today
                         else {"open": len(balance[0]), "due": len(balance[0]) + len(balance[1])}),

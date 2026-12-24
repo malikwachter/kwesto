@@ -206,6 +206,7 @@ With the **x-ray glasses** on your pet, it predicts before **every** boss attack
 - Every boss stays for **7 days** (a new game's first one 8: its first day is the trial day without a battle). Its HP depends on your dailies and your level: with about 75 % completion you beat it. A habit's plan counts with the habit's weight. If you really hit more than that (to-dos, project tasks, habit taps) on average over your last 14 battles, that average counts instead, so many to-dos don't make the boss a pushover. Doing less never makes it smaller than by your dailies.
 - **Victory:** +60 XP, +40 gold, one find (rather rare/epic). Remaining attacks that day are dropped. The next boss comes the next day. Good weeks therefore bring more loot.
 - Not defeated after 7 days: it **flees without loot**.
+- **What you see on the quest page** (only a picture, no effect on the game): your land on the left, the boss's night on the right. The border between them is its HP: every hit wins you land, a new boss brings the night back. The numbers stand below. On a pause day both sleep.
 
 ## Pet
 
@@ -214,6 +215,7 @@ With the **x-ray glasses** on your pet, it predicts before **every** boss attack
 - **Care** = your completion rate over the last 7 days. It decides how hard it strikes.
 - **Its damage:** one full bite = (5 + 2.5 × pet level) × care. Like your own damage it comes from a budget: **3 full bites per battle**, spread over your turns. One turn = one triple bite, six turns = six half bites. So missing more quests never brings more pet damage. It bites after each of your hits (not after an item), at least 1.
 - The boss never attacks the pet.
+- **Where you see it:** on the quest page it stands at the border to the boss's land (an egg stays where it is). The sky shows its care: rain below 25 %, clear from 75 % on, and the higher the sun, the better. The ground follows the season, with a decoration on the four festivals, on the pet's birthday, on the day your game started and on New Year's Eve. It says something once when there is news, and when you tap it. Its numbers (one full bite today, care, XP) are on the hero page.
 - It can wear **x-ray glasses** (one pair, equip in the inventory), see "Hints".
 - If you die, it is **sad** and only deals 20 % damage: 1 day with 100 % care, up to 4 days with bad care. After that it helps with full strength again.
 

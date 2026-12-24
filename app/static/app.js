@@ -27,7 +27,7 @@ function showLogin() {
   $("#signup-form .signup-legal").innerHTML = legalLinks();
   // The login page always stays usable, and the next person on this browser doesn't get your CSS.
   applyOwnCss("", false);
-  try { localStorage.removeItem(CSS_STORAGE); } catch { /* blocked: nothing kept anyway */ }
+  try { [CSS_STORAGE, STAGE_STORAGE].forEach((key) => localStorage.removeItem(key)); } catch { /* blocked: nothing kept anyway */ }
   try { sessionStorage.removeItem(TAB_STORAGE); } catch { /* the next login opens on its own start page */ }
 }
 
@@ -455,7 +455,9 @@ document.addEventListener("click", async (e) => {
       break;
     }
     case "pause-today": if (await ask(t("confirm.pause_today"))) await run("/api/pauses", { from: S.today, on: true }); break;
-    case "pet-tap": petTap(el); break;
+    case "pet-tap": petTap(el); if (el.closest(".stage")) stageSay(petLine(petMood())); break;
+    case "stage-hush": stageSay(null); break;   // the pet's bubble, tapped away
+    case "stage-skip": skipStage(); break;
     case "pet-name": {
       const name = await ask(t("prompt.pet_name"), { level: "info", value: petName(S.pet) });
       if (name) await run("/api/pet/name", { name });

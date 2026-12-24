@@ -1,7 +1,7 @@
 // Kwesto – the interface: hero (inventory, badges), shop, chronicle and archive.
 
 function drawHero() {
-  const p = S.player, pt = S.pet;
+  const p = S.player;
   const stacks = bagStacks();
   const shown = stacks.filter((s) => prefs.bag === "all" || bagGroup(s.item) === prefs.bag);
   const item = shown.find((s) => s.key === selectedItem);   // one chosen in another tab stays hidden here
@@ -14,23 +14,7 @@ function drawHero() {
         <p>${esc(t("hero.stats", { attack: p.attack, protection: p.protection, best: p.best_streak }))}</p>
       </div>
     </div>
-    <div class="card" data-tour="pet">
-      <h2>${t("pet.title")}</h2>
-      ${pt ? `<div class="pet">
-          <span class="pet-pic" data-action="pet-tap">${sprite(pt.species, 5)}</span>
-          <strong>${esc(petName(pt))} <span class="muted">${t("pet.info", { species: pt.species, level: pt.level })}</span></strong>
-          ${bar(pt.care, 100, "", t("pet.care", { care: pt.care }))}
-          <span class="${pt.sad ? "sad" : "muted"}">${esc(pt.sad ? t("pet.sad_until", { date: fmtDate(pt.sad_until) }) : t("pet.ready"))}</span>
-          <button class="btn small grey" data-action="pet-name">${t("pet.rename")}</button>
-          ${say(petName(pt), "pet.say_" + (pt.sad ? "sad"
-            // a friendly animal ended its sadness today: a cheered-up line that day, weak or strong by care.
-            // (Sad can't be: the friend ended it.)
-            : pt.cheered ? (pt.care < 50 ? "cheered" : "cheered_good")
-            : pt.care < 50 ? "care"   // below 50 % care it also sees worse in battle (HINT_CARE_MIN in game/knobs.py)
-            : S.quests.some((q) => q.done) ? "good" : "start"))}
-        </div>`
-      : `<div class="pet">${sprite("egg", 5)}<span class="muted">${t("pet.egg_hint")}</span></div>`}
-    </div>
+    ${petCard(S.pet)}
     ${badgeCard(S.achievements)}
     <div class="card wide" data-tour="bag">
       <h2>${t("inventory.title")}</h2>
@@ -38,6 +22,22 @@ function drawHero() {
         ${prefs.bag === b ? "checked" : ""}><span>${t("inventory." + b)}</span></label>`).join("")}</div>
       ${shown.length ? `<div class="grid">${shown.map(itemSlot).join("")}</div>` : `<p class="muted">${t("inventory.empty")}</p>`}
       ${item ? itemInfo(item) : shown.length ? `<p class="muted">${t("inventory.tap")}</p>` : ""}
+    </div>`;
+}
+
+// The pet's card: its numbers, built like the hero's. The pet itself stands on the quest page (stage.js).
+function petCard(p) {
+  if (!p) return `<div class="card hero-card"><div class="hero-stage">${sprite("egg", 8)}</div>
+      <div><h2>${t("pet.title")}</h2><p class="muted">${t("pet.egg_hint")}</p></div></div>`;
+  return `<div class="card hero-card">
+      <div class="hero-stage pet-pic" data-action="pet-tap">${sprite(p.species, 8, p.sad ? "sad-image dim" : "")}</div>
+      <div>
+        <h2>${esc(t("pet.level", { name: petName(p), level: p.level }))}
+          <button class="pet-rename" data-action="pet-name" title="${esc(t("pet.rename"))}" aria-label="${esc(t("pet.rename"))}">${icon("edit")}</button></h2>
+        <p>${esc(t("pet.stats", { bite: p.bite, care: p.care }))}</p>
+        ${p.sad ? `<p class="sad">${esc(t("pet.sad_until", { date: fmtDate(p.sad_until) }))}</p>` : ""}
+        ${meter(p.xp, p.xp_needed, "xp", "XP")}
+      </div>
     </div>`;
 }
 

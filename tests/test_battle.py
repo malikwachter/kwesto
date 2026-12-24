@@ -280,6 +280,31 @@ class TestJesterAndHints(Basics):
         self.assertEqual(on, [b])                         # only one pair at a time
 
 
+class TestPetNumbers(Basics):
+    """What the pages show of the pet: its bite, the XP it needs, its birthday."""
+
+    def shown(self):
+        return game.state(self.db, UID, self.now)["pet"]
+
+    def test_bite_and_xp(self):
+        self.db.execute("INSERT INTO pet (user_id, species, level, xp) VALUES (?, 'fox', 4, 120)", (UID,))
+        pet, day = self.shown(), self.now.date().isoformat()
+        self.assertEqual(pet["xp_needed"], 400)
+        # The number on the page is the bite of the battle: three turns = one full bite each
+        self.assertEqual(pet["bite"], game.pet_damage(self.db, UID, day, 3))
+        self.db.execute("UPDATE pet SET sad_until = ?", (day,))
+        self.assertLess(self.shown()["bite"], pet["bite"])   # sad: weaker, on the page too
+        self.assertGreaterEqual(self.shown()["bite"], 1)
+
+    def test_birthday(self):
+        self.db.execute("INSERT INTO pet (user_id, species) VALUES (?, 'fox')", (UID,))
+        self.assertFalse(self.shown()["birthday"])   # hatched before the chronicle knew it: no day to celebrate
+        for time, birthday in (("2025-12-07T05:00", True), ("2025-12-08T05:00", False), ("2026-12-07T05:00", False)):
+            self.db.execute("DELETE FROM events WHERE key = 'event.pet_hatched'")
+            self.db.execute("INSERT INTO events (user_id, time, key, params) VALUES (?, ?, 'event.pet_hatched', '{}')", (UID, time))
+            self.assertEqual(self.shown()["birthday"], birthday, time)
+
+
 class TestPet(Basics):
     def test_pet_damage_is_spread_over_the_turns(self):
         self.db.execute("INSERT INTO pet (user_id, species, level) VALUES (?, 'fox', 4)", (UID,))

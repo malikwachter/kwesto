@@ -7,24 +7,10 @@ function drawQuests() {
   const shown = projectOpen && byId(S.quests, projectOpen);
   if (shown) return drawProject(shown);
   projectOpen = null;   // finished (gone the next day) or deleted: back to the list
-  const b = S.boss;
-  const daysLeft = Math.round((new Date(b.end_day) - new Date(S.today)) / 864e5) + 1;
   const dailies = S.quests.filter((q) => q.kind === "daily");
   const todos = S.quests.filter((q) => q.kind === "todo" && !q.project_id);   // a project's tasks are in its view
   const habits = S.quests.filter((q) => q.kind === "habit");
   const projects = S.quests.filter((q) => q.kind === "project");
-  // What the boss says: a battle waits / the day is closed / quests still open that would attack tonight / all done / nothing due
-  // today. The server counts them like the battle does (to-dos due today too), the same number as the app's widget.
-  // An answer from an older server (or stored offline by one) has no boss_threat: then count the dailies here as
-  // before, so the boss never calls a day with open quests "free".
-  // Dailies due today and to-dos due today or overdue (project tasks too), like the battle.
-  const dueNow = S.quests.filter((q) => q.kind === "daily" ? q.due_today : q.kind === "todo" && q.due && q.due <= S.today);
-  const oldOpen = dueNow.filter((q) => !q.done).length;
-  const threat = S.boss_threat || { open: oldOpen, due: dueNow.length };
-  const openToday = threat.open;
-  // A closed day is settled: nothing open any more, but it was no free day either.
-  const bossSays = S.battle_open ? "battle" : S.closed ? "closed" : S.trial_today ? "trial" : openToday === 1 ? "open_one" : openToday ? "open"
-    : threat.due ? "done" : "free";
   const card = (name, title, inside) => `<div class="card" data-list-card="${name}" ${name === "daily" ? 'data-tour="lists"' : ""}>
       ${listHead(name, title)}
       ${inside}
@@ -52,13 +38,7 @@ function drawQuests() {
     ${suggestionCard()}
     ${encounterEffects(calendarCards())}
     <div class="boss-side wide">
-      <div class="card boss-card">
-        ${sprite(b.image, 4)}
-        <h2>${esc(t("boss." + b.key))}</h2>
-        ${bar(b.hp, b.hp_max, "boss", `${b.hp}/${b.hp_max}`)}
-        <span class="muted">${t("boss.flees_in", { days: daysLeft })}</span>
-        ${say(t("boss." + b.key), "boss.say_" + bossSays, { n: openToday })}
-      </div>
+      ${stageCard()}
       <div class="row quest-tools">
         <div class="add-line">${addButton}${viewButton()}</div>
         <button class="btn" data-action="week">${esc(t("week.open"))}</button>
@@ -68,6 +48,7 @@ function drawQuests() {
     </div>
     ${prefs.smart ? smartCards() : listOrder().map((name) => cards[name]).join("")}
     <div class="row wide day-bar">${addButton}${viewButton()}${closeButton}</div>`;
+  watchStage();
   swallowLater();
 }
 

@@ -633,10 +633,3 @@ function streakBadge(p) {
   const extra = [today, st.joker ? icon("joker") : ""].filter(Boolean).join(" ");
   return `<span class="streak ${st.met ? "met" : ""}" title="${t("streak.hint", { needed: st.needed, percent: st.percent })}">${icon("fire")}<span class="sr">${t("hud.streak")}</span> ${p.streak}${extra ? ` <small>${extra}</small>` : ""}</span>`;
 }
-
-// A line in a dialog box (boss card, pet box): "Name: „…“". Each situation has two lines; the date picks one,
-// so it stays the same all day and changes tomorrow. Only a picture of the moment, the server decides nothing.
-function say(who, key, params = {}) {
-  const variant = Number(S.today.slice(-2)) % 2 + 1;   // day of the month: odd → _2, even → _1
-  return `<p class="say"><b>${esc(who)}:</b> ${t(`${key}_${variant}`, params)}</p>`;
-}

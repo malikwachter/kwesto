@@ -154,7 +154,7 @@ html[data-theme="arcade"] {   /* arcade: neon on black */
 html[data-theme="handheld"] {   /* handheld: four tones only, light */
   --night: #f3d6c1; --panel: #f3d6c1; --panel-light: #c4503f; --border: #2a0e10;
   --text: #2a0e10; --muted: #6e1f25; --green: #6e1f25; --gold: #6e1f25; --red: #c4503f;
-  --blue: #6e1f25; --purple: #6e1f25; --ink: #f3d6c1; --light: #f3d6c1; --line: rgba(110, 31, 37, .35);
+  --blue: #6e1f25; --purple: #6e1f25; --boss: #6e1f25; --ink: #f3d6c1; --light: #f3d6c1; --line: rgba(110, 31, 37, .35);
   --dots: transparent; --backdrop: rgba(42, 14, 16, .7); --rare: #c4503f; --epic: #6e1f25;
   /* the battle is light like the rest of the screen (dark red text on the darkest tone was unreadable);
      the slider's zone is solid, a see-through one would mix a fifth tone */

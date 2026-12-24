@@ -41,7 +41,7 @@ Their wish is at the end of this file.
 | `--gold` | accent: headings, gold, focus outline |
 | `--red` | HP, danger, overdue |
 | `--red-dark` | second color of the warning stripes on danger buttons (only some schemes set it) |
-| `--frame` | frame of the dialog boxes (otherwise `--text`) |
+| `--frame` | frame of cards and buttons in the schemes that have their own (Verlies, Arcade) |
 | `--px-tones` | four colors, darkest first (e.g. `#2a0e10 #6e1f25 #c4503f #f3d6c1`): all pixel pictures use only these, by brightness (Handheld) |
 | `--blue`, `--purple` | extra colors (boss HP bar is purple) |
 | `--boss` | boss HP bar, if a scheme sets its own (otherwise `--purple`) |
@@ -127,7 +127,8 @@ the sidebar appears on the left.
 | `#search-dialog`, `#search-input`, `#search-results` | the search popup (🔍 below the boss), its field and its hits |
 | `#move-field`, `#hourglass-field` | in the edit form: moving a to-do into a project, using an hourglass on a project |
 | `.bar` | progress bars; `.bar.hp` (red), `.bar.boss` (purple), the fill is `.bar > i` |
-| `.boss-card` | the boss on the quest page |
+| `.stage`, `.stage-view`, `.stage-bars` | the card with pet and boss on the quest page, its picture and the numbers below it (`.mine` = care, `.his` = the boss's HP). The picture's own colors come from care and season |
+| `.stage-tag`, `.stage-talk` | in that picture: the sign with the boss's name and days, and the pet's speech bubble |
 | `.enc-banner`, `.enc-banner.fresh` | the banner under the header when a random traveller (or a festival) waits; `.fresh` until its card was opened (the picture hops, the `.bang` blinks) |
 | `#encounter-dialog`, `.enc-card`, `#encounter-body`, `.bubble` | a traveller's or festival's card: picture, speech bubble (`.bubble`) and the offer |
 | `.enc-effects`, `.enc-effect`, `.enc-steps` | on the quest page: running effects of travellers and the calendar (full moon, market, resolution …), one small card each; `.enc-steps` counts days (`i.on` = done) |
@@ -136,7 +137,6 @@ the sidebar appears on the left.
 | `.check.waiting` | in the Android app: a tick made offline that is sent later (dashed) |
 | `.raid`, `.bar.raid` | a project's raid boss in its view (picture and gold HP bar); `.raid.hit` twitches once when HP go down, `.raid.defeated` when all tasks are done |
 | `.fx`, `.arena.crit`, `.number` | battle animations: `.fx` pieces lie over the arena for a moment (colors `--fx-hit`, `--fx-strong`, `--fx-boss`, `--fx-heal`, `--fx-ray`, edge `--fx-edge`, set on `#battle`); `.arena.crit` blinks for a critical hit; `.number.small` / `.number.big` show how strong a hit was |
-| `.say` | the boss's line in its card and the pet's line, as a dialog box with ▼ |
 | `.bar > i`, `.icons.hp`, `.icons.xp` | bars are cut into segments by a background pattern; with the bars setting "symbols" (Ruby starts with it) life and XP are rows of hearts and gems instead (`.icons`, one `img` each) |
 | `.hud` | the arcade score line (LV, SCORE, STREAK), hidden in the other schemes |
 | `.stamp` | the "Done" stamp on quests in the Seal scheme, hidden in the others |
