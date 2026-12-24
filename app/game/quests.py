@@ -17,6 +17,7 @@ from .projects import clean_milestones, milestones_max, open_project, set_deadli
 from .badges import note_uncheck
 from .labels import copy_labels
 from .habits import habit_taps, tap_habit
+from .wishes import wish_ticked
 
 
 # ---------------------------------------------------------------------------
@@ -436,6 +437,7 @@ def check_quest(db, uid, now, quest_id, done=None, day=None):
         bonus_xp, bonus_gold = bonus_xp + bounty_xp, bonus_gold + bounty_gold
     add_gold(db, uid, sign * (gold + bonus_gold))
     give_xp(db, uid, now, sign * (xp + bonus_xp), messages)
+    messages += wish_ticked(db, uid, now, q["id"], today, target)
     if q["project_id"]:
         sync_work(db, uid, now, q["project_id"], messages)
         update_project(db, uid, now, q["project_id"], messages)

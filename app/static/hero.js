@@ -41,9 +41,15 @@ function petCard(p) {
           : p.mood === "overjoyed" ? `<p>${esc(t("pet.overjoyed", { date: fmtDate(p.until) }))}</p>`
           : p.sad ? `<p class="sad">${esc(t("pet.sad_until", { date: fmtDate(p.sad_until) }))}</p>` : ""}
         ${meter(p.xp, p.xp_needed, "xp", "XP")}
+        ${friendRow(p.friendship)}
       </div>
     </div>`;
 }
+
+// The friendship: its level, and the row of hearts for the next one (none with a state from before v0.14).
+const friendRow = (f) => !f ? "" : `<p class="friends"><b>${esc(t("pet.friendship", { level: f.level }))}</b>
+    <span class="heart-row" role="img" aria-label="${esc(t("pet.hearts", { n: f.hearts, of: f.of }))}">${
+    Array.from({ length: f.of }, (_, i) => sprite("heart", 2, i < f.hearts ? "" : "no")).join("")}</span></p>`;
 
 // A tap on the pet: it hops and three hearts rise. A sad one only stirs a little, without hearts.
 function petTap(el) {

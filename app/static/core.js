@@ -74,6 +74,7 @@ async function run(path, data = {}) {
 // The server's messages after an action. A reward for a quest calls the pet.
 function showMessages(messages) {
   messages.forEach((m) => {
+    if (["msg.wish", "msg.friendship"].includes(m.key) && wishJump()) return;   // the pet on the stage says it (quest-fx.js)
     const el = toast(tm(m));
     if (m.key === "msg.quest_done") petPeeks(el);
   });

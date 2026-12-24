@@ -13,6 +13,7 @@ no import cycles (a module half loaded while another one needs it):
     badges      achievements and the news of new ones
     labels      the player's own labels on quests (order only, no game effect)
     habits      taps of a habit, weekly goals and limits
+    wishes      the pet's wishes, the hearts and the friendship from them
     quests      creating, editing, checking off quests; checklists
     calendar    moon, seasons, festivals, New Year's resolution, anniversary, seasonal goods
     pets        the pet: care, mood, bite, food, name
@@ -51,6 +52,7 @@ from .projects import *  # noqa: F401,F403
 from .badges import *  # noqa: F401,F403
 from .labels import *  # noqa: F401,F403
 from .habits import *  # noqa: F401,F403
+from .wishes import *  # noqa: F401,F403
 from .quests import *  # noqa: F401,F403
 from .calendar import *  # noqa: F401,F403
 from .pets import *  # noqa: F401,F403

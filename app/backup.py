@@ -57,7 +57,7 @@ CLAMPED = {("player", "hp"): (0, game.HP_MAX),
 OWN_TABLES = ["player", "quests", "days", "pauses", "battles", "bosses", "pet", "inventory",
               "rewards", "discoveries", "achievements", "events", "encounters", "calendar", "phases", "moods", "labels"]   # older files lack the newer ones: fine
 # Tables that belong to a quest (quest_id) instead of an account.
-QUEST_TABLES = ["completions", "catch_ups", "checklist", "habit_taps", "quest_labels"]
+QUEST_TABLES = ["completions", "catch_ups", "checklist", "habit_taps", "quest_labels", "wishes"]
 # Their own id is only a number in this database: on import they get new ones.
 NEW_IDS = ["quests", "checklist", "bosses", "inventory", "rewards", "events", "encounters", "calendar", "phases", "labels"]
 # Texts the player typed: cleaned like in the app (see fit). (table, column) -> (longest, may be empty)

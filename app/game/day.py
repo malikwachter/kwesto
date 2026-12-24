@@ -17,6 +17,7 @@ from .quests import (apply_pending, catch_up_of, check_quest, is_done, is_work, 
                      streak_bonus, with_parent, work_ended)
 from .battle import auto_battles
 from .pets import is_lonely, pet_morning, pet_mood, settle_pet, settle_pet_late
+from .wishes import make_wish, wants_wish, wish_ticked
 from .encounters import encounter_morning
 from .calendar import calendar_morning
 
@@ -117,6 +118,7 @@ def check_late(db, uid, now, quest_id, day):
         messages.append(msg("msg.streak_bonus", xp=bonus_xp, gold=bonus_gold, days=old))
     add_gold(db, uid, gold + bonus_gold)
     give_xp(db, uid, now, xp + bonus_xp, messages)
+    messages += wish_ticked(db, uid, now, q["id"], day, True)
     event(db, uid, now, f"event.{late}", title=q["title"], day=day)
     db.commit()
     return messages
@@ -461,6 +463,16 @@ def settle_habit_streaks(db, uid, day):
             db.execute("UPDATE quests SET streak = 0 WHERE id = ?", (q["id"],))
 
 
+def next_morning(db, uid, day, now):
+    """What the morning after `day` brings."""
+    encounter_morning(db, uid, day, now)   # the treasure map counts this day; maybe someone comes tomorrow
+    calendar_morning(db, uid, day, now)    # hot water bottle, New Year's resolution, anniversary
+    pet_morning(db, uid, day, now)         # maybe the pet finds food
+    new = day_plus(day, 1)
+    if wants_wish(db, uid, new):           # and maybe it has a wish
+        make_wish(db, uid, new, day_balance(db, uid, new)[0])
+
+
 def prepare_day(db, uid, day, now):
     """Looks at what was done and missed on `day` and sets up the battle from it."""
     note_missed(db, uid, day)
@@ -468,9 +480,7 @@ def prepare_day(db, uid, day, now):
         # The gold counts on pause days too: they are real days of waiting for a reward (savings_rate)
         db.execute("INSERT OR REPLACE INTO days (user_id, day, planned, done, pause, gold) VALUES (?, ?, 0, 0, 1, ?)",
                    (uid, day, player(db, uid)["gold"]))
-        encounter_morning(db, uid, day, now)
-        calendar_morning(db, uid, day, now)
-        pet_morning(db, uid, day, now)
+        next_morning(db, uid, day, now)
         return
 
     attacks, hits, planned, done = day_balance(db, uid, day)
@@ -482,9 +492,7 @@ def prepare_day(db, uid, day, now):
     settle_projects(db, uid, day)
     note_milestones(db, uid, day, now)
     check_achievements(db, uid, now, day)   # the day is fixed now: a tick taken back can't earn a badge any more
-    encounter_morning(db, uid, day, now)    # the treasure map counts this day; maybe someone comes tomorrow
-    calendar_morning(db, uid, day, now)     # hot water bottle, New Year's resolution, anniversary
-    pet_morning(db, uid, day, now)          # maybe the pet finds food
+    next_morning(db, uid, day, now)
     if not attacks and not hits:
         return
     if day == player(db, uid)["trial_day"]:

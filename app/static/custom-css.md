@@ -128,7 +128,9 @@ the sidebar appears on the left.
 | `#move-field`, `#hourglass-field` | in the edit form: moving a to-do into a project, using an hourglass on a project |
 | `.bar` | progress bars; `.bar.hp` (red), `.bar.boss` (purple), the fill is `.bar > i` |
 | `.stage`, `.stage-view`, `.stage-bars` | the card with pet and boss on the quest page, its picture and the numbers below it (`.mine` = care, `.his` = the boss's HP). The picture's own colors come from care and season |
-| `.stage-tag`, `.stage-talk` | in that picture: the sign with the boss's name and days, and the pet's speech bubble |
+| `.stage-tag`, `.stage-talk` | in that picture: the sign with the boss's name and days, and the pet's speech bubble (`.stage-talk.think` when it thinks of its wish) |
+| `.wish-paw` | the paw on the quest the pet wishes for |
+| `.friends`, `.heart-row` | the friendship on the pet's card: its level and the row of hearts |
 | `.enc-banner`, `.enc-banner.fresh` | the banner under the header when a random traveller (or a festival) waits; `.fresh` until its card was opened (the picture hops, the `.bang` blinks) |
 | `#encounter-dialog`, `.enc-card`, `#encounter-body`, `.bubble` | a traveller's or festival's card: picture, speech bubble (`.bubble`) and the offer |
 | `#boss-story`, `.story-scene`, `.story-foe`, `.story-stamp` | who a boss is, tapped in its logbook: the popup, the picture on top (`.story-foe` = the boss) and the stamp of the wanted poster in the Seal scheme |

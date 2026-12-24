@@ -367,6 +367,13 @@ function questBox(q) {
     : `<button class="check${waiting ? " waiting" : ""}" data-action="check" data-id="${q.id}" aria-label="${esc(questTitle(q))}" aria-pressed="${!!(q.done || waiting)}" ${tickLocked(q) ? "disabled" : ""}>${q.done || waiting ? icon("tick") : ""}</button>`;
 }
 
+// The pet wishes for this quest today (game/wishes.py): a small paw, until it is done.
+const wishPaw = (q) => {
+  if (S.pet?.wish?.id !== q.id || q.done || waitingSync.has(q.id)) return "";
+  const text = esc(t("pet.wish_sign", { pet: petName(S.pet) }));
+  return `<span class="wish-paw" role="img" aria-label="${text}" title="${text}">${sprite("paw", 2, "", WISH_COLOR)}</span>`;
+};
+
 function questRow(q) {
   const classes = questClasses(q);
   // The info as separate pieces: each one stays together, a line only breaks between them (CSS .meta > span).
@@ -397,6 +404,7 @@ function questRow(q) {
     <div class="quest-line">
       ${box}
       <div class="meta">${meta}</div>
+      ${wishPaw(q)}
       ${noteButton(q)}
       ${q.checklist.length ? checklistButton(q) : ""}
       ${q.catch_up_open && !q.done && !S.closed ? `<button type="button" class="btn small grey" data-action="let-go" data-id="${q.id}">${t("quest.let_go")}</button>` : ""}
@@ -477,7 +485,7 @@ function compactLine(q, classes, box, extra = "", action = "edit") {
 function compactQuest(q) {
   const list = q.checklist.length
     ? `<button type="button" class="mini" data-action="checklist" data-id="${q.id}" title="${t("quest.checklist")}">${listDone(q)}/${q.checklist.length}</button>` : "";
-  return compactLine(q, questClasses(q), questBox(q), list);
+  return compactLine(q, questClasses(q), questBox(q), wishPaw(q) + list);
 }
 function compactHabit(q) {
   return compactLine(q, habitClasses(q), habitBox(q), q.taps ? `<small class="muted">${t("quest.taps", { n: q.taps })}</small>` : "");

@@ -20,6 +20,7 @@ from .projects import (check_days, crit_factor, days_until, deadline_day, deadli
 from .badges import achievement_list, achievement_tier, badge_news, hatch_day
 from .labels import labels_view
 from .habits import habit_taps, tapped_days, week_taps
+from .wishes import friendship, hearts, wish_view
 from .quests import (catch_up_of, check_quest, checklist_rows, clean_title, is_done, is_work, item_done, scheduled_on,
                      with_parent, work_ended)
 from .shop import goal_view, rewards_view, sell_price
@@ -202,6 +203,9 @@ def state(db, uid, now):
     b = open_battle(db, uid)
     balance = day_balance(db, uid, today)
     closed = p["settled_until"] >= today
+    quests = visible_quests(db, uid, today)
+    if pt:
+        pt.update(friendship=friendship(hearts(db, uid)), wish=wish_view(db, uid, today, quests, closed))
     phases = phase_status(db, uid, today)   # for "phase" and the mood's suggestion: about six queries, once
     return {
         "today": today,
@@ -221,7 +225,7 @@ def state(db, uid, now):
         "boss": boss_view(boss) if boss else None,   # None: just beaten, the next one isn't there yet
         "battle_open": b is not None,
         "battle_deadline": b["deadline"] if b else None,
-        "quests": visible_quests(db, uid, today),
+        "quests": quests,
         "labels": labels_view(db, uid),
         "inventory": inventory_view(db.execute("SELECT * FROM inventory WHERE user_id = ? ORDER BY item, id", (uid,))),
         "items": items_view(),

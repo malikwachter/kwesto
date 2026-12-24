@@ -117,6 +117,13 @@ CREATE TABLE IF NOT EXISTS checklist (
     done_day  TEXT
 );
 
+-- Which quest the pet wished for on which game day (game/wishes.py). Whether it came true: was the quest done that day?
+CREATE TABLE IF NOT EXISTS wishes (
+    quest_id INTEGER NOT NULL REFERENCES quests(id),
+    day      TEXT NOT NULL,
+    PRIMARY KEY (quest_id, day)
+);
+
 -- Which daily was completed on which game day.
 CREATE TABLE IF NOT EXISTS completions (
     quest_id INTEGER NOT NULL REFERENCES quests(id),
@@ -675,7 +682,7 @@ def rebuild_quests(db):
 def delete_game(db, uid):
     """Deletes one account's whole game (dev mode reset, deleting an account). The account itself stays.
     completions, checklist and habit_taps first: they point at quests, so they must go before the quests do."""
-    for table in ("completions", "catch_ups", "checklist", "habit_taps", "quest_labels"):
+    for table in ("completions", "catch_ups", "checklist", "habit_taps", "quest_labels", "wishes"):
         db.execute(f"DELETE FROM {table} WHERE quest_id IN (SELECT id FROM quests WHERE user_id = ?)", (uid,))
     for table in GAINED_USER_ID + REBUILT_WITH_USER_ID + ["discoveries", "achievements", "encounters", "calendar", "phases", "moods",
                                                          "queued_taps", "labels"]:

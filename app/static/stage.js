@@ -116,7 +116,7 @@ function stagePicture(show, W) {
   const petAt = show.petAt ?? (won ? petHome(W) : petAtBorder(G)), mood = alone ? null : S.pet.mood;
   const pet = show.age ? { ...S.pet, age: show.age } : S.pet;   // while it grows (growFrames)
   const look = alone ? "" : asleep ? sprite(petPicture(pet, "_low"), STAGE_SIZE)
-    : show.joy ? (show.eat === 0 || show.age ? `<i class="stage-mood">${sprite("heart", 3)}</i>` : "") + sprite(petPicture(pet, "_joy"), STAGE_SIZE, "hop")
+    : show.joy ? (show.eat === 0 || show.age || show.heart ? `<i class="stage-mood">${sprite("heart", 3)}</i>` : "") + sprite(petPicture(pet, "_joy"), STAGE_SIZE, "hop")
     : (mood === "lonely" ? `<i class="stage-mood">${sprite("st_raincloud", 3)}</i>`
       : mood === "overjoyed" ? `<i class="stage-mood joy">${sprite("heart", 2)}${sprite("heart", 2)}</i>` : "") + sprite(...petLook(pet, STAGE_SIZE));
   const petHere = alone ? "" : `<span class="stage-pet pet-pic" style="right:${W - petAt - STAGE_PET}px;bottom:${show.nod ? -6 : show.step ? 6 : 0}px" data-action="pet-tap">${look}</span>`;   // from the right: a narrower one stands at the border too
@@ -143,7 +143,7 @@ function stagePicture(show, W) {
       ${won ? "" : `<div class="stage-dark"></div>`}${stars}<span class="stage-sun" style="left:${Math.min(34, Math.round(G * 0.2))}px;bottom:${sunAt}px">${sprite("st_sun", 4, "", lv <= 1 ? SUN_PALE : null)}</span>
       ${clouds.join("")}${party.sky}${hills(land.hills, 5, `left:0;width:${G}px`)}${won ? "" : hills(night.hills, 4, `left:${G}px;right:0`)}
       ${air}${tag}${plants}${party.land}${mess}${won ? "" : put(G - 4, "st_flag", 4)}${petHere}${bowl}${egg}
-      ${won || !image ? "" : `<span class="stage-foe" title="${esc(name)}">${sprite(image, STAGE_SIZE)}</span>`}${sleepers}${stageBubble(petAt, W)}
+      ${won || !image ? "" : `<span class="stage-foe" title="${esc(name)}">${sprite(image, STAGE_SIZE)}</span>`}${sleepers}${show.row ? stageHearts(show.row, petAt, W) : ""}${stageBubble(petAt, W)}
     </div>
     <div class="stage-turf" style="${vars};--g:${G}px">${G > STAGE_HOME && !won ? `<s style="left:${STAGE_HOME}px;width:${G - STAGE_HOME}px"></s>` : ""}</div>
     <div class="stage-bars" style="${vars};--g:${G}px"><div class="mine${won ? " all" : ""}" title="${alone || won ? "" : esc(t("pet.care", { care: show.care }))}">${mine}</div>${
@@ -172,18 +172,20 @@ function stageParty(put, G, N) {
 // when something happened, and when it is tapped. The bubble goes after 10 seconds or with a tap.
 const STAGE_TALK_MS = 10000;
 let stageTalk = null, stageTalkTimer = 0;   // the text shown now
+let stageThinks = false;   // it is a thought (the pet's wish), not said
 
 // The bubble next to the pet, on the side with more room.
 function stageBubble(petAt, W) {
   if (!stageTalk) return "";
   const right = W - petAt - STAGE_PET - 20, left = petAt - 14, back = right < 110 && left > right;
-  return `<span class="stage-talk${back ? " back" : ""}" data-action="stage-hush" style="max-width:${Math.min(200, back ? left : right)}px;${
-    back ? `right:${W - petAt + 8}px` : `left:${petAt + STAGE_PET + 12}px`}">${esc(stageTalk)}</span>`;
+  return `<span class="stage-talk${back ? " back" : ""}${stageThinks ? " think" : ""}" data-action="stage-hush" style="max-width:${Math.min(200, back ? left : right)}px;${
+    back ? `right:${W - petAt + 8}px` : `left:${petAt + STAGE_PET + 12}px`}"><span>${esc(stageTalk)}</span></span>`;
 }
 
 // Only the bubble changes, not the whole picture: a pet that hops (petTap in hero.js) hops on.
-function stageSay(text) {
+function stageSay(text, thinks = false) {
   stageTalk = text;
+  stageThinks = thinks;
   clearTimeout(stageTalkTimer);
   if (text) stageTalkTimer = setTimeout(() => stageSay(null), STAGE_TALK_MS);
   const view = $("#stage .stage-view");
@@ -203,6 +205,12 @@ function petMood() {
     : p.cheered ? (p.care < 50 ? "cheered" : "cheered_good")
     : p.care < 50 ? "care"   // below 50 % care it also sees worse in battle (HINT_CARE_MIN in game/knobs.py)
     : S.quests.some((q) => q.done) ? "good" : "start";
+}
+// An open wish comes first. Tapped again while it thinks of it, the pet says how it is doing.
+const openWish = () => S.pet?.wish && !S.pet.wish.done ? t("pet.wish", { quest: S.pet.wish.title }) : null;
+function petTalks() {
+  const wish = openWish();
+  if (wish && stageTalk !== wish) stageSay(wish, true); else stageSay(petLine(petMood()));
 }
 
 // ------------------------------------------------------------------ What is new since the last look
@@ -235,12 +243,15 @@ function stageNews(old) {
   }
   if (p.mood === "overjoyed") once("overjoyed", p.back_on, petLine("overjoyed"));
   else if (p.sad) once("sad", p.sad_until, petLine("sad"));
+  // Its wish came true. A full row counts more than the one heart
+  if (allHearts() > said.hearts) news.push(["hearts", allHearts(), p.friendship.hearts ? petLine("wish") : t("pet.say_friendship", { level: p.friendship.level })]);
   if (old.boss && old.boss !== b?.id && bossEnd() === "event.boss_defeated") news.push(["won", b?.id, petLine("won")]);
   if (old.boss === null && b) news.push(["next", b.id, petLine("next")]);
   if (b && old.boss === b.id && b.hp < old.hp) news.push(["hit", b.hp, petLine("hit", { n: old.hp - b.hp })]);
   since("meal", () => petLine("fed", { level: p.level }));
   since("coins", () => petLine("coins"));
   if (p.food) since("food", () => petLine(lastMark("food").startsWith("event.food_birthday") ? "food_birthday" : "food"));
+  if (openWish()) once("wish", S.today, openWish());
   if (p.cheered) once("cheered", S.today, petLine(petMood()));
   if (p.level > said.level) once("level", p.level, petLine("level", { level: p.level }));
   if (p.care >= 75 && said.sun === false) once("sun", true, petLine("sun"));
@@ -248,6 +259,9 @@ function stageNews(old) {
   if (S.boss_threat?.due && !S.boss_threat.open) once("done", S.today, petLine("done"));
   return news;
 }
+
+// All hearts since the first one (0 with a state from before there were any)
+const allHearts = () => { const f = S.pet?.friendship; return f ? (f.level - 1) * f.of + f.hearts : 0; };
 
 // What the pet got to eat: the bowl you gave it, or the animal friend's; and where its newest food came from. The mark
 // of the newest chronicle line about it, null without one.
@@ -315,6 +329,23 @@ function mealFrames() {
   return frames;
 }
 
+// A heart for the pet: it hops with it as soon as the paw has arrived (wishJump in quest-fx.js). With the last one of a
+// row all of them stand above it, jump together and become one big heart.
+function heartFrames() {
+  const now = stageNow(), of = S.pet.friendship.of, hop = [{ ...now, joy: true, heart: true }, STAGE_JOY_MS];
+  if (S.pet.friendship.hearts) return [[now, WISH_JUMP_MS], hop];
+  return [[{ ...now, row: { n: of - 1 } }, WISH_JUMP_MS], [{ ...now, row: { n: of } }, 450],
+    ...[.8, .6, .4, .2, 0].map((apart, i) => [{ ...now, row: { n: of, apart, up: i === 1 || i === 2 ? 6 : 0 } }, 90]),
+    ...[4, 7].map((big) => [{ ...now, row: { big } }, 110]), [{ ...now, joy: true, row: { big: 6 } }, STAGE_JOY_MS * 1.3]];
+}
+// The row or the big heart above the pet, in the picture W wide.
+function stageHearts({ n, apart = 1, up = 0, big }, petAt, W) {
+  const put = (x, y, size) => `<span class="stage-high stage-heart" style="left:${Math.round(x / 2) * 2}px;top:${y}px">${sprite("heart", size)}</span>`;
+  const half = 9 * S.pet.friendship.of, middle = Math.min(W - half - 4, Math.max(half + 4, petAt + STAGE_PET / 2));
+  return big ? put(middle - big * 3.5, 24 - big * 3, big)
+    : Array.from({ length: n }, (_, i) => put(middle - 7 + (i * 18 - half + 9) * apart, 18 - up, 2)).join("");
+}
+
 // The pet grows (level 5 and 30): it flickers between its old and its new shape, faster and faster, then it hops with
 // a heart. S.pet.grows is the new age, as long as nobody has seen this. A lonely or sleeping pet waits with it.
 const STAGE_GROW_MS = [420, 300, 300, 220, 220, 150, 150, 100, 100, 70, 70, 70];
@@ -361,8 +392,8 @@ function openStage() {
   if (!W) return;   // hidden: it stays new until you see it
   if (!$("#battle").hidden || document.hidden) return drawStage();   // the same behind the battle (closing it loads anew)
   const old = { said: {}, ...stageMemory() }, b = S.boss, p = S.pet, said = { ...old.said };
-  const news = stageNews(old).filter(([what]) => !stageTalk || ["hit", "won", "next", "meal"].includes(what));   // the rest waits until the bubble is gone
-  if (!stagePlay && !isCalm() && old.boss !== undefined) stagePlay = [...stageFrames(old, W), ...(news[0]?.[0] === "meal" ? mealFrames() : [])];
+  const news = stageNews(old).filter(([what]) => !stageTalk || ["hit", "won", "next", "meal", "hearts"].includes(what));   // the rest waits until the bubble is gone
+  if (!stagePlay && !isCalm() && old.boss !== undefined) stagePlay = [...stageFrames(old, W), ...({ meal: mealFrames, hearts: heartFrames }[news[0]?.[0]]?.() || [])];
   if (p?.grows && !stageGrows && !S.pause_today && p.mood !== "lonely") {
     if (!isCalm()) stagePlay = [...(stagePlay || []), ...growFrames()];
     stageGrows = true;
@@ -372,6 +403,7 @@ function openStage() {
     said.level = news[0]?.[0] === "meal" ? p.level : said.level ?? p.level;   // it says its new level right after the meal
     for (const what of ["meal", "food", "coins"]) if (said[what] === undefined) said[what] = lastMark(what);
     said.sun = p.care >= 75 && (said.sun ?? true);
+    said.hearts = Math.min(said.hearts ?? allHearts(), allHearts());   // a tick taken back took its heart along
   }
   try {
     localStorage.setItem(STAGE_STORAGE, JSON.stringify({ care: p ? p.care : null, said,
@@ -379,11 +411,11 @@ function openStage() {
   } catch { /* blocked: then nothing moves, the stage just shows how things stand */ }
   const [what, , line] = news[0] || [];
   // About a win it speaks when it is in the middle of its land (also if the page is drawn again before that), and not with its mouth full
-  if (["won", "meal"].includes(what) && stagePlay?.length) {
+  if (["won", "meal", "hearts"].includes(what) && stagePlay?.length) {
     stageSay(null);
     stageLast = line;
   }
-  else if (line && !(stageGrows && what === "level")) stageSay(line);   // growing says more than the level
+  else if (line && !(stageGrows && what === "level")) stageSay(line, what === "wish");   // growing says more than the level
   nextStageFrame();
 }
 

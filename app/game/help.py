@@ -8,7 +8,7 @@ their own values. Nothing here changes the game.
 from items import ITEMS, STREAK_MILESTONES
 
 from .knobs import (AUTO_BATTLE_HIT, BOSS_DAYS, BOSS_WIN_BONUS, BOSS_WIN_GOLD, BOSS_WIN_XP, CATCH_UP_PAY, DAMAGE_FULL_MISSED_DAY,
-                    DEATH_ITEM_LOSS_CHANCE, DIFFICULTIES, FEED_CARE, GOLD_PER_WEIGHT, HABIT_BAD_MAX_ATTACKS,
+                    DEATH_ITEM_LOSS_CHANCE, DIFFICULTIES, FEED_CARE, FRIEND_HEARTS, GOLD_PER_WEIGHT, HABIT_BAD_MAX_ATTACKS,
                     HABIT_REWARDED_TAPS, HEAL_GOOD_DAY, LABELS_MAX, LABELS_PER_QUEST, PAUSE_MAX_DAYS_AHEAD, PAUSE_RANGE_MAX_DAYS,
                     PAUSE_SPONTANEOUS_MAX, PAUSE_SPONTANEOUS_WINDOW, PET_AGES, PET_BITES_PER_BATTLE, PET_JOY_BITE, PET_JOY_DAYS,
                     PET_LONELY_DAYS, PHASE_DAYS, PHASE_SPACING, PHASES, QUEST_STREAK_BONUS, QUEST_STREAK_BONUS_MAX, QUICK_ADD_MAX,
@@ -69,6 +69,7 @@ def help_view(db, uid, now):
         "pet_sad": pct(SAD_FACTOR),
         "pet_grown": PET_AGES["grown"], "pet_old": PET_AGES["old"],
         "talent_food": pct(TALENT_FOOD), "talent_zone": pct(TALENT_ZONE), "talent_bite": pct(TALENT_BITE),
+        "friend_hearts": FRIEND_HEARTS,
         "talent_catch": TALENT_CATCH, "talent_old": pct(TALENT_OLD - 1),
         "pet_lonely": PET_LONELY_DAYS, "pet_joy": PET_JOY_DAYS, "pet_joy_bite": pct(PET_JOY_BITE - 1),
         "item_loss": pct(min(1, DEATH_ITEM_LOSS_CHANCE * rules["item_loss"])),

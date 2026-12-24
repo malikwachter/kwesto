@@ -655,6 +655,7 @@ const ICONS = {
   jester: ["Y..Y..Y", "P..R..G", "PP.R.GG", "PpPRGgG", ".pprgg.", "YYYYYYY"],
   paw: ["....o.o", "....ooo", ".....o.", ".......", "o.o....", "ooo....", ".o....."],
   egg: ["..aa..", ".awwa.", "awwAwa", "awwwwa", "aAwwwa", "awwwwa", ".aaaa."],
+  heart: SPRITES.heart,
   heart_broken: [".rr.rr.", "rwr.rrr", "rr.rrrr", ".rr.rr.", "..r.r.."],
   party: ["r...b..", "..y...g", "b...r..", "...g..y", ".y...b.", "g..r...", "...b..r"],
   search: [".aaa...", "awbba..", "abbba..", "abbba..", ".aaan..", "....nn.", ".....nn"],

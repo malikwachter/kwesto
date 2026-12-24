@@ -41,6 +41,7 @@ from files above it. Lint checks each file alone, so a `let` that another file c
 | `app/game/knobs.py` | every tuning number | difficulty, balance |
 | `app/game/core.py` | errors and messages, game day and week, player, equipment, XP, gold, drops, checking text and numbers | – |
 | `app/game/help.py` | the numbers of the help page: rule values from `knobs.py` and the player's own (day change, difficulty, pause days left) | a number a help text needs |
+| `app/game/wishes.py` | the pet's wishes (table `wishes`), hearts and friendship. A heart is not stored, it is a wish whose quest was done that day | wishes, friendship |
 | `app/game/quests.py`, `habits.py`, `projects.py` | quests and checklists; taps, weekly goals and limits of habits; projects, milestones, deadlines | quest rules |
 | `app/game/day.py`, `battle.py` | the daily settlement and pause days; boss and the battle | battle rules |
 | `app/game/pets.py` | the pet: care, moods (sad, lonely, overjoyed), its bite, food (finding, feeding), growing up, talents, hatching and name | pet rules, where food comes from |
@@ -76,7 +77,7 @@ from files above it. Lint checks each file alone, so a `let` that another file c
 | `app/static/quests.js` | the quest list: dailies, to-dos, habits, projects, order and filter, checklist, note, search, week preview, "Saved for tomorrow" on a new daily not due today (`showLater`) | how quests are shown |
 | `app/static/stage.js` | the stage on the quest page: pet and boss with the border between them, sky (care), ground (season), decorations, what the pet says and when, the short play after a battle (`stageFrames()`: the boss goes under, the last land is won, the pet walks to the middle), the food bowl and the meal (`mealFrames()`) | how pet and boss look there, a new line or decoration |
 | `app/static/hatch.js` | the first pet: the popup in which its egg is tapped open; until then the page goes on without a pet (`S.egg` instead of `S.pet`) | how the pet hatches |
-| `app/static/quest-fx.js` | animations of the quest page: the clock of "Saved for tomorrow", the trapdoor of "let go", rows and lists sliding to their new place | how a moment of the quest page looks |
+| `app/static/quest-fx.js` | animations of the quest page: the clock of "Saved for tomorrow", the trapdoor of "let go", the paw of a wish that jumps to the pet, rows and lists sliding to their new place | how a moment of the quest page looks |
 | `app/static/quest-form.js` | the quest form (new and edit, rhythm, reminders, checklist), "several at once" (one quest per line, offered for a shared list) and the project from a course | new fields of a quest |
 | `app/static/labels.js` | labels in the page: the form's picker, the box to make, change and delete one (also from ⚙ → Quests & lists), the labels in ⚙. Tags and dots are drawn by `labelTag`/`labelDots` in `core.js`, the lists' label filter and compact view are in `quests.js` | – |
 | `app/static/hero.js` | hero (inventory, badges), shop, chronicle and archive | those pages |

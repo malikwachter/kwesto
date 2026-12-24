@@ -56,6 +56,25 @@ function trapdoor(row) {
   }).finished.finally(() => hole.remove());
 }
 
+// ------------------------------------------------------------------ The pet's wish came true
+// The paw jumps from the quest to the pet on the stage, in an arc of a few pictures; there it becomes a heart
+// (heartFrames in stage.js). Is the pet out of sight, because the page is scrolled down, it jumps up out of the page.
+// Returns whether the pet can be seen: then it says thank you itself and no message is needed.
+const WISH_COLOR = { o: "#ffc53d" }, WISH_JUMP_MS = 360, WISH_STEPS = 6;
+function wishJump() {
+  const pet = $("#stage .stage-pet")?.getBoundingClientRect(), seen = !!pet?.width && pet.top > 40 && pet.bottom < innerHeight;
+  const paw = $("#page-quests .wish-paw")?.getBoundingClientRect();
+  if (!paw?.width || isCalm()) return seen;
+  const [x, y] = seen ? [pet.left + pet.width / 2 - paw.width / 2, pet.top + 10] : [paw.left, -paw.height - 10];
+  document.body.insertAdjacentHTML("beforeend", `<i class="wish-jump" style="left:${paw.left}px;top:${paw.top}px">${sprite("paw", 2, "", WISH_COLOR)}</i>`);
+  const el = document.body.lastElementChild, even = (n) => Math.round(n / 2) * 2;
+  el.animate(Array.from({ length: WISH_STEPS + 1 }, (_, i) => {
+    const part = i / WISH_STEPS, arc = seen ? 4 * 36 * part * (1 - part) : 0;
+    return { transform: `translate(${even((x - paw.left) * part)}px, ${even((y - paw.top) * part - arc)}px)`, easing: "step-end" };
+  }), { duration: WISH_JUMP_MS, fill: "forwards" }).finished.finally(() => el.remove());
+  return seen;
+}
+
 // ------------------------------------------------------------------ Sliding to a new place
 // One movement for lists and quests: from the old place to where it stands now, in visible steps of whole blocks.
 const SLIDE_STEPS = 8, SLIDE_MS = 400, SLIDE_BLOCK = 4;

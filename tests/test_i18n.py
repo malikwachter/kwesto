@@ -93,6 +93,14 @@ class TranslationTest(unittest.TestCase):
             for key, blanks in entries.items():
                 self.assertEqual(blanks, self.english.get(key, blanks), f"{lang}: {key}")
 
+    def test_every_small_picture_in_a_text_exists(self):
+        # "{i:heart}" without a picture of that name shows nothing at all, so nobody would notice.
+        sprites = (STATIC / "sprites.js").read_text(encoding="utf-8")
+        icons = set(re.findall(r"^  (\w+): ", re.search(r"^const ICONS = \{(.*?)^\};", sprites, re.M | re.S).group(1), re.M))
+        for lang in self.languages:
+            used = set(re.findall(r"\{i:(\w+)\}", (STATIC / f"i18n-{lang}.js").read_text(encoding="utf-8")))
+            self.assertEqual(sorted(used - icons), [], lang)
+
     def test_settings_search_words(self):
         # Every line of the settings page has other words for the search, in every language. A line
         # without them is only found by its name, and nobody would notice.

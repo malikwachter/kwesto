@@ -50,6 +50,8 @@ TALENT_ZONE = 0.1               # lookout: the good zone on the battle's bar is 
 TALENT_BITE = 0.25              # fighter: bites this much harder
 TALENT_CATCH = 4                # guardian: catches the first HP of damage in every battle. A fixed number per battle,
                                 # not per hit, else it would help most whoever misses most
+WISH_CHANCE = 0.3               # so often the pet wishes for a quest in the morning: about twice a week
+FRIEND_HEARTS = 10              # so many wishes that came true are one level of friendship
 PET_LEVEL_STEP = 100            # each pet level needs 100 XP more than the one before (100, 200, 300 …) …
 PET_LEVEL_STEP_UNTIL = 20       # … up to level 20; from there every level needs the same 2,000 XP
 FEED_CARE = 75                  # the pet eats from this much care (percent) on, once a day; the animal friend comes from there too

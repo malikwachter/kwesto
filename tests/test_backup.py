@@ -81,6 +81,17 @@ class TestBackup(unittest.TestCase):
         with self.assertRaises(game.GameError):
             self.import_(json.dumps(broken), self.ben, "secret456")
 
+    def test_wishes_and_their_hearts_come_along(self):
+        """The hearts are worked out from wishes and done quests, so both must point at the same quests again."""
+        self.db.execute("INSERT INTO pet (user_id, species) VALUES (?, 'fox')", (self.anna,))
+        walk = self.quests(self.anna)["daily", "Walk"]["id"]
+        self.db.execute("INSERT INTO wishes (quest_id, day) VALUES (?, '2026-12-08')", (walk,))
+        game.check_quest(self.db, self.anna, self.now, walk)
+        self.import_(self.export(), self.ben, "secret456")
+        pet = game.state(self.db, self.ben, self.now)["pet"]
+        self.assertEqual((pet["friendship"]["hearts"], pet["wish"]["title"], pet["wish"]["done"]), (1, "Walk", True))
+        self.assertNotEqual(pet["wish"]["id"], walk)
+
     def test_no_secrets_in_the_file(self):
         accounts.new_ha_token(self.db, self.anna, "secret123")
         text = self.export(settings=True)

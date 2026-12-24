@@ -298,6 +298,16 @@ button.stage-bowl::after { content: ""; position: absolute; inset: -6px -6px 0; 
   font: 700 12px/14px var(--font); background: #f6e7e2; color: #0e1024; border: var(--pixel) solid var(--border); }
 .stage-talk::after { content: ""; position: absolute; left: -9px; bottom: 6px; border: 6px solid transparent; border-left: 0; border-right-color: #f6e7e2; }
 .stage-talk.back::after { left: auto; right: -9px; border: 6px solid transparent; border-right: 0; border-left-color: #f6e7e2; }
+/* A thought, not said: small blocks lead to the pet instead of the tail. A long quest title ends after two lines */
+.stage-talk.think > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.stage-talk.think::before, .stage-talk.think::after, .stage-talk.think.back::after { content: ""; position: absolute; box-sizing: content-box; left: -13px; right: auto; bottom: -12px; width: 6px; height: 6px; background: #f6e7e2; border: 2px solid var(--border); }
+.stage-talk.think::before { width: 3px; height: 3px; left: -21px; bottom: -20px; }
+.stage-talk.think.back::after { left: auto; right: -13px; }
+.stage-talk.think.back::before { left: auto; right: -21px; }
+.stage-view > .stage-heart { z-index: 7; }
+/* The pet's wish: a paw on the quest, which jumps to the pet once it is done (wishJump in quest-fx.js) */
+.wish-paw { flex: none; line-height: 0; }
+.wish-jump { position: fixed; z-index: 60; line-height: 0; pointer-events: none; }
 .stage-turf { position: relative; height: 8px; background: linear-gradient(90deg, var(--soil) 0 var(--g), var(--n-soil) var(--g)); }
 .stage-turf::before { content: ""; position: absolute; inset: 0 0 auto; height: 4px; background: linear-gradient(90deg, var(--turf) 0 var(--g), var(--n-turf) var(--g)); }
 .stage-turf s { position: absolute; top: 0; height: 4px; background: var(--fresh); }   /* the land won from this boss */
@@ -691,6 +701,11 @@ dialog .card { display: grid; gap: .8rem; margin: 0; }
 }
 .talent { color: var(--muted); }
 .talent b { color: var(--green); }
+.friends { margin-top: .5rem; }
+.friends b { color: color-mix(in srgb, var(--red) 50%, var(--text)); }
+.heart-row { display: flex; gap: 1px; margin-top: 4px; }
+.heart-row .no { opacity: .25; filter: grayscale(1); }
+@media (max-width: 350px) { .heart-row { display: grid; grid-template-columns: repeat(5, max-content); gap: 3px; } }   /* two rows of five */
 .pet-rename { padding: .3rem; background: none; border: 0; color: var(--muted); cursor: pointer; vertical-align: middle; }
 .sad { color: var(--purple); }
 
