@@ -865,7 +865,7 @@ code { background: var(--night); padding: 0 .25em; color: var(--gold); }
 
 /* Rows of ten symbols for life and XP. Ten symbols always in one row: on narrow screens they shrink
    together instead of wrapping (min-width: 0 lets a flex item get smaller than its picture, height: auto keeps it square). */
-.icons { display: flex; gap: 2px; padding: 2px 0; }
+.icons { display: flex; gap: 2px; padding: 2px 0; min-width: 0; }   /* min-width: else the header's grid keeps the row at full size and the page gets too wide */
 .icons img { flex: 0 1 auto; min-width: 0; height: auto; }
 
 /* "Several at once" in the quest form (quest-form.js): the preview of the lines, stars of their own in gold. */
