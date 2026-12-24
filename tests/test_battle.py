@@ -490,3 +490,4 @@ class TestNextBoss(Basics):
         self.assertEqual((hero()["pet"]["species"], hero()["egg"]), (pet["species"], False))
         game.meet_pet(self.db, UID, "Foxy", self.now)
         self.assertEqual(game.pet(self.db, UID)["name"], "Foxy")
+        self.assertEqual((pet["age"], pet["grows"]), ("baby", None))   # test_growing.py

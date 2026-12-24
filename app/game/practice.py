@@ -31,7 +31,7 @@ def practice_view(db, uid, now):
         "max_damage": round(practice_damage(db, uid)), "shield": None, "hint": None, "log": [],
         "player": {"hp": p["hp"], "hp_max": HP_MAX, "level": p["level"], "fatigue": round(fatigue(p["hp"]), 2)},
         "boss": {"key": "training_dummy", "image": "dummy", "hp": max(1, hp), "hp_max": max(1, hp)},
-        "pet": ({"name": pt["name"], "species": pt["species"]} | pet_mood(pt, day) if pt else None),
+        "pet": ({"name": pt["name"], "species": pt["species"], "age": pt["age"]} | pet_mood(pt, day) if pt else None),
         "items": [],
     }
 

@@ -43,7 +43,7 @@ from files above it. Lint checks each file alone, so a `let` that another file c
 | `app/game/help.py` | the numbers of the help page: rule values from `knobs.py` and the player's own (day change, difficulty, pause days left) | a number a help text needs |
 | `app/game/quests.py`, `habits.py`, `projects.py` | quests and checklists; taps, weekly goals and limits of habits; projects, milestones, deadlines | quest rules |
 | `app/game/day.py`, `battle.py` | the daily settlement and pause days; boss and the battle | battle rules |
-| `app/game/pets.py` | the pet: care, moods (sad, lonely, overjoyed), its bite, food (finding, feeding), hatching and name | pet rules, where food comes from |
+| `app/game/pets.py` | the pet: care, moods (sad, lonely, overjoyed), its bite, food (finding, feeding), growing up, hatching and name | pet rules, where food comes from |
 | `app/game/phases.py` | rest and boost time (Schonzeit, Schwungzeit; table `phases`), `core.phase_on` says which runs on a day | how long, how often |
 | `app/game/mood.py` | the mood logbook (table `moods`, off by default), the rest/boost suggestions it leads to, its statistics card. Private: never in the widget, Home Assistant or admin views | when it suggests what |
 | `app/game/encounters.py` | random encounters: who may come (`RULES`), the morning roll, the answers and their effects (table `encounters`) | new travellers, their chances |
@@ -98,7 +98,7 @@ from files above it. Lint checks each file alone, so a `let` that another file c
 | `app/static/battle.js` | battle screen and slider | battle feel |
 | `app/static/battle-fx.js` | battle animations (hits by tier, boss attacks, shields, items, pet bite, x-ray ray, the boss's end with the first egg) | how a moment of the battle looks |
 | `app/static/sprites.js` | pixel images as text (the hero's letters are body parts with their own colors in `HERO_COLORS`, so the look can change later); badge seals (frame + 5×5 symbol per badge, `seal()`); small icons for texts and buttons (`ICONS`, `icon()`); how any boss picture sinks into the ground (`dyingPictures()`). No picture has a black frame: its edge is a darker tone of the part next to it (`withEdges()`), every item has its own colors (`ITEM_COLORS`) | a new item or encounter picture; a new badge needs a symbol in `BADGE_SYMBOLS`; a new icon goes in `ICONS` |
-| `app/static/creatures.js` | the pets (awake, asleep, happy) and the bosses with what they leave lying around, each with its own colors; how to read it stands at the top | draw your own monsters and pets (`tests/test_pictures.py` checks them) |
+| `app/static/creatures.js` | the pets (awake, asleep, happy; each as a baby, grown and as an old master) and the bosses with what they leave lying around, each with its own colors; how to read it stands at the top | draw your own monsters and pets (`tests/test_pictures.py` checks them) |
 | `app/static/style.css` | layout and the default colors (at the top in `:root`): base elements, cards, forms, quests, popups | look |
 | `app/static/pages.css` | whole pages: battle, settings, statistics, mood, help; then the tablet, desktop and wide layouts. Loaded after `style.css`, before `themes.css` | look of those |
 | `app/static/themes.css` | the other color schemes: one block of colors each (top), then the shapes that belong to one scheme only. Loaded after `style.css`, so a scheme wins over the defaults | new color schemes |

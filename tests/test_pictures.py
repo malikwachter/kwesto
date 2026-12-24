@@ -33,9 +33,15 @@ def creatures():
 
 
 def part(body, name):
-    """The rows of one picture of a creature (look, low, joy, mess), [] if it has none."""
+    """The rows of one picture of a creature (look, low, baby, baby_low, mess), [] if it has none."""
     found = re.search(rf"^    {name}: ([\[{{].*?[\]}}]),$", body, re.M | re.S)
     return rows(found.group(1)) if found else []
+
+
+def changes(body, name):
+    """The rows a pet's picture replaces in another one (joy, baby_joy, old, old_low): row number -> row"""
+    found = re.search(rf"^    {name}: \{{(.*?)\}},$", body, re.M | re.S)
+    return {int(y): row for y, row in re.findall(r'(\d+): "([^"]*)"', found.group(1))} if found else {}
 
 
 class TestPictures(unittest.TestCase):
@@ -49,13 +55,13 @@ class TestPictures(unittest.TestCase):
             self.assertIn(key, creatures())
         self.assertEqual(len(creatures()), len(BOSSES) + len(PETS))   # nothing left over
 
-    def test_pets_have_three_looks_and_bosses_leave_a_mess(self):
+    def test_pets_have_three_looks_at_every_age_and_bosses_leave_a_mess(self):
         for name, body in creatures().items():
             with self.subTest(name):
                 self.assertTrue(part(body, "look"))
                 if name in PETS:
-                    self.assertTrue(part(body, "low"))
-                    self.assertTrue(part(body, "joy"))
+                    for picture in ("low", "joy", "baby", "baby_low", "baby_joy", "old", "old_low"):
+                        self.assertTrue(part(body, picture), picture)
                 else:
                     self.assertRegex(body, r"(?m)^    mess: ")
                     named = re.search(r'^    mess: "(\w+)",$', body, re.M)
@@ -64,19 +70,28 @@ class TestPictures(unittest.TestCase):
 
     def test_creatures_are_whole_and_colored(self):
         base = letters(re.search(r"^const COLORS = \{(.*?)^\};", SPRITES, re.M | re.S).group(1))
+        band = letters(re.search(r"^const BAND = \{(.*?)\};", CREATURES, re.M).group(1))
         for name, body in creatures().items():
             colors = letters(re.search(r"^    colors: \{(.*?)\},$", body, re.M | re.S).group(1))
             for letter, color in colors.items():   # a color, or the part whose edge it is
                 self.assertTrue(re.fullmatch("#[0-9a-f]{6}", color) or color in base | colors, f"{name}: {letter}")
             look = part(body, "look")
-            for picture in (look, part(body, "low"), part(body, "mess")):
+            whole = [part(body, picture) for picture in ("look", "low", "baby", "baby_low", "mess")]
+            for picture in whole:
                 self.assertLessEqual(len({len(row) for row in picture}), 1, f"{name}: rows of different length")
-            joy = {int(y): row for y, row in re.findall(r'(\d+): "([^"]*)"', re.search(r"^    joy: \{(.*?)\},$", body, re.M).group(1))} \
-                if name in PETS else {}
-            for y, row in joy.items():
-                self.assertEqual(len(row), len(look[y]), f"{name}: joy, row {y}")
-            used = set("".join(look + part(body, "low") + part(body, "mess") + list(joy.values()))) - {"."}
+            faces = [(changes(body, "joy"), look), (changes(body, "baby_joy"), part(body, "baby"))]
+            for rows, picture in faces:
+                for y, row in rows.items():
+                    self.assertEqual(len(row), len(picture[y]), f"{name}: happy, row {y}")
+            used = set("".join(sum(whole, []) + [row for rows, _ in faces for row in rows.values()])) - {"."}
             self.assertLessEqual(used, set(base) | set(colors), f"{name}: letters without a color")
+            for old, picture in ((changes(body, "old"), look), (changes(body, "old_low"), part(body, "low"))):
+                for y, row in old.items():
+                    self.assertGreaterEqual(len(row), len(picture[y]), f"{name}: headband, row {y}")
+                    self.assertLessEqual(len(row), 24, name)
+                self.assertLessEqual(set("".join(old.values())) - {"."}, set(base) | set(colors) | set(band), name)
+            if name in PETS:
+                self.assertFalse(set(band) & (set(base) | set(colors)), f"{name}: a letter of the headband has another color")
             self.assertLessEqual(len(look[0]), 28 if name not in PETS else 24, name)   # what the stage has room for
             self.assertLessEqual(len(look), 28 if name not in PETS else 21, name)
 

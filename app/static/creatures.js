@@ -4,6 +4,9 @@
 //   look    the picture, about 22 pixels wide for a pet and up to 28 for a boss
 //   low     pets: worn out, asleep or lonely -> "fox_low"
 //   joy     pets: very happy -> "fox_joy". Only the rows that differ from look (row number -> row)
+//   baby    pets: up to level 4 -> "fox_baby", with its own baby_low and baby_joy
+//   old     pets: from level 30 -> "fox_old": the rows with the master's headband (colors BAND) and white brows,
+//           old_low the same for low. Happy is put together: the band of old over the face of joy
 //   mess    bosses: what they leave lying around on the stage: a picture, or the name of one (st_…) in sprites.js
 // Your own monster? Add it here and enter its name as "image" for the boss in app/items.py.
 
@@ -27,6 +30,25 @@ const CREATURES = {
       "..2OOOddd11dddOOOOO2...", "...222111..11122222....",
     ],
     joy: { 9: "5wookookooookookoow55..", 12: "..3WwwwwwrrwwwwwW5wwww5" },
+    baby: [
+      "..4........4.....", ".4o........o4....", ".4o4......4o4....", ".4oo444444oo4....", ".4oooooooooo4....",
+      "4oooooooooooo4...", "4ookkooookkoo4...", "5wokhooookhow55..", "5wwooowwooowwww5.", "...WWwkkwWWwwwww5",
+      "..4ooOwwOooooooo4", "..4oOoOOoOooooO2.", "..4OOooooOOooO2..", "..2OddddddOOO2...", "...2111111222....",
+    ],
+    baby_low: [
+      "..4........4.....", ".4o4......4o4....", ".4oo444444oo4....", ".4oooooooooo4....", "4oooooooooooo55..",
+      "4okookookookoww5.", "5wokkooookkowwww5", "5wwooowwooowwwww5", ".5wwwwkkwwwwwwww5", "...WWwwwwWWooooo4",
+      "..4OOooooOOooO2..", "..2OddddddOOO2...", "...2111111222....",
+    ],
+    baby_joy: { 7: "5wkookookookw55.." },
+    old: {
+      4: ".4oeeo44444444oeeo4XX..", 5: ".XxxxxxxxxxxxxxxxxXxxX.", 6: ".XXXXXXXXXXXXXXXXXXXxxX",
+      7: "4ooozzzoooooozzzooo4Xx.", 8: "4ooookkooooookkoooo4.X.",
+    },
+    old_low: {
+      4: ".4oeeo44444444oeeo4XX..", 5: ".XxxxxxxxxxxxxxxxxXxxX.", 6: ".XXXXXXXXXXXXXXXXXXXxxX",
+      7: "4ooozzzoooooozzzooo5Xx.", 8: "4oookookooookookooowwX.",
+    },
   },
   owl: {
     colors: { h: "#ffffff", N: "#6d4629", n: "#9a6844", o: "#e8892c", S: "#d0a57a", s: "#f2d3ac", 1: "N", 2: "n", 3: "o",
@@ -46,6 +68,25 @@ const CREATURES = {
       "...13oo344443oo31...", ".....33......33.....",
     ],
     joy: { 6: ".4ssssssnnnnssssss4.", 7: ".4sskkssnoonsskkss4.", 8: ".4skssksooooskssks4.", 9: ".4ssssssoooossssss4." },
+    baby: [
+      "..2........2..", ".2n........n2.", ".2n22222222n2.", ".2nnnnnnnnnn2.", ".2nsssnnsssn2.", ".4syyyssyyys4.",
+      ".4skkyssykks4.", ".4skhyssykhs4.", ".2nsssnnsssn2.", ".1nnnnnnnnnn1.", "1NNssssssssNN1", ".1NnsSssSsnN1.",
+      "..1nnssssnn1..", "...3oo33oo3...", "....33..33....",
+    ],
+    baby_low: [
+      "..2........2..", ".2n........n2.", ".2n22222222n2.", ".2nnnnnnnnnn2.", ".2nsssnnsssn2.", ".4kssksskssk4.",
+      ".4skksssskks4.", ".1nnnnnnnnnn1.", "1NNsssSSsssNN1", ".1NnsSssSsnN1.", "..1nnssssnn1..", "...3oo33oo3...",
+      "....33..33....",
+    ],
+    baby_joy: { 5: ".4ssssssssss4.", 6: ".4skksssskks4.", 7: ".4kssksskssk4." },
+    old: {
+      3: ".2nnnnnnnnnnnnnnnn2XX", 4: ".XxxxxxxxxxxxxxxxxXxxX", 5: ".XXXXXXXXXXXXXXXXXXXxxX",
+      6: ".4szzzysnnnnsyzzzs4.Xx", 7: ".4sykkysnoonsykkys4..X",
+    },
+    old_low: {
+      3: ".2nnnnnnnnnnnnnnnn2XX", 4: ".XxxxxxxxxxxxxxxxxXxxX", 5: ".XXXXXXXXXXXXXXXXXXXxxX",
+      6: ".4szzzssnnnnsszzzs4.Xx", 7: ".4skssksnoonskssks4..X",
+    },
   },
   baby_dragon: {
     colors: { c: "#f0dcb0", G: "#2a8d55", g: "#3fbf74", h: "#ffffff", p: "#f08a3c", q: "#b9562a", r: "#f59b8a",
@@ -66,6 +107,26 @@ const CREATURES = {
       ".....1GGG166661GGGgGg2..", "......111......111GG1...", "..................11....",
     ],
     joy: { 8: "...2ggkggkggggkggkgg2...", 11: "4pp4.1GgggkkkkgggG1.4pp4", 12: "4pqp4.1GGGGrrGGGG1.4pqp4" },
+    baby: [
+      "....5........5....", "...5c22222222c5...", "...2gggggggggg2...", "..2ggkkggggkkgg2..", "..2ggkhggggkhgg2..",
+      "44.2gggGggGggg2.44", "4p4.1gggggggg1.4p4", "4qp4.GGGGGGGG.4pq4", "4qqp4gyyyyyyg4pqq4", ".pqq2gYYYYYYg2qqp.",
+      ".4p4ggyyyyyygg2p45", "..42ggYYYYYYgg22g2", "...2gggyyyyggg2gg.", "....1GG1661GGgGg2.", ".....11....11GG1..",
+      ".............11...",
+    ],
+    baby_low: [
+      "....5........5....", "...5c22222222c5...", "....5gggggggg5....", "...2gggggggggg2...", "..2gkggkggkggkg2..",
+      "442ggkkggggkkgg244", "4qqp4gggggggg1pqq4", ".pqq3GGGGGGGG3qqp.", ".4p42gyyyyyyg24p45", "..42ggYYYYYYgg22g2",
+      "...2gggyyyyggg2gg.", "....1GG1661GGgGg2.", ".....11....11GG1..", ".............11...",
+    ],
+    baby_joy: { 4: "..2gkggkggkggkg2..", 6: "4p4.1gggkkggg1.4p4", 7: "4qp4.GGGrrGGG.4pq4" },
+    old: {
+      3: ".....5cggggggggggc5.XX..", 4: "....XxxxxxxxxxxxxxxXxxX.", 5: "...XXXXXXXXXXXXXXXXXXxxX",
+      6: "...2ggzzzggggggzzzgg2Xx.", 7: "...2gggkkggggggkkggg2.X.",
+    },
+    old_low: {
+      3: ".....5cggggggggggc5.XX..", 4: "....XxxxxxxxxxxxxxxXxxX.", 5: "...XXXXXXXXXXXXXXXXXXxxX",
+      6: "...2ggzzzggggggzzzgg2Xx.", 7: ".4.2ggkggkggggkggkgg2.X.",
+    },
   },
   blob: {
     colors: { B: "#3d6fa8", b: "#5a9bd6", h: "#ffffff", l: "#a9d5f5", r: "#f59bb0", 1: "B", 2: "b", 3: "l" },
@@ -83,6 +144,23 @@ const CREATURES = {
       "2bbbbbbbbbbbbbbbbbb2", "1BbbbbbbbbbbbblbbbB1", ".122222222222232221.",
     ],
     joy: { 9: "2bbbkbbkbbbbkbbkbbb2", 12: "2bbbbbbbbrrbbbbbbbb2" },
+    baby: [
+      "......22......", ".....2bb2.....", "...22bbbb22...", "..llbbbbbbbb..", ".2bbbbbbbbbb2.", "2bbkkbbbbkkbb2",
+      "2bbkhbbbbkhbb2", "2bbbbbkkbbbbb2", "1BBbbbbbbbbBB1", ".1BBBBBBBBBB1.", "..1111111111..",
+    ],
+    baby_low: [
+      ".....2bb2.....", "...22bbbb22...", "..llbbbbbbbb..", ".2bbbbbbbbbb2.", "2bkbbkbbkbbkb2", "2bbkkbbbbkkbb2",
+      "2bbbbbkkbbbbb2", "1BbbbbbbbblbB1", ".122222222321.",
+    ],
+    baby_joy: { 4: ".2bkkbbbbkkb2.", 5: "2bkbbkbbkbbkb2", 6: "2bbbbbbbbbbbb2" },
+    old: {
+      4: "...23bbbbbbbbbb22.XX", 5: "..XxxxxxxxxxxxxxxXxxX", 6: ".XXXXXXXXXXXXXXXXXXxxX", 7: ".2bbzzzbbbbbbzzzbb2Xx",
+      8: "2bbbbkkbbbbbbkkbbbb2X",
+    },
+    old_low: {
+      4: "...23bbbbbbbbbb22.XX", 5: "..XxxxxxxxxxxxxxxXxxX", 6: ".XXXXXXXXXXXXXXXXXXxxX", 7: ".2bbzzzbbbbbbzzzbb2Xx",
+      8: "2bbbkbbkbbbbkbbkbbb2X",
+    },
   },
   cat: {
     colors: { A: "#767e98", a: "#a7aec2", h: "#ffffff", p: "#f0a3ab", w: "#f3f1f0", 1: "A", 2: "a", 3: "w" },
@@ -101,6 +179,25 @@ const CREATURES = {
       "..2aaaaAwwwwAaaaa2....", "...22221333312222.....",
     ],
     joy: { 9: "1AakaakaaAAaakaakaAaa2" },
+    baby: [
+      "..2........2....", ".2a........a2...", ".2a2......2a2...", ".2aa222222aa2...", ".2aaaaAAaaaa2...",
+      "2aaaaaaaaaaaa11.", "2aakkaaaakkaaAA1", "1AakhaaaakhaAaa2", "2aaaaaaaaaaaaaa2", "1AaaawppwaaaAAA1",
+      ".2aaawkkwaaa2aa2", "..1aaaaaaaa11aa2", "...aaaaaaaa2AAA1", "..2aaaAAaaa2....", "...22211222.....",
+    ],
+    baby_low: [
+      "..2........2....", ".2a........a2...", ".2a2......2a2...", ".2aa222222aa2...", ".2apaaaaaapa2...",
+      ".2aaaaAAaaaa211.", ".2aaaaAAaaaa2AA1", "2akaakaakaakaaa2", "1AakkaaaakkaAAA1", "2aaaawppwaaaaaa2",
+      ".2aaawkkwaaaAAA1", "..2aaaAAaaa2....", "...22211222.....",
+    ],
+    baby_joy: { 7: "1AkaakaakaakAaa2" },
+    old: {
+      4: ".2appaaaaAAaaaappa2XX.", 5: ".XxxxxxxxxxxxxxxxxXxxX", 6: ".XXXXXXXXXXXXXXXXXXXxxX",
+      7: "2aazzzaaaaaaaazzzaa1Xx", 8: "2aaakkaaaaaaaakkaaaAAX",
+    },
+    old_low: {
+      4: ".2appaaaaAAaaaappa2XX.", 5: ".XxxxxxxxxxxxxxxxxXxxX", 6: ".XXXXXXXXXXXXXXXXXXXxxX",
+      7: "2aazzzaaaaaaaazzzaaaXx", 8: "2aakaakaaaaaakaakaaaaX",
+    },
   },
   hedgehog: {
     colors: { C: "#d3ae85", c: "#f4dcb8", d: "#5a3a24", h: "#ffffff", N: "#7d5438", n: "#a87a52", r: "#f0a08a", 1: "d",
@@ -120,6 +217,24 @@ const CREATURES = {
       ".....111....111.....",
     ],
     joy: { 10: ".2NNckcckcckcckcNN2." },
+    baby: [
+      "....2.22.2....", "...2N2NN2N2...", "..2NnNNNNnN2..", ".2NNNNNNNNNN2.", "2NNccNNNNccNN2", ".2nccccccccn2.",
+      "2NNkkcccckkNN2", ".2NkhcccckhN2.", "2NNccccccccNN2", ".2NccckkcccN2.", "2NNccccccccNN2", "..2CCCCCCCC2..",
+      "...dd1331dd...", "...11....11...",
+    ],
+    baby_low: [
+      "....2.22.2....", "...2N2NN2N2...", "..2NnNNNNnN2..", ".2NNNNNNNNNN2.", "2NNccNNNNccNN2", ".2nccccccccn2.",
+      "2NkcckcckcckN2", ".2ckkcccckkc2.", ".2NccckkcccN2.", ".22CCCCCCCC22.", "...dd1331dd...", "...11....11...",
+    ],
+    baby_joy: { 6: "2NckkcccckkcN2", 7: ".2kcckcckcck2." },
+    old: {
+      5: ".2NNNNNnNNNNnNNNNN2XX", 6: ".XxxxxxxxxxxxxxxxxXxxX", 7: "XXXXXXXXXXXXXXXXXXXXxxX",
+      8: ".2NnNzzzcccczzzNnN2.Xx", 9: "2NNNNckkcccckkcNNNN2.X",
+    },
+    old_low: {
+      5: ".2NNNNNnNNNNnNNNNN2XX", 6: ".XxxxxxxxxxxxxxxxxXxxX", 7: "XXXXXXXXXXXXXXXXXXXXxxX",
+      8: ".2NnNzzzcccczzzNnN2.Xx", 9: "2NNNNkcckcckcckNNNN2.X",
+    },
   },
   frog: {
     colors: { G: "#5f9a34", g: "#8fcf4a", h: "#ffffff", L: "#c0d088", l: "#e6f0b8", r: "#f0a08a", 1: "G", 2: "g",
@@ -139,6 +254,24 @@ const CREATURES = {
       ".111.222....222.111.",
     ],
     joy: { 2: ".2ggggg2....2ggggg2.", 3: ".2ggkkg222222gkkgg2.", 4: ".2gkggkggggggkggkg2." },
+    baby: [
+      "..222....222..", "..ggg2..2ggg..", ".2hhhg22ghhh2.", ".2hkkg22gkkh2.", ".2hkhggggkhh2.", ".2gggggggggg2.",
+      "2gggggggggggg2", "3rkggggggggkr3", "3rgkkkkkkkkgr3", ".2gllllllllg2.", ".2GllllllllG2.", "2gGggg22gggGg2",
+      "1GG2gggggg2GG1", ".11.222222.11.",
+    ],
+    baby_low: [
+      "..222....222..", "..ggg2..2ggg..", ".2gggg22gggg2.", ".2kggk22kggk2.", ".2gkkggggkkg2.", "2gggggggggggg2",
+      "3rkggggggggkr3", "3rgkkkkkkkkgr3", ".2GllllllllG2.", "2gGggg22gggGg2", "1GG2gggggg2GG1", ".11.222222.11.",
+    ],
+    baby_joy: { 2: ".2gggg22gggg2.", 3: ".2gkkg22gkkg2.", 4: ".2kggkggkggk2." },
+    old: {
+      2: ".2gzzzg2....2gzzzg2.", 4: ".2ghkhggggggggkhhg2XX", 5: ".XxxxxxxxxxxxxxxxxXxxX",
+      6: "XXXXXXXXXXXXXXXXXXXXxxX", 7: "2gggggggkggkggggggg2Xx", 8: "2gggggggggggggggggg2.X",
+    },
+    old_low: {
+      2: ".2gzzzg2....2gzzzg2.", 4: ".2ggkkggggggggkkgg2XX", 5: ".XxxxxxxxxxxxxxxxxXxxX",
+      6: "XXXXXXXXXXXXXXXXXXXXxxX", 7: "2gggggggkggkggggggg2Xx", 8: "2gggggggggggggggggg2.X",
+    },
   },
   axolotl: {
     colors: { h: "#ffffff", l: "#fde3ea", m: "#f2809d", P: "#d98aa4", p: "#f7b3c6", R: "#b23a5e", r: "#e2557a", 1: "R",
@@ -158,6 +291,25 @@ const CREATURES = {
       "....4ppP2PPPP2Ppp43...", ".....442.2222.244.....",
     ],
     joy: { 7: "3r33pkppkppppkppkp33r3" },
+    baby: [
+      "..3..........3..", ".3r.44444444.r3.", "3rR3pppppppp3Rr3", ".31rppppppppr13.", "3r3pppppppppp3r3",
+      "1RrRppppppppRrR1", ".33RkkppppkkR33.", "3r3pkhppppkhp3r3", "1RrRppppppppRrR1", ".3rPppkppkppPr3.",
+      "3r32pppkkppp23r3", ".3..PPppppPP.43.", "..2pPllllllPppr3", "...4pP2PP2Pp4...", "....42.22.24....",
+    ],
+    baby_low: [
+      "..3..........3..", ".3r.44444444.r3.", "3rR3pppppppp3Rr3", ".31rppppppppr13.", "1RrkppkppkppkrR1",
+      ".33pkkppppkkp33.", "3r3pppppppppp3r3", ".3rPppkppkppPr3.", "3r32pppkkppp2pr3", ".3..PPppppPP.pr3",
+      "....PllllllPpr3.", "...4pP2PP2Pp4...", "....42.22.24....",
+    ],
+    baby_joy: { 6: ".33pkkppppkkp33.", 7: "3r3kppkppkppk3r3" },
+    old: {
+      3: ".31RrpppppppppppprXX3.", 4: "3r33xxxxxxxxxxxxxxxxX3", 5: "1RrrRzzzXXXXXXzzzRXxxX",
+      6: ".33rRpkkppppppkkpRrXx.", 7: "3r33ppkhppppppkhpp33X3",
+    },
+    old_low: {
+      3: ".31RrpppppppppppprXX3.", 4: "3r33xxxxxxxxxxxxxxxxX3", 5: "1RrrRzzzXXXXXXzzzRXxxX",
+      6: ".33rRkppkppppkppkRrXx.", 7: "3r33ppkkppppppkkpp33X3",
+    },
   },
   bat: {
     colors: { d: "#4a3575", h: "#ffffff", L: "#a58bd6", l: "#cdb8ee", M: "#b0486e", m: "#e79ab8", r: "#f59bb0",
@@ -177,6 +329,25 @@ const CREATURES = {
       ".......11....11.......",
     ],
     joy: { 8: "2VVVvkvvkvvvvkvvkvVVV2" },
+    baby: [
+      "..3..........3..", ".3v3........3v3.", ".3vv3......3vv3.", ".3vmv333333vmv3.", "23vvvvvvvvvvvv32",
+      "22vvkkvvvvkkvv22", "2VvvkhvvvvkhvvV2", "2MVvvvkkkkvvvVM2", "2MVVvvvhhvvvVVM2", ".4MVvvllllvvVM4.",
+      "..2VVvvvvvvVV2..", "...2VVVVVVVV2...", "....1dd11dd1....", ".....11..11.....",
+    ],
+    baby_low: [
+      "..3..........3..", ".3v3........3v3.", ".3vv3......3vv3.", ".3vmv333333vmv3.", "22vkvvkvvkvvkv22",
+      "2VvvkkvvvvkkvvV2", "2MVvvvkkkkvvvVM2", "2MVVvvvhhvvvVVM2", ".4MVvvllllvvVM4.", "..42VVVVVVVV24..",
+      "....1dd11dd1....", ".....11..11.....",
+    ],
+    baby_joy: { 6: "2VvkvvkvvkvvkvV2" },
+    old: {
+      3: "...3vmv33333333vmv3XX.", 4: "...XxxxxxxxxxxxxxxXxxX", 5: ".XXXXXXXXXXXXXXXXXXXxxX",
+      6: "2V23vzzzvvvvvvzzzv32Xx", 7: "2VV2vvkkvvvvvvkkvv2VVX",
+    },
+    old_low: {
+      3: "...3vmv33333333vmv3XX.", 4: "...XxxxxxxxxxxxxxxXxxX", 5: ".XXXXXXXXXXXXXXXXXXXxxX",
+      6: "2V23vzzzvvvvvvzzzv32Xx", 7: "2VV2vkvvkvvvvkvvkv2VVX",
+    },
   },
   turtle: {
     colors: { C: "#cdb380", c: "#f0dcb0", G: "#5ea044", g: "#8fd36a", h: "#ffffff", r: "#f59b8a", T: "#7a4a2e",
@@ -196,6 +367,25 @@ const CREATURES = {
       "1GGGG155555555551GGGG1", ".1111............1111.",
     ],
     joy: { 11: "2TuutTkggkggkggkTtuuT2" },
+    baby: [
+      "....22222222....", "...2TTTTTTTT2...", "..2TuuuuuuuuT2..", "..ttTttttttTtt..", ".2TTTTTTTTTTTT2.",
+      ".2uTggggggggTu2.", "2TtggggggggggtT2", "2TTgkkggggkkgTT2", "2TtgkhggggkhgtT2", "2TT5gggkkggg5TT2",
+      "4CccGGGGGGGGccC4", ".4cccccccccccc4.", "3ggccccccccccgg3", "1GG5555555555GG1", ".11..........11.",
+    ],
+    baby_low: [
+      "....22222222....", "...2TTTTTTTT2...", "..2TuuuuuuuuT2..", "..ttTttttttTtt..", ".2TTTTTTTTTTTT2.",
+      ".2uTggggggggTu2.", "2TtggggggggggtT2", "2TTkggkggkggkTT2", "2TtgkkggggkkgtT2", "2TT4gggkkggg4TT2",
+      "3ggccccccccccgg3", "1GG5555555555GG1", ".11..........11.",
+    ],
+    baby_joy: { 6: "2TtgkkggggkkgtT2", 7: "2TTkggkggkggkTT2", 8: "2TtggggggggggtT2" },
+    old: {
+      7: ".2TuuTTggggggggTXXuT2.", 8: "2TTttTxxxxxxxxxxxxXTT2", 9: "2TtttTzzzXXXXzzzXxxXT2",
+      10: "2TTTTTgkkggggkkgTXxTT2", 11: "2TuutTgkhggggkhgTtXuT2",
+    },
+    old_low: {
+      7: ".2TuuTTggggggggTXXuT2.", 8: "2TTttTxxxxxxxxxxxxXTT2", 9: "2TtttTzzzXXXXzzzXxxXT2",
+      10: "2TTTTTkggkggkggkTXxTT2", 11: "2TuutTgkkggggkkgTtXuT2",
+    },
   },
   mushling: {
     colors: { C: "#d9b78e", c: "#f7e3c4", h: "#ffffff", q: "#f0a08a", R: "#a8301f", W: "#e0c3b0", w: "#f9efe2", 1: "n",
@@ -215,6 +405,25 @@ const CREATURES = {
       "....1nn133331nn1....", ".....11......11.....",
     ],
     joy: { 13: "..5cckcckcckcckcc5.." },
+    baby: [
+      "...44444444...", "..4rrrrrrrr4..", ".4rwrrrrrrwr4.", ".rrwwrwwrwwrr.", "4rrrrwwwwrrrr4", "2wwrrrWWrrrww2",
+      "2RwRRRRRRRRwR2", ".RRCCCCCCCCRR.", ".25cccccccc52.", ".5ckkcccckkc5.", ".5ckhcccckhc5.", ".5cccckkcccc5.",
+      "..3CCCCCCCC3..", "...n133331n...", "...1......1...",
+    ],
+    baby_low: [
+      "...44444444...", "..4rrrrrrrr4..", ".rrwwrwwrwwrr.", "4rrrrwwwwrrrr4", "2wwrrrWWrrrww2", "2RwRRRRRRRRwR2",
+      ".RRCCCCCCCCRR.", ".25cccccccc52.", ".5kcckcckcck5.", ".5ckkcccckkc5.", "..3CCCCCCCC3..", "...n133331n...",
+      "...1......1...",
+    ],
+    baby_joy: { 8: ".25kkcccckk52.", 9: ".5kcckcckcck5.", 10: ".5cccccccccc5." },
+    old: {
+      9: "2RRwRRRRRRRRRRRRwRRXX", 10: ".XxxxxxxxxxxxxxxxxXxxX", 11: "..XXXzzzXXXXzzzXXX.XxxX",
+      12: "..5ccckkcccckkccc5..Xx", 13: "..5ccckhcccckhccc5...X",
+    },
+    old_low: {
+      9: "2RRwRRRRRRRRRRRRwRRXX", 10: ".XxxxxxxxxxxxxxxxxXxxX", 11: "..XXXzzzXXXXzzzXXX.XxxX",
+      12: "..5cckcckcckcckcc5..Xx", 13: "..5ccckkcccckkccc5...X",
+    },
   },
   ember_chick: {
     colors: { b: "#c9581f", c: "#fff0c2", h: "#ffffff", o: "#f58a2e", q: "#f58a5c", Y: "#e09a2c", y: "#ffcf4d", 1: "b",
@@ -234,6 +443,25 @@ const CREATURES = {
       "....1b1b1221b1b1......", ".....1.1....1.1.......",
     ],
     joy: { 10: ".35ykyykybbykyyky53..." },
+    baby: [
+      ".....3333.......", "....3rrrr3......", "...555oo555.....", "...yyyyyyyy.....", "..5yyyyyyyy5....",
+      ".5ykkyyyykky5...", ".5ykhyyyykhy5...", "34yqyybbyyqy433.", "3oyyyyyyyyyyo3r3", ".royccccccyoror3",
+      ".3rYyccccyYror3.", "..3YYYYYYYY343..", "...b1b11b1b.....", "...1.1..1.1.....",
+    ],
+    baby_low: [
+      ".....3333.......", "....3rrrr3......", "...555oo555.....", "..5yyyyyyyy5....", ".5kyykyykyyk5.3.",
+      ".5ykkyyyykky53r3", "3oyyyyyyyyyyoro4", "3ooyccccccyooor3", ".3rYyccccyYror3.", "..3YYYYYYYY343..",
+      "...b1b11b1b.....", "...1.1..1.1.....",
+    ],
+    baby_joy: { 6: ".5kyykyykyyk5..." },
+    old: {
+      5: "....5yyyyyyyyyy5.XX...", 6: "...XxxxxxxxxxxxxXxxX..", 7: "..XXXXXXXXXXXXXXXXxxX.",
+      8: "..5yzzzyyyyyyzzzy5Xx..", 9: "..5yykkyyyyyykkyy5.X..",
+    },
+    old_low: {
+      5: "....5yyyyyyyyyy5.XX...", 6: "...XxxxxxxxxxxxxXxxX..", 7: "..XXXXXXXXXXXXXXXXxxX.",
+      8: "..5yzzzyyyyyyzzzy5Xx..", 9: "..5ykyykyyyykyyky5.X3.",
+    },
   },
 
   // Bosses
@@ -457,15 +685,34 @@ const CREATURES = {
   },
 };
 
+const BAND = { x: "#e0483e", X: "#94261f", z: "#f4f4f8" };   // the old master's headband (light, dark) and brows
+// The picture `grid` with some rows of its own ("fox_joy"). The headband's knot hangs out to the right: those rows
+// are longer, and all others get as wide.
+function changeRows(grid, rows) {
+  const width = Math.max(grid[0].length, ...Object.values(rows).map((row) => row.length));
+  return grid.map((row, y) => (rows[y] || row).padEnd(width, "."));
+}
+// Both changes at once: the pixels in which `look` and `old` differ are put over `joy`.
+const bandOver = (joy, look, old) => old.map((row, y) => [...row].map((c, x) => c === (look[y][x] || ".") ? joy[y][x] || "." : c).join(""));
+
 const BOSS_MESS = {};   // picture of the boss -> picture of its mess
-for (const [name, { colors, look, low, joy, mess }] of Object.entries(CREATURES)) {
+for (const [name, { colors, look, low, joy, baby, baby_low, baby_joy, old, old_low, mess }] of Object.entries(CREATURES)) {
   const add = (key, grid) => {
     SPRITES[key] = grid;
     SPRITE_COLORS[key] = palette;
-  }, palette = withEdges(colors);
+  }, palette = withEdges({ ...colors, ...(old && BAND) });
   add(name, look);
-  if (low) add(name + "_low", low);
-  if (joy) add(name + "_joy", look.map((row, y) => joy[y] || row));
+  if (low) {   // a pet
+    const happy = changeRows(look, joy), master = changeRows(look, old);
+    add(name + "_low", low);
+    add(name + "_joy", happy);
+    add(name + "_baby", baby);
+    add(name + "_baby_low", baby_low);
+    add(name + "_baby_joy", changeRows(baby, baby_joy));
+    add(name + "_old", master);
+    add(name + "_old_low", changeRows(low, old_low));
+    add(name + "_old_joy", bandOver(happy, look, master));
+  }
   if (Array.isArray(mess)) add(name + "_mess", mess);
   if (mess) BOSS_MESS[name] = Array.isArray(mess) ? name + "_mess" : "st_" + mess;
 }

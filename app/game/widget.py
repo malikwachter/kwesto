@@ -411,7 +411,8 @@ def day_summary(db, uid, day, p, closed):
 
 def hero_card(db, uid, now):
     """For the app's home screen widget "hero": the hero's bars and the pet, only to read.
-    pet = None before the first win and until its egg is opened on the page (egg = there is one to open): mood "lonely", "overjoyed" or None,
+    pet = None before the first win and until its egg is opened on the page (egg = there is one to open): age "baby",
+    "grown" or "old" (it grows when the page shows it, never by itself), mood "lonely", "overjoyed" or None,
     until = its last overjoyed day, sad is true for a lonely pet too (older apps know only that), care in
     percent, birthday = today, food = how much it has in the bag, feed = can it be fed now: "now", or what is in
     the way: "fed" (it had something today), "care" (too low) or "lonely". Gold may be below 0 (debt)."""
@@ -420,7 +421,7 @@ def hero_card(db, uid, now):
     pt = pet_today(db, uid, today)
     return {"level": p["level"], "xp": p["xp"], "xp_needed": xp_needed(p["level"]),
             "hp": p["hp"], "hp_max": HP_MAX, "gold": p["gold"], "egg": bool(pt and not pt["met"]),
-            "pet": ({"species": pt["species"], "name": pt["name"], "level": pt["level"],
+            "pet": ({"species": pt["species"], "age": pt["age"], "name": pt["name"], "level": pt["level"],
                      "sad": pt["sad"], "mood": pt["mood"], "until": pt["until"],
                      "care": care_percent(db, uid, today), "food": food_left(db, uid), "feed": feed_state(db, uid, pt, today),
                      "birthday": years_on(hatch_day(db, uid), today) > 0} if pt and pt["met"] else None)}

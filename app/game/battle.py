@@ -396,7 +396,7 @@ def boss_defeated(db, uid, now, boss, plan, messages, score=0, days=0):
     drop(db, uid, now, "boss", found)
     if not pet(db, uid):
         species = rng.choice(PETS)
-        db.execute("INSERT INTO pet (user_id, species, met) VALUES (?, ?, 0)", (uid, species))
+        db.execute("INSERT INTO pet (user_id, species, met, age) VALUES (?, ?, 0, 'baby')", (uid, species))
         found.append(msg("battle.egg_hatched", species=species))
         event(db, uid, now, "event.pet_hatched", species=species)
     messages.extend({"who": "info", "damage": 0, **m} for m in found)

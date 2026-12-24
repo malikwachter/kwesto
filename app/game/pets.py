@@ -1,7 +1,7 @@
 """The pet: its care, mood and bite, its food, its name.
 """
-from .knobs import (CAL_FULL_MOON_BITE, ENC_PLAYMATE, FEED_CARE, FOOD_FIND, PET_BITE_BASE, PET_BITE_PER_LEVEL, PET_BITES_PER_BATTLE,
-                    PET_JOY_BITE, PET_JOY_DAYS, PET_LONELY_DAYS, PET_NAME_MAX, SAD_FACTOR)
+from .knobs import (CAL_FULL_MOON_BITE, ENC_PLAYMATE, FEED_CARE, FOOD_FIND, PET_AGES, PET_BITE_BASE, PET_BITE_PER_LEVEL,
+                    PET_BITES_PER_BATTLE, PET_JOY_BITE, PET_JOY_DAYS, PET_LONELY_DAYS, PET_NAME_MAX, SAD_FACTOR)
 from .core import (clean_text, day_plus, event, GameError, give_food, is_pause, pet, pet_level_ups, pet_params, rng, running_encounter)
 from .badges import hatch_day
 from .calendar import is_full_moon, years_on
@@ -163,6 +163,29 @@ def pet_morning(db, uid, day, now):
         return
     if rng.random() < FOOD_FIND * care(db, uid, new):
         give_food(db, uid, now, p, "event.food_found")
+
+
+# ---------------------------------------------------------------------------
+# Growing up
+# ---------------------------------------------------------------------------
+def grows_to(p):
+    """The age (PET_AGES) the pet `p` has the level for but hasn't shown yet, None if there is none. Its column
+    "age" is what you know it as: growing is a moment on the quest page, and until you have seen it, it looks as
+    before everywhere. It only ever gets older: a pet that was grown before there were babies stays grown."""
+    ages = list(PET_AGES)
+    due = [age for age in ages if p["level"] >= PET_AGES[age]][-1]
+    known = p["age"] if p["age"] in ages else "grown"   # an age of a later version, from a backup
+    return due if ages.index(due) > ages.index(known) else None
+
+
+def grow_pet(db, uid, now):
+    """The player has seen it grow: from now on it looks like that everywhere."""
+    p = pet(db, uid)
+    age = grows_to(p) if p else None
+    if age:   # two open pages may both play the moment: the second one changes nothing
+        db.execute("UPDATE pet SET age = ? WHERE user_id = ?", (age, uid))
+        event(db, uid, now, "event.pet_" + age, **pet_params(p))
+        db.commit()
 
 
 # ---------------------------------------------------------------------------

@@ -87,7 +87,7 @@ function petPeeks(el) {
   const sitting = $("#toasts .peek .px");
   if (sitting) return restart(sitting, "hop");
   el.classList.add("with-pet");
-  el.insertAdjacentHTML("beforeend", `<span class="peek">${sprite(S.pet.species, 2)}</span>`);
+  el.insertAdjacentHTML("beforeend", `<span class="peek">${sprite(petPicture(S.pet), 2)}</span>`);
 }
 
 // Calm mode, or the device asks for less motion: nothing moves on its own then.
@@ -217,9 +217,11 @@ const labelDots = (q) => {
   return dots.length ? `<span class="label-dots">${dots.join("")}</span>` : "";
 };
 const petName = (p) => p.name || t("pet." + p.species);
+// Its picture (creatures.js) at its age: baby, grown (without an ending) or old. face: "", "_low" or "_joy".
+const petPicture = (p, face = "") => p.species + ({ baby: "_baby", old: "_old" }[p.age] || "") + face;
 // How the pet looks, for sprite(...petLook(p, size)): lonely with closed eyes, overjoyed, sad without color, or as always.
-const petLook = (p, size) => p.mood === "lonely" ? [p.species + "_low", size] : p.mood === "overjoyed" ? [p.species + "_joy", size]
-  : [p.species, size, p.sad ? "sad-image dim" : ""];
+const petLook = (p, size) => p.mood === "lonely" ? [petPicture(p, "_low"), size] : p.mood === "overjoyed" ? [petPicture(p, "_joy"), size]
+  : [petPicture(p), size, p.sad ? "sad-image dim" : ""];
 // Finds a quest, item or account by its id. Number() because ids from data-id arrive as text.
 const byId = (list, id) => list.find((x) => x.id === Number(id));
 

@@ -114,10 +114,11 @@ function stagePicture(show, W) {
 
   // The two of them
   const petAt = show.petAt ?? (won ? petHome(W) : petAtBorder(G)), mood = alone ? null : S.pet.mood;
-  const look = alone ? "" : asleep ? sprite(S.pet.species + "_low", STAGE_SIZE)
-    : show.joy ? (show.eat === 0 ? `<i class="stage-mood">${sprite("heart", 3)}</i>` : "") + sprite(S.pet.species + "_joy", STAGE_SIZE, "hop")
+  const pet = show.age ? { ...S.pet, age: show.age } : S.pet;   // while it grows (growFrames)
+  const look = alone ? "" : asleep ? sprite(petPicture(pet, "_low"), STAGE_SIZE)
+    : show.joy ? (show.eat === 0 || show.age ? `<i class="stage-mood">${sprite("heart", 3)}</i>` : "") + sprite(petPicture(pet, "_joy"), STAGE_SIZE, "hop")
     : (mood === "lonely" ? `<i class="stage-mood">${sprite("st_raincloud", 3)}</i>`
-      : mood === "overjoyed" ? `<i class="stage-mood joy">${sprite("heart", 2)}${sprite("heart", 2)}</i>` : "") + sprite(...petLook(S.pet, STAGE_SIZE));
+      : mood === "overjoyed" ? `<i class="stage-mood joy">${sprite("heart", 2)}${sprite("heart", 2)}</i>` : "") + sprite(...petLook(pet, STAGE_SIZE));
   const petHere = alone ? "" : `<span class="stage-pet pet-pic" style="right:${W - petAt - STAGE_PET}px;bottom:${show.nod ? -6 : show.step ? 6 : 0}px" data-action="pet-tap">${look}</span>`;   // from the right: a narrower one stands at the border too
   // Food: the bowl is the button. For the meal it lands next to the pet and gets emptier (show.eat, mealFrames).
   const { food, feed } = S.pet || {}, bowlAt = party.land && petAt >= 76 + STAGE_BOWL ? 76 : 4;   // a special day's decoration keeps its place, if there is room
@@ -312,6 +313,26 @@ function mealFrames() {
   return frames;
 }
 
+// The pet grows (level 5 and 30): it flickers between its old and its new shape, faster and faster, then it hops with
+// a heart. S.pet.grows is the new age, as long as nobody has seen this. A lonely or sleeping pet waits with it.
+const STAGE_GROW_MS = [420, 300, 300, 220, 220, 150, 150, 100, 100, 70, 70, 70];
+let stageGrows = false;   // the play that is running ends with the bigger pet
+function growFrames() {
+  const now = stageNow(), { age, grows } = S.pet;
+  return [...STAGE_GROW_MS.map((ms, i) => [{ ...now, age: i % 2 ? grows : age }, ms]), [{ ...now, age: grows, joy: true }, STAGE_JOY_MS * 1.3]];
+}
+
+// The play is over, or there was none (calm mode). The server notes it, so the moment comes once, on whichever
+// device you look first. Without a connection it simply comes again.
+function petGrew() {
+  const p = S.pet;
+  stageGrows = false;
+  if (!p?.grows) return;   // loaded anew meanwhile, and it was seen elsewhere
+  [p.age, p.grows] = [p.grows, null];
+  stageLast = petLine(p.age);
+  api("/api/pet/grow", {}).catch(() => {});
+}
+
 // A tap on the bowl. No message above the page: the stage shows the meal and the pet says its new level.
 async function feedPet() {
   const food = S.inventory.find((i) => i.item === "pet_food");
@@ -340,6 +361,10 @@ function openStage() {
   const old = { said: {}, ...stageMemory() }, b = S.boss, p = S.pet, said = { ...old.said };
   const news = stageNews(old).filter(([what]) => !stageTalk || ["hit", "won", "next", "meal"].includes(what));   // the rest waits until the bubble is gone
   if (!stagePlay && !isCalm() && old.boss !== undefined) stagePlay = [...stageFrames(old, W), ...(news[0]?.[0] === "meal" ? mealFrames() : [])];
+  if (p?.grows && !stageGrows && !S.pause_today && p.mood !== "lonely") {
+    if (!isCalm()) stagePlay = [...(stagePlay || []), ...growFrames()];
+    stageGrows = true;
+  }
   if (news.length) said[news[0][0]] = news[0][1];
   if (p) {   // nothing to say about how things already were at the first look
     said.level = news[0]?.[0] === "meal" ? p.level : said.level ?? p.level;   // it says its new level right after the meal
@@ -356,14 +381,17 @@ function openStage() {
     stageSay(null);
     stageLast = line;
   }
-  else if (line) stageSay(line);
+  else if (line && !(stageGrows && what === "level")) stageSay(line);   // growing says more than the level
   nextStageFrame();
 }
 
 let stageTimer = 0, stageLast = null;   // stageLast: what the pet says after the play
 function nextStageFrame() {
   clearTimeout(stageTimer);
-  if (!stagePlay?.length) stagePlay = null;
+  if (!stagePlay?.length) {
+    stagePlay = null;
+    if (stageGrows) petGrew();
+  }
   drawStage();
   if (!stagePlay && stageLast) {
     stageSay(stageLast);

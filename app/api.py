@@ -321,6 +321,10 @@ def api_pet_meet(db, uid, now, data, g):
     game.meet_pet(db, uid, data.get("name"), now)
 
 
+def api_pet_grow(db, uid, now, data, g):
+    game.grow_pet(db, uid, now)
+
+
 def api_settings(db, uid, now, data, g):
     if "language" in data:
         prefs.set_language(db, uid, data["language"])
@@ -669,6 +673,7 @@ ROUTES = [
     ("POST", r"/api/festival", api_festival, "app"),
     ("POST", r"/api/pet/name", api_pet_name, "app"),
     ("POST", r"/api/pet/meet", api_pet_meet, "app"),
+    ("POST", r"/api/pet/grow", api_pet_grow, "app"),
     ("GET", r"/api/ha/status", api_ha_status, "ha"),
     ("POST", r"/api/ha/quest", api_ha_quest, "ha"),
     ("POST", r"/api/ha/complete", api_ha_complete, "ha"),
