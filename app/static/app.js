@@ -437,6 +437,11 @@ document.addEventListener("click", async (e) => {
     case "idea-plan": await planFrom(id); break;
     case "plan-as": await planAs(id); break;
     case "to-idea": await questToIdea(); break;
+    case "item-quest": takeItem(id); break;
+    case "split": await openSplit(); break;
+    case "split-close": $("#split-dialog").close(); break;
+    case "split-star": split.big = 1 - split.big; drawSplit(); break;
+    case "split-item": moveSplitItem(Number(id)); break;
     case "search-idea": await goToIdea(Number(id)); break;
     case "archive-quest":
     case "delete-quest": {   // the two buttons in the edit form

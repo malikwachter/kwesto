@@ -731,7 +731,24 @@ dialog .card { display: grid; gap: .8rem; margin: 0; }
 .idea.light > .icon { animation: idea-bulb .6s step-end; }
 @keyframes idea-frame { 0% { border-style: dashed; } 40%, 100% { border-style: solid; border-color: var(--gold); background: var(--panel-light); } }
 @keyframes idea-bulb { 0%, 40% { opacity: .2; } 20%, 60% { opacity: 1; } }
+/* Splitting a quest (split.js): two halves that break apart. A checklist item that becomes a quest walks out. */
+.half { background: var(--panel-light); border: 2px solid var(--border); padding: .6rem; margin-bottom: .5rem; }
+.half input { width: 100%; }
+.half-line { display: flex; align-items: center; justify-content: space-between; gap: .5rem; min-height: 2.5rem; margin-top: .3rem; }
+.half-line > span { min-width: 0; overflow-wrap: anywhere; }
+.half-line .tool-btn, .quest > .tool-btn { flex: none; }
+.half-item { border-top: 1px solid var(--line); font-size: .85rem; }
+.half-item.done { color: var(--muted); }
+#split-dialog.crack .half { animation: crack-a .4s step-end; }
+#split-dialog.crack .half + .half { animation-name: crack-b; }
+@keyframes crack-a { 0% { transform: translateY(5px); } 25% { transform: translate(-2px, 5px); } 50% { transform: translate(2px, 0) rotate(-1deg); } 75% { transform: translateY(-4px); } }
+@keyframes crack-b { 0% { transform: translateY(-5px); } 25% { transform: translate(2px, -5px); } 50% { transform: translate(-2px, 0) rotate(1deg); } 75% { transform: translateY(4px); } }
+#checklist-items { overflow-x: clip; }
+.quest.leaving { animation: item-leaves .5s steps(6) forwards; }
+@keyframes item-leaves { to { transform: translateX(110%); } }
 #plan-into select { margin-bottom: .6rem; }
+.quest-more { flex-wrap: wrap; }
+.quest-more > .btn { flex: 1 1 40%; }   /* two next to each other, a third one below */
 .quest-more:not(:has(> :not([hidden]))) { display: none; }
 .shop-row { display: flex; align-items: center; gap: .8rem; padding: .5rem 0; border-bottom: 2px dashed var(--panel-light); }
 .shop-row .title { flex: 1; }

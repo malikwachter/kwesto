@@ -80,20 +80,12 @@ async function removeIdea(what) {
 
 // An open to-do back to an idea. Typed changes are saved first: they are what the idea should say.
 async function questToIdea() {
-  const q = byId(S.quests, editId);
-  if (isDirty(questForm)) {
-    const answer = await askUnsaved([questTitle(q)]);
-    if (!answer || (answer === "save" && !await saveQuest())) return;
-  }
-  // Saving may have moved it into another project: then it is a copy with a new id (game.move_quest)
-  const now = byId(S.quests, savedId ?? q.id);
-  savedId = null;
+  const now = await savedEdit();
   if (!now) return;
   if (prefs.confirm_delete && !await ask(t("confirm.to_idea"))) return;
   const r = await run(`/api/quests/${now.id}/idea`);
   if (r) { dialog.close(); revealIdea(r.id); }
 }
-let savedId = null;   // the id saveQuest() just saved an edited quest under
 
 // ------------------------------------------------------------------ Plan
 // From the row (its id) or from the open form: typed changes are saved first, they are what should be planned.

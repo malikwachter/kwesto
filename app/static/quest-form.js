@@ -179,7 +179,7 @@ function openQuestForm(q, habit = null, project = null, work = null) {
   editStart = q?.start_day || "";
   planOf = habit ? habit.id : null;
   workOf = work ? work.id : null;
-  ideaId = null;
+  ideaId = itemOf = null;
   $("#idea-plan").hidden = true;
   const working = !!work || !!(q && isWork(q));
   planMode = !!habit || !!(q && q.habit_id) || working;
@@ -214,7 +214,7 @@ function openQuestForm(q, habit = null, project = null, work = null) {
   $("#quest-plan").hidden = !(q && q.kind === "habit" && !q.bad && !q.has_plan);
   // Only open to-dos and tasks can move (see game.move_quest) or go back to an idea.
   editMovable = !!q && q.kind === "todo" && !q.done;
-  $("#quest-to-idea").hidden = !editMovable;
+  $("#quest-to-idea").hidden = $("#quest-split").hidden = !editMovable;
   fillProjects(q?.project_id);
   if (habit || work) {
     f.title.value = work ? questTitle({ kind: "daily", project_id: work.id, title: work.title }) : habit.title;
@@ -298,7 +298,7 @@ function startCopy(q, values = null) {
   if (f.due.value && f.due.value < S.today) f.due.value = "";   // an overdue original: a new quest can't be due in the past
   setKey($("#quest-form-title"), "copy.title");
   setKey($("#quest-form-ok"), "create");
-  for (const id of ["#quest-id", "#edit-hint", "#quest-remove", "#quest-let-go", "#quest-duplicate", "#quest-to-idea", "#quest-plan", "#move-field", "#hourglass-field",
+  for (const id of ["#quest-id", "#edit-hint", "#quest-remove", "#quest-let-go", "#quest-duplicate", "#quest-to-idea", "#quest-split", "#quest-plan", "#move-field", "#hourglass-field",
     "#multi-field"]) {
     $(id).hidden = true;
   }
@@ -417,6 +417,19 @@ questForm.addEventListener("submit", (e) => {
   e.preventDefault();
   saveQuest();
 });
+// Before something is done to the open quest as a whole (split, back to an idea): typed changes ask first, they
+// may belong to it. Returns the quest as it is stored now, null = stay in the form.
+let savedId = null;   // the id saveQuest() just saved an edited quest under
+async function savedEdit() {
+  const q = byId(S.quests, editId);
+  savedId = null;
+  if (isDirty(questForm)) {
+    const answer = await askUnsaved([questTitle(q)]);
+    if (!answer || (answer === "save" && !await saveQuest())) return null;
+  }
+  return byId(S.quests, savedId ?? q.id) || null;   // moved into another project it is a copy with a new id (game.move_quest)
+}
+
 // Also called by "save all" (see DRAFTS): true when the server took it and the form closed.
 async function saveQuest() {
   const f = questForm;
@@ -457,13 +470,13 @@ async function saveQuest() {
     if (r) { toast(t("course.created", { n: r.tasks })); dialog.close(); f.title.value = ""; f.due.value = ""; clearCourse(); }
     return !!r;
   }
-  const editing = !!editId;
+  const editing = !!editId, item = itemOf;
   const r = editing
     ? await run(`/api/quests/${editId}/edit`, values)
     : await run("/api/quests", { ...values, kind: f.kind.value, start: daily ? startValue() : null,
-                                 bad: f.bad.value === "1", habit_id: planOf, project_id: taskOf, work_of: workOf });
+                                 bad: f.bad.value === "1", habit_id: planOf, project_id: taskOf, work_of: workOf, from_item: item?.id });
   savedId = r?.id ?? null;
-  if (r) { dialog.close(); f.title.value = ""; f.due.value = ""; if (!editing) showLater([r.id], r.later); }
+  if (r) { dialog.close(); f.title.value = ""; f.due.value = ""; if (!editing) showLater([r.id], r.later); if (item) itemLeaves(item); }
   return !!r;
 }
 

@@ -145,7 +145,7 @@ def clean_reminder(kind, project_id, wanted):
 
 def add_quest(db, uid, now, title, kind, weight=2, rhythm_expr="* * *", due=None, source="app", start=None,
               checklist=None, bad=False, habit_id=None, week_goal=None, project_id=None, milestones=None,
-              work_of=None, note=None, reminder=None, commit=True, catch_up=False):
+              work_of=None, note=None, reminder=None, commit=True, catch_up=False, from_item=None):
     """Creates a quest. commit=False: the caller commits (add_quests, so a failure takes back every line). Every quest can carry a `note` (see clean_note), even a habit's plan. Dailies get a rhythm (see rhythm.py) and a date from which
     they count and cause damage when missed. Habits are good or bad (`bad`) and are tapped, not checked.
     With `habit_id` the daily becomes the firm plan of that habit (see plan_parent).
@@ -153,9 +153,14 @@ def add_quest(db, uid, now, title, kind, weight=2, rhythm_expr="* * *", due=None
     A good habit can get a `week_goal`; it starts with the next week (see clean_week_goal).
     A project holds to-dos (`project_id` on the to-do) and has an optional deadline (`due`).
     `reminder` is a dict with the reminder columns (see clean_reminder), None = no reminder.
-    catch_up: a daily that comes back when missed (see catch_up_of)."""
+    catch_up: a daily that comes back when missed (see catch_up_of).
+    from_item: the id of a checklist item that becomes this to-do; it leaves its list in the same step (open_item)."""
     today = today_of(db, uid, now).isoformat()
     work_id = None
+    if from_item is not None:
+        if kind != "todo":
+            raise GameError("error.invalid_input")
+        from_item = open_item(db, uid, from_item)["id"]
     if habit_id is not None:
         parent = plan_parent(db, uid, today, habit_id)
         kind, title, weight, checklist = "daily", parent["title"], parent["weight"], None
@@ -210,6 +215,8 @@ def add_quest(db, uid, now, title, kind, weight=2, rhythm_expr="* * *", due=None
          remind["remind_time"], remind["remind_on"], remind["remind_before"], 1 if kind == "project" else None,
          int(bool(catch_up) and kind == "daily" and habit_id is None and work_id is None)))
     set_checklist(db, cur.lastrowid, checklist)
+    if from_item is not None:   # its old quest never ticks itself this way, even if only ticked items are left
+        db.execute("DELETE FROM checklist WHERE id = ?", (from_item,))
     if commit:
         db.commit()
     return cur.lastrowid
@@ -633,6 +640,51 @@ def move_quest(db, uid, now, quest_id, project_id):
     return new_id, messages
 
 
+def check_split(db, uid, now, quest_id):
+    """Everything that can stop split_quest, so the window can ask before anything is typed. Returns the quest.
+    Not with a bounty or the pet's wish on it: the small half would earn the whole reward. Not while other stars
+    wait for tomorrow: a split counts at once, so it would bring them forward."""
+    q = own_quest(db, uid, quest_id, kind="todo")
+    if q["done_day"]:
+        raise GameError("error.split_done")
+    if "weight" in pending_changes(q["pending"]):
+        raise GameError("error.split_pending")
+    today = today_of(db, uid, now).isoformat()
+    hunt = running_encounter(db, uid, "bounty", today)
+    if hunt and json.loads(hunt["data"]).get("quest_id") == q["id"]:
+        raise GameError("error.split_bounty")
+    if db.execute("SELECT 1 FROM wishes WHERE quest_id = ? AND day >= ?", (q["id"], today)).fetchone():
+        raise GameError("error.split_wish")
+    return q
+
+
+def split_quest(db, uid, now, quest_id, titles, big=0, items=()):
+    """Splits an open to-do or task in two: ★★★ into ★★ + ★, ★★ into ★ + ★, ★ into ★ + ★. `big` = which half (0 or 1)
+    gets the second star of three, `items` = the ids of the checklist items that go to the second half (with their
+    ticks). The old quest stays as the first half and only one is added: "delete one, make two" would raise a
+    milestone's goal, because a deleted task still counts there. The stars count at once, otherwise the first half
+    would still pay all of them today. Date and labels are the same for both, the note stays with the first.
+    Returns the second half's id."""
+    q = check_split(db, uid, now, quest_id)
+    if not isinstance(titles, list) or len(titles) != 2 or big not in (0, 1) or not isinstance(items, (list, tuple)):
+        raise GameError("error.invalid_input")
+    first, second = (clean_title(title) for title in titles)
+    rows = checklist_rows(db, q["id"])
+    if any(item not in [r["id"] for r in rows] for item in items):
+        raise GameError("error.invalid_input")   # e.g. taken out on another device meanwhile
+    weights = [1, 1]
+    if q["weight"] == 3:
+        weights[big] = 2
+    new_id = add_quest(db, uid, now, second, "todo", weights[1], project_id=q["project_id"], due=q["due"],
+                       source=q["source"], reminder={k: q[k] for k in REMIND_COLUMNS}, commit=False)
+    db.execute("UPDATE quests SET pending = ? WHERE id = ?", (q["pending"], new_id))   # a planned date is for both
+    db.execute("UPDATE quests SET title = ?, weight = ? WHERE id = ?", (first, weights[0], q["id"]))
+    db.executemany("UPDATE checklist SET quest_id = ? WHERE id = ?", [(new_id, item) for item in items])
+    copy_labels(db, q["id"], new_id)
+    db.commit()
+    return new_id
+
+
 # ---------------------------------------------------------------------------
 # Checklists: small steps inside a quest. No XP of their own (otherwise many tiny
 # items would pay), but ticking the last one completes the quest.
@@ -644,6 +696,17 @@ def item_done(quest, done_day, today):
 
 def checklist_rows(db, quest_id):
     return db.execute("SELECT * FROM checklist WHERE quest_id = ? ORDER BY position, id", (quest_id,)).fetchall()
+
+
+def open_item(db, uid, item_id):
+    """An open item of an open to-do or task. A daily's items come back every day, so none of them can leave."""
+    item_id = clean_int(item_id, 1, ID_MAX, "error.item_gone")
+    row = db.execute("SELECT c.id FROM checklist c JOIN quests q ON q.id = c.quest_id WHERE c.id = ? AND q.user_id = ?"
+                     " AND q.kind = 'todo' AND q.deleted_from IS NULL AND q.done_day IS NULL AND c.done_day IS NULL",
+                     (item_id, uid)).fetchone()
+    if not row:
+        raise GameError("error.item_gone")
+    return row
 
 
 def set_checklist(db, quest_id, items):

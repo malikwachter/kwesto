@@ -622,17 +622,18 @@ const tickLocked = (q) => !q.due_today || (q.kind === "daily" && S.closed)
 let checklistId = null;   // quest whose checklist popup is open
 
 // Draws the popup from the latest state S, so it is up to date after every tick.
-function drawChecklist() {
-  const q = byId(S.quests, checklistId);
+function drawChecklist(q = byId(S.quests, checklistId)) {
   if (!q || !q.checklist.length) { $("#checklist-dialog").close(); return; }
   const done = listDone(q), total = q.checklist.length;
   // Same locks as the quest's own check box (see questRow)
   const locked = tickLocked(q);
+  const tip = q.project_id ? "item.to_task" : "item.to_todo";   // an open item can become a quest (split.js)
   $("#checklist-title").textContent = q.title;
   $("#checklist-progress").innerHTML = bar(done, total, "", `${done}/${total}`);
-  $("#checklist-items").innerHTML = q.checklist.map((i) => `<div class="quest ${i.done ? "done" : ""}">
+  $("#checklist-items").innerHTML = q.checklist.map((i) => `<div class="quest ${i.done ? "done" : ""}" data-item="${i.id}">
     <button type="button" class="check" data-action="item-check" data-id="${i.id}" ${locked ? "disabled" : ""}>${i.done ? icon("tick") : ""}</button>
-    <div class="title">${esc(i.text)}</div></div>`).join("");
+    <div class="title">${esc(i.text)}</div>${q.kind === "todo" && !q.done && !i.done
+      ? `<button type="button" class="tool-btn" data-action="item-quest" data-id="${i.id}" title="${t(tip)}" aria-label="${t(tip)}">${icon("right")}</button>` : ""}</div>`).join("");
 }
 
 

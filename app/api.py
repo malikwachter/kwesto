@@ -160,7 +160,8 @@ def api_quest_new(db, uid, now, data, g, source="app"):
                             data.get("rhythm") or "* * *", data.get("due"), source, data.get("start"),
                             data.get("checklist"), bool(data.get("bad")), data.get("habit_id"),
                             data.get("week_goal"), data.get("project_id"), data.get("milestones"), data.get("work_of"),
-                            data.get("note"), reminder_of(data), catch_up=data.get("catch_up") is True)
+                            data.get("note"), reminder_of(data), catch_up=data.get("catch_up") is True,
+                            from_item=data.get("from_item"))
     if labels:
         game.set_quest_labels(db, uid, new_id, labels)
     return {"id": new_id, "later": game.first_day_later(db, new_id, game.today_of(db, uid, now).isoformat())}
@@ -284,6 +285,14 @@ def api_edit(db, uid, now, data, g):
     if "project_id" in data:   # only to-dos and tasks send it: moving into, between or out of projects
         new_id, messages = game.move_quest(db, uid, now, int(g[0]), data["project_id"])
         return {"id": new_id, "messages": messages}
+
+
+def api_split(db, uid, now, data, g):
+    """{"check": true} only asks whether it may be split, before the window opens."""
+    if data.get("check"):
+        game.check_split(db, uid, now, int(g[0]))
+        return {}
+    return {"id": game.split_quest(db, uid, now, int(g[0]), data.get("titles"), data.get("big", 0), data.get("items", []))}
 
 
 def api_label_new(db, uid, now, data, g):
@@ -760,6 +769,7 @@ ROUTES = [
     ("POST", r"/api/ideas/(\d{1,18})/plan", api_idea_plan, "app"),
     ("POST", r"/api/ideas/(\d{1,18})/delete", api_idea_delete, "app"),
     ("POST", r"/api/ideas/(\d{1,18})/archive", api_idea_archive, "app"),
+    ("POST", r"/api/quests/(\d{1,18})/split", api_split, "app"),
     ("POST", r"/api/checklist/(\d{1,18})/check", api_check_item, "app"),
     ("POST", r"/api/close-day", api_close_day, "app"),
     ("POST", r"/api/mood", api_mood, "app"),

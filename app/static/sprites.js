@@ -770,6 +770,7 @@ const ICONS = {
   unlock: [".aaa.", "a...a", "a....", "YYYYY", "YyyyY", "YyNyY", "YYYYY"],
   gear: ["a.aaa.a", ".aaaaa.", "aaAAAaa", "aaA.Aaa", "aaAAAaa", ".aaaaa.", "a.aaa.a"],
   bulb: ["..yyy..", ".ywyyy.", ".yyyyy.", ".yyyyy.", "..yyy..", "..ccc..", "...c..."],   // an idea
+  split: ["xxx.xxx", "x.x.x.x", "x.x.x.x", "x.x.x.x", "x.x.x.x", "xxx.xxx"],
   star: ["...Y...", "..YyY..", "YYYyYYY", "YyywyyY", ".YyyyY.", "YyYYYyY", "YY...YY"],
   // Plain signs: "x" is not a color. They are drawn as a mask and take the color of the text
   // around them (CSS currentColor), like the characters they replace.
