@@ -138,6 +138,14 @@ def cookie_session(db, value, agent=""):
     return sessions.find(db, *parts, agent) if parts else None
 
 
+def log_path(path):
+    """A request's address for a log line, without the key in a calendar link: whoever reads the log
+    must not be able to read the calendar. The key also goes by its own look (kc_…), wherever it stands: a link
+    pasted wrongly (a slash too many, a typo before it) ends as a 404 in the log, and its key is still the right one."""
+    path = re.sub(r"(/api/calendar/)[^/?\s]*", r"\1…", path)
+    return re.sub(r"kc(_|%5F)[\w%-]+", "kc_…", path, flags=re.IGNORECASE)[:200]
+
+
 def shown_host(host):
     """The Host header without the port, if it looks like an address, else "" (it is only a label)."""
     host = (host or "").rsplit(":", 1)[0] if (host or "").count(":") == 1 else (host or "")
@@ -167,15 +175,17 @@ class Handler(BaseHTTPRequestHandler):
         """http.server calls this once per answer. Only changes (POST) and errors are written:
         a line for every app.js, every /health check or every read (the Android app asks /api/widget
         at every alarm, the page /api/state whenever it is shown) would hide what matters."""
-        path = self.path.split("?")[0]   # without query parameters
+        path = getattr(self, "path", "").split("?")[0]   # without query parameters
+        if not path:
+            return   # a request line http.server couldn't read, so there is no address: log_error wrote it down
         status = int(code) if str(code).isdigit() or isinstance(code, int) else 0
         if status < 400 and (not path.startswith("/api/") or self.command == "GET" or path == "/api/rhythm"):
             return   # (/api/rhythm: the form preview asks on every click)
-        log.info("%s %r -> %s ip=%s", self.command, path[:200], status or code, self.log_ip())
+        log.info("%s %r -> %s ip=%s", self.command, log_path(path), status or code, self.log_ip())
 
     def log_error(self, format, *args):
         """Broken requests that http.server answers itself (bad request line, timeout)."""
-        log.warning("bad request from %s: %r", self.log_ip(), (format % args)[:200])
+        log.warning("bad request from %s: %r", self.log_ip(), log_path(format % args))
 
     def client_ip(self):
         """Who sent the request. Behind a reverse proxy every request seems to come from the proxy;
@@ -296,10 +306,10 @@ class Handler(BaseHTTPRequestHandler):
             self.error(400, e.key, **e.params)
         except (ValueError, KeyError, TypeError, json.JSONDecodeError) as e:
             # Details into the log, not to the outside (they could show how the server is built).
-            log.warning("invalid input on %s %r: %r ip=%s", method, path[:200], str(e)[:200], self.log_ip())
+            log.warning("invalid input on %s %r: %r ip=%s", method, log_path(path), str(e)[:200], self.log_ip())
             self.error(400, "error.invalid_input")
         except Exception:   # unexpected error = a bug: the whole traceback into the log, nothing to the outside
-            log.exception("internal error on %s %r", method, path[:200])
+            log.exception("internal error on %s %r", method, log_path(path))
             self.error(500, "error.internal")
 
     def api(self, method, path):
@@ -309,7 +319,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.error(415, "error.json_only")   # also protects against foreign forms
         if method == "POST" and self.foreign_origin():
             log.warning("foreign page refused: origin=%r path=%r ip=%s",
-                        self.headers.get("Origin")[:100], path[:200], self.log_ip())
+                        self.headers.get("Origin")[:100], log_path(path), self.log_ip())
             return self.error(403, "error.foreign_origin")
         if path == "/api/login" and method == "POST":
             return self.login()
@@ -347,6 +357,8 @@ class Handler(BaseHTTPRequestHandler):
             # max_num_fields: a request with thousands of them is refused (ValueError → "invalid input").
             data = (self.read_json(limit) if method == "POST"
                     else dict(parse_qsl(urlsplit(self.path).query, max_num_fields=10)))
+            if who == "calendar":
+                return self.calendar(function, match.group(1), data)
             with database_turn():
                 # Fresh for every request: a thread might serve more than one, and a value left over
                 # from the last one must never count as "this device".
@@ -358,7 +370,7 @@ class Handler(BaseHTTPRequestHandler):
                 if who == "ha":
                     account, problem = self.ha_account()
                     if problem == "error.bad_token":
-                        log.warning("home assistant: wrong or missing token, path=%r ip=%s", path[:200], self.log_ip())
+                        log.warning("home assistant: wrong or missing token, path=%r ip=%s", log_path(path), self.log_ip())
                         return self.error(401, problem)
                     if problem:
                         return self.error(400, problem, name=HA_USER)
@@ -370,7 +382,7 @@ class Handler(BaseHTTPRequestHandler):
                     this_request.session = session["id"]
                     if who in ("admin", "tester") and not accounts.may(account, who):
                         log.warning("forbidden: %r (%s) tried %r ip=%s", account["name"], account["role"],
-                                    path[:200], self.log_ip())
+                                    log_path(path), self.log_ip())
                         return self.error(403, f"error.{who}_only")
                 account = prefs.apply_clock(DB, account)  # a waiting day change or time zone, once its day has come
                 now = accounts.now(account)                  # with the dev mode's time travel
@@ -388,6 +400,23 @@ class Handler(BaseHTTPRequestHandler):
             headers = {} if session is None else {"Set-Cookie": self.cookie(session, sessions.lifetime() if session else 0)}
             return self.respond(200, {"ok": True, **result}, headers=headers)
         self.error(404, "error.not_found")
+
+    def calendar(self, function, key, data):
+        """The calendar feed: the key in the address says whose. Unlike every other request it settles
+        nothing, so a calendar app fetching at night never plays the game. A wrong or deleted key looks
+        like any address that doesn't exist."""
+        with database_turn():
+            this_request.address = self.own_address()
+            account = accounts.find_by_key(DB, accounts.CALENDAR, key)
+            text = function(DB, account["id"], accounts.now(account), data, ()) if account else None
+        if text is None:
+            return self.error(404, "error.not_found")
+        self.respond(200, text.encode(), "text/calendar; charset=utf-8", headers={"Cache-Control": "no-store"})
+
+    def own_address(self):
+        """Where this server is, as the caller wrote it ("https://quests.example.org/"), or None."""
+        host = self.headers.get("Host") or ""
+        return f"http{'s' if COOKIE_SECURE else ''}://{host}/" if re.fullmatch(r"[A-Za-z0-9.\-\[\]:]{1,100}", host) else None
 
     def cookie(self, value, max_age):
         secure = "; Secure" if COOKIE_SECURE else ""

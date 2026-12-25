@@ -68,7 +68,6 @@ async function askYesterday() {
 }
 
 // "How was yesterday?" under the header while it can still be answered (on every device of the account).
-// On this device it also opens by itself once a day, unless something else is open.
 function drawMoodBanner() {
   const y = S.mood?.yesterday;
   const box = $("#mood-banner");
@@ -77,6 +76,12 @@ function drawMoodBanner() {
   box.innerHTML = `<button class="enc-banner" data-action="mood-yesterday"><span class="pic">${icon("moon", 3)}</span>
     <span>${esc(t("mood.yesterday_title"))}<small>${esc(t("mood.banner_left", { h: Math.floor(y.minutes / 60), m: y.minutes % 60 }))}</small></span>
     <span class="go">${t("mood.answer")} ›</span></button>`;
+}
+
+// On this device the question also opens by itself once a day, unless something else is open. Not over the
+// stage's play after a battle (stage.js): it comes when that is over, and after the egg.
+function openMood() {
+  if (!S?.mood?.yesterday || stagePlay) return;
   let asked = null;
   try { asked = localStorage.getItem(MOOD_ASKED); } catch { /* blocked: then the banner is enough */ return; }
   if (asked === S.today || document.querySelector("dialog[open]") || !$("#battle").hidden) return;

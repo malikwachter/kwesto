@@ -22,6 +22,7 @@ Runs as an installable web app (PWA) on phone and desktop.
 - Badges for milestones and on-time projects, as wax seals: only the ones you found are shown
 - German and English, twelve color schemes with their own shapes, bars or heart and gem symbols, your own CSS
 - Installable as a web app with shortcuts (new quest, today, battle) that also starts offline; an [Android app](https://github.com/malikwachter/kwesto-android) with reminders and widgets without Google
+- Your deadlines in any calendar app: a private link to subscribe to, read only
 - Export and import of your game, optional [Home Assistant](docs/home-assistant.md) connection
 - Small and simple: Python standard library and SQLite, no other dependencies
 
@@ -91,7 +92,7 @@ podman run -d --name kwesto --restart unless-stopped \
 - **Update:** Quadlet updates itself (`podman auto-update`). Compose: `podman compose pull && podman compose up -d`. Plain container: pull the image, remove and start the container again.
 - **Before an update** read the release notes: under "Upgrade notes" they say if anything needs doing.
 - **Backup:** back up the folder `/data`. Kwesto writes a consistent copy of its database there every night (`backups/kwesto-YYYY-MM-DD.db`, the last 7 days), so a backup taken while it runs is safe. The first start of a new version first copies the database to `pre-upgrade-vX.Y.Z.db` (the last 3 are kept), because an update may change the tables at once. Each player can also export their game in the settings.
-- **Restore:** stop Kwesto, replace `kwesto.db` in `/data` with one of the copies, delete `kwesto.db-wal` and `kwesto.db-shm` next to it, start Kwesto again. With a copy from before an upgrade, also go back to that version's image (`ghcr.io/malikwachter/kwesto:X.Y.Z` instead of `:latest`), otherwise the update runs again. To update only by hand, use such a version tag and drop `AutoUpdate`.
+- **Restore:** stop Kwesto, replace `kwesto.db` in `/data` with one of the copies, delete `kwesto.db-wal` and `kwesto.db-shm` next to it, start Kwesto again. With a copy from before an upgrade, also go back to that version's image (`ghcr.io/malikwachter/kwesto:X.Y.Z` instead of `:latest`), otherwise the update runs again. The copy also brings back that day's passwords, logins, Home Assistant tokens and calendar links: what was changed or deleted since then for a reason has to be changed or deleted again. To update only by hand, use such a version tag and drop `AutoUpdate`.
 - **Phone:** open the page in the browser, then menu → "Install app".
 
 ## Contributing

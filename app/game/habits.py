@@ -2,7 +2,7 @@
 Creating and editing a habit is in quests.py, like every other quest.
 """
 from .knobs import HABIT_BAD_MAX_ATTACKS, HABIT_REWARDED_TAPS, WEEK_GOAL_BONUS
-from .core import (add_gold, day_change_hour, GameError, give_xp, msg, own_quest, pay, player,
+from .core import (add_gold, call_next_boss, day_change_hour, GameError, give_xp, msg, own_quest, pay, player,
                    refuse_if_paused_today, today_of, week_of, week_start)
 
 
@@ -35,6 +35,8 @@ def tap_habit(db, uid, now, quest_id, undo=False):
         elif not undo:
             messages.append(msg("msg.habit_bad", attacks=attacks, max=HABIT_BAD_MAX_ATTACKS))
     else:
+        if not undo:
+            call_next_boss(db, uid, today)
         tap = before if undo else after   # the tap that is added or taken back: was it a paid one?
         if tap <= HABIT_REWARDED_TAPS:
             xp, gold = pay(db, uid, today, q["weight"])

@@ -1,4 +1,4 @@
-"""Using and selling items, the shop, own rewards, the reward calculator and the pet's name (pause days: day.py).
+"""Using and selling items, the shop, own rewards, the reward calculator (pause days: day.py).
 """
 import json
 import math
@@ -6,10 +6,11 @@ from datetime import date
 
 from items import ITEMS
 
-from .knobs import (CAL_HARVEST, CAL_WARMTH, HP_MAX, PET_NAME_MAX, REWARD_PRICE_MAX, REWARD_TITLE_MAX, SAVINGS_DAYS, SELL_PRICE, SAVINGS_MIN_DAYS,
+from .knobs import (CAL_HARVEST, CAL_WARMTH, HP_MAX, REWARD_PRICE_MAX, REWARD_TITLE_MAX, SAVINGS_DAYS, SELL_PRICE, SAVINGS_MIN_DAYS,
                     SAVINGS_SURE_DAYS)
-from .core import (add_gold, add_item, clean_int, clean_text, day_plus, equipped, event, GameError, msg, own_item, pet,
-                   player, running_boost, set_player, today_of)
+from .core import (add_gold, add_item, clean_int, clean_text, day_plus, equipped, event, GameError, msg, own_item,
+                   pet, pet_params, player, running_boost, set_player, today_of)
+from .pets import feed_pet
 
 
 # ---------------------------------------------------------------------------
@@ -67,6 +68,9 @@ def use_item(db, uid, now, inventory_id, battle_state=None, attacks_left=0):
                    (uid, row["item"], today, until))
         event(db, uid, now, "event.cal.boost", item=row["item"], day=until)
         result = msg("msg.boost_on", item=row["item"], day=until)
+    elif effect == "feed":
+        level = feed_pet(db, uid, now, today_of(db, uid, now).isoformat())
+        result = msg("event.pet_fed", level=level, **pet_params(pet(db, uid)))
     else:
         raise GameError("error.unknown_effect")
     db.execute("DELETE FROM inventory WHERE id = ?", (inventory_id,))
@@ -212,15 +216,3 @@ def goal_view(db, uid, today):
     wait = estimate(r["price"], gold, rate, days)
     return {"id": r["id"], "title": r["title"], "cost": r["price"], "gold": gold,
             "days_estimate": wait["days"], "rough": wait["rough"], "never": wait["never"]}
-
-
-def rename_pet(db, uid, name, now=None):
-    """Names the pet. A real change goes into the chronicle (old = the name before, None the first time):
-    the "identity crisis" badge counts those."""
-    name = clean_text(name, PET_NAME_MAX, "error.name_missing")
-    pt = pet(db, uid)
-    db.execute("UPDATE pet SET name = ? WHERE user_id = ?", (name, uid))
-    if pt and now and pt["name"] != name:
-        event(db, uid, now, "event.pet_renamed", name=name, old=pt["name"])
-    db.commit()
-

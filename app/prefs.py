@@ -36,6 +36,11 @@ PREFS = {
     "css": (True, False),              # the own CSS (set_custom_css) is used; off keeps the text
     "date": ("auto", "dmy", "mdy", "iso"),   # dates: like the language / 11.12. / 12/11 / 2026-12-11 (with year)
     "clock": ("24", "12"),             # times: 16:30 / 4:30 PM; first value = how it always looked
+    # The calendar feed (game/feed.py): what goes in, and whether the entries carry the quests' titles
+    "cal_projects": (True, False),
+    "cal_todos": (True, False),
+    "cal_pauses": (False, True),
+    "cal_names": (True, False),
     # Reminders of the Android app (game.reminders): each kind on or off. Quiet hours are Android's own
     # "do not disturb", so they are not here.
     "remind_battle": (True, False),    # battle waiting, before its deadline
@@ -47,11 +52,12 @@ PREFS = {
     "remind_due": (True, False),       # a to-do's or project's deadline and milestones (each quest picks how early)
     "remind_week_goal": (True, False),   # a habit's weekly goal needs every day left
     "remind_hp": (True, False),        # HP low, in the morning
+    "remind_lonely": (True, False),    # the pet misses you: twice after days with nothing done, in the morning
     "remind_overdue": (True, False),   # a project overdue and quiet for days
     "remind_encounter": (True, False),   # a random encounter waits (the boss widget shows it anyway)
     "remind_goal": (True, False),      # enough gold for the reward saved for
     "remind_morning": (False, True),   # overview of the day, in the morning
-    "remind_morning_hour": game.REMIND_MORNING_HOURS,   # … at this hour (also HP low, overdue and the week review)
+    "remind_morning_hour": game.REMIND_MORNING_HOURS,   # … at this hour (also HP low, the lonely pet, overdue and the week review)
     "remind_review": (False, True),    # review of the finished week, on the new week's first morning
     "remind_sticky": (False, True),    # quiet lasting notification with the quests open today
     "remind_promote": (False, True),   # … highlighted in the status bar (Android 16, only if the app can)
@@ -86,6 +92,7 @@ ORDER = ("daily", "todo", "project", "habit")
 CUSTOM_CSS_MAX = 20_000   # characters of own CSS: room for a whole color scheme, small enough for every answer
 VIEW_KEYS = {"sort", "rev", "stars", "today", "only"}   # every view has these …
 VIEW_LATER = {"labels": [], "compact": False}           # … and these since v0.12 (older pages don't send them)
+CALENDAR = tuple(key for key in PREFS if key.startswith("cal_"))   # what a calendar link shows: an import sets them with the game
 
 
 def allowed_pref(key, value):

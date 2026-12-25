@@ -154,12 +154,13 @@ html[data-theme="arcade"] {   /* arcade: neon on black */
 html[data-theme="handheld"] {   /* handheld: four tones only, light */
   --night: #f3d6c1; --panel: #f3d6c1; --panel-light: #c4503f; --border: #2a0e10;
   --text: #2a0e10; --muted: #6e1f25; --green: #6e1f25; --gold: #6e1f25; --red: #c4503f;
-  --blue: #6e1f25; --purple: #6e1f25; --ink: #f3d6c1; --light: #f3d6c1; --line: rgba(110, 31, 37, .35);
+  --blue: #6e1f25; --purple: #6e1f25; --boss: #6e1f25; --ink: #f3d6c1; --light: #f3d6c1; --line: rgba(110, 31, 37, .35);
   --dots: transparent; --backdrop: rgba(42, 14, 16, .7); --rare: #c4503f; --epic: #6e1f25;
   /* the battle is light like the rest of the screen (dark red text on the darkest tone was unreadable);
      the slider's zone is solid, a see-through one would mix a fifth tone */
   --scene: #f3d6c1; --sky: #f3d6c1; --ground: #c4503f; --zone: #c4503f;
   --px-tones: #2a0e10 #6e1f25 #c4503f #f3d6c1;   /* pixel pictures in these four tones too (sprites.js) */
+  --medal-gold: #c4503f; --medal-silver: #f3d6c1; --medal-bronze: #6e1f25;
   /* only the four tones, so the calendar shows three steps (busiest = --green) */
   --heat0: #f3d6c1; --heat1: #c4503f; --heat2: #c4503f; --heat3: #6e1f25; --scheme: light;
   /* labels in the four tones: they differ by name, hardly by color */
@@ -216,8 +217,8 @@ html[data-theme="ocean"] {   /* deep sea: blue water, turquoise main color */
    html[data-theme="…"] in front makes a rule stronger than the general one, wherever that stands.
    Quest states keep their colored border: the rules here leave .overdue, .due-today and .slipped alone. */
 
-/* Shown by one scheme only: the Siegel stamp and the Arcade score line. */
-.stamp, .hud { display: none; }
+/* Shown by one scheme only: the Siegel stamp, what makes a boss's story its wanted poster, and the Arcade score line. */
+.stamp, .hud, .story-wanted, .story-stamp { display: none; }
 
 
 /* Done quests fade like in Night, but not in Handheld (only four tones) and Siegel (the stamp shows it) */
@@ -290,7 +291,7 @@ html:is([data-theme="handheld"], [data-theme="contrast"], [data-theme="arcade"])
 html[data-theme="kohle"] { --rows: var(--line); }
 html:is([data-theme="arcade"], [data-theme="kohle"]) .switch:not(:checked) { border-color: var(--muted); }   /* a black border on black: the switch would be a lone square */
 html:is([data-theme="arcade"], [data-theme="kohle"]) .trap-hole { --edge: var(--muted); }   /* the same for the rim of the hole of "let go" */
-html[data-theme="handheld"] #page-settings :is(.set-row, .settings-menu button:not(.on)) { background: none; }   /* the open line and the one under the mouse too */
+html[data-theme="handheld"] :is(#page-settings .set-row, .settings-menu button:not(.on), .side-menu button:not(.on)) { background: none; }   /* the open line and the one under the mouse too */
 html[data-theme="handheld"] .help li { background: var(--panel); }   /* the help's small cards too */
 html[data-theme="handheld"] .help-term { font-weight: 700; }   /* four tones: colour alone doesn't set a word apart */
 /* Rarity as an inner frame instead of a background: a red or dark box would swallow the picture */
@@ -301,9 +302,10 @@ html[data-theme="handheld"] .slot.unknown .px.silhouette { opacity: 1; }
 html[data-theme="handheld"] .btn { box-shadow: 2px 2px 0 var(--border); }
 html[data-theme="handheld"] .btn.red { background: var(--border); color: var(--night); }
 html[data-theme="handheld"] .bar.hp > i { background: repeating-linear-gradient(45deg, var(--red) 0 2px, var(--border) 2px 4px); }
-/* Sad pet, defeated raid boss, broken armor: sprites.js draws them one tone darker instead of grey and see-through.
+/* Sad pet, defeated raid boss, broken armor, a bowl that is no use now: sprites.js draws them one tone darker instead of grey and see-through.
    The raid boss still tips over, so it reads as defeated by its shape too. */
 html[data-theme="handheld"] .px.dim { filter: none; opacity: 1; }
+html[data-theme="handheld"] .cal-ready .ring { border-color: var(--border); }   /* the days have the tone of its red */
 /* Battle effects in its lightest tone (the other colors are in style.css, #battle) */
 html[data-theme="handheld"] #battle { --fx-hit: #f3d6c1; --fx-strong: #f3d6c1; --fx-boss: #f3d6c1; --fx-heal: #f3d6c1; --fx-ray: #f3d6c1; }
 /* Handheld case on the desktop, as in the design concept (chapter 9): the page sits in a grey pocket
@@ -362,4 +364,22 @@ html[data-theme="siegel"] .btn { box-shadow: none; border-radius: 3px; border-wi
 html[data-theme="siegel"] .btn:not(.grey, .red, .gold) { box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .25); color: #fff; }
 html[data-theme="siegel"] .btn:active { transform: none; }
 html[data-theme="siegel"] .btn.red { background: none; color: var(--red); border: 2px dashed var(--red); }
+/* A boss's story (openBossStory in stats.js) is a wanted poster here: it drops down, and for a beaten boss the stamp
+   of the done quests slams on it. The dialog moves, not the card in it: that would be cut off at the dialog's edge. */
+html[data-theme="siegel"] #boss-story[open] { animation: poster-drop .5s step-end; }
+html[data-theme="siegel"] #boss-story .card { justify-items: center; text-align: center; overflow-x: hidden; padding: 1.2rem; outline-offset: -7px; }   /* the second line inside: outside it is cut off */
+html[data-theme="siegel"] #boss-story .btn { width: 100%; }
+html[data-theme="siegel"] .story-wanted { display: grid; justify-items: center; gap: .5rem; width: 100%; }
+html[data-theme="siegel"] .story-wanted b { width: 100%; box-sizing: border-box; padding: .15rem 0 .15rem .3em; border: solid var(--border); border-width: 2px 0;
+  outline: 1px solid var(--border); outline-offset: 2px; clip-path: inset(-3px 0); font-size: 1.5rem; line-height: 1.3; letter-spacing: .3em; text-transform: uppercase; }
+html[data-theme="siegel"] .story-scene { width: 200px; height: 156px; margin: 2px; overflow: visible; background: var(--panel-light);
+  border: 2px solid var(--border); outline: 1px solid var(--border); outline-offset: 2px; }
+html[data-theme="siegel"] .story-scene::before, html[data-theme="siegel"] .story-scene > :is(.stage-star, .story-mess, .story-dark) { display: none; }
+html[data-theme="siegel"] .story-foe { animation: none; }
+html[data-theme="siegel"] .story-stamp { display: block; right: -36px; bottom: 16px; z-index: 3; transform: rotate(-9deg); transform-origin: right; line-height: 1.3; white-space: nowrap;
+  font-size: 1rem; font-weight: 700; text-transform: uppercase; letter-spacing: .1em; color: var(--green); background: var(--panel); border: 2px solid var(--green);
+  outline: 1px solid var(--green); outline-offset: -5px; padding: .2rem .6rem; animation: stamp-slam 1s step-end; }
+html[data-theme="siegel"] .story-scene:has(.story-stamp) ~ small .story-wins { display: none; }   /* the stamp says it already */
+@keyframes poster-drop { 0% { transform: translateY(-100dvh); } 20% { transform: translateY(-55dvh); } 40% { transform: translateY(-20dvh); } 60% { transform: translateY(8px); } 80% { transform: translateY(-4px); } 100% { transform: none; } }
+@keyframes stamp-slam { 0% { opacity: 0; } 70% { opacity: 1; transform: rotate(-9deg) scale(2); } 80% { transform: rotate(-9deg) scale(1.4); } 90%, 100% { opacity: 1; transform: rotate(-9deg); } }
 html[data-theme="siegel"] #header .avatar { border: 2px solid var(--border); border-radius: 50%; padding: 4px; background: var(--panel-light); }

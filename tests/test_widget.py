@@ -120,6 +120,13 @@ class TestReminders(Basics):
                           ("2026-12-08T17:00:00", 2, ["Letter", "Tax"])])   # 4 hours before Tuesday 21:00
         self.assertEqual(self.found("due", remind_due=False), [])
 
+    def test_a_deadline_moved_today_reminds_on_its_new_day(self):
+        tax = game.add_quest(self.db, UID, self.now, "Tax", "todo", 2, due=TOMORROW, reminder={"remind_before": 4})
+        bill = game.add_quest(self.db, UID, self.now, "Bill", "todo", 2, due="2026-12-07", reminder={"remind_before": 4})
+        game.edit_quest(self.db, UID, self.now, tax, "Tax", 2, due="2026-12-20")
+        game.edit_quest(self.db, UID, self.now, bill, "Bill", 2, due="2026-12-20")   # tonight it still attacks
+        self.assertEqual([(e["at"], e["titles"]) for e in self.found("due")], [("2026-12-07T17:00:00", ["Bill"])])
+
     def test_milestone_with_tasks_missing(self):
         pid = game.add_quest(self.db, UID, self.now, "Move", "project", 2, due="2026-12-13", milestones=3,
                              reminder={"remind_before": 24})
@@ -369,24 +376,22 @@ class TestReminders(Basics):
         game.set_player(self.db, UID, level=3, gold=-7, hp=20)
         hero = game.reminders(self.db, UID, self.now, self.ALL_ON, hero=True)["hero"]
         self.assertEqual(hero, {"level": 3, "xp": 0, "xp_needed": game.xp_needed(3), "hp": 20,
-                                "hp_max": game.HP_MAX, "gold": -7, "pet": None})
+                                "hp_max": game.HP_MAX, "gold": -7, "egg": False, "pet": None})
         self.db.execute("INSERT INTO pet (user_id, species, name, sad_until) VALUES (?, 'fox', 'Fuchsi', '2099-01-01')", (UID,))
         pet = game.reminders(self.db, UID, self.now, self.ALL_ON, hero=True)["hero"]["pet"]
-        self.assertEqual(pet, {"species": "fox", "name": "Fuchsi", "level": 1, "sad": True})
+        self.assertEqual(pet, {"species": "fox", "age": "grown", "name": "Fuchsi", "level": 1, "sad": True, "mood": None, "until": None,
+                               "care": 50, "food": 0, "feed": "care", "feed_care": 75, "birthday": False, "wish": None})   # lonely and overjoyed: test_lonely.py
 
     def test_boss_widget(self):
-        """The widget "boss & encounter": only when asked; nobody before the first boss; open quests threaten,
-        a closed day or a pause day doesn't, and then there is no battle to wait for."""
+        """The widget "boss & encounter": only when asked; open quests threaten, a closed day or a pause day
+        doesn't, and then there is no battle to wait for. Nobody after a win: test_battle.py."""
         self.assertIsNone(self.answer()["boss"])
-        self.db.execute("DELETE FROM bosses WHERE user_id = ?", (UID,))
-        self.assertIsNone(game.reminders(self.db, UID, self.now, {}, boss=True)["boss"])
-        game.active_boss(self.db, UID, "2026-12-07", self.now)
         game.add_quest(self.db, UID, self.now, "Sports", "daily", 2)
         game.add_quest(self.db, UID, self.now, "Read", "daily", 1)
         boss = game.reminders(self.db, UID, self.now, {}, boss=True)["boss"]
         b = self.db.execute("SELECT * FROM bosses WHERE user_id = ? AND status = 'active'", (UID,)).fetchone()
         self.assertEqual(boss, {"key": b["key"], "hp": b["hp"], "hp_max": b["hp_max"], "threatened_hits": 2,
-                                "battle_until": 20 * 3600, "paused": False})   # Monday 8:00, the battle at the day change 4:00
+                                "battle_until": 20 * 3600, "paused": False, "days_left": 7})   # Monday 8:00, the battle at the day change 4:00
         game.close_day(self.db, UID, self.now)
         boss = game.reminders(self.db, UID, self.now, {}, boss=True)["boss"]
         self.assertEqual((boss["threatened_hits"], boss["battle_until"], boss["paused"]), (0, None, False))

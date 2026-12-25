@@ -61,8 +61,8 @@
       <div class="brand">Kwesto</div>
       <!-- data-sprite: a pixel picture from sprites.js, drawn by drawTabIcons() in core.js -->
       <nav id="tabs">
-        <button data-page="quests" class="active" data-i18n-title="tab.quests"><i class="tab-icon" data-sprite="sword"></i><span data-i18n="tab.quests"></span></button>
-        <button data-page="hero" data-i18n-title="tab.hero"><i class="tab-icon" data-sprite="helmet"></i><span data-i18n="tab.hero"></span></button>
+        <button data-page="quests" class="active" data-i18n-title="tab.quests"><i class="tab-icon" data-sprite="iron_sword"></i><span data-i18n="tab.quests"></span></button>
+        <button data-page="hero" data-i18n-title="tab.hero"><i class="tab-icon" data-sprite="iron_helmet"></i><span data-i18n="tab.hero"></span></button>
         <button data-page="shop" data-i18n-title="tab.shop"><i class="tab-icon" data-sprite="potion"></i><span data-i18n="tab.shop"></span></button>
         <!-- Below 1000px these three sit in a menu behind ☰. popover="auto" is the browser's own:
              a tap beside it, Esc and the back button close it. On the desktop the box itself
@@ -404,6 +404,26 @@
   <!-- Closing the day with a mood, and "How was yesterday?" (moodDialog in mood.js draws the inside). -->
   <dialog id="mood"><form method="dialog" class="card mood-box"></form></dialog>
 
+  <!-- The first pet: its egg is tapped open (hatch.js). Name and button come when it has hatched. -->
+  <dialog id="hatch" aria-labelledby="hatch-title">
+    <form method="dialog" class="card hatch-box">
+      <h2 id="hatch-title" aria-live="polite"></h2>
+      <button type="button" class="hatch-egg pet-pic" id="hatch-egg" data-action="hatch"></button>
+      <p id="hatch-text"></p>
+      <input id="hatch-name" maxlength="30" autocomplete="off" data-i18n-placeholder="hatch.name" hidden>
+      <button class="btn big" id="hatch-ok" data-i18n="hatch.ok" hidden></button>
+    </form>
+  </dialog>
+
+  <!-- The Lucky Day (lucky.js draws the inside): the pet beat the boss alone while nobody looked. -->
+  <dialog id="lucky" aria-labelledby="lucky-title"><form method="dialog" class="card" id="lucky-body"></form></dialog>
+
+  <!-- A boss you have met, tapped in its logbook: who it is (openBossStory in stats.js draws the inside). -->
+  <dialog id="boss-story" aria-labelledby="boss-story-name"><form method="dialog" class="card" id="boss-story-body"></form></dialog>
+
+  <!-- One daily or good habit with its calendar, from the statistics page (openQuestStats in stats.js) -->
+  <dialog id="quest-stats" aria-labelledby="quest-stats-name"><form method="dialog" class="card" id="quest-stats-body"></form></dialog>
+
   <!-- Our own popup instead of the browser's confirm()/prompt(), filled by ask() in core.js.
        The class on <dialog> (info, warn, danger) sets the color: how serious the question is. -->
   <dialog id="ask">
@@ -434,6 +454,21 @@
     </form>
   </dialog>
 
+  <!-- The calendar feed's link (⚙), shown once right after it was made (showCalendarLink in settings.js). -->
+  <dialog id="calendar-dialog" aria-labelledby="calendar-title">
+    <form method="dialog" class="card">
+      <h2 id="calendar-title" data-i18n="settings.cal_link"></h2>
+      <div class="cal-ready" aria-hidden="true"></div>
+      <p data-i18n="settings.cal_show"></p>
+      <p class="cal-link"></p>
+      <a class="btn" id="calendar-open" data-i18n="settings.cal_open"></a>
+      <div class="row">
+        <button type="button" class="btn grey" data-action="calendar-copy" data-i18n="settings.totp_copy"></button>
+        <button class="btn grey" data-i18n="close"></button>
+      </div>
+    </form>
+  </dialog>
+
   <!-- Own CSS (⚙): the two guides. People first; the AI one copies static/custom-css.md (app.js). -->
   <dialog id="css-guides">
     <form method="dialog" class="card">
@@ -450,18 +485,24 @@
   <script src="/i18n-en.js"></script>
   <script src="/i18n-de.js"></script>
   <script src="/sprites.js"></script>
+  <script src="/creatures.js"></script>
   <script src="/battle-fx.js"></script>
   <script src="/battle.js"></script>
   <script src="/markdown.js"></script>
   <script src="/core.js"></script>
   <script src="/quests.js"></script>
+  <script src="/stage.js"></script>
+  <script src="/hatch.js"></script>
+  <script src="/lucky.js"></script>
   <script src="/quest-fx.js"></script>
+  <script src="/party.js"></script>
   <script src="/quest-form.js"></script>
   <script src="/labels.js"></script>
   <script src="/hero.js"></script>
   <script src="/encounters.js"></script>
   <script src="/mood.js"></script>
   <script src="/calendar.js"></script>
+  <script src="/journey.js"></script>
   <script src="/stats.js"></script>
   <script src="/find.js"></script>
   <script src="/help.js"></script>

@@ -8,9 +8,9 @@
 // practice: the step offers the practice fight (battle.js). Texts: tour.<key> and tour.<key>_title.
 const TOURS = {
   quests: [
-    // The first boss of a new game stays a day longer (the trial day), so the number comes from the boss.
-    { at: "#page-quests .boss-card", key: "quests_boss",
-      params: () => ({ days: S.boss ? Math.round((new Date(S.boss.end_day) - new Date(S.boss.start_day)) / 864e5) + 1 : S.limits.boss_days }) },
+    // On the first day there is no boss yet (and none for a while after a win).
+    { at: "#page-quests .stage", key: () => (S.boss ? "quests_boss" : "quests_land"), params: () => ({ days: S.limits.boss_days }) },
+    { at: "#page-quests .stage", key: () => (S.pet ? "quests_pet" : "quests_egg") },
     { at: '#page-quests [data-action="new"]', key: "quests_new" },
     { at: '#page-quests [data-tour="lists"]', key: "quests_lists" },
     { at: "#header", key: "quests_header" },
@@ -19,7 +19,6 @@ const TOURS = {
   ],
   hero: [
     { at: "#page-hero .hero-card", key: "hero_hero" },
-    { at: '#page-hero [data-tour="pet"]', key: () => (S.pet ? "hero_pet" : "hero_egg") },
     { at: '#page-hero [data-tour="bag"]', key: "hero_bag" },
   ],
   shop: [
@@ -32,7 +31,7 @@ const TOURS = {
   ],
   stats: [
     { at: '#page-stats [data-tour="activity"]', key: "stats_activity" },
-    { at: '#page-stats [data-tour="numbers"]', key: "stats_numbers" },
+    { at: '#page-stats [data-tour="topics"]', key: "stats_topics" },
   ],
   settings: [
     { at: "#page-settings .settings-menu", key: "settings_menu", before: () => settingsHome() },

@@ -37,24 +37,31 @@ class TestTrialDay(Basics):
 
     def test_the_apps_widget_and_reminders_know_the_trial_day(self):
         """Like the page's boss card: nothing threatens tonight, and no battle or result to remind of."""
-        game.active_boss(self.db, UID, "2026-12-07", self.now)
         game.add_quest(self.db, UID, self.now, "Dishes", "daily")
         on = {"remind_battle": True, "remind_result": True, "remind_evening": True, "remind_hour": 21}
         answer = game.reminders(self.db, UID, self.now, on, boss=True)
-        self.assertEqual((answer["boss"]["threatened_hits"], answer["boss"]["battle_until"]), (0, None))
+        self.assertEqual((answer["boss"], answer["first_day"]), (None, True))
         self.assertEqual([r["kind"] for r in answer["reminders"]], ["evening"])   # closing the day still works
         self.later(days=1)                                         # Tuesday: a day like any other
         answer = game.reminders(self.db, UID, self.now, on, boss=True)
-        self.assertEqual(answer["boss"]["threatened_hits"], 1)
+        self.assertEqual((answer["boss"]["threatened_hits"], answer["first_day"]), (1, False))
         self.assertEqual([r["kind"] for r in answer["reminders"]], ["evening", "battle", "result"])
 
-    def test_the_first_boss_stays_a_day_longer(self):
-        """The trial day has no battle: with one more day the first boss can be fought on 7 days too."""
-        first = game.active_boss(self.db, UID, "2026-12-07", self.now)
-        self.assertEqual((first["start_day"], first["end_day"]), ("2026-12-07", "2026-12-14"))
-        self.db.execute("UPDATE bosses SET status = 'fled'")
-        second = game.active_boss(self.db, UID, "2026-12-15", self.now)
-        self.assertEqual(second["end_day"], "2026-12-21")
+    def test_the_first_boss_comes_on_the_second_day(self):
+        """No battle on the trial day, so no boss either: a quest done doesn't call it, the next day does."""
+        quest = game.add_quest(self.db, UID, self.now, "Dishes", "daily")
+        game.check_quest(self.db, UID, self.now, quest)
+        game.close_day(self.db, UID, self.now)
+        self.assertIsNone(game.state(self.db, UID, self.now)["boss"])
+        self.assertIsNone(game.ha_status(self.db, UID, self.now)["boss"])
+        self.later(days=1)
+        boss = game.state(self.db, UID, self.now)["boss"]
+        self.assertEqual((boss["start_day"], boss["end_day"]), ("2026-12-08", "2026-12-14"))
+
+    def test_a_boss_from_before_stays_on_the_trial_day(self):
+        """A game begun with an older version has its boss from the first day on: it doesn't disappear."""
+        boss = game.active_boss(self.db, UID, "2026-12-07", self.now)
+        self.assertEqual(game.state(self.db, UID, self.now)["boss"]["id"], boss["id"])
 
     def test_the_second_day_has_its_battle(self):
         game.add_quest(self.db, UID, self.now, "Dishes", "daily", start=TOMORROW)

@@ -41,7 +41,7 @@ Their wish is at the end of this file.
 | `--gold` | accent: headings, gold, focus outline |
 | `--red` | HP, danger, overdue |
 | `--red-dark` | second color of the warning stripes on danger buttons (only some schemes set it) |
-| `--frame` | frame of the dialog boxes (otherwise `--text`) |
+| `--frame` | frame of cards and buttons in the schemes that have their own (Verlies, Arcade) |
 | `--px-tones` | four colors, darkest first (e.g. `#2a0e10 #6e1f25 #c4503f #f3d6c1`): all pixel pictures use only these, by brightness (Handheld) |
 | `--blue`, `--purple` | extra colors (boss HP bar is purple) |
 | `--boss` | boss HP bar, if a scheme sets its own (otherwise `--purple`) |
@@ -52,6 +52,7 @@ Their wish is at the end of this file.
 | `--rare`, `--epic` | item rarity backgrounds |
 | `--scene`, `--sky`, `--ground` | battle scene |
 | `--heat0` … `--heat3` | activity calendar, empty to busy (busiest = `--green`) |
+| `--medal-gold`, `--medal-silver`, `--medal-bronze` | the boss wall on the statistics page, one color per medal |
 | `--scheme` | `dark` or `light`: how the browser draws scrollbars and form parts |
 | `--pixel` | border width (3px) |
 | `--shadow` | card shadow (`4px 4px 0 var(--border)`) |
@@ -120,6 +121,7 @@ the sidebar appears on the left.
 | `#list-menu`, `.menu-item`, `.hidden-line` | the sort/filter menu, its choices (`.menu-item.active`) and the line below a list saying how many the filter hides |
 | `#course-fields`, `.lessons`, `.lesson`, `.lesson-meta`, `#course-paste` | in the new project form: the course import, its lesson list, one lesson, its length/stars/link and the field to paste lessons |
 | `.qr`, `.totp-secret`, `.recovery-codes` | two-factor setup in ⚙: the QR code, the key to type and the recovery codes |
+| `#calendar-dialog`, `.cal-ready`, `.cal-link`, `.cal-used` | calendar link in ⚙: the popup right after it was made, the picture and the link in it, and the line that tells when it was last fetched |
 | `#week-dialog`, `#week-body` | the week preview popup (📅 below the boss) and its days |
 | `.version`, `#sidebar-version`, `#changes-dialog`, `.release` | the version line (bottom of ⚙, login page, desktop sidebar), the release notes popup and each version's title in it |
 | `#login-legal`, `#legal-dialog` | imprint and privacy: the links on the login page (in ⚙ they sit in a second `.version` line) and their popup |
@@ -127,16 +129,29 @@ the sidebar appears on the left.
 | `#search-dialog`, `#search-input`, `#search-results` | the search popup (🔍 below the boss), its field and its hits |
 | `#move-field`, `#hourglass-field` | in the edit form: moving a to-do into a project, using an hourglass on a project |
 | `.bar` | progress bars; `.bar.hp` (red), `.bar.boss` (purple), the fill is `.bar > i` |
-| `.boss-card` | the boss on the quest page |
+| `.stage`, `.stage-view`, `.stage-bars` | the card with pet and boss on the quest page, its picture and the numbers below it (`.mine` = care, `.his` = the boss's HP). The picture's own colors come from care and season |
+| `.stage-tag`, `.stage-talk` | in that picture: the sign with the boss's name and days, and the pet's speech bubble (`.stage-talk.think` when it thinks of its wish) |
+| `.wish-paw` | the paw on the quest the pet wishes for |
+| `.stage-pet`, `.stage-foe`, `.stage-bowl` | what stands in that picture: the pet, the boss, and the bowl you tap to feed the pet |
+| `.friends`, `.heart-row` | the friendship on the pet's card: its level and the row of hearts |
+| `.pet-stats`, `.talent` | in the pet's cards: its picture with the lines next to it (statistics page), and its talent (hero page) |
+| `#hatch`, `.hatch-box`, `.hatch-egg` | the first pet hatches: the popup, its content, the egg you tap |
 | `.enc-banner`, `.enc-banner.fresh` | the banner under the header when a random traveller (or a festival) waits; `.fresh` until its card was opened (the picture hops, the `.bang` blinks) |
 | `#encounter-dialog`, `.enc-card`, `#encounter-body`, `.bubble` | a traveller's or festival's card: picture, speech bubble (`.bubble`) and the offer |
+| `.stats-menu`, `.stats-back`, `.stats-main` | on the statistics page: the topics (tiles on a phone, a list on the left on wide screens), the way back on a phone, and what is open |
+| `.journey-picture`, `.gold-picture` | the painted pictures there: your journey and your gold (each a `<canvas>`) |
+| `.bars`, `.lying`, `.wall`, `.records` | standing bars (weeks, weekdays), lying bars, the boss wall and the records |
+| `#quest-stats`, `.quest-calendar` | the popup of one daily or habit and its calendar |
+| `.pet-fact`, `.quest-ask` | on the statistics page: the pet that tells you something, the question about a quest that rarely fits |
+| `#boss-story`, `.story-scene`, `.story-foe`, `.story-stamp` | who a boss is, tapped in its logbook: the popup, the picture on top (`.story-foe` = the boss) and the stamp of the wanted poster in the Seal scheme |
+| `#lucky`, `.lucky-scene`, `.lucky-title`, `.lucky-won` | the Lucky Day (the pet beat the boss alone): the popup, the scene with the bed (also on the result card after a battle), its title and the line with the medal |
+| `.medal`, `.slot-medal`, `.medals` | the medals for beaten bosses: on the result card after a battle, on the boss in its logbook, counted in its story |
 | `.enc-effects`, `.enc-effect`, `.enc-steps` | on the quest page: running effects of travellers and the calendar (full moon, market, resolution …), one small card each; `.enc-steps` counts days (`i.on` = done) |
 | `.chron-pic` | the small picture in front of a chronicle line about a traveller or the calendar |
 | `.goal-card`, `.goal-btn`, `.goal-btn.on` | in the shop: the reward you save for (its card with a gold bar), the target button of each reward (`.on` = the goal) |
 | `.check.waiting` | in the Android app: a tick made offline that is sent later (dashed) |
 | `.raid`, `.bar.raid` | a project's raid boss in its view (picture and gold HP bar); `.raid.hit` twitches once when HP go down, `.raid.defeated` when all tasks are done |
 | `.fx`, `.arena.crit`, `.number` | battle animations: `.fx` pieces lie over the arena for a moment (colors `--fx-hit`, `--fx-strong`, `--fx-boss`, `--fx-heal`, `--fx-ray`, edge `--fx-edge`, set on `#battle`); `.arena.crit` blinks for a critical hit; `.number.small` / `.number.big` show how strong a hit was |
-| `.say` | the boss's line in its card and the pet's line, as a dialog box with ▼ |
 | `.bar > i`, `.icons.hp`, `.icons.xp` | bars are cut into segments by a background pattern; with the bars setting "symbols" (Ruby starts with it) life and XP are rows of hearts and gems instead (`.icons`, one `img` each) |
 | `.hud` | the arcade score line (LV, SCORE, STREAK), hidden in the other schemes |
 | `.stamp` | the "Done" stamp on quests in the Seal scheme, hidden in the others |
@@ -148,6 +163,8 @@ the sidebar appears on the left.
 | `.settings-find` | the search field of the settings (and of the help) |
 | `.help-top`, `.help-hit` | the help's search: the sticky bar with its field, one result |
 | `.peek`, `.love` | pet animations: the pet that climbs onto a message, the hearts when it is petted |
+| `.pet-bed`, `.stage-zz` | the sleeping pet with its blanket (at night), the "z Z" next to a sleeper |
+| `.top-hero`, `.held-badge`, `.confetti` | the hero on a message for a new level or badge, the badge he holds up, the confetti |
 | `.px.dim` | a dimmed picture (defeated raid boss, broken armor) |
 | `.hero-stage` | the big hero picture on the hero page |
 | `.px` | pixel images (keep `image-rendering: pixelated`) |

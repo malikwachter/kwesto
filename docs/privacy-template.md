@@ -27,6 +27,7 @@ and the page loads nothing from other servers (no fonts, no analytics, no ads).
 | Settings: language, time zone, day change, display settings, notification switches and hours, own CSS, the last version whose news the player has seen | the app itself, the same on every device | until the account is deleted |
 | Logins, one per device: a rough device name guessed from the browser ("Firefox · Linux", the player may rename it), when it was made and last active, and a hash of the cookie's key. Not the full browser string, not the IP address | the list of logged-in devices in ⚙, logging out one device | until logout, 90 days, a new password or the account is deleted |
 | Home Assistant token, only as a hash, and when it was last used | if the player made one in ⚙ | until it is deleted |
+| Calendar link, only as a hash, and when it was last fetched. Whoever has the link can read the player's deadlines, dated to-dos and pause days (which of them, and whether with titles, is the player's choice) | if the player made one in ⚙ | until it is deleted, a new password or the account is deleted |
 | Two-factor login: the secret shared with the player's authenticator app, the time step of the last code used, the recovery codes only as hashes | if the player switched it on in ⚙ | until it is switched off or the account is deleted |
 | Mood logbook, only if the player switches it on in ⚙: one of six levels per day (no notes), and which suggestions are switched off. Never in Home Assistant, the Android widget or the account list | the player's own statistics and suggestions of rest or boost time | until the player deletes it in ⚙ or the account is deleted |
 
@@ -61,7 +62,7 @@ On the lock screen it shows only numbers. The server stores nothing extra for th
 Kwesto writes a log line (to standard output, so it ends up wherever your container or service
 manager keeps logs) for: logins, failed and locked logins, logouts, account changes, sign-ups (if
 open sign-up is on), refused or broken requests and errors. These lines contain the **account name** and a **shortened IP address** (IPv4 without its last part, IPv6 only its /64 network): enough to see that many tries come from one place, not enough to name one device.
-Passwords, tokens, cookies, quest titles and notes are never logged. How long the lines are kept is
+Passwords, tokens, calendar links, cookies, quest titles and notes are never logged. How long the lines are kept is
 up to your setup (for example the journal's or the container runtime's retention).
 
 To limit wrong passwords, the server remembers the full IP address of failed logins for a few minutes,
@@ -69,6 +70,7 @@ in memory only (not in the database, not in the log). With open sign-up switched
 address of each sign-up try for one hour, in the same way, to limit how many accounts one address can create.
 
 A reverse proxy in front of Kwesto usually keeps its own access log with IP addresses; mention it too.
+It also holds the addresses of calendar links, and with them the links' keys: leave `/api/calendar/` out of that log, or keep it short.
 
 ## Example (fill in and adapt)
 

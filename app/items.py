@@ -9,15 +9,16 @@ Fields:
   type        "consumable" (single use), "weapon", "armor", "pet_gear" (worn by the pet) or "decor"
   rarity      "common", "rare" or "epic" (decides the drop chance)
   effect      consumables only: heal, joker, half, repair, jester, deadline, gold (more gold for some days),
-              warmth (HP every morning for some days)
+              warmth (HP every morning for some days), feed (the pet goes up a level)
   value       strength of the effect (HP when healing, durability when repairing)
   price       if set, the shop sells the item for this much gold
+  source      "pet": only from your pet (it finds it, its birthday, a festival's gift), never in the shop or a drop
   season      seasonal goods only: spring, summer, autumn or winter. Never in the shop or a drop: the
               merchant sells them in their season for season_price, the season's festival at half price
   slot        weapons/armor/pet gear only: weapon, head, body, feet, pet
   attack_percent  bonus damage in percent of the base damage (weapon)
   protection  percent less boss damage (armor, as long as it is not broken)
-  image       name of the pixel image in static/sprites.js
+  image       name of the pixel image in static/sprites.js (bosses and pets: static/creatures.js)
 """
 
 ITEMS = {
@@ -43,36 +44,40 @@ ITEMS = {
     "hot_water_bottle": dict(type="consumable", rarity="common", effect="warmth", season="winter",
                              season_price=50, image="hot_water_bottle"),
 
+    # The pet's food (game/pets.py)
+    "pet_food": dict(type="consumable", rarity="rare", effect="feed", source="pet", image="bowl"),
+
     # --- Pet gear (the pet wears it) ---
     # With it the pet gives hints which quest attacks next (better hit = clearer hint).
     "xray_glasses": dict(type="pet_gear", slot="pet", rarity="epic", image="glasses"),
 
     # --- Weapons ---
-    "wooden_sword": dict(type="weapon", slot="weapon", attack_percent=5, rarity="common", image="sword"),
-    "iron_sword": dict(type="weapon", slot="weapon", attack_percent=12, rarity="rare", image="sword"),
-    "crystal_blade": dict(type="weapon", slot="weapon", attack_percent=20, rarity="epic", image="sword"),
+    "wooden_sword": dict(type="weapon", slot="weapon", attack_percent=5, rarity="common", image="wooden_sword"),
+    "iron_sword": dict(type="weapon", slot="weapon", attack_percent=12, rarity="rare", image="iron_sword"),
+    "crystal_blade": dict(type="weapon", slot="weapon", attack_percent=20, rarity="epic", image="crystal_blade"),
 
     # --- Armor (wears down when you get hit) ---
-    "leather_cap": dict(type="armor", slot="head", protection=3, rarity="common", image="helmet"),
-    "iron_helmet": dict(type="armor", slot="head", protection=6, rarity="rare", image="helmet"),
-    "dragon_helmet": dict(type="armor", slot="head", protection=10, rarity="epic", image="helmet"),
-    "leather_vest": dict(type="armor", slot="body", protection=4, rarity="common", image="armor"),
-    "chainmail": dict(type="armor", slot="body", protection=8, rarity="rare", image="armor"),
-    "mithril_armor": dict(type="armor", slot="body", protection=12, rarity="epic", image="armor"),
-    "cloth_shoes": dict(type="armor", slot="feet", protection=2, rarity="common", image="boots"),
-    "iron_boots": dict(type="armor", slot="feet", protection=4, rarity="rare", image="boots"),
-    "wind_boots": dict(type="armor", slot="feet", protection=7, rarity="epic", image="boots"),
+    "leather_cap": dict(type="armor", slot="head", protection=3, rarity="common", image="leather_cap"),
+    "iron_helmet": dict(type="armor", slot="head", protection=6, rarity="rare", image="iron_helmet"),
+    "dragon_helmet": dict(type="armor", slot="head", protection=10, rarity="epic", image="dragon_helmet"),
+    "leather_vest": dict(type="armor", slot="body", protection=4, rarity="common", image="leather_vest"),
+    "chainmail": dict(type="armor", slot="body", protection=8, rarity="rare", image="chainmail"),
+    "mithril_armor": dict(type="armor", slot="body", protection=12, rarity="epic", image="mithril_armor"),
+    "cloth_shoes": dict(type="armor", slot="feet", protection=2, rarity="common", image="cloth_shoes"),
+    "iron_boots": dict(type="armor", slot="feet", protection=4, rarity="rare", image="iron_boots"),
+    "wind_boots": dict(type="armor", slot="feet", protection=7, rarity="epic", image="wind_boots"),
 
     # --- Decor (only for collecting and showing off) ---
     "rubber_duck": dict(type="decor", rarity="common", image="duck"),
     "potted_plant": dict(type="decor", rarity="common", image="plant"),
-    "cat_statue": dict(type="decor", rarity="rare", image="cat"),
+    "cat_statue": dict(type="decor", rarity="rare", image="cat_statue"),
     "pixel_crown": dict(type="decor", rarity="epic", image="crown"),
 }
 
 # How likely each rarity is, depending on where the drop comes from (weights, no percentages needed).
-# What a drop can hand out (game.drop): seasonal goods are only ever bought. The collector's "all" counts these.
-LOOT = [k for k, v in ITEMS.items() if not v.get("season")]
+# What a drop can hand out (game.drop): seasonal goods are only ever bought, food comes from the pet. The
+# collector's "all" counts these.
+LOOT = [k for k, v in ITEMS.items() if not v.get("season") and not v.get("source")]
 
 DROP_TABLES = {
     "level": {"common": 55, "rare": 35, "epic": 10},
@@ -106,11 +111,27 @@ BOSSES = {
     "laundry_golem": dict(image="golem", strength=1.0),
     "dust_dragon": dict(image="dragon", strength=1.1),
     "sock_hydra": dict(image="hydra", strength=1.0),
-    "grumble_ghost": dict(image="ghost", strength=1.15),
+    "dish_kraken": dict(image="kraken", strength=1.05),
+    "snooze_clock": dict(image="snooze_clock", strength=0.9),
+    "cable_spider": dict(image="cable_spider", strength=1.1),
+    "bin_troll": dict(image="bin_troll", strength=1.0),
+    "couch_ogre": dict(image="couch_ogre", strength=1.05),
+    "mail_mimic": dict(image="mail_mimic", strength=1.0),
+    "crumb_king": dict(image="crumb_king", strength=0.95),
+    "doomscroll_eye": dict(image="doomscroll_eye", strength=1.15),
+    "thirsty_plant": dict(image="thirsty_plant", strength=1.0),
 }
+# Bosses of older versions: none comes any more, but the ones you met still count (wins, chronicle, backups).
+# One that is still there when the update comes changes into another boss (replace_old_boss in db.py).
+OLD_BOSSES = {"grumble_ghost"}
 
 # Pets that can hatch from the egg. The key is also the name of the pixel image.
-PETS = ["fox", "owl", "baby_dragon", "blob"]
+PETS = ["fox", "owl", "baby_dragon", "blob", "cat", "hedgehog", "frog", "axolotl", "bat", "turtle", "mushling",
+        "ember_chick"]
+# What each kind is good at (game/pets.py talent_strength). Chance decides which kind hatches, so the four are about
+# equally good; their numbers (TALENT_… in game/knobs.py) come from a simulation.
+TALENTS = {"finder": ("fox", "cat", "mushling"), "lookout": ("owl", "bat", "frog"),
+           "fighter": ("baby_dragon", "ember_chick", "hedgehog"), "guardian": ("turtle", "blob", "axolotl")}
 
 # Random encounters (game/encounters.py): key -> kind and pixel image. kind decides how often the
 # difficulty lets it come (help rarer the harder, challenge more often) and how the card asks:
@@ -124,6 +145,7 @@ ENCOUNTERS = {
     "veteran": dict(kind="help", image="enc_veteran", person=True),
     "playmate": dict(kind="pet", image="enc_playmate"),
     "dig": dict(kind="pet", image="enc_dig"),
+    "friend": dict(kind="bonus", image="enc_friend", person=True),   # feeds the pet: rewards good care, so also in hardcore
     "healer": dict(kind="trade", image="enc_healer", person=True),
     "trader": dict(kind="trade", image="enc_trader", person=True),
     "trainer": dict(kind="trade", image="enc_trainer", person=True),
@@ -194,6 +216,7 @@ ACHIEVEMENTS = {
     "got_up": [1],                                    # the streak broke, the very next day everything done
     "weekend_warrior": [1],                           # Saturday and Sunday of one weekend fully done
     "pet_birthday": [1],                              # the pet turned one year old
+    "lucky_day": [1],                                 # nothing done all day, and the pet still beat the boss alone
     "archivist": [100],                               # to-dos and projects done
 }
 SKIN_TONES = 5   # the hero's skin palette (sprites.js SKIN_TONES): a visiting person gets one of them by chance

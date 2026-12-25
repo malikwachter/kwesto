@@ -41,7 +41,7 @@ function helpParams(h) {
 //   ([[hp:…]] red like life, [[ok:…]] jade like XP); [Label](target) jumps there (see helpGo).
 // Each piece is escaped on its own, so nothing from a text can become HTML.
 const HELP_MARKUP = /\[\[(?:(hp|ok):)?(.+?)\]\]|\[([^\]]+)\]\(([\w:.]+)\)|\*\*(.+?)\*\*/g;
-const HELP_ROW_ICON = /^\uE000([a-z_]+)\uE001\s*/;   // the marker t() leaves for {i:name}
+const HELP_ROW_ICON = /^\uE000([a-z0-9_]+)\uE001\s*/;   // the marker t() leaves for {i:name}
 
 function helpRich(text) {
   let out = "", last = 0;

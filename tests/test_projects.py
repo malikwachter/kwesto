@@ -790,7 +790,7 @@ class TestWorkOn(Basics):
     def test_activity_map_counts_the_task_once(self):
         self.check(self.tasks[0])
         day = self.today()
-        self.assertEqual(game.stars_by_day(self.db, UID, day, day), {day: 2})   # the task's weight, not 2 + 1
+        self.assertEqual([r[2] for r in game.star_rows(self.db, UID, day, day)], [2])   # the task's weight, not 2 + 1
 
     def test_boss_hp_leaves_it_out(self):
         # In battle it only takes the place of a task's hit, so it must not make the boss stronger.
@@ -799,15 +799,15 @@ class TestWorkOn(Basics):
         self.db.execute("DELETE FROM quests WHERE id = ?", (self.work,))
         self.assertEqual(game.boss_hp_for(self.db, UID, level, day), with_it)
 
-    def test_streak_list_shows_the_project_title_and_drops_it_once_ended(self):
+    def test_statistics_show_the_project_title_and_drops_it_once_ended(self):
         self.check(self.tasks[0])
         self.later(days=1)
         self.click_through_battle()
         game.edit_quest(self.db, UID, self.now, self.pid, "Big move", 2)   # renamed: the list follows
-        dailies = game.stats(self.db, UID, self.now)["streak"]["dailies"]
+        dailies = game.stats(self.db, UID, self.now)["quests"]["dailies"]
         self.assertEqual([(d["title"], d["project_id"]) for d in dailies], [("Big move", self.pid)])
         for t in self.tasks[1:]:
             self.check(t)   # the project is finished today: the daily still counts today
-        self.assertEqual(len(game.stats(self.db, UID, self.now)["streak"]["dailies"]), 1)
+        self.assertEqual(len(game.stats(self.db, UID, self.now)["quests"]["dailies"]), 1)
         self.later(days=1)
-        self.assertEqual(game.stats(self.db, UID, self.now)["streak"]["dailies"], [])
+        self.assertEqual(game.stats(self.db, UID, self.now)["quests"]["dailies"], [])

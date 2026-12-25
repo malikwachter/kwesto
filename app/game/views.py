@@ -7,30 +7,32 @@ from datetime import date
 import rhythm
 from items import ACHIEVEMENTS, ITEMS, achievement_step_ok
 
-from .knobs import (BATTLE_DEADLINE_HOURS, BOSS_DAYS, DAY_CHANGE_HOURS, HINT_FIRST_QUALITY, HP_MAX,
+from .knobs import (BATTLE_DEADLINE_HOURS, BOSS_DAYS, DAY_CHANGE_HOURS, FEED_CARE, HINT_FIRST_QUALITY, HP_MAX,
                     LABEL_COLORS, LABEL_NAME_MAX, LABELS_MAX, LABELS_PER_QUEST,
                     PREVIEW_DAYS, PROJECT_MILESTONES_MAX, QUICK_ADD_MAX, REMIND_BEFORE_HOURS,
                     STATS_WEEKDAY_MIN_DAYS, STICKY_AHEAD_HOURS)
 from .core import (day_change_hour, day_plus, difficulty_on, equipped_joker, GameError,
-                   is_pause, pet, planned, player, protection_percent, read_plan, today_of, attack_value,
+                   is_pause, pet, pet_xp_needed, planned, player, protection_percent, read_plan, today_of, attack_value,
                    week_start_view, xp_needed)
 from .projects import (check_days, crit_factor, days_until, deadline_day, deadline_factor,
                        milestone_goal, milestones_of, next_check, overdue, project_tasks, raid_hp,
                        shortfall)
-from .badges import achievement_list, achievement_tier, badge_news
+from .badges import achievement_list, achievement_tier, badge_news, hatch_day
 from .labels import labels_view
 from .habits import habit_taps, tapped_days, week_taps
+from .wishes import friendship, hearts, wish_view
 from .quests import (catch_up_of, check_quest, checklist_rows, clean_title, is_done, is_work, item_done, scheduled_on,
                      with_parent, work_ended)
+from .balance import day_balance, streak_quests, streak_status, week_check_day, week_goal_missing
 from .shop import goal_view, rewards_view, sell_price
-from .battle import (active_boss, boss_view, care, fatigue, is_sad, make_hint, max_damage,
-                     open_battle)
-from .day import day_balance, pause_quota, streak_quests, streak_status, week_check_day, week_goal_missing
+from .battle import active_boss, boss_now, boss_view, fatigue, lucky_news, make_hint, max_damage, open_battle
+from .pets import care_percent, feed_state, food_left, full_bite, grows_to, pet_mood, pet_today, talent_view, zone_width
+from .day import pause_quota
 from .phases import phase_status
 from .mood import mood_view
 from .dev import dev_view
 from .encounters import encounter_view, open_encounter
-from .calendar import calendar_view
+from .calendar import calendar_view, years_on
 
 
 # ---------------------------------------------------------------------------
@@ -51,8 +53,9 @@ def week_preview(db, uid, now):
     result = {d: {"day": d, "pause": d in pauses, "dailies": [], "todos": [], "checks": [], "week_goals": []}
               for d in days}
     for q in rows:
-        if q["kind"] == "todo" and q["due"] and not q["done_day"]:
-            due = deadline_day(db, uid, q["due"])   # no battle on a pause day: the deadline moves on
+        if q["kind"] == "todo" and not q["done_day"]:
+            due = planned(q, days[0])["due"]   # a date changed today counts from tomorrow on, like all days here
+            due = due and deadline_day(db, uid, due)   # no battle on a pause day: the deadline moves on
             if due in result:
                 result[due]["todos"].append(q["id"])
         elif q["kind"] == "project" and not q["done_day"]:
@@ -177,6 +180,7 @@ def limits_view():
         "labels_per_quest": LABELS_PER_QUEST,             # … labels on one quest, …
         "label_name_max": LABEL_NAME_MAX,                 # … and characters of a label's name
         "boss_days": BOSS_DAYS,                           # days a boss stays (the tour, if none is there)
+        "feed_care": FEED_CARE,                           # the pet eats from this much care (percent) on
         "up_next_hours": STICKY_AHEAD_HOURS,              # smart view: a daily this close to its time is "up next"
     }
 
@@ -187,18 +191,23 @@ def state(db, uid, now):
     p = dict(player(db, uid))
     p.update(hp_max=HP_MAX, xp_needed=xp_needed(p["level"]),
              attack=round(attack_value(db, uid, p["level"])), protection=protection_percent(db, uid))
-    pt = pet(db, uid)
+    pt = pet_today(db, uid, today)
     if pt:
-        pt = dict(pt)
-        pt.update(care=round(care(db, uid, today) * 100), sad=is_sad(pt, today),
+        pt.update(care=care_percent(db, uid, today), food=food_left(db, uid), feed=feed_state(db, uid, pt, today),
+                  bite=max(1, round(full_bite(db, uid, pt, today))) if pt["mood"] != "lonely" else 0, xp_needed=pet_xp_needed(pt["level"]),
+                  birthday=years_on(hatch_day(db, uid), today) > 0, grows=grows_to(pt),
+                  talent=talent_view(pt),
                   # a friendly animal ended its sadness today (no effect that runs on: that is the cheering-up)
                   cheered=db.execute("SELECT 1 FROM encounters WHERE user_id = ? AND key = 'playmate' AND status = 'done'"
                                      " AND answered = ? AND until IS NULL", (uid, today)).fetchone() is not None)
-    boss = active_boss(db, uid, today, now)
+    boss = boss_now(db, uid, today, now)
     db.commit()
     b = open_battle(db, uid)
     balance = day_balance(db, uid, today)
     closed = p["settled_until"] >= today
+    quests = visible_quests(db, uid, today)
+    if pt:
+        pt.update(friendship=friendship(hearts(db, uid)), wish=wish_view(db, uid, today, quests, closed))
     phases = phase_status(db, uid, today)   # for "phase" and the mood's suggestion: about six queries, once
     return {
         "today": today,
@@ -209,16 +218,16 @@ def state(db, uid, now):
         **week_start_view(db, uid, today),
         "streak_today": streak_status(*map(streak_quests, balance[:2])) | {"joker": equipped_joker(db, uid) is not None},
         "closed": closed,
-        # What the boss says on the quest page, counted like tonight's battle (and the app's boss widget):
+        # Who attacks tonight, for the pet's "all done" on the quest page and the app's boss widget:
         # open = quests that would attack, due = everything due today (done or not). Nothing on a closed or pause day.
         "boss_threat": ({"open": 0, "due": 0} if closed or is_pause(db, uid, today) or p["trial_day"] == today
                         else {"open": len(balance[0]), "due": len(balance[0]) + len(balance[1])}),
         "player": p,
         "pet": pt,
-        "boss": boss_view(boss),
+        "boss": boss_view(boss) if boss else None,   # None: just beaten, the next one isn't there yet
         "battle_open": b is not None,
         "battle_deadline": b["deadline"] if b else None,
-        "quests": visible_quests(db, uid, today),
+        "quests": quests,
         "labels": labels_view(db, uid),
         "inventory": inventory_view(db.execute("SELECT * FROM inventory WHERE user_id = ? ORDER BY item, id", (uid,))),
         "items": items_view(),
@@ -238,6 +247,7 @@ def state(db, uid, now):
         "events": [event_view(e) for e in db.execute("SELECT * FROM events WHERE user_id = ? ORDER BY id DESC LIMIT 30", (uid,))],
         "achievements": achievement_list(db, uid),
         "badge_news": badge_news(db, uid),
+        "lucky": lucky_news(db, uid),
         "dev": dev_view(db, uid, now),
     }
 
@@ -264,16 +274,17 @@ def battle_view(db, uid, now):
         "turns": plan["turns"],
         "perfect": not plan["attacks"],
         "budget": plan["budget"],
+        "zone": zone_width(pt, b["day"]),
         "max_damage": round(max_damage(db, uid, p["level"], plan)),
         "shield": st["shield"],
         "hint": st.get("hint"),   # battles from before hints have none
         "log": st["log"],
         "player": {"hp": p["hp"], "hp_max": HP_MAX, "level": p["level"], "fatigue": round(fatigue(p["hp"]), 2)},
         "boss": {k: v for k, v in boss_view(boss).items() if k in ("key", "image", "hp", "hp_max")},
-        "pet": ({"name": pt["name"], "species": pt["species"], "sad": is_sad(pt, b["day"])} if pt else None),
+        "pet": ({"name": pt["name"], "species": pt["species"], "age": pt["age"]} | pet_mood(pt, b["day"]) if pt else None),
         "items": inventory_view(r for r in db.execute("SELECT * FROM inventory WHERE user_id = ?", (uid,))
                                 if ITEMS[r["item"]]["type"] == "consumable"
-                                and ITEMS[r["item"]]["effect"] not in ("joker", "deadline", "gold", "warmth")),
+                                and ITEMS[r["item"]]["effect"] not in ("joker", "deadline", "gold", "warmth", "feed")),
     }
 
 
@@ -313,8 +324,8 @@ def ha_status(db, uid, now):
     p = player(db, uid)
     quests = visible_quests(db, uid, today)
     open_quests = open_today(quests, today)
-    pt = pet(db, uid)
-    boss = active_boss(db, uid, today, now)
+    pt = pet_today(db, uid, today)
+    boss = boss_now(db, uid, today, now)
     db.commit()
     return {
         "level": p["level"], "xp": p["xp"], "xp_needed": xp_needed(p["level"]),
@@ -327,10 +338,11 @@ def ha_status(db, uid, now):
         "battle_open": open_battle(db, uid) is not None,
         "died_today": p["died_on"] == today,
         "pause_today": db.execute("SELECT 1 FROM pauses WHERE user_id = ? AND day = ?", (uid, today)).fetchone() is not None,
-        "boss": boss["key"], "boss_hp": boss["hp"], "boss_hp_max": boss["hp_max"],
-        "pet": (pt["name"] or pt["species"]) if pt else None,
-        "pet_sad": bool(pt and is_sad(pt, today)),
-        "care": round(care(db, uid, today) * 100),
+        **{name: boss[column] if boss else None   # None: just beaten, the next one isn't there yet
+           for name, column in (("boss", "key"), ("boss_hp", "hp"), ("boss_hp_max", "hp_max"))},
+        "pet": (pt["name"] or pt["species"]) if pt and pt["met"] else None,   # None: also while its egg is still closed
+        "pet_sad": bool(pt and pt["sad"]),
+        "care": care_percent(db, uid, today),
         # A bad habit's weekly limit: how many free taps are left this week (week_days counts its taps).
         "limits": [{"title": q["title"], "taps": q["week_days"], "limit": q["week_goal"],
                     "free_left": max(0, q["week_goal"] - q["week_days"])}

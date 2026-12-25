@@ -16,7 +16,7 @@ never a reward for missing, because nobody can call it up.
 import json
 from datetime import date, datetime
 
-from items import ENCOUNTERS, ITEMS, SKIN_TONES
+from items import ENCOUNTERS, ITEMS, LOOT, SKIN_TONES
 
 from .knobs import (CAL_HARVEST, CAL_RESOLUTION, CAL_WARMTH, DIFFICULTIES, ENC_AVERAGE_DAYS, ENC_BARD, ENC_BUY_RESERVE, ENC_CAULDRON_DAYS, ENC_CHANCE, ENC_CURVE,
                     ENC_DIFFICULTY, ENC_DIG, ENC_FAIRY_HP, ENC_HEALER_PRICE, ENC_HIT, ENC_GOBLIN, ENC_GOBLIN_CHEAT, ENC_LETTER, ENC_LETTER_TARGET_MAX,
@@ -25,12 +25,12 @@ from .knobs import (CAL_HARVEST, CAL_RESOLUTION, CAL_WARMTH, DIFFICULTIES, ENC_A
                     ENC_STAR_NEW_MOON, ENC_START_DAYS, ENC_STAY_DAYS, ENC_TRADER_CHANCE, ENC_TRADER_EPIC,
                     ENC_TRADER_POTION, ENC_TRADER_POTIONS, ENC_TRADER_RARE, ENC_TRADER_WEEKEND,
                     ENC_TRAINER_LEVEL_MAX, ENC_TRAINER_PRICE, ENC_TRAINER_SHARE, ENC_TRAINER_STUCK, ENC_UPGRADES, ENC_VETERAN_SHARE, GOLD_PER_WEIGHT,
-                    HP_MAX)
+                    FEED_CARE, HP_MAX)
 from .core import (add_gold, add_item, day_plus, difficulty_on, drop, equipped, event, GameError, give_xp,
                    is_pause, msg, pet, pet_params, player, rng, running_encounter, set_player, today_of,
                    xp_needed)
 from .calendar import is_new_moon, season, SEASON_GOODS
-from .battle import care, is_sad
+from .pets import care, care_percent, eat, is_lonely, is_sad, pet_now
 
 
 # How many days each running effect lasts at most (counted from the day it starts), for cap_running().
@@ -50,6 +50,8 @@ def cap_running(db, uid, today):
         for key, n in days.items():
             db.execute(f"UPDATE {table} SET until = ? WHERE user_id = ? AND key = ? AND until > ?",
                        (day_plus(today, n - 1), uid, key, day_plus(today, n - 1)))
+    # The time without a boss after a win ends today at the latest, else no boss would ever come again.
+    db.execute("UPDATE bosses SET quiet_until = ? WHERE user_id = ? AND quiet_until > ?", (today, uid, today))
 
 
 # What a waiting encounter needs in its data (see arrive), and a running effect (see run_effects).
@@ -113,11 +115,11 @@ def situation(db, uid, day):
     inventory = [r["item"] for r in db.execute("SELECT item FROM inventory WHERE user_id = ?", (uid,))]
     died = (date.fromisoformat(day) - date.fromisoformat(p["died_on"])).days if p["died_on"] else 9999
     rate = care(db, uid, day)
-    c = dict(day=day, hp=p["hp"], gold=p["gold"], level=p["level"], streak=p["streak"], rate=rate,
+    c = dict(day=day, hp=p["hp"], gold=p["gold"], level=p["level"], streak=p["streak"], rate=rate, care=care_percent(db, uid, day),
              income=income, gold_days=max(0, p["gold"]) / income, level_days=xp_needed(p["level"]) / ENC_REF_PACE,
              stuck_days=days_since_level_up(db, uid, day),
              played=db.execute("SELECT COUNT(*) FROM days WHERE user_id = ? AND day < ?", (uid, day)).fetchone()[0],
-             died=died, pet=pt is not None, pet_sad=bool(pt and is_sad(pt, day)),
+             died=died, pet=pt is not None and not is_lonely(pt, day), pet_sad=bool(pt and is_sad(pt, day)),
              armor_min=min(armor) if armor else 100,
              potions=inventory.count("healing_potion"), joker="joker" in inventory,
              difficulty=difficulty_on(db, uid, day))
@@ -175,6 +177,7 @@ RULES = {
     "trader": (lambda db, uid, c: c["gold"] >= 40, lambda c: 1 + min(2, c["gold_days"] / 7)),
     "playmate": (lambda db, uid, c: c["pet"], lambda c: 3.0 if c["pet_sad"] else 0.8),
     "dig": (lambda db, uid, c: c["pet"] and c["rate"] >= 0.6, lambda c: c["rate"]),
+    "friend": (lambda db, uid, c: c["pet"] and c["care"] >= FEED_CARE, lambda c: 0.8),
     "kobold": (lambda db, uid, c: c["streak"] >= 14 and not c["joker"], lambda c: min(2, 0.5 + c["streak"] / 60)),
     "map": (lambda db, uid, c: not running(db, uid, "map", c["day"]) and c["rate"] >= 0.45, lambda c: 1.5),
     "trainer": (lambda db, uid, c: c["stuck_days"] >= ENC_TRAINER_STUCK[0] and c["rate"] >= ENC_TRAINER_STUCK[1]
@@ -497,7 +500,7 @@ def do_dig(db, uid, now, today, data, messages, **_):
     if not pt:
         raise GameError("error.encounter_gone")
     if rng.random() < ENC_DIG[0]:
-        item = rng.choice(sorted(k for k, v in ITEMS.items() if v["rarity"] == "common" and not v.get("season")))
+        item = rng.choice(sorted(k for k in LOOT if ITEMS[k]["rarity"] == "common"))
         add_item(db, uid, now, item)
         data["item"] = item
         note(db, uid, now, messages, "event.enc.dig_item", item=item, **pet_params(pt))
@@ -506,6 +509,22 @@ def do_dig(db, uid, now, today, data, messages, **_):
         add_gold(db, uid, gold)
         data["gold"] = gold
         note(db, uid, now, messages, "event.enc.dig_gold", gold=gold, **pet_params(pt))
+
+
+def do_friend(db, uid, now, today, data, messages, **_):
+    """Feeds the pet right away: nothing lands in the bag, so it can't be saved up. It is a gift, so it doesn't
+    use up the day's own feeding, and it holds if the care fell while he was waiting. A pet that got lonely
+    meanwhile eats from nobody: he stays (until his last day) and can be asked again once it noticed you."""
+    pt = pet_now(db, uid, today)
+    if not pt:
+        raise GameError("error.encounter_gone")
+    if is_lonely(pt, today):
+        raise GameError("error.feed_lonely", **pet_params(pt))
+    sad = is_sad(pt, today)
+    if sad:
+        db.execute("UPDATE pet SET sad_until = NULL WHERE user_id = ?", (uid,))
+    note(db, uid, now, messages, "event.enc.friend_cheered" if sad else "event.enc.friend",
+         level=eat(db, uid, today), **pet_params(pt))
 
 
 def do_healer(db, uid, now, today, data, messages, **_):

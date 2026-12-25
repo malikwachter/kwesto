@@ -195,7 +195,8 @@ def mood_view(db, uid, now, phases=None):
     today = today_of(db, uid, now).isoformat()
     yesterday = day_plus(today, -1)
     ask = None
-    if (yesterday >= a["mood_since"] and level_of(db, uid, yesterday) is None
+    # A start day in the future is left over from a test game whose clock was put back (game/dev.py): it counts as on.
+    if ((yesterday >= a["mood_since"] or a["mood_since"] > today) and level_of(db, uid, yesterday) is None
             and yesterday <= player(db, uid)["settled_until"] < today):
         ends = datetime.fromisoformat(day_plus(today, 1)) + timedelta(hours=day_change_hour(db, uid))
         ask = {"day": yesterday, "minutes": max(0, int((ends - now).total_seconds() // 60))}

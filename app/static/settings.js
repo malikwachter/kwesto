@@ -11,6 +11,7 @@ const SETTINGS_STATES = {
     return S.pause_today ? t("settings.state_today") : !next ? t("settings.state_none")
       : next[0] === next[1] ? fmtDate(next[0]) : `${fmtDate(next[0])} – ${fmtDate(next[1])}`;
   },
+  calendar: () => onOff(S.account.calendar_link),
   mood: () => onOff(S.mood.on),
   totp: () => onOff(S.account.totp),
   sessions: () => deviceCount(),
@@ -50,8 +51,54 @@ function drawQuestSettings() {
     + setLine("confirm_delete", t("settings.confirm_delete"), prefSwitch("confirm_delete"))
     + setChoice("weight", t("settings.weight"), "pref-weight", `data-pref="weight"`, [1, 2, 3].map((w) => [w, esc(t("weight." + w))]), prefs.weight)
     + setLine("milestones", t("settings.milestones"), prefSelect("milestones", milestones))
-    + setPage("labels", t("settings.labels"), drawLabelSettings());
+    + setPage("labels", t("settings.labels"), drawLabelSettings())
+    + setPage("calendar", t("settings.calendar"), drawCalendarSettings());
 }
+
+// The calendar feed: a link for a calendar app (server: game/feed.py, ical.py). What goes in counts at the
+// app's next fetch, the link stays. Like the Home Assistant token it is made with the password and shown
+// once (showCalendarLink), the server only knows its hash.
+function drawCalendarSettings() {
+  const a = S.account;
+  const row = (key) => `<label class="set-row"><span>${t("settings." + key)}</span>${prefSwitch(key)}</label>`;
+  const title = (on, text) => `<label><input type="radio" name="cal_names" value="${on}" data-pref="cal_names" ${
+    prefs.cal_names === on ? "checked" : ""}><span>${text}</span></label>`;
+  const link = !a.calendar_link ? `<p>${t("settings.cal_none")}</p>` : `
+      ${setHead(t("settings.cal_what"))}<div class="cal-rows">${["cal_projects", "cal_todos", "cal_pauses"].map(row).join("")}</div>
+      ${setHead(t("settings.cal_titles"))}
+      <div class="choice">${title(true, t("settings.cal_named"))}${title(false, t("settings.cal_neutral"))}</div>
+      <div class="cal-used"><span class="muted">${esc(calendarUsed())}</span>${calendarDelete()}</div>
+      ${setHead(t("settings.cal_renew"))}`;
+  return `${link}
+      <form id="calendar-form">
+        <input name="password" type="password" placeholder="${t("settings.old_password")}" required maxlength="256" autocomplete="current-password">
+        ${a.totp ? codeInput() : ""}
+        <p class="muted">${t(a.calendar_link ? "settings.cal_renew_hint" : "settings.cal_hint")}</p>
+        <button class="btn">${t(a.calendar_link ? "settings.cal_renew" : "settings.cal_create")}</button>
+      </form>`;
+}
+const calendarUsed = () => {
+  const used = S.account.calendar_used?.replace(" ", "T");
+  return used ? t("settings.cal_used", { when: `${fmtDate(used)} ${fmtTime(used)}` }) : t("settings.cal_never_used");
+};
+const calendarDelete = () =>
+  `<button class="btn small red" data-action="calendar-delete" title="${t("settings.cal_delete")}">${icon("trash")}</button>`;
+
+// The link, right after it was made. webcal:// is how a calendar app says "I subscribe to addresses":
+// one tap hands the link over. An account that never chose a language follows the browser, which the
+// calendar app doesn't know: the link says it then.
+function showCalendarLink(path) {
+  const link = location.origin + path + (S.account.language ? "" : "?lang=" + LANG);
+  $("#calendar-dialog .cal-ready").innerHTML = `${sprite("calendar_page", 8)}<i class="ring"></i>`;
+  $("#calendar-dialog .cal-link").textContent = link;
+  $("#calendar-open").href = link.replace(/^http/, "webcal");
+  $("#calendar-dialog").showModal();
+}
+// "Shown once" also means: it doesn't stay in the hidden popup.
+$("#calendar-dialog").addEventListener("close", () => {
+  $("#calendar-dialog .cal-link").textContent = "";
+  $("#calendar-open").removeAttribute("href");
+});
 
 // Own CSS: saved with a button, not while typing, so a half-written rule can't hide the box you type in.
 // The switch (prefs.css) turns it off without losing the text. 20000 = CUSTOM_CSS_MAX in prefs.py.
@@ -176,7 +223,7 @@ async function importFile(form) {
 // app sends. "Advanced" (sound, importance …) is Android's own channel screen: only an app that can open it.
 const REMIND_GROUPS = {
   day: ["remind_evening", "remind_hour", "remind_daily", "remind_morning", "remind_morning_hour"],
-  battle: ["remind_battle", "remind_result", "remind_hp", "remind_badge", "remind_encounter"],
+  battle: ["remind_battle", "remind_result", "remind_hp", "remind_lonely", "remind_badge", "remind_encounter"],
   deadlines: ["remind_due", "remind_overdue", "remind_week_goal", "remind_goal"],
   review: ["remind_review", "remind_sticky", "remind_promote"],
 };
@@ -198,7 +245,7 @@ function drawReminders() {
 // The topic "App": only inside the Android app, once it told the page what it can (appCaps, about.js).
 // Every permission line opens Android's own page, also when it is on: taking a permission back should be
 // as easy as giving it. A placed widget has no button, since only the home screen itself can remove it.
-const APP_WIDGETS = ["right_now", "hero", "boss", "habits", "habit", "pet"];   // an unknown key (a newer app) has no name here and is left out
+const APP_WIDGETS = ["right_now", "hero", "boss", "habits", "habit", "pet", "stage"];   // an unknown key (a newer app) has no name here and is left out
 
 // A tiny picture of each widget, drawn from the page's own parts so it follows the color scheme.
 const APP_WIDGET_PREVIEW = {
@@ -206,13 +253,15 @@ const APP_WIDGET_PREVIEW = {
     <span>${icon("checkbox")}<i class="stroke"></i></span><span>${icon("checkbox")}<i class="stroke"></i></span>`,
   hero: () => `<span>${sprite("hero", 2)}<span class="widget-bars"><span class="bar xp"><i style="width:60%"></i></span>
     <span class="bar hp"><i style="width:80%"></i></span></span></span>`,
-  boss: () => `<span>${sprite("slime", 3)}<span class="widget-bars"><span class="bar boss"><i style="width:55%"></i></span>
+  boss: () => `<span>${sprite("slime", 2)}<span class="widget-bars"><span class="bar boss"><i style="width:55%"></i></span>
     <span>${icon("swords")}<i class="stroke"></i></span></span></span>`,
   habits: () => `<b>${t("settings.app_widget_habits")}</b>
     <span><i class="stroke"></i>${icon("checkbox")}</span><span><i class="stroke"></i>${icon("checkbox")}</span>`,
   habit: () => `<span>${icon("checkbox")}<i class="stroke"></i></span>`,
   // The player's own pet, or a fox while the egg has not hatched yet
-  pet: () => `<div class="meadow">${sprite(S.pet?.species || "fox", 2)}</div><b>${esc(S.pet ? petName(S.pet) : t("settings.app_widget_pet"))}</b>`,
+  pet: () => `<div class="meadow">${sprite(S.pet ? petPicture(S.pet) : "fox", 1)}</div><b>${esc(S.pet ? petName(S.pet) : t("settings.app_widget_pet"))}</b>`,
+  // The quest page's stage, tiny: the pet at the flag, the boss in its night
+  stage: () => `<div class="tiny-stage"><span>${sprite(S.pet ? petPicture(S.pet) : "fox", 1)}</span>${sprite("st_flag", 2)}<span>${sprite(S.boss?.image || "slime", 1)}</span></div>`,
 };
 
 // Daily backup into a folder the player picked on the phone (the app saves POST /api/export there).
@@ -257,7 +306,16 @@ function drawAppSettings() {
     </div>`).join("");
   return perm("notify", "settings.app_notify_off") + perm("exact", "settings.app_exact_off")
     + (widgets ? setPage("widgets", t("settings.app_widgets"), `<div class="app-widgets">${widgets}</div>`) : "")
-    + drawAppLock() + drawAppBackup();
+    + drawAppIcon() + drawAppLock() + drawAppBackup();
+}
+
+// The app's icon on the home screen in the colors chosen in ⚙. Like the lock it belongs to the phone:
+// the app keeps it and says what is on (an older app leaves "icon" out: no row). Android only swaps
+// the icon once the app is left, so the line says so; otherwise the switch seems to do nothing.
+function drawAppIcon() {
+  const own = appCaps.icon;
+  if (!own || typeof own !== "object") return "";
+  return setLine("app_icon", t("settings.app_icon"), setSwitch("data-app-icon", own.on === true), t("settings.app_icon_hint"));
 }
 
 // App lock (Android's own unlock on opening): per phone, so the app keeps it, not the account. Only
@@ -325,7 +383,7 @@ function drawSessions() {
         <small class="muted">${esc(t("settings.session_seen", { when: when(s.last_seen) }))}</small></span>
       <button class="btn small" data-action="session-rename" data-id="${s.id}" title="${t("settings.session_rename")}">${icon("pencil")}</button>
       ${s.current ? "" : `<button class="btn small red" data-action="session-end" data-id="${s.id}" title="${t("settings.session_end")}">${icon("door")}</button>`}
-    </div>`).join("") + drawHaDevice(when);
+    </div>`).join("") + drawHaDevice(when) + drawCalendarDevice();
   const others = (devices ?? []).some((s) => !s.current);
   return `<div id="sessions-list">
       ${rows}
@@ -349,6 +407,12 @@ function drawHaDevice(when) {
       <button class="btn small red" data-action="ha-token-delete" title="${t("settings.ha_delete")}">${icon("trash")}</button>
     </div>`;
 }
+
+// The calendar link too: whoever has it can read along.
+const drawCalendarDevice = () => !S.account.calendar_link ? "" : `<div class="shop-row session">
+      <span class="title">${icon("calendar")} ${t("settings.calendar")} <small class="muted">${esc(calendarUsed())}</small></span>
+      ${calendarDelete()}
+    </div>`;
 
 // Home Assistant token of the own account: make or renew it. The server only knows its hash, so the
 // token itself is shown once, right after it was made. Whether there is one, when HA last used it

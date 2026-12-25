@@ -15,6 +15,13 @@
 .fighter .name { font-size: .8rem; font-weight: 700; text-transform: uppercase; }
 .fighter .bar { width: 100%; }
 .team { display: flex; align-items: end; gap: .5rem; }
+.team > .px:first-child { margin: 0 -10px; }   /* the hero's picture has empty pixels on both sides (room for hats) */
+@media (max-width: 480px) { .arena { grid-template-columns: auto auto; gap: .5rem; padding: 1rem .45rem; } }
+@media (max-width: 359.98px) {   /* narrow phones: hero and boss with 4 instead of 5 screen pixels, the pet with 2 instead of 3 */
+  .team > .px:first-child, #f-boss > .px { zoom: .8; }
+  .team > .px:nth-child(2) { zoom: .66667; }
+  #f-boss:has(.practice-tag) > .px { zoom: .75; }   /* the training dummy: 6 instead of 8 */
+}
 @keyframes shake { 25% { transform: translateX(-6px); } 50% { transform: translateX(6px); } 75% { transform: translateX(-3px); } }
 .number {
   position: absolute; top: 10%; left: 50%; font-size: 1.6rem; font-weight: 900; color: var(--gold);
@@ -57,6 +64,16 @@
 .slider .zone { position: absolute; top: 0; bottom: 0; background: var(--zone); }
 .slider .core { position: absolute; top: 0; bottom: 0; background: var(--gold); }
 .slider .pointer { position: absolute; top: -6px; bottom: -6px; width: 6px; margin-left: -3px; background: var(--text); box-shadow: 0 0 0 2px var(--border); }
+/* The first boss's egg (battle-fx.js die): it falls and bounces once, later it shakes */
+.egg-drop { --p: 5px; position: absolute; z-index: 2; animation: egg-drop .72s step-end; }
+.egg-drop.moves { animation: egg-shake .4s step-end 2; }
+@keyframes egg-drop {   /* EGG_FALL in sprites.js */
+  0%, 66%, 88%, 100% { transform: none; } 77% { transform: translateY(calc(var(--p) * -2)); }
+  11%, 55% { transform: translateY(calc(var(--p) * -5)); } 22%, 44% { transform: translateY(calc(var(--p) * -9)); }
+  33% { transform: translateY(calc(var(--p) * -11)); }
+}
+/* At the impact the bar falls in visible steps, like every movement in battle */
+.arena .bar > i { transition: width .3s steps(5, end); }
 .battle-buttons { display: grid; gap: .6rem; }
 /* The pet's hint in battle: a speech bubble above the team, its tail points down at the pet (right). */
 .pet-hint {
@@ -79,8 +96,39 @@
 /* The result card is alone on the battle screen: across all three grid rows, in their middle */
 .result { text-align: center; grid-row: 1 / -1; align-self: center; }
 .result h1 { font-size: 2rem; }
+.result.with-hero { position: relative; margin-top: 90px; }   /* the hero dances on it for a new level (party.js) */
+.result .top-hero { right: 50%; margin-right: -42px; }
+/* The medal for a beaten boss: it falls into the card, swings on its ribbon and glints, silver once, gold three
+   times (each <i> is a glint). --p: one pixel of the picture on the screen, so it moves in whole pixels. */
+.medal { --p: 5px; position: relative; width: calc(17 * var(--p)); margin: .6rem auto; line-height: 0; animation: medal-swing 1s step-end; }
+.medal i { position: absolute; left: calc(4 * var(--p)); top: calc(13 * var(--p)); width: var(--p); height: var(--p); opacity: 0;
+  background: var(--light); box-shadow: var(--p) 0 var(--light), calc(var(--p) * -1) 0 var(--light), 0 var(--p) var(--light), 0 calc(var(--p) * -1) var(--light); }
+.medal:is(.silver, .gold) i:nth-of-type(1), .medal.gold i { animation: medal-glint .3s step-end 1s; }
+.medal i:nth-of-type(2) { left: calc(12 * var(--p)); top: calc(17 * var(--p)); animation-delay: 1.2s; }
+.medal i:nth-of-type(3) { left: calc(10 * var(--p)); top: calc(12 * var(--p)); animation-delay: 1.4s; }
+@keyframes medal-swing {
+  0% { transform: translateY(calc(var(--p) * -32)); } 12% { transform: translateY(calc(var(--p) * -16)); } 24% { transform: translateY(calc(var(--p) * 2)); }
+  36% { transform: translateX(calc(var(--p) * -2)); } 50% { transform: translateX(calc(var(--p) * 2)); }
+  64% { transform: translateX(calc(var(--p) * -1)); } 78% { transform: translateX(var(--p)); } 90%, 100% { transform: none; }
+}
+@keyframes medal-glint { 0% { opacity: 1; } 70%, 100% { opacity: 0; } }
+.medal-name { color: var(--gold); font-weight: 700; }
+/* The Lucky Day (lucky.js): on the result card or in a popup of its own. The scene is redrawn for every picture,
+   its sky and ground come with it. */
+#lucky .card { text-align: center; }
+#lucky :is(h2, p) { margin: 0; }
+.lucky-scene { position: relative; height: 150px; margin: -1rem -1rem 0; overflow: hidden; line-height: 0; cursor: pointer; border-bottom: var(--pixel) solid var(--border);
+  background: linear-gradient(var(--sky1) 0 34%, var(--sky2) 34% 64%, var(--sky3) 64% calc(100% - 22px), var(--turf) calc(100% - 22px) calc(100% - 16px), var(--soil) calc(100% - 16px)); }
+.lucky-room { position: absolute; inset: auto 0 0; margin: auto; height: 100%; }
+.lucky-room > span { position: absolute; }
+.lucky-room > .stage-zz { color: var(--zz); }
+.lucky-title { color: var(--gold); font-size: 1.5rem; }
+.result .lucky-title { margin: 1rem 0 .6rem; }
+.lucky-won { display: flex; gap: .6rem; align-items: center; justify-content: center; }
+.lucky-won > .px { flex: none; }
+.lucky-won > span { max-width: 17rem; }   /* close to its medal */
 /* Centred text in lines of about the same length: no line that breaks off after a word or two */
-.result p, .enc-card p, .battle-call, .center .card p { text-wrap: balance; }
+.result p, #lucky p, .enc-card p, .battle-call, .center .card p { text-wrap: balance; }
 .own-line { display: block; }   /* a sentence that starts on its own line, balanced by itself */
 .sad-image { filter: grayscale(.8) brightness(.7); }
 
@@ -94,12 +142,13 @@
 .settings-find:focus-within { outline: 2px solid var(--gold); }
 .settings-find input { flex: 1; min-width: 0; background: none; border: 0; padding: .5rem 0; }
 .settings-find input:focus { outline: 0; }
-.settings-menu.card, .set-card.card, .settings-groups.card { padding: 0; }
-.settings-menu button { width: 100%; min-height: 56px; padding: .5rem .8rem; display: grid; grid-template-columns: 24px minmax(0, 1fr) auto auto;
+/* .side-menu: the topics of the statistics on a wide screen look the same (stats.js) */
+:is(.settings-menu, .side-menu, .set-card, .settings-groups).card { padding: 0; }
+:is(.settings-menu, .side-menu) button { width: 100%; min-height: 56px; padding: .5rem .8rem; display: grid; grid-template-columns: 24px minmax(0, 1fr) auto auto;
   gap: .6rem; align-items: center; font: inherit; color: inherit; text-align: left; background: none; border: 0; cursor: pointer; }
-.settings-menu button + button { border-top: 2px solid var(--rows, var(--night)); }
-.settings-menu .icon, .set-go .icon, .settings-back .icon { color: var(--gold); }
-.settings-menu small { display: block; font-size: .8rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+:is(.settings-menu, .side-menu) button + button { border-top: 2px solid var(--rows, var(--night)); }
+:is(.settings-menu, .side-menu, .set-go, .settings-back) .icon { color: var(--gold); }
+:is(.settings-menu, .side-menu) small { display: block; font-size: .8rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .settings-menu .num { display: none; }   /* how many results: only next to the menu on a wide screen */
 .settings-back { display: flex; align-items: center; gap: .6rem; min-height: 44px; padding: 0 0 .5rem; font: inherit; font-weight: 700;
   color: var(--gold); background: none; border: 0; cursor: pointer; }
@@ -127,6 +176,17 @@
 .set-body { min-height: 0; min-width: 0; padding: .8rem; }
 .set-body > :last-child { margin-bottom: 0; }
 .set-body > .set-row { padding: 0; }
+.set-body > .set-head { padding: .9rem 0 .3rem; }
+.set-body > .set-head:first-child { padding-top: 0; }
+/* The calendar feed: when it was fetched, and the window with the link. Its ring is drawn around a day, like with a pen */
+.cal-rows .set-row { padding: .3rem 0; }
+.cal-rows .set-row + .set-row { border-top: 1px solid var(--line); }
+.cal-used { display: flex; align-items: center; justify-content: space-between; gap: .8rem; margin-top: .9rem; font-size: .85rem; }
+.cal-ready { position: relative; width: 104px; height: 104px; margin: 0 auto; }
+.cal-ready .ring { position: absolute; left: 48px; top: 56px; width: 32px; height: 24px; box-sizing: border-box; border: 8px solid #e2492f; animation: cal-ring .6s step-end .4s both; }
+@keyframes cal-ring { 0% { clip-path: inset(0 0 100% 0); } 25% { clip-path: inset(0 0 66.7% 0); } 55% { clip-path: inset(0 0 33.4% 0); } 85%, 100% { clip-path: inset(0); } }
+#calendar-dialog p { margin: 0; }
+.cal-link { background: var(--night); border: var(--pixel) solid var(--border); padding: .6rem; font-size: .8rem; overflow-wrap: anywhere; user-select: all; }
 .set-name mark, .help-hit mark { background: var(--gold); color: var(--ink); }
 /* A switch: a checkbox drawn as pixels, its knob jumps over in three steps */
 input[type="checkbox"].switch { appearance: none; width: 46px; height: 26px; position: relative; background: var(--night); border: 3px solid var(--border); }
@@ -137,13 +197,13 @@ input[type="checkbox"].switch:disabled { opacity: .45; }
 /* Search: all results in one card, the topics as thin strips between them */
 .searching .group-title, .help-hits .group-title { margin: 0; padding: .15rem 0; font-size: .7rem; line-height: 1.4; letter-spacing: .14em; text-align: center; background: var(--night);
   border-block: 2px solid var(--rows, var(--night)); }
-.searching :is(.set-head, .set-info, .miss), .searching .settings-version { display: none; }
+.searching :is(.set-head:not(.set-body *), .set-info, .miss), .searching .settings-version { display: none; }
 .settings-none { text-align: center; }
 @media (max-width: 719.98px) {
   [data-view="home"] .settings-groups, [data-view="search"] .settings-menu,
   :is([data-view="topic"], [data-view="line"]) :is(.settings-find, .settings-menu, .settings-version),
   #page-settings:not(.searching) .group:not(.open), #page-settings:not(.searching) .group-title,
-  [data-view="line"] :is(.group:not(.with-line), .group-title, .set-line:not(.open), .set-head, .set-info, .set-line.open > .set-row, .settings-none) { display: none; }
+  [data-view="line"] :is(.group:not(.with-line), .group-title, .set-line:not(.open), .set-head:not(.set-body *), .set-info, .set-line.open > .set-row, .settings-none) { display: none; }
   [data-view="line"] .set-line.open { border-top: 0; }
 }
 
@@ -165,31 +225,11 @@ input[type="checkbox"].switch:disabled { opacity: .45; }
 .widget-preview .meadow { display: grid; justify-items: center; align-items: end; height: 2rem; padding-bottom: 3px; box-sizing: border-box;
   background: linear-gradient(#7fb7d6 70%, #2fbf71 70%); }
 .widget-preview .meadow + b { text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.3; }
+/* The stage: land and night in the colors of the page's stage (stage.js), also whatever the scheme */
+.widget-preview .tiny-stage { display: grid; grid-template-columns: 1fr auto 1fr; justify-items: center; align-items: end; height: calc(3.6rem - 4px); box-sizing: border-box; margin: -.3rem; padding-bottom: 6px;
+  background: linear-gradient(transparent calc(100% - 6px), rgba(0, 0, 0, .35) 0), linear-gradient(90deg, #6fbf5a 50%, #5a2a50 50%) 0 100% / 100% 6px no-repeat,
+    linear-gradient(90deg, #d98aa8 50%, #1b0c22 50%); }
 .widget-preview .bar { height: 7px; border-width: 1px; margin: 0; }
-
-/* ------------------------------------------------------------------ Statistics: look-back and rhythm */
-/* Look-back: period buttons like the form choices, change arrows in green (better) or red (worse). */
-.review-pick { display: flex; gap: .4rem; margin-bottom: .5rem; }
-.review-pick button {
-  flex: 1; padding: .35rem .1rem; border: 2px solid var(--border); background: var(--night);
-  color: var(--text); font: inherit; font-size: .75rem; cursor: pointer; white-space: nowrap;
-}
-.review-pick button.active { background: var(--green); color: var(--ink); font-weight: 700; }
-.kpi .delta { font-size: .75rem; margin-left: .3rem; color: var(--muted); }
-.kpi .delta.up { color: var(--green); }
-.kpi .delta.down { color: var(--red); }
-.card .kpis + .shop-row { margin-top: .6rem; }
-
-/* Rhythm bars: the height is the rate (--h). An empty week is a dashed line, not a 0 % bar. */
-.bars { display: flex; align-items: flex-end; gap: 2px; height: 90px; margin: .3rem 0 .8rem; }
-.bars i { display: block; flex: 1; height: var(--h); min-height: 2px; background: var(--green); }
-.bars i.empty { height: 0; min-height: 0; border-bottom: 2px dashed var(--panel-light); }
-.bars i.best { background: var(--gold); }
-.bars.weekdays { height: 130px; gap: .4rem; }
-.bars.weekdays div { flex: 1; height: 100%; display: flex; flex-direction: column; justify-content: flex-end;
-  align-items: stretch; text-align: center; font-size: .7rem; color: var(--muted); }
-.bars.weekdays div i { flex: none; height: calc(var(--h) * .7); }   /* room for the labels below */
-.bars.weekdays b { color: var(--text); font-weight: 400; margin-top: .2rem; }
 
 /* ------------------------------------------------------------------ Mood logbook, rest and boost */
 /* Mood logbook and Schonzeit/Schwungzeit (mood.js). Six fixed mood colors from deep red to green: the same
@@ -318,36 +358,190 @@ input[type="checkbox"].switch:disabled { opacity: .45; }
   #quest-form textarea[name=note] { resize: vertical; max-width: 100%; }   /* wider makes no sense here */
 }
 
-/* --- Statistics page --- */
-/* Activity map: one column per week, 7 squares (Mon-Sun) each. Scrolls sideways on a phone. */
-.heat-scroll { overflow-x: auto; padding-bottom: .4rem; }
-/* The squares grow with the card (desktop) but never get smaller than 10px (then it scrolls, phone). */
-.heat, .heat-months {
-  display: grid; grid-template-columns: repeat(var(--weeks), 1fr); gap: 3px;
-  min-width: calc(var(--weeks) * 13px);
-}
+/* --- Statistics page (stats.js) ---
+   data-view = home (the overview) or topic. On a phone one of them shows at a time, and the topics are tiles below the
+   overview. Wide screens: the topics stand on the left, below under "Responsive". */
+.stats-back, .quest-stat { font: inherit; text-transform: inherit; letter-spacing: inherit; }
+.stats-menu button > :first-child { justify-self: center; }
+.stats-menu span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.stats-menu .icon, .stats-back .icon { color: var(--gold); }
+.stats-back { display: grid; align-items: center; text-align: left; cursor: pointer; grid-template-columns: auto auto 1fr; gap: .7rem; width: 100%; min-height: 44px; padding: 0 0 .6rem; background: none; border: 0; color: var(--gold); }
+.stats-title { display: flex; justify-content: space-between; align-items: center; gap: .6rem; }
+.stats-title small { font-size: .75rem; font-weight: 400; color: var(--muted); text-transform: none; letter-spacing: 0; text-align: right; }
+.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(5.8rem, 1fr)); gap: .4rem; }
+.kpi { background: var(--night); border: 2px solid var(--border); padding: .4rem .5rem; display: grid; align-content: start; }
+.kpi b { font-size: 1.1rem; color: var(--gold); }
+.kpi span { font-size: .75rem; line-height: 1.25; color: var(--muted); }
+.delta { font-size: .75rem; margin-left: .3rem; color: var(--muted); }
+.delta.up { color: var(--green); }
+.stats-main .card > p.muted { margin: .6rem 0 0; }
+
+/* The activity graph: one calendar year, a column per week, a square per day; on narrow screens in two rows.
+   The squares grow with the card. Days to come are outlines. Another year fills up week by week. */
+.activity { display: grid; grid-template: "title years" "year year" "foot foot" / minmax(0, 1fr) auto; gap: .6rem; align-items: center; }
+.activity h2 { grid-area: title; margin: 0; }
+.years { display: flex; flex-wrap: wrap; gap: .25rem; }
+.activity .years { grid-area: years; flex-wrap: nowrap; max-width: 12rem; overflow-x: auto; }   /* next to the title: more than three are swiped */
+.card:not(.activity) > .years { margin-bottom: .6rem; }
+.years button { padding: .3rem .6rem; font: inherit; font-size: .8rem; color: var(--text); background: var(--night); border: 2px solid var(--border); cursor: pointer; }
+.years button.on { background: var(--green); color: var(--ink); font-weight: 700; }
+.activity-year { grid-area: year; display: grid; gap: .5rem; min-width: 0; }
+.heat, .heat-months { display: grid; grid-template-columns: repeat(var(--weeks), minmax(0, 1fr)); gap: 2px; }
 .heat { grid-template-rows: repeat(7, auto); grid-auto-flow: column; }
-.heat-months { font-size: .6rem; color: var(--muted); margin-bottom: 3px; }
-.heat-months span { white-space: nowrap; overflow: visible; }
+.heat-months { font-size: .65rem; line-height: 1.2; color: var(--muted); margin-bottom: -.3rem; }
+.heat-months span { grid-row: 1; width: 0; white-space: nowrap; }
 .heat i { display: block; aspect-ratio: 1; background: var(--heat0); }
-.heat-legend i { display: inline-block; width: 12px; height: 12px; background: var(--heat0); }
-.heat .l1, .heat-legend .l1 { background: var(--heat1); }
-.heat .l2, .heat-legend .l2 { background: var(--heat2); }
-.heat .l3, .heat-legend .l3 { background: var(--heat3); }
-.heat .l4, .heat-legend .l4 { background: var(--green); }
-.heat .pause, .heat-legend .pause { background: repeating-linear-gradient(45deg, var(--blue) 0 2px, var(--heat0) 2px 4px); }
+.heat [data-day] { cursor: pointer; }
+.heat .off { visibility: hidden; }
+.heat .ahead { background: none; box-shadow: inset 0 0 0 1px var(--panel-light); }
+.heat-legend i { display: inline-block; width: 11px; height: 11px; background: var(--heat0); }
+:is(.heat, .heat-legend) .l1 { background: var(--heat1); }
+:is(.heat, .heat-legend) .l2 { background: var(--heat2); }
+:is(.heat, .heat-legend) .l3 { background: var(--heat3); }
+:is(.heat, .heat-legend) .l4 { background: var(--green); }
+.heat .pause { background: repeating-linear-gradient(45deg, var(--blue) 0 2px, var(--heat0) 2px 4px); }
 .heat .today { outline: 2px solid var(--gold); outline-offset: -1px; }
-.heat-legend { font-size: .7rem; color: var(--muted); margin-top: .4rem; display: flex; gap: 3px; align-items: center; flex-wrap: wrap; }
+.heat .picked { outline: 2px solid var(--text); outline-offset: 0; }
+.activity-foot { grid-area: foot; display: flex; flex-wrap: wrap; justify-content: space-between; gap: .2rem 1rem; font-size: .8rem; color: var(--muted); }
+.activity-foot p { margin: 0; }
+.heat-legend { display: flex; gap: 3px; align-items: center; font-size: .7rem; }
 .heat-legend span { margin: 0 .3rem; }
+.activity.fill .heat i { animation: day-in .01s step-end calc(var(--n, 0) * 14ms) backwards; }
+@keyframes day-in { from { opacity: 0; } to { opacity: 1; } }
 
-.kpis { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: .5rem; }
-.kpi { background: var(--night); border: 2px solid var(--border); padding: .5rem .6rem; display: grid; }
-.kpi b { font-size: 1.25rem; color: var(--gold); }
-.kpi span { font-size: .75rem; color: var(--muted); }
-.kpis + h3, .shop-row + h3 { margin-top: 1rem; }
+/* The pet tells a fact, in a speech bubble */
+.pet-fact { display: flex; align-items: flex-end; gap: 1rem; cursor: pointer; }
+.pet-fact p { position: relative; flex: 1; margin: 0; padding: .5rem .7rem; font-size: .9rem; color: var(--night); background: var(--text); border: var(--pixel) solid var(--border); }
+.pet-fact p::before { content: ""; position: absolute; left: calc(var(--pixel) * -1 - 8px); bottom: 8px; width: 8px; height: 8px; background: var(--text);
+  border: var(--pixel) solid var(--border); border-right: 0; }
 
+/* The look back: buttons like the form choices, the rate as a big number and a bar of blocks. Better is green, less stays grey. */
+.review-pick { display: flex; flex-wrap: wrap; gap: .3rem; margin-bottom: .5rem; }
+.review-pick button { flex: 1; padding: .4rem .1rem; border: 2px solid var(--border); background: var(--night);
+  color: var(--text); font: inherit; font-size: .75rem; cursor: pointer; white-space: nowrap; }
+.review-pick button.active { background: var(--green); color: var(--ink); font-weight: 700; }
+.review-rate { margin: 0; }
+.review-rate b { font-size: 2.1rem; line-height: 1.2; color: var(--gold); }
+.review-bar { height: 14px; margin: .3rem 0 .7rem; padding: 2px; background: var(--border); }
+.review-bar i { display: block; height: 100%; background: repeating-linear-gradient(90deg, var(--green) 0 8px, transparent 8px 10px); }
+
+/* Painted pictures (journey.js): the canvas is as wide as its box, one cell is 2 px */
+.journey-picture { position: relative; overflow: hidden; line-height: 0; cursor: pointer; }
+:is(.journey-picture, .gold-picture) canvas { display: block; image-rendering: pixelated; }
+.jr-hero { position: absolute; }
+/* Another year opens from left to right, then the hero stands in it */
+.fill :is(.journey-picture, .gold-picture) canvas { animation: picture-in .5s steps(10); }
+.fill .jr-hero { animation: day-in .5s step-end; }
+@keyframes picture-in { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
+.day-axis { position: relative; height: 1.5em; margin-top: .25rem; font-size: .7rem; color: var(--muted); }
+.day-axis span { position: absolute; left: calc(var(--at) * 100%); transform: translateX(calc(var(--at) * -100%)); white-space: nowrap; }   /* the first starts at the left edge, the last ends at the right one */
+.day-axis.each { display: flex; height: auto; }
+.day-axis.each span { position: static; flex: 1; transform: none; text-align: center; white-space: normal; }
+.journey-text { margin: .4rem 0 0; font-size: .85rem; color: var(--muted); }
+
+/* Quests: a row per daily and habit, its last dates as squares (done = filled) */
+.quest-stat { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .3rem .6rem; align-items: center; width: 100%; padding: .5rem 0; color: inherit;
+  text-align: left; background: none; border: 0; border-top: 2px solid var(--border); }
+.quest-stat:is(button) { cursor: pointer; }
+h2 + .quest-stat { border-top: 0; padding-top: 0; }
+.quest-stat > :is(b, small) { justify-self: end; font-size: .85rem; }
+.quest-stat .title { overflow-wrap: anywhere; }
+.dates { grid-column: 1; display: flex; gap: 2px; }   /* a line of its own, also without a rate next to the title */
+.dates i { width: 11px; height: 11px; box-shadow: inset 0 0 0 2px var(--panel-light); }
+.dates .done, .quest-calendar .done { background: var(--green); box-shadow: none; }
+.quest-ask { display: flex; justify-content: space-between; align-items: center; gap: .6rem; margin-top: .6rem; padding: .5rem .7rem; font-size: .9rem; background: var(--night); border-left: 4px solid var(--gold); }
+.quest-calendar { display: grid; grid-template-rows: repeat(7, auto); grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 2px; }
+.quest-calendar i { aspect-ratio: 1; background: var(--night); }
+.quest-calendar .missed { background: none; box-shadow: inset 0 0 0 2px var(--panel-light); }
+#quest-stats :is(h2, p) { margin: 0; }
+
+/* Standing bars: the height is the rate (--h), in blocks. An empty week is a dashed line, not a 0 % bar. best = gold, low = quiet. */
+.bars { --bar: var(--green); position: relative; display: flex; align-items: flex-end; gap: 1px; height: 104px; margin: .3rem 0 0; }
+.bars i { display: block; flex: 1; height: var(--h); min-height: 2px; background: repeating-linear-gradient(0deg, var(--bar) 0 6px, transparent 6px 8px); }
+.bars i.best { --bar: var(--gold); }
+.bars i.low { --bar: var(--muted); }
+.bars i.empty { height: 0; min-height: 0; border-bottom: 2px dashed var(--panel-light); }
+.bars u { position: absolute; left: 0; right: 0; border-top: 2px dashed var(--muted); text-decoration: none; }
+.bars u span { position: absolute; right: 0; bottom: 2px; padding: 0 3px; font-size: .7rem; line-height: 1.2; background: var(--panel); }
+.bars.weekdays { height: 120px; gap: .4rem; }
+.bars.weekdays div { flex: 1; min-width: 0; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: stretch;
+  gap: 2px; text-align: center; font-size: .7rem; color: var(--muted); }
+.bars.weekdays i { flex: none; height: calc(var(--h) * .68); }   /* room for the labels */
+.bars.weekdays b { font-weight: 400; }
+.bars.weekdays .best :is(b, span) { color: var(--gold); }
+/* Lying bars: name, bar (--w), number */
+.lying { display: grid; grid-template-columns: minmax(3rem, 6.5rem) minmax(0, 1fr) auto; gap: .4rem .6rem; align-items: center; font-size: .85rem; margin-top: .2rem; }
+.lying span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lying i { width: var(--w); min-width: 2px; height: 14px; background: repeating-linear-gradient(90deg, var(--bar, var(--green)) 0 8px, transparent 8px 10px); }
+.lying b { text-align: right; font-weight: 400; color: var(--muted); }
+
+/* The boss wall: a stack per month, a block per boss. Gold has a stud, silver a line, bronze is plain, one that fled only an outline. */
+.wall { display: flex; align-items: flex-end; gap: .35rem; min-height: 60px; }
+.wall div { flex: 1; min-width: 0; max-width: 4rem; display: flex; flex-direction: column-reverse; gap: 2px; }
+.wall small { font-size: .65rem; line-height: 1.6; text-align: center; color: var(--muted); }
+:is(.wall, .wall-key) i { display: block; height: 11px; background: var(--metal); box-shadow: inset 2px 2px 0 rgba(255, 255, 255, .45), inset -2px -2px 0 rgba(0, 0, 0, .28); }
+:is(.wall, .wall-key) .gold { --metal: linear-gradient(#fff3bd, #fff3bd) center / 4px 3px no-repeat var(--medal-gold); }
+:is(.wall, .wall-key) .silver { --metal: linear-gradient(rgba(0, 0, 0, .3), rgba(0, 0, 0, .3)) center / 60% 2px no-repeat var(--medal-silver); }
+:is(.wall, .wall-key) .bronze { --metal: var(--medal-bronze); }
+:is(.wall, .wall-key) .fled { background: none; box-shadow: none; border: 2px dashed var(--muted); opacity: .6; }
+.wall-key { display: flex; flex-wrap: wrap; gap: .3rem 1rem; margin-top: .6rem; font-size: .8rem; }
+.wall-key span { display: flex; align-items: center; gap: .4rem; }
+.wall-key i { width: 16px; }
+
+/* Records like on an arcade machine. One from the last days blinks twice. */
+.records { display: grid; gap: .45rem; padding: .7rem; background: var(--night); border: 2px solid var(--border); }
+.records div { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 .6rem; }
+.records b { color: var(--gold); text-align: right; }
+.records small { grid-column: 1 / -1; color: var(--muted); }
+.records .new { padding: 0 .3rem; margin-left: .3rem; font-size: .7rem; font-style: normal; font-weight: 700; background: var(--green); color: var(--ink); animation: new-record 1s step-end; }
+@keyframes new-record { 0%, 40%, 80% { opacity: 1; } 20%, 60% { opacity: 0; } }
+.pet-stats { display: flex; align-items: flex-end; gap: 1rem; margin-bottom: .8rem; }
+.pet-stats > div { flex: 1; min-width: 0; }
+.pet-stats p { margin: 0 0 .3rem; }
+.kpis + .lying { margin-top: .8rem; }
+@media (max-width: 719.98px) {
+  #page-stats { display: flex; flex-direction: column; }
+  .stats-menu { order: 2; display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; margin-bottom: 1rem; }
+  .stats-menu button { display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 0 .6rem; align-items: center; padding: .55rem; font: inherit; font-weight: 700;
+    text-transform: inherit; letter-spacing: inherit; text-align: left; color: inherit; background: var(--panel); border: var(--pixel) solid var(--border); cursor: pointer; }
+  .stats-menu small { display: block; overflow: hidden; text-overflow: ellipsis; font-size: .75rem; font-weight: 400; color: var(--muted); }
+  .stats-home, [data-view="topic"] .stats-menu { display: none !important; }
+  .logbook { --lines: 3; }   /* narrow boxes: "Letter from your past self" */
+}
+
+/* Logbooks and the bag: every box is as tall as every other one, whatever its picture and name: a fixed place for the
+   picture (--pic), --lines lines for the name, and one for what stands below (--foot: the count, in the bag the
+   durability of armor). A longer name would make all of them taller (1fr). */
+:is(.logbook, .bag) { grid-auto-rows: 1fr; }
+:is(.logbook, .bag) .slot { grid-template-rows: var(--pic, 84px) minmax(calc(var(--lines, 2) * 1.25em), 1fr) var(--foot, 1.3em); align-items: center; line-height: 1.25; }
+:is(.logbook, .bag) .slot > span { max-width: 100%; overflow-wrap: anywhere; }
+.bag { --pic: 68px; --foot: 5px; }
+.logbook small { font-size: inherit; white-space: nowrap; }
 .slot.unknown { opacity: .7; }
+.slot:not([data-action]) { cursor: default; }   /* in the logbooks only a boss you have met can be tapped */
 .px.silhouette { opacity: .8; }   /* undiscovered: only the outline, drawn in one color (stats.js) */
+
+/* The best medal hangs on a beaten boss, its story counts all of them */
+.slot-medal { position: absolute; top: 2px; right: 2px; line-height: 0; }
+.medals { display: flex; flex-wrap: wrap; gap: .3rem 1rem; }
+.medals span { display: flex; align-items: center; gap: .35rem; font-weight: 700; }
+
+/* Who a boss is (openBossStory in stats.js). One pixel of the pictures = 5 px. The colors --n-… of the night come from
+   the stage. For half a second it is dark and only the black shape stands there, then the light goes on and it jumps. */
+#boss-story .card { width: 100%; }
+#boss-story :is(h2, p) { margin: 0; }
+.story-scene { position: relative; height: 168px; margin: -1rem -1rem 0; overflow: hidden; border-bottom: var(--pixel) solid var(--border);
+  background: linear-gradient(var(--n-sky1) 0 34%, var(--n-sky2) 34% 62%, var(--n-sky3) 62% calc(100% - 25px), var(--n-turf) calc(100% - 25px) calc(100% - 20px), var(--n-soil) calc(100% - 20px)); }
+.story-scene::before { content: ""; position: absolute; inset: 0; z-index: 1; background: var(--n-sky1); opacity: 0; animation: story-dark 1.1s step-end; }
+.story-scene > span { position: absolute; bottom: 10px; line-height: 0; }
+.story-scene > :is(.story-foe, .story-dark) { left: 0; right: 0; display: grid; justify-items: center; }
+.story-foe { animation: story-foe 1.1s step-end; }
+.story-dark { z-index: 2; opacity: 0; animation: story-dark 1.1s step-end; }
+.story-mess { left: 15px; animation: story-mess 1.1s step-end; }
+.story-mess.right { left: auto; right: 15px; }
+@keyframes story-dark { 0% { opacity: 1; } 45%, 100% { opacity: 0; } }
+@keyframes story-foe { 0%, 45%, 85%, 100% { transform: none; } 55%, 75% { transform: translateY(-10px); } 65% { transform: translateY(-15px); } }
+@keyframes story-mess { 0%, 95%, 100% { transform: none; } 85% { transform: translateY(-5px); } }   /* hops when the boss lands */
 
 .board-scroll { overflow-x: auto; }
 .check-line { display: flex; gap: .5rem; align-items: center; margin: .6rem 0; }
@@ -357,10 +551,10 @@ input[type="checkbox"].switch:disabled { opacity: .45; }
   .check:not(:disabled):hover { background: var(--panel); }
   /* An open "keep working on" box shows where the click leads: a small arrow, gently swaying */
   .quest:not(.done) .check.linked:hover::after { content: "→"; font-size: 1rem; animation: sway 1.4s ease-in-out infinite; }
-  .slot:hover { border-color: var(--muted); }
+  .slot[data-action]:hover { border-color: var(--muted); }
   #tabs button:hover { color: var(--text); }
   .x:hover { color: var(--red); }
-  .settings-menu button:not(.on):hover, .set-row:not(:has(input:disabled)):hover { background: var(--panel-light); }
+  :is(.settings-menu, .side-menu) button:not(.on):hover, .set-row:not(:has(input:disabled)):hover { background: var(--panel-light); }
 }
 
 @keyframes num-pop { from { transform: translateY(6px); } }
@@ -383,12 +577,12 @@ input[type="checkbox"].switch:disabled { opacity: .45; }
   #page-settings { grid-template-columns: 15.5rem minmax(0, 1fr); }
   .settings-side { display: block; position: sticky; top: calc(var(--header-h, 3rem) + 1rem); }
   .settings-side .settings-find { position: static; }
-  .settings-menu.card { margin: 0; }
-  .settings-menu button { min-height: 48px; padding: .3rem .7rem; font-size: .95rem; }
+  :is(.settings-menu, .side-menu).card { margin: 0; }
+  :is(.settings-menu, .side-menu) button { min-height: 48px; padding: .3rem .7rem; font-size: .95rem; }
   .settings-menu button > .icon:last-child { display: none; }
-  .settings-menu small { font-size: .72rem; }
-  .settings-menu button.on { background: var(--green); color: var(--ink); font-weight: 700; }
-  .settings-menu button.on small { color: var(--ink); font-weight: 400; }
+  :is(.settings-menu, .side-menu) small { font-size: .72rem; }
+  :is(.settings-menu, .side-menu) button.on { background: var(--green); color: var(--ink); font-weight: 700; }
+  :is(.settings-menu, .side-menu) button.on small { color: var(--ink); font-weight: 400; }
   .settings-menu button.none { opacity: .4; }
   .settings-menu .num:not(:empty) { display: block; min-width: 20px; padding: 1px 4px; font-size: .75rem; font-style: normal; font-weight: 700;
     text-align: center; background: var(--gold); color: var(--ink); animation: num-pop .16s steps(2, end); }
@@ -399,10 +593,19 @@ input[type="checkbox"].switch:disabled { opacity: .45; }
   .set-body { padding: .8rem 1rem 1.1rem; }
   .set-more.unfold { animation: unfold .18s steps(3, end); }
   .settings-version { margin-top: 1.2rem; }
-  .boss-card .px { width: 96px; height: auto; }
-  .boss-card .bar { height: 18px; }
-  .boss-card .bar > b { font-size: 12px; line-height: 14px; }
+  /* Statistics: the topics on the left like in the settings, the open one (or the overview) on the right */
+  #page-stats { grid-template-columns: 15.5rem minmax(0, 1fr); }
+  .stats-menu { position: sticky; top: calc(var(--header-h, 3rem) + 1rem); }
+  .stats-back { display: none; }
+  .stats-main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.2rem; align-items: start; }
+  .stats-main > * { margin: 0; }
   .grid { grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); }
+}
+
+@media (min-width: 1000px) {
+  .stats-main { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .activity { grid-template: "title years" "year years" "foot years" / minmax(0, 1fr) auto; gap: .6rem 1rem; }
+  .activity .years { display: grid; grid-auto-flow: column; grid-template-rows: repeat(5, auto); max-width: none; align-self: start; }   /* the sixth starts a new column */
 }
 
 /* --- Tablet and small desktop: "+ Quest" and "close day" as a bar that sticks to the bottom --- */
@@ -515,9 +718,6 @@ input[type="checkbox"].switch:disabled { opacity: .45; }
   .quest-tools .add-line .day-view { flex: none; width: 3.4rem; }
   #page-quests .smart { grid-column: 1 / 3; }
   .day-bar.row { display: none; }
-  #page-quests .boss-card { grid-template-columns: 1fr; justify-items: center; text-align: center; }
-  #page-quests .boss-card .px { grid-row: auto; width: 128px; height: auto; }
-  #page-quests .boss-card .bar { width: 100%; }
 }
 
 /* The boss with its buttons stays in view while the lists scroll, if the window is tall enough for all of it */

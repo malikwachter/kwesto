@@ -12,6 +12,8 @@ function showLogin() {
   S = null;
   logouts++;
   tourDrop();
+  stageDrop();
+  luckyDrop();
   document.querySelectorAll("dialog[open]").forEach((box) => box.close());
   $("#app").hidden = true;
   $("#battle").hidden = true;
@@ -27,7 +29,7 @@ function showLogin() {
   $("#signup-form .signup-legal").innerHTML = legalLinks();
   // The login page always stays usable, and the next person on this browser doesn't get your CSS.
   applyOwnCss("", false);
-  try { localStorage.removeItem(CSS_STORAGE); } catch { /* blocked: nothing kept anyway */ }
+  try { [CSS_STORAGE, STAGE_STORAGE].forEach((key) => localStorage.removeItem(key)); } catch { /* blocked: nothing kept anyway */ }
   try { sessionStorage.removeItem(TAB_STORAGE); } catch { /* the next login opens on its own start page */ }
 }
 
@@ -99,18 +101,18 @@ const JUMPS = ["new", "today", "battle", "close", "hero", "shop", "encounter"];
 globalThis.kwestoJumps = JUMPS;
 
 // Android's back gesture: the app asks the page first. Closes the topmost open thing (a dialog, the ☰ menu,
-// the battle) or goes one step back in the settings or the help's search, and returns true; false when nothing was open, then the app goes back itself.
+// the battle) or goes one step back in the settings, the statistics or the help's search, and returns true; false when nothing was open, then the app goes back itself.
 globalThis.kwestoBack = () => {
   const dialogs = document.querySelectorAll("dialog[open]");
   if (dialogs.length) { dialogs[dialogs.length - 1].close(); return true; }
   const popover = document.querySelector(":popover-open");
   if (popover) { popover.hidePopover(); return true; }
   if (!$("#battle").hidden) { Battle.close(); return true; }
-  return settingsBack() || helpBack();
+  return settingsBack() || helpBack() || statsBack();
 };
 // Would back do something on the page although no popup is open? For the app, to know whether to ask
-// kwestoBack at all (else Android's own back leaves the page). The settings on a phone and the help's search have such steps.
-globalThis.kwestoCanGoBack = () => settingsCanGoBack() || helpCanGoBack();
+// kwestoBack at all (else Android's own back leaves the page). The settings and the statistics on a phone and the help's search have such steps.
+globalThis.kwestoCanGoBack = () => settingsCanGoBack() || helpCanGoBack() || statsCanGoBack();
 let pendingJump = null;   // came before the login: done after the first draw()
 
 function readJump() {
@@ -211,6 +213,11 @@ document.addEventListener("submit", async (e) => {
     const r = await run("/api/ha-token", { password: e.target.password.value, code: e.target.code?.value });
     if (r) await ask(t("settings.ha_show"), { level: "info", value: r.token, maxLength: 100 });
   }
+  if (e.target.id === "calendar-form") {
+    e.preventDefault();
+    const r = await run("/api/calendar-link", { password: e.target.password.value, code: e.target.code?.value });
+    if (r) showCalendarLink(r.path);
+  }
   if (e.target.id === "import-form") {
     e.preventDefault();
     await importFile(e.target);
@@ -246,7 +253,8 @@ document.addEventListener("change", async (e) => {
   if (el.dataset.pref) {   // display settings (see savePref)
     // Form fields always give text: a number setting (weight) goes back to the account as a number.
     const value = el.type === "checkbox" ? el.checked : el.value;
-    savePref(el.dataset.pref, typeof prefs[el.dataset.pref] === "number" ? Number(value) : value);
+    const kind = typeof prefs[el.dataset.pref];   // … and a yes/no as two buttons (cal_names) as true or false
+    savePref(el.dataset.pref, kind === "number" ? Number(value) : kind === "boolean" ? String(value) === "true" : value);
     return;
   }
   if (el.dataset.setting) {   // game and clock settings; refused = show the old value again
@@ -260,6 +268,11 @@ document.addEventListener("change", async (e) => {
       el.checked = !el.checked;   // shows the app's value until it answers
       tellApp({ type: "app-lock", on: !el.checked });
     } else tellApp({ type: "app-lock", after: Number(el.value) });
+    return;
+  }
+  if ("appIcon" in el.dataset) {   // the app keeps it and answers with fresh capabilities, too
+    el.checked = !el.checked;
+    tellApp({ type: "app-icon", on: !el.checked });
     return;
   }
   if ("signup" in el.dataset) {   // open sign-up on/off: asks for the admin's password like account changes
@@ -288,6 +301,7 @@ document.addEventListener("click", async (e) => {
   if (tab) {
     if (!(await leaveDrafts(tab.dataset.page))) return;   // unsaved fields ask first
     if (tab.dataset.page === "settings" && PHONE.matches) settingsHome();   // a tap on ⚙ always starts at the overview
+    if (tab.dataset.page === "stats") statsTopic = null;
     if (tab.dataset.page === "help") helpHome();
     openTab(tab.dataset.page);
     return;
@@ -450,7 +464,13 @@ document.addEventListener("click", async (e) => {
       break;
     }
     case "pause-today": if (await ask(t("confirm.pause_today"))) await run("/api/pauses", { from: S.today, on: true }); break;
-    case "pet-tap": petTap(el); break;
+    case "pet-tap": if (el.closest(".stage")) petTalks(); petTap(el); break;   // in this order: talking wakes it up at night
+    case "stage-hush": stageSay(null); break;   // the pet's bubble, tapped away
+    case "stage-skip": skipStage(); break;
+    case "feed": await feedPet(); break;
+    case "hatch": tapEgg(); break;
+    case "lucky": tapLucky(el); break;
+    case "boss-story": openBossStory(id); break;
     case "pet-name": {
       const name = await ask(t("prompt.pet_name"), { level: "info", value: petName(S.pet) });
       if (name) await run("/api/pet/name", { name });
@@ -521,6 +541,18 @@ document.addEventListener("click", async (e) => {
       }
       break;
     }
+    case "calendar-delete":
+      if (await ask(t("confirm.cal_delete"), { level: "danger" })) await run("/api/calendar-link/delete");
+      break;
+    case "calendar-copy":
+      try {
+        await navigator.clipboard.writeText($("#calendar-dialog .cal-link").textContent);
+        toast(t("settings.cal_copied"));
+      } catch {   // no permission, or plain http: the link gets marked, ready to copy by hand
+        getSelection().selectAllChildren($("#calendar-dialog .cal-link"));
+        toast(t("settings.cal_copy_failed"), "error");
+      }
+      break;
     case "ha-token-delete":
       if (await ask(t("confirm.ha_token_delete"), { level: "danger" })) await run("/api/ha-token/delete");
       break;
@@ -532,7 +564,15 @@ document.addEventListener("click", async (e) => {
       showLogin();
       break;
     case "rail": savePref("rail", !prefs.rail); break;   // fold/unfold the sidebar, remembered in the account
+    case "stats-topic": openStatsTopic(id); break;
+    case "stats-back": statsBack(); break;
+    case "activity-year": showActivityYear(id); break;
+    case "picture-year": showPictureYear(el.dataset.kind, id); break;
+    case "pet-fact": nextFact(); break;
     case "review-period": reviewPeriod = id; drawStats(); break;
+    case "all-dailies": allDailies = !allDailies; drawStats(); break;
+    case "quest-stats": await openQuestStats(id); break;
+    case "logbook": logbookOpen = id; drawStats(); break;
     case "mood-yesterday": await askYesterday(); break;
     case "suggestion": await run("/api/suggestion", { kind: el.dataset.kind, action: id }); break;
     case "plan-pause": openTab("settings"); openSettingsGroup("game", "pause"); break;

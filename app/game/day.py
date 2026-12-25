@@ -6,16 +6,18 @@ import math
 from datetime import date, datetime, time, timedelta
 
 from .knobs import (CATCH_UP_PAY, HABIT_REWARDED_TAPS, LATE_CHECK_MAX_DAYS, PAUSE_MAX_DAYS_AHEAD, PAUSE_RANGE_MAX_DAYS, PAUSE_SPONTANEOUS_MAX, PAUSE_SPONTANEOUS_WINDOW,
-                    STREAK_MIN_SHARE, TURNS_PERFECT_DAY, WEEK_GOAL_MAX_ATTACKS)
+                    TURNS_PERFECT_DAY)
 from .core import (add_gold, battle_deadline_hour, counts_on, create_if_new, day_plus, difficulty_on, event,
                    GameError, give_xp, is_pause, msg, own_quest, pay, phase_on, player, read_plan, rng, running_encounter, set_player,
-                   today_of, week_of, week_start)
-from .projects import check_days, note_milestones, project_attacks, project_crits, settle_projects
+                   today_of, week_start)
+from .projects import check_days, note_milestones, project_crits, settle_projects
 from .badges import check_achievements
 from .habits import bad_habit_attacks, habit_taps, tap_habit, tapped_days, week_goal_tap, week_taps
-from .quests import (apply_pending, catch_up_of, check_quest, is_done, is_work, kept_since, note_missed, scheduled_on,
-                     streak_bonus, with_parent, work_ended)
+from .quests import apply_pending, catch_up_of, check_quest, is_done, kept_since, note_missed, scheduled_on, streak_bonus
+from .balance import day_balance, streak_quests, streak_status, week_check_day, week_goal_missing
 from .battle import auto_battles
+from .pets import pet_morning, settle_pet, settle_pet_late
+from .wishes import make_wish, wants_wish, wish_ticked
 from .encounters import encounter_morning
 from .calendar import calendar_morning
 
@@ -84,7 +86,7 @@ def check_late(db, uid, now, quest_id, day):
     attack = next((a for a in read_plan(battle)["attacks"] if a.get("quest_id") == q["id"]), None) if battle else None
     bonus_xp = bonus_gold = old = 0
     if late_for:   # no streak in either direction, like in check_quest
-        db.execute("INSERT INTO completions (quest_id, day) VALUES (?, ?)", (q["id"], day))
+        db.execute("INSERT INTO completions (quest_id, day, caught_up) VALUES (?, ?, 1)", (q["id"], day))
         db.execute("UPDATE checklist SET done_day = ? WHERE quest_id = ?", (day, q["id"]))
     elif q["kind"] == "daily":
         old = attack.get("streak", 0) if attack else 0   # the streak before that day's settlement reset it
@@ -116,6 +118,7 @@ def check_late(db, uid, now, quest_id, day):
         messages.append(msg("msg.streak_bonus", xp=bonus_xp, gold=bonus_gold, days=old))
     add_gold(db, uid, gold + bonus_gold)
     give_xp(db, uid, now, xp + bonus_xp, messages)
+    messages += wish_ticked(db, uid, now, q["id"], day, True)
     event(db, uid, now, f"event.{late}", title=q["title"], day=day)
     db.commit()
     return messages
@@ -254,6 +257,8 @@ def resettle_day(db, uid, day, quest_id=None):
     never attacked: a to-do without a date, a habit's tap). Returns True if the quest's attack left the battle."""
     attacks, hits, planned, done = day_balance(db, uid, day)
     db.execute("UPDATE days SET planned = ?, done = ? WHERE user_id = ? AND day = ?", (planned, done, uid, day))
+    if hits:
+        settle_pet_late(db, uid, day, streak_status(streak_quests(attacks), streak_quests(hits))["met"])
     b = db.execute("SELECT * FROM battles WHERE user_id = ? AND day = ? AND status = 'open'", (uid, day)).fetchone()
     if not b:
         return False
@@ -281,101 +286,6 @@ def resettle_day(db, uid, day, quest_id=None):
     return spared
 
 
-def day_balance(db, uid, day):
-    """What was due on `day` and what got done. Used for the settlement and for the
-    streak status in the app (then for today, while it is still running).
-    attacks = due but not done, hits = done; planned/done = sum of weights."""
-    attacks, hits, planned, done = [], [], 0, 0
-    rows = [with_parent(db, q) for q in db.execute("SELECT * FROM quests WHERE user_id = ?", (uid,)).fetchall()]
-    # Habits with a plan for this day: the plan counts for them, so a tap fills the budget only once.
-    planned_habits = {q["habit_id"] for q in rows if q["habit_id"] and counts_on(q, day) and scheduled_on(q, day)}
-    # The same for projects: their "keep working on" daily is the hit of the first task done that day.
-    worked = {q["project_id"] for q in rows if is_work(q) and counts_on(q, day) and scheduled_on(q, day)
-              and is_done(db, q, day)}
-    for q in rows:
-        if not counts_on(q, day) or (is_work(q) and work_ended(db, q, day)):
-            continue
-        w = q["weight"]
-        if q["kind"] == "habit":
-            for _ in range(week_goal_attacks(db, q, day)):
-                attacks.append(q)   # a missed weekly goal: one attack per missing day, like a missed quest
-                planned += w
-            taps = habit_taps(db, q["id"], day)
-            if not taps:
-                continue   # a habit is never due: not tapping costs nothing (apart from its weekly goal)
-            if q["bad"]:
-                for _ in range(bad_habit_attacks(db, q, day)):
-                    attacks.append(q)   # every tap (above the weekly limit) one attack, like a missed quest of this weight
-                    planned += w
-            elif q["id"] not in planned_habits:
-                hits.append(q)   # once a day, however often tapped. Like a to-do without a date:
-                # it fills the budget but is not "planned", so it cannot water down tonight's attacks.
-        elif q["kind"] == "daily":
-            if not scheduled_on(q, day):
-                if not catch_up_of(db, q, day):
-                    continue
-                # Caught up later: counts like an overdue to-do. Its own streak only knows its regular dates,
-                # so none goes along (the jester has nothing to give back) and "caught_up" keeps
-                # settle_quest_streaks away from it.
-                q = {**dict(q), "streak": 0, "caught_up": True}
-            if is_done(db, q, day):
-                hits.append(q)
-                planned, done = planned + w, done + w
-            else:
-                attacks.append(q)
-                planned += w
-        elif q["kind"] == "project":   # never a hit itself: its tasks are the hits
-            for _ in range(project_attacks(db, q, day)):
-                attacks.append(q)
-                planned += w
-        else:
-            due = q["due"] is not None and q["due"] <= day
-            if q["done_day"] == day:
-                if q["project_id"] in worked:
-                    worked.discard(q["project_id"])   # counted as the daily already
-                else:
-                    hits.append(q)
-                if due:
-                    planned, done = planned + w, done + w
-            elif due and (q["done_day"] is None or q["done_day"] > day):
-                attacks.append(q)   # overdue to-dos attack again every day
-                planned += w
-    return attacks, hits, planned, done
-
-
-def week_check_day(db, q, day):
-    """Is `day` the day the habit's week is settled? Normally its last day. If the days up to it
-    are pause days (no battle there), the last day before them, so a paused week end is no escape.
-    And the day the habit is deleted: deleting it counts the missing days, it is no escape either.
-    For a bad habit with a weekly limit it is the day its week streak is settled."""
-    if not q["week_goal"] or q["goal_week"] == week_start(db, q["user_id"], day):
-        return False
-    if q["deleted_from"] == day_plus(day, 1):
-        return True
-    last = week_of(db, q["user_id"], day)[1]
-    later = date.fromisoformat(last) - date.fromisoformat(day)
-    paused = db.execute("SELECT count(*) FROM pauses WHERE user_id = ? AND day > ? AND day <= ?",
-                        (q["user_id"], day, last)).fetchone()[0]
-    return paused == later.days
-
-
-def week_goal_missing(db, q, day):
-    """How many days the weekly goal still lacks. Pause days lower the goal: with 4 days of holiday
-    only 3 days are left in the week, so a goal of 5 needs just 3. The same for the 6-day bridge week
-    after a change of the week start (see week_of): a goal of 6 needs all 6 days there, not 7."""
-    first, last = week_of(db, q["user_id"], day)
-    paused = db.execute("SELECT count(*) FROM pauses WHERE user_id = ? AND day BETWEEN ? AND ?",
-                        (q["user_id"], first, last)).fetchone()[0]
-    length = (date.fromisoformat(last) - date.fromisoformat(first)).days + 1
-    return max(0, min(q["week_goal"], length - paused) - tapped_days(db, q, day))
-
-
-def week_goal_attacks(db, q, day):
-    if q["bad"] or not week_check_day(db, q, day):   # a bad habit's limit attacks tap by tap, not at the week's end
-        return 0
-    return min(week_goal_missing(db, q, day), WEEK_GOAL_MAX_ATTACKS)
-
-
 def settle_week_goals(db, uid, day):
     """At the settlement of a habit's week (see week_check_day): goal reached = the week stays in
     the streak (added when it was reached) and may raise the best streak. Only short because of pause
@@ -394,25 +304,6 @@ def settle_week_goals(db, uid, day):
         elif week_goal_missing(db, q, day):
             db.execute("UPDATE quests SET streak = 0 WHERE id = ?", (q["id"],))
         db.execute("UPDATE quests SET goal_week = ? WHERE id = ?", (week_start(db, uid, day), q["id"]))
-
-
-def streak_quests(quests):
-    """What counts for the profile streak. Habits don't: one quick tap on "drank water" must not save it
-    (and a missed weekly goal must not sink it). Nor do a project's attacks (missed check day, passed
-    deadline): the boss punishes them already, and up to 3 at once, then one every day after the
-    deadline, would make every following day's streak harder. A project's done tasks still count."""
-    return [q for q in quests if q["kind"] not in ("habit", "project")]
-
-
-def streak_status(attacks, hits):
-    """Profile streak: how many quests are needed for the day to count, and how many are done.
-    needed = 0 means nothing was due and nothing done: the day does not count either way.
-    Callers pass only what counts for it (see streak_quests)."""
-    due = len(attacks) + len(hits)
-    # round(…, 6) first: 30 * 0.1 is 3.0000000000000004 in floating point and would round up to 4
-    needed = max(1, math.ceil(round(due * STREAK_MIN_SHARE, 6))) if due else 0
-    return {"done": len(hits), "needed": needed, "met": needed > 0 and len(hits) >= needed,
-            "percent": round(STREAK_MIN_SHARE * 100)}   # for the app's hint, so the number lives only here
 
 
 def settle_quest_streaks(db, attacks, hits):
@@ -443,6 +334,16 @@ def settle_habit_streaks(db, uid, day):
             db.execute("UPDATE quests SET streak = 0 WHERE id = ?", (q["id"],))
 
 
+def next_morning(db, uid, day, now):
+    """What the morning after `day` brings."""
+    encounter_morning(db, uid, day, now)   # the treasure map counts this day; maybe someone comes tomorrow
+    calendar_morning(db, uid, day, now)    # hot water bottle, New Year's resolution, anniversary
+    pet_morning(db, uid, day, now)         # maybe the pet finds food
+    new = day_plus(day, 1)
+    if wants_wish(db, uid, new):           # and maybe it has a wish
+        make_wish(db, uid, new, day_balance(db, uid, new)[0])
+
+
 def prepare_day(db, uid, day, now):
     """Looks at what was done and missed on `day` and sets up the battle from it."""
     note_missed(db, uid, day)
@@ -450,20 +351,19 @@ def prepare_day(db, uid, day, now):
         # The gold counts on pause days too: they are real days of waiting for a reward (savings_rate)
         db.execute("INSERT OR REPLACE INTO days (user_id, day, planned, done, pause, gold) VALUES (?, ?, 0, 0, 1, ?)",
                    (uid, day, player(db, uid)["gold"]))
-        encounter_morning(db, uid, day, now)
-        calendar_morning(db, uid, day, now)
+        next_morning(db, uid, day, now)
         return
 
     attacks, hits, planned, done = day_balance(db, uid, day)
     db.execute("INSERT OR REPLACE INTO days (user_id, day, planned, done, pause, gold) VALUES (?, ?, ?, ?, 0, ?)",
                (uid, day, planned, done, player(db, uid)["gold"]))
+    settle_pet(db, uid, day, planned, hits, streak_status(streak_quests(attacks), streak_quests(hits))["met"])
     settle_habit_streaks(db, uid, day)   # before the early return: a clean day without a battle counts too
     settle_week_goals(db, uid, day)
     settle_projects(db, uid, day)
     note_milestones(db, uid, day, now)
     check_achievements(db, uid, now, day)   # the day is fixed now: a tick taken back can't earn a badge any more
-    encounter_morning(db, uid, day, now)    # the treasure map counts this day; maybe someone comes tomorrow
-    calendar_morning(db, uid, day, now)     # hot water bottle, New Year's resolution, anniversary
+    next_morning(db, uid, day, now)
     if not attacks and not hits:
         return
     if day == player(db, uid)["trial_day"]:
@@ -491,8 +391,10 @@ def prepare_day(db, uid, day, now):
         # share: how much of a "fully missed day" this attack is worth.
         # That way a missed day always hurts the same, no matter how many quests you have.
         # quest_id and streak (before it was reset): so a later item can give a quest its streak back.
+        # caught_up only where it is true: this day was no date of the quest (see history.quest_dates).
         "attacks": [{"title": q["title"], "weight": q["weight"], "share": q["weight"] / planned,
-                     "quest_id": q["id"], "streak": q["streak"]} for q in attacks],
+                     "quest_id": q["id"], "streak": q["streak"]} | ({"caught_up": True} if "caught_up" in q.keys() else {})
+                    for q in attacks],
         "done": [q["title"] for q in hits],
         # Critical hits of finished projects: only on a day with hits, else the highest damage would be 0.
         "crits": project_crits(db, uid, day) if hits else [],

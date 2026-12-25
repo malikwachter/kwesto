@@ -265,11 +265,16 @@ class TestAccounts(unittest.TestCase):
         after = accounts.clock("Pacific/Kiritimati").strftime("%Y-%m-%d %H:%M")
         self.assertIn(accounts.get(self.db, uid)["ha_token_used"], (before, after))
 
-    def test_new_password_deletes_ha_token(self):
+    def test_new_password_deletes_ha_token_and_calendar_link(self):
         uid = accounts.create(self.db, "Anna", "secret123")
         token = accounts.new_ha_token(self.db, uid, "secret123")
+        key = accounts.new_key(self.db, uid, accounts.CALENDAR, "secret123")
+        self.assertIsNone(accounts.find_by_ha_token(self.db, key))   # each key only opens its own door
+        self.assertIsNone(accounts.find_by_key(self.db, accounts.CALENDAR, token))
+        self.assertEqual(accounts.find_by_key(self.db, accounts.CALENDAR, key)["id"], uid)
         accounts.set_password(self.db, uid, "fresh-start")   # also the own change goes through here
         self.assertIsNone(accounts.find_by_ha_token(self.db, token))
+        self.assertIsNone(accounts.find_by_key(self.db, accounts.CALENDAR, key))
 
     def test_last_admin_stays(self):
         admin = accounts.ensure_first_admin(self.db, "test")

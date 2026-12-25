@@ -13,12 +13,16 @@ no import cycles (a module half loaded while another one needs it):
     badges      achievements and the news of new ones
     labels      the player's own labels on quests (order only, no game effect)
     habits      taps of a habit, weekly goals and limits
+    wishes      the pet's wishes, the hearts and the friendship from them
     quests      creating, editing, checking off quests; checklists
+    balance     what was due on a day and what got done, the streak's share
+    calendar    moon, seasons, festivals, New Year's resolution, anniversary, seasonal goods
+    pets        the pet: care, mood, bite, food, name
     shop        using items, shop, rewards
+    history     what the statistics page tells about the whole game: quests, battles, journey, records, gold, pet
     statistics  statistics page
     chronicle   the archive of the chronicle
-    calendar    moon, seasons, festivals, New Year's resolution, anniversary, seasonal goods
-    battle      boss, pet, the battle
+    battle      boss, the battle
     practice    practice fight against a training dummy
     encounters  random encounters: who comes in the morning, answers, effects that run for days
     day         the daily settlement, pause days
@@ -28,6 +32,7 @@ no import cycles (a module half loaded while another one needs it):
     dev         dev mode
     views       the state for the page, week preview, Home Assistant
     widget      reminders and widgets of the Android app
+    feed        what the calendar feed shows
 
 Every function gets `db` (the database), `uid` (whose game: the account id) and
 `now` (the current time) passed in. That way the tests (tests/test_*.py) can
@@ -50,11 +55,15 @@ from .projects import *  # noqa: F401,F403
 from .badges import *  # noqa: F401,F403
 from .labels import *  # noqa: F401,F403
 from .habits import *  # noqa: F401,F403
+from .wishes import *  # noqa: F401,F403
 from .quests import *  # noqa: F401,F403
+from .balance import *  # noqa: F401,F403
+from .calendar import *  # noqa: F401,F403
+from .pets import *  # noqa: F401,F403
 from .shop import *  # noqa: F401,F403
+from .history import *  # noqa: F401,F403
 from .statistics import *  # noqa: F401,F403
 from .chronicle import *  # noqa: F401,F403
-from .calendar import *  # noqa: F401,F403
 from .battle import *  # noqa: F401,F403
 from .practice import *  # noqa: F401,F403
 from .encounters import *  # noqa: F401,F403
@@ -65,3 +74,4 @@ from .help import *  # noqa: F401,F403
 from .dev import *  # noqa: F401,F403
 from .views import *  # noqa: F401,F403
 from .widget import *  # noqa: F401,F403
+from .feed import *  # noqa: F401,F403

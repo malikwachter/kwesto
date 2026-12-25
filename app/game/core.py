@@ -7,11 +7,11 @@ import secrets
 import unicodedata
 from datetime import date, timedelta
 
-from items import DROP_TABLES, ITEMS, START_ITEMS
+from items import DROP_TABLES, ITEMS, LOOT, START_ITEMS
 
 from .knobs import (XP_LEVEL_STEP, XP_LEVEL_STEP_UNTIL, BATTLE_DEADLINE_HOUR, BATTLE_DEADLINE_HOURS, DAY_CHANGE_HOUR, DIFFICULTIES,
                     CAL_HARVEST, DIFFICULTY_DEFAULT, ENC_BARD, ENC_LIBRARIAN, GOLD_PER_WEIGHT, HP_MAX, ID_MAX, WEEK_STARTS,
-                    PHASE_DAYS, PHASES, XP_PER_WEIGHT)
+                    PET_LEVEL_STEP, PET_LEVEL_STEP_UNTIL, PHASE_DAYS, PHASES, XP_PER_WEIGHT)
 
 
 rng = random.Random()           # seeded in the tests so everything is repeatable
@@ -268,8 +268,16 @@ def own_item(db, uid, inventory_id):
     return row
 
 
-def pet(db, uid):
+def any_pet(db, uid):
+    """The pet, also while its egg is still closed (met = 0): only to show the egg, open it, and never drop a second one."""
     return db.execute("SELECT * FROM pet WHERE user_id = ?", (uid,)).fetchone()
+
+
+def pet(db, uid):
+    """The pet the player knows, None before that. The rules ask for this one, so an egg nobody has opened yet doesn't
+    bite, learn or get lonely."""
+    p = any_pet(db, uid)
+    return p if p and p["met"] else None
 
 
 def pet_params(p):
@@ -356,11 +364,31 @@ def equip(db, uid, now, inventory_id):
 # ---------------------------------------------------------------------------
 # XP, levels, drops
 # ---------------------------------------------------------------------------
+def call_next_boss(db, uid, today):
+    """A quest done after a win: the next boss comes now, not only tomorrow (battle.boss_now). Not on a closed
+    day: its battle is over, so what is done now hits nobody and the evening stays yours."""
+    if player(db, uid)["settled_until"] < today:
+        db.execute("UPDATE bosses SET quiet_until = NULL WHERE user_id = ? AND quiet_until IS NOT NULL", (uid,))
+
+
 def add_gold(db, uid, amount):
     """Gold earned (amount > 0) or taken back when a check is undone (< 0). Taking back may leave the
     hero in debt, below 0: if it stopped at 0, spending the gold first and unchecking afterwards would
     keep what was bought, and checking again would pay a second time. In debt the shop waits."""
     set_player(db, uid, gold=player(db, uid)["gold"] + amount)
+
+
+def pet_xp_needed(level):
+    """XP the pet needs from this level to the next."""
+    return PET_LEVEL_STEP * min(level, PET_LEVEL_STEP_UNTIL)
+
+
+def pet_level_ups(level, xp):
+    """(level, XP) after every level these XP are enough for."""
+    while xp >= pet_xp_needed(level):
+        xp -= pet_xp_needed(level)
+        level += 1
+    return level, xp
 
 
 def give_xp(db, uid, now, amount, messages):
@@ -384,11 +412,8 @@ def give_xp(db, uid, now, amount, messages):
 
     pt = pet(db, uid)
     if pt:  # the pet learns along: half the XP
-        pet_xp, pet_level = pt["xp"] + amount // 2, pt["level"]
-        while pet_xp >= 100 * pet_level:
-            pet_xp -= 100 * pet_level
-            pet_level += 1
-            messages.append(msg("msg.pet_level_up", level=pet_level, **pet_params(pt)))
+        pet_level, pet_xp = pet_level_ups(pt["level"], pt["xp"] + amount // 2)
+        messages.extend(msg("msg.pet_level_up", level=n, **pet_params(pt)) for n in range(pt["level"] + 1, pet_level + 1))
         db.execute("UPDATE pet SET xp = ?, level = ? WHERE user_id = ?", (pet_xp, pet_level, uid))
 
 
@@ -397,6 +422,14 @@ def add_item(db, uid, now, key, equipped=False):
     so the logbook never misses a first find."""
     db.execute("INSERT INTO inventory (user_id, item, equipped) VALUES (?, ?, ?)", (uid, key, int(equipped)))
     discover(db, uid, "item", key, today_of(db, uid, now).isoformat())
+
+
+def give_food(db, uid, now, p, key):
+    """A bowl of food for the pet `p`, noted as `key`. Not "event.found": what the pet brings is no loot for
+    the collector's badge. Returns the message."""
+    add_item(db, uid, now, "pet_food")
+    event(db, uid, now, key, **pet_params(p))
+    return msg(key, **pet_params(p))
 
 
 def discover(db, uid, kind, key, day):
@@ -412,11 +445,13 @@ def drop(db, uid, now, source, messages):
     # (it cannot be sold), taking the place of a joker or half shield.
     deadline = db.execute("SELECT 1 FROM quests WHERE user_id = ? AND kind = 'project' AND due IS NOT NULL"
                           " AND done_day IS NULL AND deleted_from IS NULL LIMIT 1", (uid,)).fetchone()
-    key = rng.choice([k for k, v in ITEMS.items() if v["rarity"] == rarity and not v.get("season")
-                      and (deadline or v.get("effect") != "deadline")])   # seasonal goods: only bought
+    key = rng.choice([k for k in LOOT if ITEMS[k]["rarity"] == rarity
+                      and (deadline or ITEMS[k].get("effect") != "deadline")])
     add_item(db, uid, now, key)
     messages.append(msg("msg.found", item=key, rarity=rarity))
     event(db, uid, now, "event.found", item=key)
+
+
 KEEP_FORMAT = {"\u200c", "\u200d"}   # zero-width (non-)joiner: needed for emoji like 👨‍👩‍👧 and some scripts
 
 
@@ -466,6 +501,8 @@ def counts_on(quest, day):
 def equipped_joker(db, uid):
     rows = db.execute("SELECT * FROM inventory WHERE user_id = ? AND equipped = 1", (uid,)).fetchall()
     return next((r for r in rows if ITEMS[r["item"]].get("effect") == "joker"), None)
+
+
 def read_plan(battle):
     """Reads the stored plan. If the format ever changes, older battles get converted here."""
     plan = json.loads(battle["plan"])
@@ -478,6 +515,8 @@ def read_plan(battle):
 def info(key, **params):
     """A message in the battle that is not a hit (found item, streak, …)."""
     return {"who": "info", "damage": 0, **msg(key, **params)}
+
+
 # What a quest's `pending` may hold (see edit_quest): the planned columns and the two dates they count from.
 # apply_pending writes these keys as column names, so nothing else may ever pass (a crafted backup file did).
 PENDING_COLUMNS = ("weight", "rhythm", "due", "week_goal")

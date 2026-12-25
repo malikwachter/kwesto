@@ -38,10 +38,13 @@ class TestServerLogin(ServerCase):
     def test_1_only_public_routes_without_login(self):
         """Every address except the "public" ones must refuse a visitor without a cookie."""
         for method, pattern, _, who in server.ROUTES:
-            path = pattern.replace(r"(\d{1,18})", "1").replace(r"(\w+)", "potion").replace("\\", "")
+            path = pattern.replace(r"(\d{1,18})", "1").replace(r"(\w+)", "potion")
+            path = path.replace("(kc_[A-Za-z0-9_-]{20,100})", "kc_" + "x" * 43).replace("\\", "")
             status = self.request(path, {} if method == "POST" else None)[0]
             if who == "public":
                 self.assertEqual((method, status), ("GET", 200), path)
+            elif who == "calendar":   # a wrong key looks like an address that doesn't exist
+                self.assertEqual((method, status), ("GET", 404), path)
             else:
                 self.assertEqual(status, 401, f"{method} {path}")
 
@@ -67,6 +70,7 @@ class TestServerLogin(ServerCase):
         state = json.loads(self.request("/api/state")[1])
         self.assertEqual(state["account"], {"name": "anna", "role": "user", "language": None, "test_account": False,
                                             "ha_token": False, "ha_token_used": None,
+                                            "calendar_link": False, "calendar_used": None,
                                             "day_change_hour": 4, "timezone": "", "battle_deadline_hour": 12,
                                             "prefs": None, "custom_css": "", "clock_next": None, "totp": False, "totp_recovery_left": 0,
                                         "version": server.changes.CURRENT, "news": [], "ha_linked": False})
@@ -83,7 +87,7 @@ class TestServerLogin(ServerCase):
 
     def test_9_a_new_account_starts_on_its_own_clock(self):
         # The admin's clock runs a month ahead (dev mode's time travel). The account they create must
-        # still start today on its own clock: first day = trial day, and the first boss a day longer.
+        # still start today on its own clock: first day = trial day, without a boss.
         self.log_in()
         server.DB.execute("UPDATE accounts SET time_offset = ? WHERE name = 'admin'", (31 * 24 * 60,))
         server.DB.commit()
@@ -95,8 +99,7 @@ class TestServerLogin(ServerCase):
         self.log_in("nele", "secret123")
         state = json.loads(self.request("/api/state")[1])
         self.assertTrue(state["trial_today"])
-        self.assertEqual(state["boss"]["start_day"], state["today"])
-        self.assertEqual(state["boss"]["end_day"], server.game.day_plus(state["today"], state["limits"]["boss_days"]))
+        self.assertIsNone(state["boss"])
 
     def test_9_user_management(self):
         def as_cookie(cookie, path, data=None):   # one request with a given cookie, returns the status
@@ -295,7 +298,7 @@ class TestServerLogin(ServerCase):
         self.assertEqual(json.loads(self.request("/api/totp/setup", {"password": "secret123"})[1])["error"],
                          "error.totp_on_already")
         error = lambda path, data: json.loads(self.request(path, data)[1]).get("error")
-        for path in ("/api/totp/recovery", "/api/ha-token", "/api/totp/delete"):
+        for path in ("/api/totp/recovery", "/api/ha-token", "/api/calendar-link", "/api/totp/delete"):
             self.assertEqual(error(path, {"password": "secret123"}), "error.code_required", path)
             self.assertEqual(error(path, {"password": "secret123", "code": "999999"}), "error.wrong_code", path)
         server.second_factor.FAILED_CODES.clear()

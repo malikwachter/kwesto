@@ -10,13 +10,14 @@ import rhythm
 from .knobs import (CATCH_UP_PAY, CHECKLIST_MAX_ITEMS, CHECKLIST_TEXT_MAX, ENC_BOUNTY, ID_MAX, NOTE_MAX,
                     QUEST_STREAK_BONUS, QUEST_STREAK_BONUS_MAX, QUICK_ADD_MAX, REMIND_BEFORE_HOURS, RHYTHM_MAX,
                     TITLE_MAX, WEEK_GOAL_MAX, WEEK_LIMIT_MAX)
-from .core import (add_gold, clean_int, clean_text, counts_on, day_change_hour, day_plus, GameError, give_xp,
-                   is_pause, msg, next_week_start, own_quest, pay, pending_changes, planned, player,
+from .core import (add_gold, call_next_boss, clean_int, clean_text, counts_on, day_change_hour, day_plus,
+                   GameError, give_xp, is_pause, msg, next_week_start, own_quest, pay, pending_changes, planned, player,
                    refuse_if_paused_today, running_encounter, today_of, visible_only)
 from .projects import clean_milestones, milestones_max, open_project, set_deadline, update_project
 from .badges import note_uncheck
 from .labels import copy_labels
 from .habits import habit_taps, tap_habit
+from .wishes import wish_ticked
 
 
 # ---------------------------------------------------------------------------
@@ -407,8 +408,8 @@ def check_quest(db, uid, now, quest_id, done=None, day=None):
             return tap_habit(db, uid, now, q["habit_id"], undo=not target)
         if target:
             bonus_xp, bonus_gold = (0, 0) if late else streak_bonus(db, uid, today, q)
-            db.execute("INSERT INTO completions (quest_id, day, bonus_xp, bonus_gold) VALUES (?, ?, ?, ?)",
-                       (q["id"], today, bonus_xp, bonus_gold))
+            db.execute("INSERT INTO completions (quest_id, day, bonus_xp, bonus_gold, caught_up) VALUES (?, ?, ?, ?, ?)",
+                       (q["id"], today, bonus_xp, bonus_gold, int(bool(late))))
         else:
             # Take back exactly the bonus that was given, even if the streak changed since.
             row = db.execute("SELECT * FROM completions WHERE quest_id = ? AND day = ?", (q["id"], today)).fetchone()
@@ -422,6 +423,8 @@ def check_quest(db, uid, now, quest_id, done=None, day=None):
         else:
             db.execute("UPDATE checklist SET done_day = ? WHERE quest_id = ? AND done_day IS NULL", (today, q["id"]))
     note_uncheck(db, uid, now, today, q["id"], target)
+    if target:
+        call_next_boss(db, uid, today)
 
     sign = 1 if target else -1
     xp, gold = pay(db, uid, today, q["weight"], CATCH_UP_PAY if late else 1.0)
@@ -434,6 +437,7 @@ def check_quest(db, uid, now, quest_id, done=None, day=None):
         bonus_xp, bonus_gold = bonus_xp + bounty_xp, bonus_gold + bounty_gold
     add_gold(db, uid, sign * (gold + bonus_gold))
     give_xp(db, uid, now, sign * (xp + bonus_xp), messages)
+    messages += wish_ticked(db, uid, now, q["id"], today, target)
     if q["project_id"]:
         sync_work(db, uid, now, q["project_id"], messages)
         update_project(db, uid, now, q["project_id"], messages)

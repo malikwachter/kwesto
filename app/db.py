@@ -28,6 +28,8 @@ CREATE TABLE IF NOT EXISTS accounts (
     on_leaderboard INTEGER NOT NULL DEFAULT 1,     -- unused since v0.12 (the leaderboard is gone), kept for old databases
     ha_token      TEXT UNIQUE,                     -- sha256 of the account's Home Assistant token, NULL = none
     ha_token_used TEXT,                            -- when Home Assistant last used it ("2026-12-10 20:00")
+    calendar_key  TEXT,                            -- sha256 of the key in the calendar feed's link, NULL = no link
+    calendar_used TEXT,                            -- when a calendar app last fetched it ("2026-12-10 20:00")
     day_change_hour INTEGER NOT NULL DEFAULT 4,    -- the game day ends at this hour (0-6)
     timezone TEXT NOT NULL DEFAULT '',             -- e.g. "Europe/Berlin"; empty = the server's clock
     battle_deadline_hour INTEGER NOT NULL DEFAULT 12,   -- fight yourself until this hour the next day (8-23)
@@ -117,12 +119,20 @@ CREATE TABLE IF NOT EXISTS checklist (
     done_day  TEXT
 );
 
+-- Which quest the pet wished for on which game day (game/wishes.py). Whether it came true: was the quest done that day?
+CREATE TABLE IF NOT EXISTS wishes (
+    quest_id INTEGER NOT NULL REFERENCES quests(id),
+    day      TEXT NOT NULL,
+    PRIMARY KEY (quest_id, day)
+);
+
 -- Which daily was completed on which game day.
 CREATE TABLE IF NOT EXISTS completions (
     quest_id INTEGER NOT NULL REFERENCES quests(id),
     day      TEXT NOT NULL,
     bonus_xp   INTEGER NOT NULL DEFAULT 0,   -- streak bonus given, so unchecking takes back exactly that
     bonus_gold INTEGER NOT NULL DEFAULT 0,
+    caught_up  INTEGER NOT NULL DEFAULT 0,   -- 1 = made up for a missed date (game.catch_up_of): no date of its own
     PRIMARY KEY (quest_id, day)
 );
 
@@ -181,7 +191,9 @@ CREATE TABLE IF NOT EXISTS bosses (
     hp        INTEGER NOT NULL,
     start_day TEXT NOT NULL,
     end_day   TEXT NOT NULL,
-    status    TEXT NOT NULL DEFAULT 'active' -- 'active', 'defeated', 'fled'
+    status    TEXT NOT NULL DEFAULT 'active', -- 'active', 'defeated', 'fled'
+    quiet_until TEXT,                        -- beaten: no next boss through this game day (game.boss_now); a quest done ends it
+    medal     TEXT                           -- beaten: 'gold', 'silver', 'bronze' (BOSS_MEDALS in knobs.py)
 );
 
 -- At most one pet per account.
@@ -191,7 +203,13 @@ CREATE TABLE IF NOT EXISTS pet (
     species   TEXT NOT NULL,                 -- key from PETS in items.py
     level     INTEGER NOT NULL DEFAULT 1,
     xp        INTEGER NOT NULL DEFAULT 0,
-    sad_until TEXT                           -- sad up to and including this game day
+    sad_until TEXT,                          -- sad up to and including this game day
+    alone     INTEGER NOT NULL DEFAULT 0,    -- days in a row with something planned and nothing done (game.settle_pet)
+    lonely_since TEXT,                       -- the game day that made it lonely; stays after the return, see back_on
+    back_on   TEXT,                          -- the first streak day after a loneliness: it ends, the joy begins. Older than lonely_since = lonely again
+    fed_on    TEXT,                          -- the game day the player last fed it (once a day, game.feed_pet)
+    met       INTEGER NOT NULL DEFAULT 1,    -- 0 = hatched, but the player hasn't opened the egg yet (hatch.js)
+    age       TEXT NOT NULL DEFAULT 'grown'  -- baby, grown or old (PET_AGES): as the player knows it (game.grows_to)
 );
 
 CREATE TABLE IF NOT EXISTS inventory (
@@ -568,9 +586,34 @@ def to_v0_13(db):
     add_column(db, "quests", "catch_up INTEGER NOT NULL DEFAULT 0")   # off: old dailies behave as before
 
 
+def to_v0_14(db):
+    """v0.14.0: the lonely pet and its joy when you come back, its food, a while without a boss after a win,
+    a medal for every win, the pet's age, the calendar feed's link, which ticks made up for a missed date."""
+    add_column(db, "pet", "alone INTEGER NOT NULL DEFAULT 0")   # starts counting now
+    add_column(db, "pet", "lonely_since TEXT")   # NULL = never lonely, as every pet from before
+    add_column(db, "pet", "back_on TEXT")
+    add_column(db, "pet", "met INTEGER NOT NULL DEFAULT 1")   # every pet from before is known already
+    add_column(db, "pet", "fed_on TEXT")
+    add_column(db, "pet", "age TEXT NOT NULL DEFAULT 'grown'")   # pets from before looked grown from the start: no way back
+    add_column(db, "completions", "caught_up INTEGER NOT NULL DEFAULT 0")   # known from now on
+    add_column(db, "bosses", "quiet_until TEXT")   # NULL = the next boss comes at once, as before
+    add_column(db, "bosses", "medal TEXT")   # NULL = beaten before there were medals: counts as bronze
+    add_column(db, "accounts", "calendar_key TEXT")   # NULL = no link
+    add_column(db, "accounts", "calendar_used TEXT")
+
+
+def replace_old_boss(db):
+    """The Grumble Ghost is no boss any more (OLD_BOSSES in items.py). Where one still stands (a database or a backup
+    from before v0.14), the Doomscroll Eye takes its place: as strong as it was, with the same HP and days.
+    Beaten and fled ghosts stay as they are, they are part of your story."""
+    db.execute("INSERT OR IGNORE INTO discoveries (user_id, kind, key, day)"
+               " SELECT user_id, 'boss', 'doomscroll_eye', start_day FROM bosses WHERE key = 'grumble_ghost' AND status = 'active'")
+    db.execute("UPDATE bosses SET key = 'doomscroll_eye' WHERE key = 'grumble_ghost' AND status = 'active'")
+
+
 # In the order of the versions. Versions without a change to the tables have no step.
 UPGRADES = [to_v0_1, to_v0_2, to_v0_3, to_v0_4, to_v0_5, to_v0_7, to_v0_8, to_v0_9, to_v0_10, to_v0_11, to_v0_12,
-            to_v0_13]
+            to_v0_13, to_v0_14]
 
 
 def every_start(db):
@@ -578,6 +621,7 @@ def every_start(db):
     # Games from before the logbooks (v0.2) get them filled once from what there is.
     if not db.execute("SELECT 1 FROM discoveries LIMIT 1").fetchone():
         backfill_discoveries(db)
+    replace_old_boss(db)   # after the logbooks: it adds to them
     # The archive goes back to the very first quest. An index lets SQLite jump to one account's quests
     # of one kind instead of reading the whole table. Here, after any rebuild_quests() (a rebuilt table
     # loses its indexes), so it is there after every start.
@@ -644,7 +688,7 @@ def rebuild_quests(db):
 def delete_game(db, uid):
     """Deletes one account's whole game (dev mode reset, deleting an account). The account itself stays.
     completions, checklist and habit_taps first: they point at quests, so they must go before the quests do."""
-    for table in ("completions", "catch_ups", "checklist", "habit_taps", "quest_labels"):
+    for table in ("completions", "catch_ups", "checklist", "habit_taps", "quest_labels", "wishes"):
         db.execute(f"DELETE FROM {table} WHERE quest_id IN (SELECT id FROM quests WHERE user_id = ?)", (uid,))
     for table in GAINED_USER_ID + REBUILT_WITH_USER_ID + ["discoveries", "achievements", "encounters", "calendar", "phases", "moods",
                                                          "queued_taps", "labels"]:

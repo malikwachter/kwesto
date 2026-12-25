@@ -37,8 +37,9 @@ SCRYPT = {"n": 2**16, "r": 8, "p": 1}     # how much work one hash costs: slows 
 OLD_SCRYPT = {"n": 2**14, "r": 8, "p": 1}  # the cost of hashes from before v0.12 ("salt$hash", no cost stored)
 MAX_FAILS = 5                             # wrong passwords in a row (login, or asked again) ...
 LOCK_SECONDS = 300                        # ... then 5 minutes without any password check
-HA_TOKEN_BYTES = 32                       # random bytes in a Home Assistant token: far too many to guess
+KEY_BYTES = 32                            # random bytes in a key for another app: far too many to guess
 HA_TOKEN_PREFIX = "kw_"                   # makes the token recognisable (in HA's config, in a leak scanner)
+CALENDAR_KEY_PREFIX = "kc_"               # … and the key in the calendar feed's link
 
 
 # ---------------------------------------------------------------------------
@@ -216,9 +217,9 @@ def set_password(db, uid, password, keep_session=None):
     has to log in again, except keep_session: the device the change was made on."""
     get_or_fail(db, uid)
     check_new_password(password)
-    # The Home Assistant token goes too: a new password means "every way in is new".
-    db.execute("UPDATE accounts SET password = ?, ha_token = NULL, ha_token_used = NULL WHERE id = ?",
-               (hash_password(password), uid))
+    # The Home Assistant token and the calendar link go too: a new password means "every way in is new".
+    db.execute("UPDATE accounts SET password = ?, ha_token = NULL, ha_token_used = NULL,"
+               " calendar_key = NULL, calendar_used = NULL WHERE id = ?", (hash_password(password), uid))
     sessions.end_all(db, uid, keep=keep_session)
     db.commit()   # both together: never a new password with the old logins still alive
 
@@ -265,44 +266,62 @@ def change_own_password(db, uid, old, new, this_session=None):
 
 
 # ---------------------------------------------------------------------------
-# Home Assistant token (one per account)
+# Keys for other apps: the Home Assistant token and the key in the calendar feed's link, one each per account
 # ---------------------------------------------------------------------------
-def ha_token_hash(token):
-    """sha256 is enough here (passwords need the slow scrypt): the token is long and random,
+# The names are the columns in accounts; how a key starts tells what it is for.
+HA, CALENDAR = "ha_token", "calendar_key"
+KEY_PREFIX = {HA: HA_TOKEN_PREFIX, CALENDAR: CALENDAR_KEY_PREFIX}
+KEY_USED = {HA: "ha_token_used", CALENDAR: "calendar_used"}
+
+
+def key_hash(key):
+    """sha256 is enough here (passwords need the slow scrypt): the key is long and random,
     so there is nothing to guess even with a fast hash. And fast matters: HA asks often."""
-    return hashlib.sha256(token.encode()).hexdigest()
+    return hashlib.sha256(key.encode()).hexdigest()
 
 
-def new_ha_token(db, uid, password, code=None):
-    """Creates a new token (the old one stops working) and returns it. It is shown only this once:
+def new_key(db, uid, kind, password, code=None):
+    """Creates a new key (the old one stops working) and returns it. It is shown only this once:
     only its hash is stored. The password (and with two-factor login a code) is asked for, so a
     stolen cookie can't make itself a lasting way in."""
     require_password(db, uid, password)
     second_factor.require_code(db, uid, code)
-    token = HA_TOKEN_PREFIX + secrets.token_urlsafe(HA_TOKEN_BYTES)
-    db.execute("UPDATE accounts SET ha_token = ?, ha_token_used = NULL WHERE id = ?", (ha_token_hash(token), uid))
+    key = KEY_PREFIX[kind] + secrets.token_urlsafe(KEY_BYTES)
+    db.execute(f"UPDATE accounts SET {kind} = ?, {KEY_USED[kind]} = NULL WHERE id = ?", (key_hash(key), uid))
     db.commit()
-    return token
+    return key
+
+
+def delete_key(db, uid, kind):
+    db.execute(f"UPDATE accounts SET {kind} = NULL, {KEY_USED[kind]} = NULL WHERE id = ?", (uid,))
+    db.commit()
+
+
+def find_by_key(db, kind, key, when=None):
+    """The account this key belongs to, or None. Also notes when it was used (to the minute,
+    real time in the account's time zone, not the server's: in a container that is often UTC),
+    so the owner can see whether the other app is connected, or someone else uses the key."""
+    if not isinstance(key, str) or not key.startswith(KEY_PREFIX[kind]):
+        return None
+    account = db.execute(f"SELECT * FROM accounts WHERE {kind} = ?", (key_hash(key),)).fetchone()
+    if account:
+        used = (when or clock(account["timezone"])).strftime("%Y-%m-%d %H:%M")
+        if account[KEY_USED[kind]] != used:   # HA may ask every few seconds: write once per minute at most
+            db.execute(f"UPDATE accounts SET {KEY_USED[kind]} = ? WHERE id = ?", (used, account["id"]))
+            db.commit()
+    return account
+
+
+def new_ha_token(db, uid, password, code=None):
+    return new_key(db, uid, HA, password, code)
 
 
 def delete_ha_token(db, uid):
-    db.execute("UPDATE accounts SET ha_token = NULL, ha_token_used = NULL WHERE id = ?", (uid,))
-    db.commit()
+    delete_key(db, uid, HA)
 
 
 def find_by_ha_token(db, token, when=None):
-    """The account this token belongs to, or None. Also notes when it was used (to the minute,
-    real time in the account's time zone, not the server's: in a container that is often UTC),
-    so the owner can see whether HA is connected, or someone else uses the token."""
-    if not isinstance(token, str) or not token.startswith(HA_TOKEN_PREFIX):
-        return None
-    account = db.execute("SELECT * FROM accounts WHERE ha_token = ?", (ha_token_hash(token),)).fetchone()
-    if account:
-        used = (when or clock(account["timezone"])).strftime("%Y-%m-%d %H:%M")
-        if account["ha_token_used"] != used:   # HA may ask every few seconds: write once per minute at most
-            db.execute("UPDATE accounts SET ha_token_used = ? WHERE id = ?", (used, account["id"]))
-            db.commit()
-    return account
+    return find_by_key(db, HA, token, when)
 
 
 def set_role(db, uid, role):
@@ -355,6 +374,7 @@ def view(account):
     return {"name": account["name"], "role": account["role"], "language": account["language"],
             "test_account": bool(account["test_account"]),
             "ha_token": bool(account["ha_token"]), "ha_token_used": account["ha_token_used"],
+            "calendar_link": bool(account["calendar_key"]), "calendar_used": account["calendar_used"],
             "day_change_hour": account["day_change_hour"], "timezone": account["timezone"],
             "battle_deadline_hour": account["battle_deadline_hour"], "prefs": prefs.prefs(account),
             "custom_css": account["custom_css"] or "",

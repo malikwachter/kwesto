@@ -39,15 +39,40 @@ SAD_FACTOR = 0.2                # a sad pet only deals 20 % damage
 PET_BITE_BASE = 5               # one full pet bite = (5 + 2.5 × pet level) × care
 PET_BITE_PER_LEVEL = 2.5
 PET_BITES_PER_BATTLE = 3        # the pet's budget: 3 full bites per battle, spread over the turns
+PET_LONELY_DAYS = 3             # this many days in a row with something planned and nothing done: the pet is lonely
+PET_JOY_DAYS = 5                # back after that: overjoyed in that day's battle and this many days more …
+PET_JOY_BITE = 1.5              # … and bites this much harder than with 100 % care, whatever its care is
+PET_AGES = {"baby": 1, "grown": 5, "old": 30}   # how the pet looks from this level on. Only a look, it bites by its level
+TALENT_OLD = 1.5                # a talent (TALENTS in items.py) works from "grown" on, an old master's this much stronger. Then ×:
+TALENT_FOOD = 1.5               # finder: this much more often food (1.5 = 2.5 times as often) …
+TALENT_COINS = (0.1, 10)        # … and coins: chance in the morning × its care, how many
+TALENT_ZONE = 0.1               # lookout: the good zone on the battle's bar is this much wider
+TALENT_BITE = 0.25              # fighter: bites this much harder
+TALENT_CATCH = 4                # guardian: catches the first HP of damage in every battle. A fixed number per battle,
+                                # not per hit, else it would help most whoever misses most
+WISH_CHANCE = 0.3               # so often the pet wishes for a quest in the morning: about twice a week
+FRIEND_HEARTS = 10              # so many wishes that came true are one level of friendship
+PET_LEVEL_STEP = 100            # each pet level needs 100 XP more than the one before (100, 200, 300 …) …
+PET_LEVEL_STEP_UNTIL = 20       # … up to level 20; from there every level needs the same 2,000 XP
+FEED_CARE = 75                  # the pet eats from this much care (percent) on, once a day; the animal friend comes from there too
+                                # (sent to the Android app as feed_care; it only has 75 of its own for older servers)
+FOOD_FIND = 0.02                # the pet finds food in the morning with this chance × its care
 XP_PER_WEIGHT = 10
 XP_LEVEL_STEP = 40              # each level needs 40 XP more than the one before (100, 140, 180 …);
                                 # was 50 before v0.10: level-ups heal fully, so they must not get too rare
 XP_LEVEL_STEP_UNTIL = 100       # … up to level 100; from there every level needs the same 4,060 XP (≈ 6 weeks at 80 %)
 GOLD_PER_WEIGHT = 4
 BOSS_DAYS = 7                   # a boss stays 7 game days (its first included), then it flees without loot
+BOSS_REST = 2                   # a beaten boss sits out the next 2 rolls, so the same one never comes again right away
 BOSS_SIZE_DAYS = 14             # a new boss is at least as big as what you really hit on average in the last 14 battles …
 BOSS_SIZE_MIN_DAYS = 7          # … once there are at least 7 of them (fewer: the dailies alone decide)
-BOSS_WIN_XP = 60
+BOSS_WIN_XP = 60                # a win never pays less …
+BOSS_WIN_BONUS = 0.5            # … and up to half more for how the days with this boss went (battle.win_score)
+BOSS_WIN_GOOD = 0.85            # the bonus starts above this score (0 to 1) and is full at 1
+BOSS_WIN_HITS = 0.2             # so much of the score is how well you hit, the rest how much of your quests you did
+BOSS_WIN_PERFECT_HIT = 0.9      # an average hit this good counts as perfect: nobody hits the middle every time
+BOSS_MEDALS = {"gold": 0.9, "silver": 0.75, "bronze": 0}   # the score a win's medal needs, best first: silver before any bonus XP
+BOSS_WIN_DAYS = 4               # beaten after fewer days, the bonus counts only in part: one perfect day is easy
 BOSS_WIN_GOLD = 40
 PAUSE_MAX_DAYS_AHEAD = 30       # a planned pause starts at most 30 days ahead …
 PAUSE_RANGE_MAX_DAYS = 30       # … and is at most 30 days long (one range; more ranges are fine)
@@ -90,8 +115,6 @@ SAVINGS_SURE_DAYS = 14          # … with fewer than 14 days known, the estimat
 SAVINGS_MIN_DAYS = 3            # … and with fewer than 3 there is none
 PET_NAME_MAX = 30
 RHYTHM_MAX = 100                # a rhythm expression is short ("1-5 * *"); more is never needed
-HEATMAP_WEEKS = 53              # statistics: the activity map shows the last 53 weeks (one year)
-STATS_TOP_STREAKS = 5           # statistics: the quests with the longest streaks
 ARCHIVE_SIZE = 15               # chronicle: archive entries per page ("load more" fetches the next ones)
 ARCHIVE_SEARCH_MAX = 100        # longest search text for the archive (like the 🔍 search field)
 PREVIEW_DAYS = 7                # week preview: the next 7 days from tomorrow on (today is in the quest list already)
@@ -102,6 +125,7 @@ REMIND_LATE_MINUTES = 15        # times up to 15 minutes ago stay in the answer:
                                 # goes off (often a few minutes late) and shows a reminder only if it is still there
 REMIND_EVENING_HOURS = (21, 18, 19, 20, 22, 23)   # "close the day?": the account picks the hour, the first is the default
 REMIND_MORNING_HOURS = (8, 6, 7, 9, 10, 11)       # morning overview, HP low, project overdue: after every day change (6:00 at most)
+REMIND_LONELY_DAYS = (1, 11)     # "your pet misses you": the morning after it got lonely, once more 10 days later, then never again
 REMIND_WEEK_GOAL_HOUR = 16      # "weekly goal tight": at 16:00 …
 REMIND_WEEK_GOAL_DAYS = 2       # … 2 days before the week's last day, only if every day left is needed
 REMIND_HP_LOW = 30              # "HP low": in the morning below 30 of HP_MAX
@@ -113,9 +137,21 @@ STICKY_MAX = 9                  # at most 9 entries: places a group leaves free 
 STICKY_HOME_MAX = 20            # the home screen widget: as many as fit its size (scrolls), same groups and order
 #                                 of its due day (0 = at that hour, 24 = the evening before, 168 = a week before)
 BADGE_NEWS_MAX = 5              # new badges not shown yet: the newest 5 by name (toast, notification), the rest only counted
-REVIEW_PERIODS = {"week": 7, "month": 30, "half_year": 182, "year": 365}   # statistics: look-backs in days
+REVIEW_PERIODS = {"week": 7, "month": 30, "half_year": 182, "year": 365, "all": None}   # statistics: look back over so many days
 STATS_WEEKS = 52                # statistics: one bar per week for the last 52 weeks
 STATS_WEEKDAY_MIN_DAYS = 3      # best weekday: only weekdays with at least 3 settled days take part
+QUEST_RATE_DAYS = 90            # statistics: how a daily goes, over its dates of the last 90 days …
+QUEST_LAST_DATES = 14           # … with its last 14 dates one by one
+QUEST_MIN_DATES = 10            # "rarely fits, fewer days?": only a daily with 10 dates in that time …
+QUEST_RARE = 60                 # … and less than 60 % of them done
+QUEST_CALENDAR_WEEKS = 26       # one quest's popup: the calendar of the last 26 weeks
+LABEL_STARS_DAYS = 30           # stars by label: the last 30 days
+RECORDS_FROM_DAY = 7            # records: from the 7th day on, before that every day is one …
+RECORD_NEW_DAYS = 7             # … marked as new for 7 days
+RECORD_WEEK_MIN_DAYS = 4        # best week: only weeks with 4 days that counted
+# The pet's facts on the statistics page wait for this much (times, percent, stars, days …); week: so many points better
+FACT_MIN = {"quest": 10, "habit": 10, "weekday": 60, "bosses": 3, "bites": 100, "streak": 7, "stars": 100, "meals": 5,
+            "hearts": 5, "together": 14, "best_day": 5, "week": 5, "reward": 3}
 ID_MAX = 2**63 - 1              # biggest number SQLite can store; a bigger "id" cannot exist
 DEV_GOLD = 100                  # dev mode: gold per click
 DEV_JUMP_MAX_DAYS = 400         # dev mode: the time jump reaches at most this far ahead (a year and a bit: Jan 1, Feb 29)

@@ -17,6 +17,10 @@ function hitQuality(pos, zone) {
 // Aiming by ear (⚙ Display → battle sound, meant for screen readers, who can't see the pointer):
 // inside the zone a tone sounds that gets higher towards the golden middle, outside it is quiet.
 // Web Audio makes the tone itself, so there is no sound file. Also used by encounters.js.
+// Screen pixels per picture pixel in battle. Hero and boss are drawn alike; the pet's pixels are finer, so it stays the
+// small one next to the hero. The training dummy is a coarser drawing (8).
+const BOSS_SIZE = 5;
+
 const AimSound = {
   osc: null, gain: null,
   loud: 0, pitch: 0,   // what was last set: a new value is only sent when it changed
@@ -127,7 +131,7 @@ const Battle = {
   // A new zone after every hit: different place, a bit narrower, pointer a bit faster. Gently, and only
   // down to a width of 0.14 and up to a speed of 1.3: long fights must stay hittable for everyone.
   newZone(hitNo) {
-    const width = Math.max(0.14, 0.24 - 0.012 * hitNo);
+    const width = Math.max(0.14, 0.24 - 0.012 * hitNo) * (this.data.zone || 1);   // zone: a lookout makes it wider
     this.zone = { middle: width / 2 + 0.05 + Math.random() * (0.9 - width), width };
     this.speed = Math.min(1.3, 0.9 + 0.05 * hitNo);
   },
@@ -168,7 +172,7 @@ const Battle = {
     // Hint from the pet with x-ray glasses, as a speech bubble above it:
     // possible attackers plus facts (cards) about the real one.
     const h = b.hint;
-    // Without candidates the pet says why it saw nothing (item turn, sad).
+    // Without candidates the pet says why it saw nothing (item turn, sad, lonely).
     const hint = h && b.pet && h.reason ? `<div class="pet-hint"><span>${esc(t("battle.hint_" + h.reason, { pet: petName(b.pet) }))}</span></div>`
       : h && b.pet ? `<div class="pet-hint">
         <span>${esc(t(h.candidates.length === 1 ? "battle.hint_one" : "battle.hint_many", { pet: petName(b.pet) }))}</span>
@@ -181,13 +185,13 @@ const Battle = {
         <div class="arena">
           <div class="fighter" id="f-hero">
             ${hint}
-            <div class="team">${sprite("hero", 6)}${b.pet ? sprite(b.pet.species, 4, b.pet.sad ? "sad-image dim" : "") : ""}</div>
+            <div class="team">${sprite("hero", 5)}${b.pet ? sprite(...petLook(b.pet, 3)) : ""}</div>
             <span class="name">${t("battle.you")} ${b.player.fatigue < 0.9 ? t("battle.tired") : ""}</span>
             ${bar(b.player.hp, b.player.hp_max, "hp", `${b.player.hp}/${b.player.hp_max}`)}
             ${b.practice ? `<small class="muted">${t("practice.no_loss")}</small>` : ""}
           </div>
           <div class="fighter" id="f-boss">
-            ${sprite(b.boss.image, 8)}
+            ${sprite(b.boss.image, b.practice ? 8 : BOSS_SIZE)}
             <span class="name">${esc(t("boss." + b.boss.key))}${b.practice ? ` <span class="practice-tag">${t("practice.tag")}</span>` : ""}</span>
             ${bar(b.boss.hp, b.boss.hp_max, "boss", `${b.boss.hp}/${b.boss.hp_max}`)}
           </div>
@@ -212,6 +216,17 @@ const Battle = {
     const seen = h && b.pet && h.candidates ? JSON.stringify(h) : null;
     if (seen && seen !== this.lastHint) BattleFx.xray();
     this.lastHint = seen;
+  },
+
+  // Someone's HP changes: the bar follows at the moment of the impact (battle-fx.js calls this), not only when
+  // the round is over. After the last hit there is no next round that could show the 0.
+  setHp(who, hp) {
+    const f = this.data[who];
+    f.hp = Math.max(0, Math.min(f.hp_max, hp));
+    const el = $(who === "boss" ? "#f-boss .bar" : "#f-hero .bar");
+    if (!el) return;
+    el.querySelector("i").style.width = (f.hp / f.hp_max) * 100 + "%";
+    el.querySelector("b").textContent = `${f.hp}/${f.hp_max}`;
   },
 
   async turn(action, extra = {}) {
@@ -282,7 +297,10 @@ const Battle = {
       live.insertAdjacentHTML("beforeend", `<p>${esc(tm(m))}</p>`);
       if (m.who === "info") {
         if (m.key === "battle.achievement") buzz("badge");   // 450 ms, over before the 900 ms wait ends
-        await wait(900);
+        const hatches = (x) => x.key === "battle.egg_hatched";
+        if (hatches(m) && !isCalm()) document.querySelector(".egg-drop")?.classList.add("moves");
+        const beaten = m.key === "battle.boss_defeated" || m.key === "practice.won";
+        await wait(Math.max(900, beaten ? BattleFx.die(messages.some(hatches)) : 0));
         continue;
       }
       if (m.who === "boss" && m.damage > 0) buzz("boss");   // buzz(): about.js, quiet if switched off in ⚙
@@ -294,12 +312,20 @@ const Battle = {
   async end(r) {
     this.running = false;
     AimSound.stop();
-    const another = (await api("/api/battle")).battle;
+    // A pet has just hatched: first the way back, there its egg waits to be opened (hatch.js).
+    const egg = r.messages.some((m) => m.key === "battle.egg_hatched");
+    const another = !egg && (await api("/api/battle")).battle;
+    const medal = r.messages.find((m) => m.key === "battle.boss_defeated")?.params.medal;
+    const lucky = S.pet && r.lucky;   // the pet did it alone: its scene instead of the plain "Victory!" (lucky.js)
     $("#battle").innerHTML = `<div class="result card">
-        <h1>${t("result." + r.result)}</h1>
-        ${r.messages.filter((m) => m.who === "info").map((m) => `<p>${esc(tm(m))}</p>`).join("")}
+        ${lucky ? luckyCard(lucky) : `<h1>${t("result." + r.result)}</h1>`}
+        ${medal && !lucky ? `<div class="medal ${medal}">${medalPic(medal, 5)}<i></i><i></i><i></i></div><p class="medal-name">${t("medal." + medal)}</p>` : ""}
+        ${r.messages.filter((m) => m.who === "info" && !(lucky && m.key === "battle.boss_defeated")).map((m) => `<p>${esc(tm(m))}</p>`).join("")}
         <button class="btn big" data-battle="${another ? "next" : "close"}">${t(another ? "battle.next" : "battle.back")}</button>
       </div>`;
+    $("#battle").scrollTop = 0;   // the battle was longer than the screen: start at the top again
+    if (lucky) playLucky($("#battle .lucky-scene"), lucky);   // there the hero lies in bed
+    else if (r.messages.some((m) => m.key === "msg.level_up")) heroDances($("#battle .result"), medal ? 1100 : 400);   // party.js; first the medal falls
   },
 };
 

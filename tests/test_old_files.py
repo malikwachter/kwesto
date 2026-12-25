@@ -40,6 +40,20 @@ def shape(db):
     return {t: set(database.columns(db, t)) for t in tables if not t.startswith("sqlite_")}
 
 
+def look_at_statistics(test, db, uid, now):
+    """The statistics read everything ever stored, so every old game has to open there: it was played for three weeks."""
+    page = game.stats(db, uid, now)
+    test.assertGreater(sum(page["activity"]["stars"]), 0)
+    test.assertGreater(page["battles"]["dealt"], 0)
+    test.assertGreater(page["battles"]["best_hit"], 0)
+    test.assertEqual(len(page["activity"]["cuts"]), int(now.year) - int(page["activity"]["first"][:4]) + 1)
+    test.assertTrue(any(r is not None for r in page["journey"]["rates"]))
+    test.assertIsNotNone(page["records"]["day"])
+    for q in page["quests"]["dailies"] + page["quests"]["habits"]["good"]:
+        test.assertEqual(game.quest_history(db, uid, now, q["id"])["title"], q["title"])
+    test.assertTrue(any(q["rate"] is not None for q in page["quests"]["dailies"]))
+
+
 class TestOldDatabases(unittest.TestCase):
     """A database of an old version, opened by today's server (connect runs upgrade)."""
 
@@ -96,12 +110,34 @@ class TestOldDatabases(unittest.TestCase):
                 game.settle(db, 1, now)
                 view = game.state(db, 1, now)
                 self.assertTrue(view["quests"])
+                look_at_statistics(self, db, 1, now)
                 new = game.add_quest(db, 1, now, "Read a chapter", "todo")
                 game.check_quest(db, 1, now, new)
                 project = game.add_quest(db, 1, now, "Move house", "project")
                 game.add_quest(db, 1, now, "Pack boxes", "todo", project_id=project)
                 game.settle(db, 1, now + timedelta(days=1))
                 db.close()
+
+    def test_a_ghost_that_still_stands_becomes_another_boss(self):
+        path = Path(self.folder.name) / "ghost.db"
+        db = database.connect(path)
+        accounts.create(db, "admin", "secret123", "admin")
+        for status, start in (("defeated", "2026-12-01"), ("active", "2026-12-08")):
+            db.execute("INSERT INTO bosses (user_id, key, strength, hp_max, hp, start_day, end_day, status)"
+                       " VALUES (1, 'grumble_ghost', 1.15, 90, 40, ?, '2026-12-14', ?)", (start, status))
+        db.commit()
+        db.close()
+        db = database.connect(path)   # the update
+        beaten, active = db.execute("SELECT * FROM bosses ORDER BY id").fetchall()
+        self.assertEqual((beaten["key"], beaten["status"]), ("grumble_ghost", "defeated"))   # still counts as a win
+        self.assertEqual((active["key"], active["hp"], active["end_day"]), ("doomscroll_eye", 40, "2026-12-14"))
+        now = datetime(2026, 12, 9, 9)
+        game.settle(db, 1, now)
+        self.assertEqual(game.state(db, 1, now)["boss"]["image"], "doomscroll_eye")
+        stats = game.stats(db, 1, now)["bosses"]
+        self.assertEqual(stats["defeated"], 1)
+        self.assertEqual([b["key"] for b in stats["logbook"] if b["found"]], ["doomscroll_eye"])
+        db.close()
 
     def test_opening_twice_changes_nothing_more(self):
         for dump in old_databases():
@@ -170,6 +206,7 @@ class TestOldBackupFiles(unittest.TestCase):
                 level = content["tables"]["player"][0]["level"]
                 self.assertEqual(game.player(self.db, self.uid)["level"], level)
                 self.assertTrue(game.state(self.db, self.uid, now)["quests"])
+                look_at_statistics(self, self.db, self.uid, now)
                 game.settle(self.db, self.uid, now + timedelta(days=2))
 
     def test_the_apps_folder_backup_restores_with_its_settings(self):

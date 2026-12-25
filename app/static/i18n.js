@@ -65,9 +65,9 @@ function t(key, params = {}) {
 // Only the template's own {i:…} count, so a quest title like "{i:fire}" stays text.
 // esc() (core.js) turns markers into pictures after escaping, so every esc(t(…)) shows them;
 // plain() drops them where no picture fits (tooltip, placeholder, <option>).
-const ICON_TAG = /\{i:([a-z_]+)\}/g;
-const ICON_MARK = /\uE000([a-z_]+)\uE001/g;
-const ICON_MARK_WORD = /\uE000([a-z_]+)\uE001( ?[^\s\uE000]*)/g;   // with the word after it
+const ICON_TAG = /\{i:([a-z0-9_]+)\}/g;
+const ICON_MARK = /\uE000([a-z0-9_]+)\uE001/g;
+const ICON_MARK_WORD = /\uE000([a-z0-9_]+)\uE001( ?[^\s\uE000]*)/g;   // with the word after it
 const mark = (name) => "\uE000" + name + "\uE001";
 // A star is part of the meaning ("12 ★" in a tooltip), so it stays as a character.
 const plain = (text) => String(text).replace(ICON_MARK, (all, name) => (name === "star" ? "★" : ""))

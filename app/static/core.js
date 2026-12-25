@@ -74,8 +74,10 @@ async function run(path, data = {}) {
 // The server's messages after an action. A reward for a quest calls the pet.
 function showMessages(messages) {
   messages.forEach((m) => {
+    if (["msg.wish", "msg.friendship"].includes(m.key) && wishJump()) return;   // the pet on the stage says it (quest-fx.js)
     const el = toast(tm(m));
     if (m.key === "msg.quest_done") petPeeks(el);
+    if (m.key === "msg.level_up") heroDances(el);   // party.js
   });
   if (messages.some((m) => m.key === "msg.level_up")) buzz("level_up");
 }
@@ -87,7 +89,7 @@ function petPeeks(el) {
   const sitting = $("#toasts .peek .px");
   if (sitting) return restart(sitting, "hop");
   el.classList.add("with-pet");
-  el.insertAdjacentHTML("beforeend", `<span class="peek">${sprite(S.pet.species, 3)}</span>`);
+  el.insertAdjacentHTML("beforeend", `<span class="peek">${sprite(petPicture(S.pet), 2)}</span>`);
 }
 
 // Calm mode, or the device asks for less motion: nothing moves on its own then.
@@ -107,6 +109,8 @@ async function load() {
   if (visit !== logouts) return;   // logged out meanwhile: don't draw the old account over the login page
   // When the server's clock (state.now) was read: now, or when the service worker stored the answer
   state.now_at = storedAt || Date.now();
+  // Hatched, but its egg isn't opened yet: until then the whole page goes on without a pet (hatch.js).
+  if (state.pet?.met === 0) [state.egg, state.pet] = [state.pet, null];
   S = state;
   showOffline(storedAt);
   // The language saved in the account wins over the browser's, so it follows you to every device.
@@ -135,19 +139,27 @@ async function load() {
   version.disabled = S.account.version === "dev";
   showNews();
   showBadgeNews();
+  openEgg();
+  openLucky();
+  openMood();
 }
 
 // New badges the player wasn't shown yet (game.badge_news): mostly from the day change, which nobody
-// watches. One toast each, with its seal, then the server forgets them: the Android app sends no
-// notification for what the page already showed (and the other way round). A hidden page shows nothing:
-// it would use the news up unseen, and it loads again anyway when it comes back (visibilitychange).
+// watches. One toast each, with its seal (the hero holds up the best one, party.js), then the server forgets
+// them: the Android app sends no notification for what the page already showed (and the other way round). A
+// hidden page shows nothing: it would use the news up unseen, and it loads again anyway when it comes back
+// (visibilitychange).
 let badgeNewsShown = 0;
 function showBadgeNews() {
   const news = S.badge_news;
   if (!news || document.hidden || news.steps <= badgeNewsShown) return;   // the "seen" may still be on its way
   badgeNewsShown = news.steps;
-  [...news.new].reverse().forEach((b) =>   // oldest first, so the newest ends up at the bottom
-    toast(t("battle.achievement", { badge: b.key, step: b.step }), "", seal(b.key, b.tier, 2)));
+  const best = news.new.reduce((a, b) => (b.tier > a.tier ? b : a), news.new[0]);   // the newest of equals
+  const busy = heroBusy();   // he dances for a new level
+  [...news.new].reverse().forEach((b) => {   // oldest first, so the newest ends up at the bottom
+    const held = b === best && !busy, el = toast(t("battle.achievement", { badge: b.key, step: b.step }), "", held ? "" : seal(b.key, b.tier, 2));
+    if (held) heroHolds(el, b);
+  });
   if (news.count > news.new.length) toast(t("badges.more", { n: news.count - news.new.length }));
   api("/api/badges/seen", { steps: news.steps }).catch((e) => toast(e.message, "error"));
 }
@@ -189,8 +201,9 @@ function meter(value, max, kind, text) {
   // Life rounds up: a hero with 1 HP still has a heart. XP rounds down: a gem is only full when earned.
   const full = kind === "hp" ? Math.ceil(share * 10) : Math.floor(share * 10);
   const fill = kind === "hp" ? color("--red") : color("--xp") || color("--green");
-  const on = { k: color("--border"), r: fill, w: "#ffffff" };
-  const off = { k: color("--border"), r: color("--panel-light"), w: color("--panel-light") };
+  // The edge is a darker tone of the fill. A scheme's color may be written in another way than #rrggbb: then its border's.
+  const edge = (c) => /^#[0-9a-f]{6}$/i.test(c) ? edgeTone(c) : color("--border"), empty = color("--panel-light");
+  const on = { R: edge(fill), r: fill, w: "#ffffff" }, off = { R: edge(empty), r: empty, w: empty };
   const shape = kind === "hp" ? "heart" : "gem";
   const row = Array.from({ length: 10 }, (_, i) => sprite(shape, 2, "", i < full ? on : off)).join("");
   return `<div class="icons ${kind}" role="img" aria-label="${esc(text)}" title="${esc(text)}">${row}</div>`;
@@ -212,6 +225,11 @@ const labelDots = (q) => {
   return dots.length ? `<span class="label-dots">${dots.join("")}</span>` : "";
 };
 const petName = (p) => p.name || t("pet." + p.species);
+// Its picture (creatures.js) at its age: baby, grown (without an ending) or old. face: "", "_low" or "_joy".
+const petPicture = (p, face = "") => p.species + ({ baby: "_baby", old: "_old" }[p.age] || "") + face;
+// How the pet looks, for sprite(...petLook(p, size)): lonely with closed eyes, overjoyed, sad without color, or as always.
+const petLook = (p, size) => p.mood === "lonely" ? [petPicture(p, "_low"), size] : p.mood === "overjoyed" ? [petPicture(p, "_joy"), size]
+  : [petPicture(p), size, p.sad ? "sad-image dim" : ""];
 // Finds a quest, item or account by its id. Number() because ids from data-id arrive as text.
 const byId = (list, id) => list.find((x) => x.id === Number(id));
 
@@ -492,7 +510,7 @@ let doneOpen = false;         // the folded done quests stay open while you work
 function loadPrefs() {
   let saved = {};
   try { saved = JSON.parse(localStorage.getItem(PREFS_STORAGE)) || {}; } catch { /* blocked or broken: defaults */ }
-  return { start: "quests", font: "normal", calm: false, vibrate: true, sound: false, rail: false, done: "fold", confirm_delete: true, weight: 2, milestones: 1, sort: "weight", order: ["daily", "todo", "project", "habit"], smart: false, compact: false, theme: "glut", bars: "standard", css: true, date: "auto", clock: "24", remind_battle: true, remind_result: true, remind_badge: true, remind_evening: true, remind_hour: 21, remind_daily: true, remind_due: true, remind_week_goal: true, remind_hp: true, remind_overdue: true, remind_encounter: true, remind_goal: true, remind_morning: false, remind_morning_hour: 8, remind_review: false, remind_sticky: false, remind_promote: false, bag: "all", tour: [], ...saved };
+  return { start: "quests", font: "normal", calm: false, vibrate: true, sound: false, rail: false, done: "fold", confirm_delete: true, weight: 2, milestones: 1, sort: "weight", order: ["daily", "todo", "project", "habit"], smart: false, compact: false, theme: "glut", bars: "standard", css: true, date: "auto", clock: "24", cal_projects: true, cal_todos: true, cal_pauses: false, cal_names: true, remind_battle: true, remind_result: true, remind_badge: true, remind_evening: true, remind_hour: 21, remind_daily: true, remind_due: true, remind_week_goal: true, remind_hp: true, remind_lonely: true, remind_overdue: true, remind_encounter: true, remind_goal: true, remind_morning: false, remind_morning_hour: 8, remind_review: false, remind_sticky: false, remind_promote: false, bag: "all", tour: [], ...saved };
 }
 
 function cachePrefs() {
@@ -557,7 +575,7 @@ function openTab(page, withTour = true) {
   if (menu.matches(":popover-open")) menu.hidePopover();
   window.scrollTo(0, 0);
   try { sessionStorage.setItem(TAB_STORAGE, tab.dataset.page); } catch { /* blocked: the start page after a reload */ }
-  if (tab.dataset.page === "stats") loadStats();
+  if (tab.dataset.page === "stats") loadStats(true);
   if (tab.dataset.page === "help") loadHelp();
   if (tab.dataset.page === "chronicle") loadArchive();
   if (tab.dataset.page === "settings") loadSessions();
@@ -632,11 +650,4 @@ function streakBadge(p) {
   const today = st.needed ? (st.met ? icon("tick") : `${st.done}/${st.needed}`) : "";
   const extra = [today, st.joker ? icon("joker") : ""].filter(Boolean).join(" ");
   return `<span class="streak ${st.met ? "met" : ""}" title="${t("streak.hint", { needed: st.needed, percent: st.percent })}">${icon("fire")}<span class="sr">${t("hud.streak")}</span> ${p.streak}${extra ? ` <small>${extra}</small>` : ""}</span>`;
-}
-
-// A line in a dialog box (boss card, pet box): "Name: „…“". Each situation has two lines; the date picks one,
-// so it stays the same all day and changes tomorrow. Only a picture of the moment, the server decides nothing.
-function say(who, key, params = {}) {
-  const variant = Number(S.today.slice(-2)) % 2 + 1;   // day of the month: odd → _2, even → _1
-  return `<p class="say"><b>${esc(who)}:</b> ${t(`${key}_${variant}`, params)}</p>`;
 }

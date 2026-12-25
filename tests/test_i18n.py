@@ -14,7 +14,7 @@ STATIC = APP / "static"
 sys.path.insert(0, str(APP))
 
 import accounts  # noqa: E402
-from items import ITEMS  # noqa: E402
+from items import BOSSES, ITEMS  # noqa: E402
 
 KEY = re.compile(r'^\s*"([\w.]+)":', re.M)        # a line like   "tab.quests": "Quests",
 BLANK = re.compile(r"\{(\w+)\}")                    # a blank like  {level}
@@ -81,11 +81,25 @@ class TranslationTest(unittest.TestCase):
             text = f"item.{item['type']}.text" if item["type"] in ("weapon", "armor") else f"item.{key}.text"
             self.assertLessEqual(self.english[text], set(item), key)
 
+    def test_every_boss_has_a_name_and_a_story(self):
+        # A new boss without a story would show its bare key when it is tapped in the logbook.
+        for key in BOSSES:
+            self.assertIn(f"boss.{key}", self.english)
+            self.assertIn(f"boss.{key}.story", self.english)
+
     def test_same_blanks_as_english(self):
         # "{level}" in English must stay "{level}" in German, otherwise the number is not filled in.
         for lang, entries in self.languages.items():
             for key, blanks in entries.items():
                 self.assertEqual(blanks, self.english.get(key, blanks), f"{lang}: {key}")
+
+    def test_every_small_picture_in_a_text_exists(self):
+        # "{i:heart}" without a picture of that name shows nothing at all, so nobody would notice.
+        sprites = (STATIC / "sprites.js").read_text(encoding="utf-8")
+        icons = set(re.findall(r"^  (\w+): ", re.search(r"^const ICONS = \{(.*?)^\};", sprites, re.M | re.S).group(1), re.M))
+        for lang in self.languages:
+            used = set(re.findall(r"\{i:(\w+)\}", (STATIC / f"i18n-{lang}.js").read_text(encoding="utf-8")))
+            self.assertEqual(sorted(used - icons), [], lang)
 
     def test_settings_search_words(self):
         # Every line of the settings page has other words for the search, in every language. A line

@@ -6,10 +6,16 @@ const FONT_SIZES = ["small", "normal", "large"];
 const THEMES = ["glut", "dark", "light", "contrast", "forest", "ocean", "rubin", "verlies", "arcade", "handheld", "siegel", "kohle", "auto"];   // glut = default, lava is gone
 const deviceLight = matchMedia("(prefers-color-scheme: light)");   // the device's own light/dark setting
 
+// The four tones of a scheme that allows no others (--px-tones in themes.css), else "". Every picture asks for them, and
+// asking makes the browser work out the whole page's styles: so only once, until the scheme or the own CSS changes.
+let toneText = null;
+const pxTones = () => toneText ??= getComputedStyle(document.documentElement).getPropertyValue("--px-tones").trim();
+
 // The CSS does the work: html[data-font] sets the text size, html.calm switches animations off,
 // html.rail folds the desktop sidebar into icons, html[data-theme] picks the color scheme.
 function applyLook(p) {
   const root = document.documentElement;
+  toneText = null;
   root.dataset.font = FONT_SIZES.includes(p.font) ? p.font : "normal";
   root.classList.toggle("calm", p.calm === true);
   root.classList.toggle("rail", p.rail === true);
@@ -34,6 +40,7 @@ let ownCss = { text: "", on: true };
 
 function applyOwnCss(text = ownCss.text, on = ownCss.on) {
   ownCss = { text, on };
+  toneText = null;
   ownStyle.textContent = on && location.hash !== "#nocss" ? text : "";
 }
 addEventListener("hashchange", () => applyOwnCss());   // typing #nocss into the address bar works without reloading

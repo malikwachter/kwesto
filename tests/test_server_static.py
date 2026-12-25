@@ -153,6 +153,19 @@ class TestServerStatic(ServerCase):
         finally:
             bad.close()
 
+    def test_9_broken_request_line_gets_an_answer(self):
+        """Scanners send such lines all day. There is no address yet then: one short line in the log, no traceback."""
+        for line in (b"GET / x HTTP/1.1 y\r\n\r\n", b"GET /" + b"a" * 70000 + b" HTTP/1.1\r\n\r\n"):
+            bad = socket.create_connection(self.httpd.server_address, timeout=3)
+            try:
+                with self.assertLogs("kwesto", "INFO") as logs:
+                    bad.sendall(line)
+                    self.assertRegex(bad.recv(200), rb"^HTTP/1\.\d 4\d\d ")
+                self.assertEqual(len(logs.output), 1)
+                self.assertIn("bad request from", logs.output[0])
+            finally:
+                bad.close()
+
     def test_9_communication_guards(self):
         self.log_in()
         # A foreign page may not send requests with the user's cookie (CSRF) ...

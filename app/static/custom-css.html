@@ -74,7 +74,7 @@
       <tr><td><i class="swatch" style="background: var(--gold)"></i></td><td><code>--gold</code></td><td>accent: headings, gold, focus outline</td></tr>
       <tr><td><i class="swatch" style="background: var(--red)"></i></td><td><code>--red</code></td><td>HP, danger, overdue</td></tr>
       <tr><td><i class="swatch" style="background: var(--red-dark, var(--red))"></i></td><td><code>--red-dark</code></td><td>second color of the warning stripes on danger buttons (only some schemes set it)</td></tr>
-      <tr><td><i class="swatch" style="background: var(--frame, var(--text))"></i></td><td><code>--frame</code></td><td>frame of the dialog boxes (otherwise <code>--text</code>)</td></tr>
+      <tr><td><i class="swatch" style="background: var(--frame, var(--text))"></i></td><td><code>--frame</code></td><td>frame of cards and buttons in the schemes that have their own (Verlies, Arcade)</td></tr>
       <tr><td></td><td><code>--px-tones</code></td><td>four colors, darkest first (e.g. <code>#2a0e10 #6e1f25 #c4503f #f3d6c1</code>): all pixel pictures use only these, by brightness (Handheld)</td></tr>
       <tr><td><i class="swatch" style="background: var(--blue)"></i></td><td><code>--blue</code></td><td>extra color</td></tr>
       <tr><td><i class="swatch" style="background: var(--purple)"></i></td><td><code>--purple</code></td><td>boss HP bar</td></tr>
@@ -89,6 +89,7 @@
       <tr><td><i class="swatch" style="background: var(--sky)"></i></td><td><code>--sky</code></td><td>battle: sky</td></tr>
       <tr><td><i class="swatch" style="background: var(--ground)"></i></td><td><code>--ground</code></td><td>battle: ground</td></tr>
       <tr><td><i class="swatch" style="background: var(--heat0)"></i></td><td><code>--heat0</code> … <code>--heat3</code></td><td>activity calendar, empty to busy (busiest is <code>--green</code>)</td></tr>
+      <tr><td><i class="swatch" style="background: var(--medal-gold)"></i></td><td><code>--medal-gold</code>, <code>--medal-silver</code>, <code>--medal-bronze</code></td><td>the boss wall on the statistics page, one color per medal</td></tr>
       <tr><td></td><td><code>--scheme</code></td><td><code>dark</code> or <code>light</code>: how the browser draws scrollbars and form parts</td></tr>
       <tr><td></td><td><code>--pixel</code></td><td>border width (3px)</td></tr>
       <tr><td></td><td><code>--shadow</code></td><td>card shadow</td></tr>
@@ -160,6 +161,7 @@
       <tr><td><code>#list-menu</code>, <code>.menu-item</code>, <code>.hidden-line</code></td><td>the sort/filter menu, its choices (<code>.menu-item.active</code>) and the line below a list saying how many the filter hides</td></tr>
       <tr><td><code>#course-fields</code>, <code>.lessons</code>, <code>.lesson</code>, <code>.lesson-meta</code>, <code>#course-paste</code></td><td>in the new project form: the course import, its lesson list, one lesson, its length/stars/link and the field to paste lessons</td></tr>
       <tr><td><code>.qr</code>, <code>.totp-secret</code>, <code>.recovery-codes</code></td><td>two-factor setup in ⚙: the QR code, the key to type and the recovery codes</td></tr>
+      <tr><td><code>#calendar-dialog</code>, <code>.cal-ready</code>, <code>.cal-link</code>, <code>.cal-used</code></td><td>calendar link in ⚙: the popup right after it was made, the picture and the link in it, and the line that tells when it was last fetched</td></tr>
       <tr><td><code>#week-dialog</code>, <code>#week-body</code></td><td>the week preview popup (📅 below the boss) and its days</td></tr>
       <tr><td><code>.version</code>, <code>#sidebar-version</code>, <code>#changes-dialog</code>, <code>.release</code></td><td>the version line (bottom of ⚙, login page, desktop sidebar), the release notes popup and each version's title in it</td></tr>
       <tr><td><code>#login-legal</code>, <code>#legal-dialog</code></td><td>imprint and privacy: the links on the login page (in ⚙ they sit in a second <code>.version</code> line) and their popup</td></tr>
@@ -167,16 +169,29 @@
       <tr><td><code>#search-dialog</code>, <code>#search-input</code>, <code>#search-results</code></td><td>the search popup (🔍 below the boss), its field and its hits</td></tr>
       <tr><td><code>#move-field</code>, <code>#hourglass-field</code></td><td>in the edit form: moving a to-do into a project, using an hourglass on a project</td></tr>
       <tr><td><code>.bar</code></td><td>progress bars; <code>.bar.hp</code> <code>.bar.boss</code>, the fill is <code>.bar &gt; i</code></td></tr>
-      <tr><td><code>.boss-card</code></td><td>the boss on the quest page</td></tr>
+      <tr><td><code>.stage</code>, <code>.stage-view</code>, <code>.stage-bars</code></td><td>the card with pet and boss on the quest page, its picture and the numbers below it (<code>.mine</code> = care, <code>.his</code> = the boss's HP)</td></tr>
+      <tr><td><code>.stage-tag</code>, <code>.stage-talk</code></td><td>in that picture: the sign with the boss's name and days, and the pet's speech bubble (<code>.stage-talk.think</code> when it thinks of its wish)</td></tr>
+      <tr><td><code>.wish-paw</code></td><td>the paw on the quest the pet wishes for</td></tr>
+      <tr><td><code>.stage-pet</code>, <code>.stage-foe</code>, <code>.stage-bowl</code></td><td>what stands in that picture: the pet, the boss, and the bowl you tap to feed the pet</td></tr>
+      <tr><td><code>.friends</code>, <code>.heart-row</code></td><td>the friendship on the pet's card: its level and the row of hearts</td></tr>
+      <tr><td><code>.pet-stats</code>, <code>.talent</code></td><td>in the pet's cards: its picture with the lines next to it (statistics page), and its talent (hero page)</td></tr>
+      <tr><td><code>#hatch</code>, <code>.hatch-box</code>, <code>.hatch-egg</code></td><td>the first pet hatches: the popup, its content, the egg you tap</td></tr>
       <tr><td><code>.enc-banner</code>, <code>.enc-banner.fresh</code></td><td>the banner under the header when a random traveller (or a festival) waits; <code>.fresh</code> until its card was opened (the picture hops, the <code>.bang</code> blinks)</td></tr>
       <tr><td><code>#encounter-dialog</code>, <code>.enc-card</code>, <code>#encounter-body</code>, <code>.bubble</code></td><td>a traveller's or festival's card: picture, speech bubble (<code>.bubble</code>) and the offer</td></tr>
+      <tr><td><code>.stats-menu</code>, <code>.stats-back</code>, <code>.stats-main</code></td><td>on the statistics page: the topics (tiles on a phone, a list on the left on wide screens), the way back on a phone, and what is open</td></tr>
+      <tr><td><code>.journey-picture</code>, <code>.gold-picture</code></td><td>the painted pictures there: your journey and your gold (each a <code>&lt;canvas&gt;</code>)</td></tr>
+      <tr><td><code>.bars</code>, <code>.lying</code>, <code>.wall</code>, <code>.records</code></td><td>standing bars (weeks, weekdays), lying bars, the boss wall and the records</td></tr>
+      <tr><td><code>#quest-stats</code>, <code>.quest-calendar</code></td><td>the popup of one daily or habit and its calendar</td></tr>
+      <tr><td><code>.pet-fact</code>, <code>.quest-ask</code></td><td>on the statistics page: the pet that tells you something, the question about a quest that rarely fits</td></tr>
+      <tr><td><code>#boss-story</code>, <code>.story-scene</code>, <code>.story-foe</code>, <code>.story-stamp</code></td><td>who a boss is, tapped in its logbook: the popup, the picture on top (<code>.story-foe</code> = the boss) and the stamp of the wanted poster in the Seal scheme</td></tr>
+      <tr><td><code>#lucky</code>, <code>.lucky-scene</code>, <code>.lucky-title</code>, <code>.lucky-won</code></td><td>the Lucky Day (the pet beat the boss alone): the popup, the scene with the bed (also on the result card after a battle), its title and the line with the medal</td></tr>
+      <tr><td><code>.medal</code>, <code>.slot-medal</code>, <code>.medals</code></td><td>the medals for beaten bosses: on the result card after a battle, on the boss in its logbook, counted in its story</td></tr>
       <tr><td><code>.enc-effects</code>, <code>.enc-effect</code>, <code>.enc-steps</code></td><td>on the quest page: running effects of travellers and the calendar (full moon, market, resolution …), one small card each; <code>.enc-steps</code> counts days (<code>i.on</code> = done)</td></tr>
       <tr><td><code>.chron-pic</code></td><td>the small picture in front of a chronicle line about a traveller or the calendar</td></tr>
       <tr><td><code>.goal-card</code>, <code>.goal-btn</code>, <code>.goal-btn.on</code></td><td>in the shop: the reward you save for (its card with a gold bar), the target button of each reward (<code>.on</code> = the goal)</td></tr>
       <tr><td><code>.check.waiting</code></td><td>in the Android app: a tick made offline that is sent later (dashed)</td></tr>
       <tr><td><code>.raid</code> <code>.bar.raid</code></td><td>a project's raid boss in its view (picture and gold HP bar); <code>.raid.hit</code> twitches once when HP go down, <code>.raid.defeated</code> when all tasks are done</td></tr>
       <tr><td><code>.fx</code> <code>.arena.crit</code> <code>.number</code></td><td>battle animations: <code>.fx</code> pieces lie over the arena for a moment (colors <code>--fx-hit</code>, <code>--fx-strong</code>, <code>--fx-boss</code>, <code>--fx-heal</code>, <code>--fx-ray</code>, edge <code>--fx-edge</code>, set on <code>#battle</code>); <code>.arena.crit</code> blinks for a critical hit; <code>.number.small</code> / <code>.number.big</code> show how strong a hit was</td></tr>
-      <tr><td><code>.say</code></td><td>the boss's line in its card and the pet's line, as a dialog box with ▼</td></tr>
       <tr><td><code>.bar &gt; i</code> <code>.icons.hp</code> <code>.icons.xp</code></td><td>bars are cut into segments by a background pattern; with the bars setting "symbols" (Ruby starts with it) life and XP are rows of hearts and gems instead (<code>.icons</code>, one <code>img</code> each)</td></tr>
       <tr><td><code>.hud</code></td><td>the arcade score line (LV, SCORE, STREAK), hidden in the other schemes</td></tr>
       <tr><td><code>.stamp</code></td><td>the "Done" stamp on quests in the Seal scheme, hidden in the others</td></tr>
@@ -188,6 +203,8 @@
       <tr><td><code>.settings-find</code></td><td>the search field of the settings (and of the help)</td></tr>
       <tr><td><code>.help-top</code>, <code>.help-hit</code></td><td>the help's search: the sticky bar with its field, one result</td></tr>
       <tr><td><code>.peek</code>, <code>.love</code></td><td>pet animations: the pet that climbs onto a message, the hearts when it is petted</td></tr>
+      <tr><td><code>.pet-bed</code>, <code>.stage-zz</code></td><td>the sleeping pet with its blanket (at night), the "z Z" next to a sleeper</td></tr>
+      <tr><td><code>.top-hero</code>, <code>.held-badge</code>, <code>.confetti</code></td><td>the hero on a message for a new level or badge, the badge he holds up, the confetti</td></tr>
       <tr><td><code>.px.dim</code></td><td>a dimmed picture (defeated raid boss, broken armor)</td></tr>
       <tr><td><code>.hero-stage</code></td><td>the big hero picture</td></tr>
       <tr><td><code>.px</code></td><td>pixel images (keep <code>image-rendering: pixelated</code>)</td></tr>

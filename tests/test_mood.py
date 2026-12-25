@@ -93,6 +93,33 @@ class TestYesterday(Logbook):
         self.on()
         self.assertIsNone(self.mood()["yesterday"])
 
+    def test_a_test_game_put_back_still_asks(self):
+        """The logbook switched on while the test clock ran ahead, then the game reset: its start day was in the
+        future, so a day closed by itself was never asked about."""
+        start = self.now
+        game.dev_enable(self.db, UID, self.now)
+        self.db.execute("UPDATE accounts SET time_offset = ? WHERE id = ?", (30 * 24 * 60, UID))
+        self.later(days=30)
+        self.on()
+        old = self.db.execute("SELECT mood_since FROM accounts").fetchone()[0]
+        game.dev_tool(self.db, UID, self.now, "reset")
+        self.assertEqual(self.db.execute("SELECT mood_since FROM accounts").fetchone()[0], TODAY)
+        for since in (TODAY, old):   # old: a game reset before this was fixed
+            self.db.execute("UPDATE accounts SET mood_since = ?", (since,))
+            self.now = start
+            self.later(days=1)
+            self.assertEqual(self.mood()["yesterday"]["day"], TODAY, since)
+
+    def test_the_question_stays_after_a_late_battle(self):
+        """Monday's quest was missed, its battle is fought on Tuesday: that doesn't close Tuesday."""
+        self.on()
+        game.add_quest(self.db, UID, self.now, "Dishes", "daily")
+        self.later(days=1)
+        self.assertEqual(self.mood()["yesterday"]["day"], TODAY)
+        self.click_through_battle()
+        self.assertIsNone(game.open_battle(self.db, UID))
+        self.assertEqual(self.mood()["yesterday"]["day"], TODAY)
+
     def test_answered_skipped_or_closed_without_pick_asks_nothing(self):
         self.on()
         game.close_day(self.db, UID, self.now)

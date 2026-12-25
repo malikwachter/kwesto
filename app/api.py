@@ -11,6 +11,7 @@ import backup
 import changes
 import courses
 import game
+import ical
 import legal
 import prefs
 import qr
@@ -60,8 +61,13 @@ def api_help(db, uid, now, data, g):
 
 
 def api_stats(db, uid, now, data, g):
-    """The statistics page. Its own address, so the year of data is only read when the page is opened."""
+    """The statistics page. Its own address, so the years of data are only read when the page is opened."""
     return game.stats(db, uid, now)
+
+
+def api_quest_stats(db, uid, now, data, g):
+    """One daily or good habit with its calendar: only read when its popup opens."""
+    return game.quest_history(db, uid, now, int(g[0]))
 
 
 def api_archive(db, uid, now, data, g):
@@ -118,6 +124,11 @@ def api_practice_turn(db, uid, now, data, g):
 def api_badges_seen(db, uid, now, data, g):
     """The page showed the new badges as toasts, or the app as a notification: no news any more."""
     game.badges_seen(db, uid, data.get("steps"))
+
+
+def api_lucky_seen(db, uid, now, data, g):
+    """The page showed the Lucky Day (its popup, or the end of the battle)."""
+    game.lucky_seen(db, uid, str(data.get("day")))
 
 
 def api_quest_new(db, uid, now, data, g, source="app"):
@@ -317,6 +328,14 @@ def api_pet_name(db, uid, now, data, g):
     game.rename_pet(db, uid, data.get("name"), now)
 
 
+def api_pet_meet(db, uid, now, data, g):
+    game.meet_pet(db, uid, data.get("name"), now)
+
+
+def api_pet_grow(db, uid, now, data, g):
+    game.grow_pet(db, uid, now)
+
+
 def api_settings(db, uid, now, data, g):
     if "language" in data:
         prefs.set_language(db, uid, data["language"])
@@ -352,6 +371,27 @@ def api_ha_token_new(db, uid, now, data, g):
 
 def api_ha_token_delete(db, uid, now, data, g):
     accounts.delete_ha_token(db, uid)
+
+
+def api_calendar(db, uid, now, data, g):
+    """The calendar feed: a calendar file, not JSON (see "calendar" at ROUTES). A calendar app knows no language
+    setting of ours: the account's own counts, else the one the page put into the link (?lang=de)."""
+    account = accounts.get(db, uid)
+    settings = prefs.prefs_or_default(account)
+    entries = game.feed_entries(db, uid, now, projects=settings["cal_projects"], todos=settings["cal_todos"],
+                                pauses=settings["cal_pauses"])
+    return ical.calendar_file(entries, now, game.game_id(db, uid), account["language"] or data.get("lang"), settings["cal_names"],
+                              this_request.address)
+
+
+def api_calendar_link_new(db, uid, now, data, g):
+    """A new link for the calendar feed. The answer is the only time it is ever shown."""
+    key = accounts.new_key(db, uid, accounts.CALENDAR, data.get("password"), data.get("code"))
+    return {"path": f"/api/calendar/{key}.ics"}
+
+
+def api_calendar_link_delete(db, uid, now, data, g):
+    accounts.delete_key(db, uid, accounts.CALENDAR)
 
 
 def api_accounts(db, uid, now, data, g):
@@ -588,6 +628,8 @@ def api_ha_complete(db, uid, now, data, g):
 #   "tester" logged-in accounts with the role tester or admin (dev mode)
 #   "admin"  logged-in accounts with the role admin
 #   "ha"     Home Assistant with a token (plays the game of the token's account, or KW_HA_USER)
+#   "calendar" a calendar app with the key in the address (it can't send a header). Only GET (reading), and the
+#            game stands still: no day is settled, no battle starts. The answer is a text, not JSON.
 #   "public" anybody, without logging in. Only for texts the law wants readable for everybody.
 #            Only GET (reading), never a game: the function gets no account (see the check below).
 ROUTES = [
@@ -596,6 +638,9 @@ ROUTES = [
     ("POST", r"/api/settings", api_settings, "app"),
     ("POST", r"/api/ha-token", api_ha_token_new, "app"),
     ("POST", r"/api/ha-token/delete", api_ha_token_delete, "app"),
+    ("GET", r"/api/calendar/(kc_[A-Za-z0-9_-]{20,100})\.ics", api_calendar, "calendar"),
+    ("POST", r"/api/calendar-link", api_calendar_link_new, "app"),
+    ("POST", r"/api/calendar-link/delete", api_calendar_link_delete, "app"),
     ("GET", r"/api/accounts", api_accounts, "admin"),
     ("POST", r"/api/accounts", api_account_new, "admin"),
     ("POST", r"/api/accounts/signup", api_signup_setting, "admin"),
@@ -622,6 +667,7 @@ ROUTES = [
     ("POST", r"/api/dev/(\w+)", api_dev_tool, "tester"),
     ("GET", r"/api/state", api_state, "app"),
     ("GET", r"/api/stats", api_stats, "app"),
+    ("GET", r"/api/stats/quest/(\d{1,18})", api_quest_stats, "app"),
     ("GET", r"/api/help", api_help, "app"),
     ("GET", r"/api/archive", api_archive, "app"),
     ("GET", r"/api/archive/(\d{1,18})", api_archive_project, "app"),
@@ -636,6 +682,7 @@ ROUTES = [
     ("GET", r"/api/practice", api_practice, "app"),
     ("POST", r"/api/practice/turn", api_practice_turn, "app"),
     ("POST", r"/api/badges/seen", api_badges_seen, "app"),
+    ("POST", r"/api/lucky/seen", api_lucky_seen, "app"),
     ("POST", r"/api/quests", api_quest_new, "app"),
     ("POST", r"/api/quests/many", api_quest_many, "app"),
     ("POST", r"/api/rhythm", api_rhythm, "app"),
@@ -664,6 +711,8 @@ ROUTES = [
     ("POST", r"/api/encounters/(\d{1,18})", api_encounter, "app"),
     ("POST", r"/api/festival", api_festival, "app"),
     ("POST", r"/api/pet/name", api_pet_name, "app"),
+    ("POST", r"/api/pet/meet", api_pet_meet, "app"),
+    ("POST", r"/api/pet/grow", api_pet_grow, "app"),
     ("GET", r"/api/ha/status", api_ha_status, "ha"),
     ("POST", r"/api/ha/quest", api_ha_quest, "ha"),
     ("POST", r"/api/ha/complete", api_ha_complete, "ha"),

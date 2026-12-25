@@ -74,7 +74,7 @@
       <tr><td><i class="swatch" style="background: var(--gold)"></i></td><td><code>--gold</code></td><td>Akzent: Überschriften, Gold, Fokus-Rahmen</td></tr>
       <tr><td><i class="swatch" style="background: var(--red)"></i></td><td><code>--red</code></td><td>HP, Gefahr, überfällig</td></tr>
       <tr><td><i class="swatch" style="background: var(--red-dark, var(--red))"></i></td><td><code>--red-dark</code></td><td>zweite Farbe der Warnstreifen auf gefährlichen Knöpfen (nur manche Schemata)</td></tr>
-      <tr><td><i class="swatch" style="background: var(--frame, var(--text))"></i></td><td><code>--frame</code></td><td>Rahmen der Dialogfenster (sonst <code>--text</code>)</td></tr>
+      <tr><td><i class="swatch" style="background: var(--frame, var(--text))"></i></td><td><code>--frame</code></td><td>Rahmen von Karten und Knöpfen in den Schemen, die einen eigenen haben (Verlies, Arcade)</td></tr>
       <tr><td></td><td><code>--px-tones</code></td><td>vier Farben, dunkelste zuerst (z. B. <code>#2a0e10 #6e1f25 #c4503f #f3d6c1</code>): alle Pixelbilder nur in diesen, nach Helligkeit (Handheld)</td></tr>
       <tr><td><i class="swatch" style="background: var(--blue)"></i></td><td><code>--blue</code></td><td>Zusatzfarbe</td></tr>
       <tr><td><i class="swatch" style="background: var(--purple)"></i></td><td><code>--purple</code></td><td>HP-Balken des Bosses</td></tr>
@@ -89,6 +89,7 @@
       <tr><td><i class="swatch" style="background: var(--sky)"></i></td><td><code>--sky</code></td><td>Kampf: Himmel</td></tr>
       <tr><td><i class="swatch" style="background: var(--ground)"></i></td><td><code>--ground</code></td><td>Kampf: Boden</td></tr>
       <tr><td><i class="swatch" style="background: var(--heat0)"></i></td><td><code>--heat0</code> … <code>--heat3</code></td><td>Aktivitätskalender, leer bis viel (am meisten ist <code>--green</code>)</td></tr>
+      <tr><td><i class="swatch" style="background: var(--medal-gold)"></i></td><td><code>--medal-gold</code>, <code>--medal-silver</code>, <code>--medal-bronze</code></td><td>die Boss-Mauer auf der Statistik-Seite, eine Farbe je Medaille</td></tr>
       <tr><td></td><td><code>--scheme</code></td><td><code>dark</code> oder <code>light</code>: wie der Browser Scrollleisten und Formularteile zeichnet</td></tr>
       <tr><td></td><td><code>--pixel</code></td><td>Randbreite (3px)</td></tr>
       <tr><td></td><td><code>--shadow</code></td><td>Kartenschatten</td></tr>
@@ -160,6 +161,7 @@
       <tr><td><code>#list-menu</code>, <code>.menu-item</code>, <code>.hidden-line</code></td><td>das Menü zum Sortieren/Filtern, seine Einträge (<code>.menu-item.active</code>) und die Zeile unter einer Liste, wie viele der Filter ausblendet</td></tr>
       <tr><td><code>#course-fields</code>, <code>.lessons</code>, <code>.lesson</code>, <code>.lesson-meta</code>, <code>#course-paste</code></td><td>im Formular für ein neues Projekt: der Kurs-Import, seine Lektionsliste, eine Lektion, ihre Länge/Sterne/Link und das Feld zum Einfügen von Lektionen</td></tr>
       <tr><td><code>.qr</code>, <code>.totp-secret</code>, <code>.recovery-codes</code></td><td>Zwei-Faktor-Einrichtung in ⚙: der QR-Code, der Schlüssel zum Abtippen und die Wiederherstellungscodes</td></tr>
+      <tr><td><code>#calendar-dialog</code>, <code>.cal-ready</code>, <code>.cal-link</code>, <code>.cal-used</code></td><td>Kalender-Link in ⚙: das Fenster direkt nach dem Erzeugen, das Bild und der Link darin, und die Zeile, wann er zuletzt abgerufen wurde</td></tr>
       <tr><td><code>#week-dialog</code>, <code>#week-body</code></td><td>das Popup der Wochenvorschau (📅 unter dem Boss) und seine Tage</td></tr>
       <tr><td><code>.version</code>, <code>#sidebar-version</code>, <code>#changes-dialog</code>, <code>.release</code></td><td>die Versionszeile (unten in ⚙, Anmeldeseite, Desktop-Seitenleiste), das Popup mit den Versionshinweisen und darin der Titel jeder Version</td></tr>
       <tr><td><code>#login-legal</code>, <code>#legal-dialog</code></td><td>Impressum und Datenschutz: die Links auf der Anmeldeseite (in ⚙ stehen sie in einer zweiten <code>.version</code>-Zeile) und ihr Popup</td></tr>
@@ -167,16 +169,29 @@
       <tr><td><code>#search-dialog</code>, <code>#search-input</code>, <code>#search-results</code></td><td>das Such-Popup (🔍 unter dem Boss), sein Feld und die Treffer</td></tr>
       <tr><td><code>#move-field</code>, <code>#hourglass-field</code></td><td>im Bearbeiten-Formular: To-do in ein Projekt verschieben, Sanduhr an einem Projekt nutzen</td></tr>
       <tr><td><code>.bar</code></td><td>Fortschrittsbalken; <code>.bar.hp</code> <code>.bar.boss</code>, die Füllung ist <code>.bar &gt; i</code></td></tr>
-      <tr><td><code>.boss-card</code></td><td>der Boss auf der Quest-Seite</td></tr>
+      <tr><td><code>.stage</code>, <code>.stage-view</code>, <code>.stage-bars</code></td><td>die Karte mit Haustier und Boss auf der Quest-Seite, ihr Bild und die Zahlen darunter (<code>.mine</code> = Pflege, <code>.his</code> = HP des Bosses)</td></tr>
+      <tr><td><code>.stage-tag</code>, <code>.stage-talk</code></td><td>in diesem Bild: das Schild mit Name und Tagen des Bosses und die Sprechblase des Haustiers (<code>.stage-talk.think</code>, wenn es an seinen Wunsch denkt)</td></tr>
+      <tr><td><code>.wish-paw</code></td><td>die Pfote an der Quest, die sich das Haustier wünscht</td></tr>
+      <tr><td><code>.stage-pet</code>, <code>.stage-foe</code>, <code>.stage-bowl</code></td><td>was in diesem Bild steht: das Haustier, der Boss und der Napf, den du zum Füttern antippst</td></tr>
+      <tr><td><code>.friends</code>, <code>.heart-row</code></td><td>die Freundschaft auf der Karte des Haustiers: ihr Level und die Reihe Herzen</td></tr>
+      <tr><td><code>.pet-stats</code>, <code>.talent</code></td><td>in den Karten des Haustiers: sein Bild mit den Zeilen daneben (Statistik-Seite) und sein Talent (Helden-Seite)</td></tr>
+      <tr><td><code>#hatch</code>, <code>.hatch-box</code>, <code>.hatch-egg</code></td><td>das erste Haustier schlüpft: das Fenster, sein Inhalt, das Ei zum Antippen</td></tr>
       <tr><td><code>.enc-banner</code>, <code>.enc-banner.fresh</code></td><td>das Band unter der Kopfzeile, wenn ein Wanderer (oder ein Fest) wartet; <code>.fresh</code>, bis seine Karte geöffnet wurde (das Bild hüpft, das <code>.bang</code> blinkt)</td></tr>
       <tr><td><code>#encounter-dialog</code>, <code>.enc-card</code>, <code>#encounter-body</code>, <code>.bubble</code></td><td>die Karte eines Wanderers oder Fests: Bild, Sprechblase (<code>.bubble</code>) und das Angebot</td></tr>
+      <tr><td><code>.stats-menu</code>, <code>.stats-back</code>, <code>.stats-main</code></td><td>auf der Statistik-Seite: die Themen (Kacheln am Handy, eine Liste links auf breiten Bildschirmen), der Weg zurück am Handy und das, was offen ist</td></tr>
+      <tr><td><code>.journey-picture</code>, <code>.gold-picture</code></td><td>die gemalten Bilder dort: deine Reise und dein Gold (je ein <code>&lt;canvas&gt;</code>)</td></tr>
+      <tr><td><code>.bars</code>, <code>.lying</code>, <code>.wall</code>, <code>.records</code></td><td>stehende Balken (Wochen, Wochentage), liegende Balken, die Boss-Mauer und die Rekorde</td></tr>
+      <tr><td><code>#quest-stats</code>, <code>.quest-calendar</code></td><td>das Fenster eines Dailys oder Habits und sein Kalender</td></tr>
+      <tr><td><code>.pet-fact</code>, <code>.quest-ask</code></td><td>auf der Statistik-Seite: das Haustier, das dir etwas erzählt, und die Frage zu einer Quest, die selten passt</td></tr>
+      <tr><td><code>#boss-story</code>, <code>.story-scene</code>, <code>.story-foe</code>, <code>.story-stamp</code></td><td>wer ein Boss ist, in der Boss-Sammlung angetippt: das Fenster, das Bild oben (<code>.story-foe</code> = der Boss) und der Stempel des Steckbriefs im Schema Siegel</td></tr>
+      <tr><td><code>#lucky</code>, <code>.lucky-scene</code>, <code>.lucky-title</code>, <code>.lucky-won</code></td><td>der Glückstag (das Tier hat den Boss allein besiegt): das Fenster, die Szene mit dem Bett (auch auf der Ergebniskarte nach einem Kampf), ihr Titel und die Zeile mit der Medaille</td></tr>
+      <tr><td><code>.medal</code>, <code>.slot-medal</code>, <code>.medals</code></td><td>die Medaillen für besiegte Bosse: auf der Karte nach dem Kampf, am Boss in der Boss-Sammlung und gezählt in seiner Geschichte</td></tr>
       <tr><td><code>.enc-effects</code>, <code>.enc-effect</code>, <code>.enc-steps</code></td><td>auf der Quest-Seite: laufende Wirkungen von Wanderern und Kalender (Vollmond, Markt, Vorsatz …), je eine kleine Karte; <code>.enc-steps</code> zählt Tage (<code>i.on</code> = geschafft)</td></tr>
       <tr><td><code>.chron-pic</code></td><td>das kleine Bild vor einer Chronik-Zeile über einen Wanderer oder den Kalender</td></tr>
       <tr><td><code>.goal-card</code>, <code>.goal-btn</code>, <code>.goal-btn.on</code></td><td>im Laden: die Belohnung, auf die du sparst (Karte mit goldenem Balken), der Zielknopf jeder Belohnung (<code>.on</code> = das Ziel)</td></tr>
       <tr><td><code>.check.waiting</code></td><td>in der Android-App: ein offline gesetzter Haken, der später gesendet wird (gestrichelt)</td></tr>
       <tr><td><code>.raid</code> <code>.bar.raid</code></td><td>der Raid-Boss eines Projekts in seiner Ansicht (Bild und goldener HP-Balken); <code>.raid.hit</code> zuckt einmal, wenn die HP sinken, <code>.raid.defeated</code>, wenn alle Aufgaben erledigt sind</td></tr>
       <tr><td><code>.fx</code> <code>.arena.crit</code> <code>.number</code></td><td>Kampfanimationen: <code>.fx</code>-Teile liegen kurz über der Arena (Farben <code>--fx-hit</code>, <code>--fx-strong</code>, <code>--fx-boss</code>, <code>--fx-heal</code>, <code>--fx-ray</code>, Rand <code>--fx-edge</code>, gesetzt an <code>#battle</code>); <code>.arena.crit</code> blinkt beim kritischen Treffer; <code>.number.small</code> / <code>.number.big</code> zeigen, wie stark ein Treffer war</td></tr>
-      <tr><td><code>.say</code></td><td>der Spruch des Bosses in seiner Karte und der des Haustiers, als Dialogfenster mit ▼</td></tr>
       <tr><td><code>.bar &gt; i</code> <code>.icons.hp</code> <code>.icons.xp</code></td><td>Balken sind durch ein Hintergrundmuster in Segmente geteilt; mit der Leisten-Einstellung „Symbole“ (Rubin startet damit) sind Leben und XP stattdessen Reihen aus Herzen und Edelsteinen (<code>.icons</code>, je ein <code>img</code>)</td></tr>
       <tr><td><code>.hud</code></td><td>die Arcade-Punktezeile (LV, SCORE, SERIE), in den anderen Schemata versteckt</td></tr>
       <tr><td><code>.stamp</code></td><td>der Stempel „Erledigt“ auf Quests im Schema Siegel, in den anderen versteckt</td></tr>
@@ -188,6 +203,8 @@
       <tr><td><code>.settings-find</code></td><td>das Suchfeld der Einstellungen (und der Hilfe)</td></tr>
       <tr><td><code>.help-top</code>, <code>.help-hit</code></td><td>die Suche der Hilfe: die feste Leiste mit dem Feld, ein Treffer</td></tr>
       <tr><td><code>.peek</code>, <code>.love</code></td><td>Tier-Animationen: das Tier, das über eine Meldung klettert, die Herzen beim Streicheln</td></tr>
+      <tr><td><code>.pet-bed</code>, <code>.stage-zz</code></td><td>das schlafende Tier mit seiner Decke (nachts), das „z Z“ neben jemandem, der schläft</td></tr>
+      <tr><td><code>.top-hero</code>, <code>.held-badge</code>, <code>.confetti</code></td><td>der Held auf einer Meldung bei neuem Level oder Abzeichen, das Abzeichen, das er hochhält, das Konfetti</td></tr>
       <tr><td><code>.px.dim</code></td><td>ein abgedunkeltes Bild (besiegter Raid-Boss, kaputte Rüstung)</td></tr>
       <tr><td><code>.hero-stage</code></td><td>das große Heldenbild</td></tr>
       <tr><td><code>.px</code></td><td>Pixelbilder (<code>image-rendering: pixelated</code> behalten)</td></tr>
