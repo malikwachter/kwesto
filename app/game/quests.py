@@ -361,6 +361,18 @@ def let_go(db, uid, now, quest_id):
     db.commit()
 
 
+def set_working(db, uid, now, quest_id, on):
+    """Marks an open to-do or task as "in progress", or takes the mark off. Only a note to yourself: it counts
+    nowhere. If it were work, it would tick the project's "keep working on" daily for free (sync_work).
+    Ticking the quest off or taking it out of the list ends it. Several at once are fine."""
+    q = own_quest(db, uid, quest_id, kind="todo")
+    if q["done_day"]:
+        raise GameError("error.working_done")
+    since = q["working"] or today_of(db, uid, now).isoformat()   # sent twice: the first day stays
+    db.execute("UPDATE quests SET working = ? WHERE id = ?", (since if on else None, q["id"]))
+    db.commit()
+
+
 def is_done(db, quest, day):
     if quest["kind"] in ("todo", "project"):
         return quest["done_day"] is not None
@@ -427,7 +439,7 @@ def check_quest(db, uid, now, quest_id, done=None, day=None):
             bonus_xp, bonus_gold = row["bonus_xp"], row["bonus_gold"]
             db.execute("DELETE FROM completions WHERE quest_id = ? AND day = ?", (q["id"], today))
     else:
-        db.execute("UPDATE quests SET done_day = ? WHERE id = ?", (today if target else None, q["id"]))
+        db.execute("UPDATE quests SET done_day = ?, working = NULL WHERE id = ?", (today if target else None, q["id"]))
     if target:   # done means the whole checklist is done. Taking it back leaves the items as they are.
         if q["kind"] == "daily":
             db.execute("UPDATE checklist SET done_day = ? WHERE quest_id = ?", (today, q["id"]))
@@ -528,7 +540,7 @@ def delete_quest(db, uid, now, quest_id, archive=False, ideas_too=False):
     if task and q["deleted_from"] is None:
         # A finished project's bonus was counted from its tasks: they stay until it is open again.
         open_project(db, uid, today.isoformat(), q["project_id"])
-    db.execute("UPDATE quests SET deleted_from = ?, trashed = ? WHERE id = ? AND user_id = ? AND deleted_from IS NULL",
+    db.execute("UPDATE quests SET deleted_from = ?, trashed = ?, working = NULL WHERE id = ? AND user_id = ? AND deleted_from IS NULL",
                (tomorrow, None if archive else tomorrow, quest_id, uid))
     if q and q["kind"] == "project" and q["deleted_from"] is None:
         if ideas_too:
@@ -628,8 +640,8 @@ def move_quest(db, uid, now, quest_id, project_id):
     pending.pop("due", None)
     new_id = add_quest(db, uid, now, q["title"], "todo", q["weight"], project_id=target, source=q["source"],
                        note=q["note"])
-    db.execute("UPDATE quests SET pending = ? WHERE id = ?",
-               (json.dumps(pending) if set(pending) - {"from"} else None, new_id))
+    db.execute("UPDATE quests SET pending = ?, working = ? WHERE id = ?",
+               (json.dumps(pending) if set(pending) - {"from"} else None, q["working"], new_id))
     # Ticks from today stay behind: in sync_work one tick must not keep two projects' dailies going.
     today = today_of(db, uid, now).isoformat()
     db.execute("INSERT INTO checklist (quest_id, text, position, done_day) SELECT ?, text, position,"

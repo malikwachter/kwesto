@@ -80,7 +80,7 @@ TEXTS = {("quests", "title"): (game.TITLE_MAX, False),
 # file. Not here: encounters.until, phases.start and moods.day, there the game lets an odd row go (see write_tables).
 DAYS = {"player": ["settled_until", "died_on", "suggest_after"],
         "quests": ["start_day", "due", "done_day", "created_day", "deleted_from", "goal_week", "first_due",
-                   "extended_day", "plan_start", "purged", "trashed"],
+                   "extended_day", "plan_start", "purged", "trashed", "working"],
         "ideas": ["created_day", "gone", "trashed"],
         "days": ["day"], "pauses": ["day"], "battles": ["day"], "bosses": ["start_day", "end_day", "quiet_until"],
         "pet": ["sad_until", "lonely_since", "back_on", "fed_on"], "discoveries": ["day"], "achievements": ["day"],

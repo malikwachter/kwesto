@@ -214,7 +214,8 @@ function openQuestForm(q, habit = null, project = null, work = null) {
   $("#quest-plan").hidden = !(q && q.kind === "habit" && !q.bad && !q.has_plan);
   // Only open to-dos and tasks can move (see game.move_quest) or go back to an idea.
   editMovable = !!q && q.kind === "todo" && !q.done;
-  $("#quest-to-idea").hidden = $("#quest-split").hidden = !editMovable;
+  $("#quest-to-idea").hidden = $("#quest-split").hidden = $("#quest-working").hidden = !editMovable;
+  drawFormHammer();
   fillProjects(q?.project_id);
   if (habit || work) {
     f.title.value = work ? questTitle({ kind: "daily", project_id: work.id, title: work.title }) : habit.title;
@@ -298,7 +299,7 @@ function startCopy(q, values = null) {
   if (f.due.value && f.due.value < S.today) f.due.value = "";   // an overdue original: a new quest can't be due in the past
   setKey($("#quest-form-title"), "copy.title");
   setKey($("#quest-form-ok"), "create");
-  for (const id of ["#quest-id", "#edit-hint", "#quest-remove", "#quest-let-go", "#quest-duplicate", "#quest-to-idea", "#quest-split", "#quest-plan", "#move-field", "#hourglass-field",
+  for (const id of ["#quest-id", "#edit-hint", "#quest-remove", "#quest-let-go", "#quest-duplicate", "#quest-to-idea", "#quest-split", "#quest-working", "#quest-plan", "#move-field", "#hourglass-field",
     "#multi-field"]) {
     $(id).hidden = true;
   }
@@ -417,6 +418,13 @@ questForm.addEventListener("submit", (e) => {
   e.preventDefault();
   saveQuest();
 });
+// "In progress" counts at once, not with "Save": the form stays open and keeps what was typed.
+function drawFormHammer() {
+  const q = editId && byId(S.quests, editId);
+  $("#quest-working").classList.toggle("on", !!q?.working);
+  $("#quest-working").setAttribute("aria-pressed", String(!!q?.working));
+}
+
 // Before something is done to the open quest as a whole (split, back to an idea): typed changes ask first, they
 // may belong to it. Returns the quest as it is stored now, null = stay in the form.
 let savedId = null;   // the id saveQuest() just saved an edited quest under

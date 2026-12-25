@@ -108,6 +108,7 @@ CREATE TABLE IF NOT EXISTS quests (
     catch_up     INTEGER NOT NULL DEFAULT 0,         -- dailies only: 1 = missed, it comes back until it is done (catch_ups)
     trashed      TEXT,                               -- in the trash bin since this game day, its days count from here (empty = in the archive, once it left the list: game/chronicle.py)
     moved_to     INTEGER REFERENCES quests(id),      -- to-dos only: the copy it lives on as after moving (game.move_quest)
+    working      TEXT,                               -- to-dos only: marked "in progress" since this game day (game.set_working), no effect on the game
     idea_id      INTEGER REFERENCES ideas(id),       -- to-dos only: the idea it went back to being (game.to_idea)
     on_time      INTEGER                             -- projects only: 1 = no milestone missed so far, 0 = one was; empty = from before achievements (never counts)
 );
@@ -638,6 +639,7 @@ def to_v0_15(db):
                    " AND (kind = 'todo' OR (kind = 'project' AND done_day IS NULL))")
     add_column(db, "quests", "moved_to INTEGER REFERENCES quests(id)")   # NULL: older moves can't be told from deleting
     add_column(db, "quests", "idea_id INTEGER REFERENCES ideas(id)")
+    add_column(db, "quests", "working TEXT")
 
 
 def replace_old_boss(db):

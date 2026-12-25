@@ -438,6 +438,8 @@ document.addEventListener("click", async (e) => {
     case "plan-as": await planAs(id); break;
     case "to-idea": await questToIdea(); break;
     case "item-quest": takeItem(id); break;
+    case "working": await toggleWorking(id); break;
+    case "form-working": await toggleWorking(editId); break;
     case "split": await openSplit(); break;
     case "split-close": $("#split-dialog").close(); break;
     case "split-star": split.big = 1 - split.big; drawSplit(); break;

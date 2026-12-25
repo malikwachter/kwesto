@@ -315,6 +315,10 @@ def api_let_go(db, uid, now, data, g):
     game.let_go(db, uid, now, int(g[0]))
 
 
+def api_working(db, uid, now, data, g):
+    game.set_working(db, uid, now, int(g[0]), data.get("on") is True)
+
+
 def api_delete(db, uid, now, data, g):
     """A project with ideas says what happens to them: {"ideas": "along"} takes them with it, otherwise they stay."""
     return {"messages": game.delete_quest(db, uid, now, int(g[0]), ideas_too=data.get("ideas") == "along")}
@@ -761,6 +765,7 @@ ROUTES = [
     ("POST", r"/api/quests/(\d{1,18})/tap", api_tap, "app"),
     ("POST", r"/api/quests/(\d{1,18})/edit", api_edit, "app"),
     ("POST", r"/api/quests/(\d{1,18})/let-go", api_let_go, "app"),
+    ("POST", r"/api/quests/(\d{1,18})/working", api_working, "app"),
     ("POST", r"/api/quests/(\d{1,18})/delete", api_delete, "app"),
     ("POST", r"/api/quests/(\d{1,18})/archive", api_put_away, "app"),
     ("POST", r"/api/quests/(\d{1,18})/idea", api_to_idea, "app"),

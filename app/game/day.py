@@ -104,7 +104,7 @@ def check_late(db, uid, now, quest_id, day):
         else:
             db.execute("UPDATE quests SET best_streak = MAX(best_streak, ?) WHERE id = ?", (old + 1, q["id"]))
     else:
-        db.execute("UPDATE quests SET done_day = ? WHERE id = ?", (day, q["id"]))
+        db.execute("UPDATE quests SET done_day = ?, working = NULL WHERE id = ?", (day, q["id"]))
         db.execute("UPDATE checklist SET done_day = ? WHERE quest_id = ? AND done_day IS NULL", (day, q["id"]))
     spared = False
     # Every settled day from then on: its statistics, and its battle if nobody touched it yet. A to-do

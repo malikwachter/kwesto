@@ -475,6 +475,25 @@ button.stage-bowl::after { content: ""; position: absolute; inset: -6px -6px 0; 
 .row > .btn.add { flex: none; min-width: 2.6rem; }   /* the "＋" stays small, the text field gets the room */
 .checklist-edit-row input { flex: 1; width: auto; padding: .35rem .5rem; }
 #checklist-items .quest { margin-bottom: .35rem; }
+/* In progress (hammer): blue, its stripe in short blocks. Overdue and due today keep their own stripe and frame. */
+.hammer { height: 46px; align-content: center; color: var(--muted); }
+.hammer .icon { opacity: .55; }
+.hammer.on, .quest.compact .mini.hammer.on, #quest-working.on { background: var(--blue); color: var(--ink); }
+.hammer.on .icon { opacity: 1; }
+.quest.compact .mini.hammer { height: 28px; }
+.quest.working:not(.overdue, .due-today) { position: relative; border-color: var(--blue); }
+.quest.working:not(.overdue, .due-today)::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 5px;
+  background: repeating-linear-gradient(0deg, var(--blue) 0 9px, var(--border) 9px 11px); }
+.quest.stacked.working { padding-left: calc(.6rem + 5px); }
+.quest.compact.working { padding-left: calc(.4rem + 5px); }
+.quest.start:not(.overdue, .due-today)::before { animation: climb .3s steps(6); }
+.quest.start .hammer .icon { animation: strike .5s step-end; transform-origin: 20% 90%; }
+@keyframes climb { from { clip-path: inset(100% 0 0 0); } to { clip-path: inset(0); } }
+@keyframes strike { 0%, 40% { transform: rotate(45deg); } 20%, 60% { transform: rotate(-20deg); } 80% { transform: none; } }
+/* The project's card names the task in progress */
+.now-line { display: flex; align-items: center; gap: .4rem; font-size: .85rem; color: var(--blue); border-top: 1px solid var(--line); padding-top: .4rem; }
+.now-line span { color: var(--text); min-width: 0; overflow-wrap: anywhere; }
+.now-line small { color: var(--muted); margin-left: auto; white-space: nowrap; }
 /* Note button: like the clipboard, the emoji gets the same height as the 2× pixel clipboard */
 .note-icon { font-size: 1.25rem; line-height: 1.6rem; }
 /* .quest.project = a project card, .note-btn = the 📝 button. No rules of their own: the classes are

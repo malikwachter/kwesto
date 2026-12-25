@@ -89,6 +89,7 @@ function projectCard(p, action) {
       <div class="meta">${stars(p.weight)} ${parts.map((x) => `<span>${esc(x)}</span>`).join(" · ")}${withTags(p)}</div>
       ${noteButton(p)}
     </div>
+    ${workingLine(p)}
   </div>`;
 }
 
@@ -362,7 +363,7 @@ globalThis.kwestoQueueWaiting = (list) => {
   if (S) drawQuests();
 };
 
-const questClasses = (q) => ["quest", q.done && "done", !q.due_today && !laterShow.has(q.id) && "not-today", q.overdue && "overdue", q.due_is_today && "due-today"].filter(Boolean).join(" ");
+const questClasses = (q) => ["quest", q.done && "done", !q.due_today && !laterShow.has(q.id) && "not-today", q.overdue && "overdue", q.due_is_today && "due-today", q.working && "working"].filter(Boolean).join(" ");
 const withTags = (q) => q.labels?.length && questLabels(q).length ? ` · <span class="labels">${labelTags(q)}</span>` : "";
 
 // The check box. A "keep working on" daily ticks itself with the project's tasks: its box leads to the project instead.
@@ -381,6 +382,29 @@ const wishPaw = (q) => {
   return `<span class="wish-paw" role="img" aria-label="${text}" title="${text}">${sprite("paw", 2, "", WISH_COLOR)}</span>`;
 };
 
+// In progress: a mark for yourself on open to-dos and tasks, it counts nowhere (server: set_working).
+// The compact view only has room for it where it is on; there the form switches it on.
+const canWork = (q) => q.kind === "todo" && !q.done && !waitingSync.has(q.id);
+const hammerButton = (q, look = "list-btn") => !canWork(q) ? "" :
+  `<button type="button" class="${look} hammer${q.working ? " on" : ""}" data-action="working" data-id="${q.id}" aria-pressed="${!!q.working}" title="${t("quest.working")}">${icon("hammer", look === "mini" ? 2 : 3)}</button>`;
+
+async function toggleWorking(id) {
+  const on = !byId(S.quests, id).working;
+  if (!await run(`/api/quests/${id}/working`, { on })) return;
+  drawFormHammer();
+  const row = on && $(`#page-quests .quest[data-id="${id}"]`);
+  if (row) restart(row, "start");   // the hammer strikes twice
+}
+
+// The project's card names the task in progress, the newest one when there are several.
+function workingLine(p) {
+  const tasks = S.quests.filter((q) => q.project_id === p.id && q.working && canWork(q))
+    .sort((a, b) => a.working < b.working ? 1 : a.working > b.working ? -1 : b.id - a.id);
+  if (!tasks.length) return "";
+  const more = tasks.length > 1 ? ` +${tasks.length - 1}` : "";
+  return `<div class="now-line">${icon("hammer")}<span>${esc(tasks[0].title)}${more}</span><small>${esc(t("quest.working_since", { date: fmtDate(tasks[0].working) }))}</small></div>`;
+}
+
 function questRow(q) {
   const classes = questClasses(q);
   // The info as separate pieces: each one stays together, a line only breaks between them (CSS .meta > span).
@@ -395,6 +419,7 @@ function questRow(q) {
   } else if (!q.project_id) {   // a project's task has no date of its own, the project's deadline counts
     parts.push(q.due ? dueText(q, q.due) : t("quest.no_date"));
   }
+  if (q.working) parts.push(t("quest.working_since", { date: fmtDate(q.working) }));
   if (q.source === "ha") parts.push("HA");
   if (q.habit_id) parts.push(t("quest.plan_of"));   // a habit's plan: checking it taps the habit
   if (isWork(q)) parts.push(t("work.of"));   // ticks itself with the project's tasks
@@ -412,6 +437,7 @@ function questRow(q) {
       ${box}
       <div class="meta">${meta}</div>
       ${wishPaw(q)}
+      ${hammerButton(q)}
       ${noteButton(q)}
       ${q.checklist.length ? checklistButton(q) : ""}
       ${q.catch_up_open && !q.done && !S.closed ? `<button type="button" class="btn small grey" data-action="let-go" data-id="${q.id}">${t("quest.let_go")}</button>` : ""}
@@ -492,7 +518,7 @@ function compactLine(q, classes, box, extra = "", action = "edit") {
 function compactQuest(q) {
   const list = q.checklist.length
     ? `<button type="button" class="mini" data-action="checklist" data-id="${q.id}" title="${t("quest.checklist")}">${listDone(q)}/${q.checklist.length}</button>` : "";
-  return compactLine(q, questClasses(q), questBox(q), wishPaw(q) + list);
+  return compactLine(q, questClasses(q), questBox(q), wishPaw(q) + (q.working ? hammerButton(q, "mini") : "") + list);
 }
 function compactHabit(q) {
   return compactLine(q, habitClasses(q), habitBox(q), q.taps ? `<small class="muted">${t("quest.taps", { n: q.taps })}</small>` : "");
