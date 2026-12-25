@@ -67,6 +67,15 @@ const AimSound = {
 // the pointer stands still and the tone would hang on its last note: quiet until the page is back.
 document.addEventListener("visibilitychange", () => { if (document.hidden) AimSound.mute(); });
 
+// The Android app hears when a fight begins and when it is over (its result card closed, too), whatever way it ended:
+// asked at every such place, told only when it changed. A robber or challenger on the road counts as well.
+let fightTold = false;
+function tellFight() {
+  const on = !$("#battle").hidden || EncounterFight.running;
+  if (on !== fightTold) tellApp({ type: "battle", on });
+  fightTold = on;
+}
+
 const Battle = {
   data: null,
   pos: 0, direction: 1, speed: 0.9,   // pointer position 0..1, speed in widths per second
@@ -86,6 +95,7 @@ const Battle = {
       this.lastHint = null;   // opening the battle again shows the ray again
       this.newZone(this.hitNo);
       $("#battle").hidden = false;
+      tellFight();
       this.draw();
       this.start();
       this.awake();
@@ -102,6 +112,7 @@ const Battle = {
       this.lastHint = null;
       this.newZone(0);
       $("#battle").hidden = false;
+      tellFight();
       this.draw();
       this.start();
       this.awake();
@@ -117,6 +128,7 @@ const Battle = {
     if (this.running) this.awake(false);
     this.running = false;
     AimSound.stop();
+    tellFight();
   },
 
   close() {
@@ -124,6 +136,7 @@ const Battle = {
     this.halt();
     if (!fought) this.awake(false);
     $("#battle").hidden = true;
+    tellFight();
     $("#battle-live").textContent = "";
     load();
   },

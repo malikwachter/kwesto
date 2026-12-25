@@ -374,7 +374,7 @@ document.addEventListener("click", async (e) => {
     case "encounter-answer": await answerEncounter(id, el.dataset.item ? { item: el.dataset.item } : {}); break;
     case "encounter-fight": EncounterFight.start(); break;
     case "encounter-hit": await EncounterFight.hit(); break;
-    case "close-encounter": EncounterFight.stop(); $("#encounter-dialog").close(); break;
+    case "close-encounter": $("#encounter-dialog").close(); break;
     case "dev-encounter": await run("/api/dev/encounter", { item: $("#dev-encounter").value }); break;
     case "search": openSearch(); break;
     case "note-link": await openNoteLink(id); break;
