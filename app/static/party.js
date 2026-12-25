@@ -52,9 +52,9 @@ async function heroHolds(on, { key, tier }) {
   const box = await heroClimbs(on, 250);
   if (!box) return;
   heroPose(box, "up");
-  box.insertAdjacentHTML("beforeend", `<em class="held">${seal(key, tier, HERO_SIZE)}</em>`);
+  box.insertAdjacentHTML("beforeend", `<em class="held-badge">${seal(key, tier, HERO_SIZE)}</em>`);
   if (isCalm()) return;
-  const held = box.querySelector(".held"), at = held.getBoundingClientRect(), [wax, shade] = BADGE_TIERS[tier] || BADGE_TIERS[0];
+  const held = box.querySelector(".held-badge"), at = held.getBoundingClientRect(), [wax, shade] = BADGE_TIERS[tier] || BADGE_TIERS[0];
   confetti(at.left + at.width / 2, at.top + at.height / 2, Object.values(stageColors({ wax, shade, light: "#f4f4f8" })), 0.8);
   for (let i = 0; i < 6; i++) {
     held.classList.toggle("shine");

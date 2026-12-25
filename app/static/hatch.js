@@ -8,6 +8,7 @@ let eggTaps = 0;
 
 // Opens as soon as nothing else is going on: called after every load and at the end of the stage's play.
 function openEgg() {
+  if (S && !S.egg && $("#hatch").open) $("#hatch").close();   // opened on another device meanwhile
   if (!S?.egg || stagePlay || document.hidden || !$("#battle").hidden || $("dialog[open]")) return;
   eggTaps = 0;
   $("#hatch-name").value = "";
@@ -29,6 +30,7 @@ function drawEgg() {
 }
 
 function tapEgg() {
+  if (!S?.egg) return;
   if (eggTaps >= EGG_PICTURES.length) {   // out already: it hops, like everywhere
     if (!isCalm()) restart($("#hatch-egg .hatchling"), "hop");
     return;

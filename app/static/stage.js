@@ -287,9 +287,10 @@ const STAGE_NOD_MS = 100;           // eating: the pet nods into the bowl three 
 const STAGE_WALK = 14, STAGE_WALK_MS = 90;   // the pet walks so many px per step, in at most as many steps
 const STAGE_ALMOST = 0.15;          // "almost got it": this share of the boss's HP is left
 let stagePlay = null;               // the pictures still to come, or null
+let stageKept = null;               // the same memory for a browser that stores nothing: until the page is loaded again
 
 function stageMemory() {
-  try { return JSON.parse(localStorage.getItem(STAGE_STORAGE)); } catch { return null; }
+  try { return JSON.parse(localStorage.getItem(STAGE_STORAGE)) ?? stageKept; } catch { return stageKept; }
 }
 
 // Everything that happened since `old`, the most important first: [what, mark, line]. old.said keeps the mark
@@ -468,10 +469,9 @@ function openStage() {
     said.sun = p.care >= 75 && (said.sun ?? true);
     said.hearts = Math.min(said.hearts ?? allHearts(), allHearts());   // a tick taken back took its heart along
   }
-  try {
-    localStorage.setItem(STAGE_STORAGE, JSON.stringify({ care: p ? p.care : null, said,
-      ...(b ? { boss: b.id, hp: b.hp, max: b.hp_max, key: b.key, image: b.image } : { boss: null }) }));
-  } catch { /* blocked: then nothing moves, the stage just shows how things stand */ }
+  stageKept = { care: p ? p.care : null, said,
+    ...(b ? { boss: b.id, hp: b.hp, max: b.hp_max, key: b.key, image: b.image } : { boss: null }) };
+  try { localStorage.setItem(STAGE_STORAGE, JSON.stringify(stageKept)); } catch { /* blocked: see stageKept */ }
   const [what, , line] = news[0] || [];
   // About a win it speaks when it is in the middle of its land (also if the page is drawn again before that), and not with its mouth full
   if (["won", "meal", "hearts"].includes(what) && stagePlay?.length) {
@@ -500,6 +500,15 @@ function nextStageFrame() {
     openLucky();  // lucky.js
     openMood();   // mood.js: "How was yesterday?" waits until the play is over
   }
+}
+
+// Logged out (showLogin): what still plays, or was about to be said, belongs to the last account.
+function stageDrop() {
+  clearTimeout(stageTimer);
+  clearTimeout(stageTalkTimer);
+  stagePlay = stageLast = stageTalk = stageKept = null;
+  stageGrows = false;
+  stageResize.disconnect();   // the next page starts it again
 }
 
 // A tap on the picture: straight to the end.

@@ -12,6 +12,8 @@ function showLogin() {
   S = null;
   logouts++;
   tourDrop();
+  stageDrop();
+  luckyDrop();
   document.querySelectorAll("dialog[open]").forEach((box) => box.close());
   $("#app").hidden = true;
   $("#battle").hidden = true;

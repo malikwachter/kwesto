@@ -164,7 +164,7 @@ the sidebar appears on the left.
 | `.help-top`, `.help-hit` | the help's search: the sticky bar with its field, one result |
 | `.peek`, `.love` | pet animations: the pet that climbs onto a message, the hearts when it is petted |
 | `.pet-bed`, `.stage-zz` | the sleeping pet with its blanket (at night), the "z Z" next to a sleeper |
-| `.top-hero`, `.held`, `.confetti` | the hero on a message for a new level or badge, the badge he holds up, the confetti |
+| `.top-hero`, `.held-badge`, `.confetti` | the hero on a message for a new level or badge, the badge he holds up, the confetti |
 | `.px.dim` | a dimmed picture (defeated raid boss, broken armor) |
 | `.hero-stage` | the big hero picture on the hero page |
 | `.px` | pixel images (keep `image-rendering: pixelated`) |

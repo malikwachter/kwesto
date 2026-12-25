@@ -69,6 +69,12 @@ function tapLucky(el) {
   drawLucky(el);
 }
 
+// Logged out (showLogin): the next account has its own Lucky Days, maybe one of the same day.
+function luckyDrop() {
+  clearTimeout(luckyTimer);
+  luckyShown = "";
+}
+
 // The popup after an auto battle. Like the egg's (hatch.js) it opens as soon as nothing else is going on.
 function openLucky() {
   const won = S?.lucky;

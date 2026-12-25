@@ -860,10 +860,10 @@ dialog .card { display: grid; gap: .8rem; margin: 0; }
 .toast.with-hero { position: relative; margin-top: 86px; }
 .toast.with-hero.holds { margin-top: 104px; }
 .top-hero { position: absolute; right: 14px; bottom: calc(100% + var(--pixel)); height: 84px; padding: 0 12px; overflow: hidden; display: flex; align-items: flex-end; line-height: 0; }
-.top-hero:has(.held) { overflow: visible; }
+.top-hero:has(.held-badge) { overflow: visible; }
 .top-hero b { position: relative; min-width: 60px; }
-.held { position: absolute; left: 0; right: 0; bottom: calc(100% - 12px); display: grid; justify-items: center; }
-.held.shine { filter: brightness(1.25); }
+.held-badge { position: absolute; left: 0; right: 0; bottom: calc(100% - 12px); display: grid; justify-items: center; }
+.held-badge.shine { filter: brightness(1.25); }
 .confetti { position: fixed; inset: 0; z-index: 60; overflow: hidden; pointer-events: none; }
 .confetti i { position: absolute; left: 0; top: 0; width: 8px; height: 8px; }
 

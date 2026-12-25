@@ -118,7 +118,7 @@ function pictureYears(kind) {   // newest first; none while everything still fit
 }
 function pictureYear(kind) {
   const years = pictureYears(kind);
-  return years.length ? chosenYears[kind] ?? years[0] : "";
+  return years.length ? ["", ...years].includes(chosenYears[kind]) ? chosenYears[kind] : years[0] : "";   // a new game may not have it
 }
 const pictureChooser = (kind) => pictureYears(kind).length ? yearChooser(["", ...pictureYears(kind)], pictureYear(kind), "picture-year", kind) : "";
 function pictureAxis(kind) {
@@ -376,7 +376,7 @@ function goldCard() {
   if (g.days.length < 3) return "";
   return statsCard(t("stats.gold"), `${icon("coin")} ${num(g.now)}`, `${pictureChooser("gold")}<div class="gold-picture"><canvas></canvas></div>${pictureAxis("gold")}
       ${g.rewards ? `<p class="muted">${esc(t(g.rewards === 1 ? "stats.gold_spent_1" : "stats.gold_spent", { gold: num(g.spent), n: num(g.rewards) }))}${
-        g.favorite.n > 1 ? " " + esc(t("stats.gold_favorite", { title: g.favorite.title, n: g.favorite.n })) : ""}</p>` : ""}`, "gold-card");
+        g.favorite?.n > 1 ? " " + esc(t("stats.gold_favorite", { title: g.favorite.title, n: g.favorite.n })) : ""}</p>` : ""}`, "gold-card");
 }
 
 function recordsCard() {
