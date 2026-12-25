@@ -6,7 +6,7 @@ from datetime import date, datetime, time, timedelta
 
 from items import ENCOUNTERS
 
-from .knobs import (CATCH_UP_PAY, HABIT_REWARDED_TAPS, HP_MAX, REMIND_AHEAD_HOURS, REMIND_BATTLE_BEFORE,
+from .knobs import (CATCH_UP_PAY, FEED_CARE, HABIT_REWARDED_TAPS, HP_MAX, REMIND_AHEAD_HOURS, REMIND_BATTLE_BEFORE,
                     REMIND_EVENING_HOURS, REMIND_HP_LOW, REMIND_LATE_MINUTES, REMIND_LONELY_DAYS, REMIND_MORNING_HOURS,
                     REMIND_OVERDUE_DAYS, REMIND_RESULT_AFTER,
                     REMIND_WEEK_GOAL_DAYS, REMIND_WEEK_GOAL_HOUR, STICKY_AHEAD_HOURS,
@@ -421,8 +421,9 @@ def hero_card(db, uid, now, wish):
     "grown" or "old" (it grows when the page shows it, never by itself), mood "lonely", "overjoyed" or None,
     until = its last overjoyed day, sad is true for a lonely pet too (older apps know only that), care in
     percent, birthday = today, food = how much it has in the bag, feed = can it be fed now: "now", or what is in
-    the way: "fed" (it had something today), "care" (too low) or "lonely", wish = today's wish as on the page
-    (wish_view: the quest and whether it is done) or None. Gold may be below 0 (debt)."""
+    the way: "fed" (it had something today), "care" (too low) or "lonely", feed_care = the care in percent it eats
+    from (the number itself, so the app never has to know it), wish = today's wish as on the page (wish_view: the
+    quest and whether it is done) or None. Gold may be below 0 (debt)."""
     p = player(db, uid)
     today = today_of(db, uid, now).isoformat()
     pt = pet_today(db, uid, today)
@@ -431,6 +432,7 @@ def hero_card(db, uid, now, wish):
             "pet": ({"species": pt["species"], "age": pt["age"], "name": pt["name"], "level": pt["level"],
                      "sad": pt["sad"], "mood": pt["mood"], "until": pt["until"],
                      "care": care_percent(db, uid, today), "food": food_left(db, uid), "feed": feed_state(db, uid, pt, today),
+                     "feed_care": FEED_CARE,
                      "birthday": years_on(hatch_day(db, uid), today) > 0, "wish": wish} if pt and pt["met"] else None)}
 
 

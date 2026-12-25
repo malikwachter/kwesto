@@ -139,6 +139,7 @@ class TestLonely(Basics):
         self.make_lonely()
         pet = game.reminders(self.db, UID, self.now, {}, hero=True)["hero"]["pet"]
         self.assertEqual((pet["mood"], pet["until"], pet["sad"]), ("lonely", None, True))
+        self.assertEqual(pet["feed_care"], game.FEED_CARE)   # so the app knows no number of ours
         self.tick(2)
         pet = game.reminders(self.db, UID, self.now, {}, hero=True)["hero"]["pet"]
         self.assertEqual((pet["mood"], pet["until"], pet["sad"]), ("overjoyed", "2026-12-15", False))
