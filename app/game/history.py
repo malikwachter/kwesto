@@ -154,12 +154,13 @@ def journey(db, uid, hour):
             last = last if now is None else min(100, now)
         rates.append(last)
         day += timedelta(days=1)
-    changes = sorted([(d, 0, whole(p.get("level"))) for d, p in event_days(db, uid, "event.level_up", hour)]
-                     + [(d, 1, 0) for d, _ in event_days(db, uid, "event.died", hour)], key=lambda c: c[0])
     level, levels = 1, []
-    for d, died, new in changes:
-        level = max(1, level - 1) if died else new or level
-        levels.append([d, level, died])
+    # Both kinds in the order they happened: after a death and a new level on one day the hero has the new level
+    for r in db.execute("SELECT time, key, params FROM events WHERE user_id = ? AND key IN ('event.level_up', 'event.died')"
+                        " ORDER BY time, id", (uid,)):
+        died = int(r["key"] == "event.died")
+        level = max(1, level - 1) if died else whole(json.loads(r["params"]).get("level")) or level
+        levels.append([game_day(datetime.fromisoformat(r["time"]), hour).isoformat(), level, died])
     return {"first": rows[0]["day"], "rates": rates, "levels": levels}
 
 

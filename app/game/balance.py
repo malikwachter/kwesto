@@ -5,7 +5,7 @@ import math
 from datetime import date
 
 from .knobs import STREAK_MIN_SHARE, WEEK_GOAL_MAX_ATTACKS
-from .core import counts_on, day_plus, week_of, week_start
+from .core import counts_on, day_plus, planned as planned_on, week_of, week_start
 from .projects import project_attacks
 from .habits import bad_habit_attacks, habit_taps, tapped_days
 from .quests import catch_up_of, is_done, is_work, scheduled_on, with_parent, work_ended
@@ -14,9 +14,10 @@ from .quests import catch_up_of, is_done, is_work, scheduled_on, with_parent, wo
 def day_balance(db, uid, day):
     """What was due on `day` and what got done. Used for the settlement and for the
     streak status in the app (then for today, while it is still running).
-    attacks = due but not done, hits = done; planned/done = sum of weights."""
+    attacks = due but not done, hits = done; planned/done = sum of weights.
+    For a day to come (tomorrow's wish) the changes that wait for it count already."""
     attacks, hits, planned, done = [], [], 0, 0
-    rows = [with_parent(db, q) for q in db.execute("SELECT * FROM quests WHERE user_id = ?", (uid,)).fetchall()]
+    rows = [with_parent(db, planned_on(q, day) if q["pending"] else q) for q in db.execute("SELECT * FROM quests WHERE user_id = ?", (uid,)).fetchall()]
     # Habits with a plan for this day: the plan counts for them, so a tap fills the budget only once.
     planned_habits = {q["habit_id"] for q in rows if q["habit_id"] and counts_on(q, day) and scheduled_on(q, day)}
     # The same for projects: their "keep working on" daily is the hit of the first task done that day.

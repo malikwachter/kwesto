@@ -274,6 +274,10 @@ class TestHistory(Basics):
         game.event(self.db, UID, self.now - timedelta(days=2), "event.died")
         self.assertEqual(self.stats()["journey"], {"first": self.day(5), "rates": [None, 100, 50, 50, 50],
                                                    "levels": [[self.day(4), 2, 0], [self.day(3), 3, 0], [self.day(2), 2, 1]]})
+        # The same day: first a death, then a new level. It ends with that level
+        game.event(self.db, UID, self.now - timedelta(days=1, minutes=2), "event.died")
+        game.event(self.db, UID, self.now - timedelta(days=1, minutes=1), "event.level_up", level=2)
+        self.assertEqual(self.stats()["journey"]["levels"][-2:], [[self.day(1), 1, 1], [self.day(1), 2, 0]])
         self.db.execute("DELETE FROM days")
         self.assertIsNone(self.stats()["journey"])
 

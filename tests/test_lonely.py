@@ -1,5 +1,6 @@
 """The lonely pet and its joy when you come back (battle.settle_pet, pets.pet_today, the reminder)."""
 import unittest
+from unittest import mock
 
 from game_base import UID, Basics  # sets the path to app/ first
 
@@ -103,6 +104,32 @@ class TestLonely(Basics):
         self.make_lonely()
         game.check_late(self.db, UID, self.now, self.ids[0], "2026-12-09")   # made offline on Wednesday
         self.assertEqual((self.pet()["mood"], self.pet()["alone"]), (None, 0))
+
+    def test_late_ticks_after_the_return(self):
+        """Back on Thursday, then the phone sends Wednesday's ticks: it was never that long alone. Before, the return
+        moved to the day that made it lonely, and it stayed lonely although you were back."""
+        self.make_lonely()
+        self.tick(2)
+        self.later(days=1)   # Friday
+        self.assertEqual(self.pet()["mood"], "overjoyed")
+        for quest_id in self.ids[:2]:
+            game.check_late(self.db, UID, self.now, quest_id, "2026-12-09")
+        pet = game.pet(self.db, UID)
+        self.assertEqual((self.pet()["mood"], pet["lonely_since"], pet["back_on"]), (None, None, None))
+
+    def test_an_open_battle_keeps_its_joy_when_it_gets_lonely_again(self):
+        self.make_lonely()
+        self.tick(2)   # back on Thursday, and nobody opens the app until Monday: all days are settled at once
+        self.later(days=4)
+        pet, full = game.pet(self.db, UID), game.PET_BITE_BASE + game.PET_BITE_PER_LEVEL * 4
+        self.assertEqual((self.pet()["mood"], pet["lonely_since"], pet["back_on"]), ("lonely", "2026-12-13", "2026-12-10"))
+        self.assertEqual([game.full_bite(self.db, UID, pet, day) for day in ("2026-12-10", "2026-12-12", "2026-12-13")],
+                         [full * game.PET_JOY_BITE] * 2 + [0])
+        with mock.patch("game.wishes.WISH_CHANCE", 1):
+            self.assertFalse(game.wants_wish(self.db, UID, "2026-12-14"))   # waiting again, the old return doesn't count
+        game.check_late(self.db, UID, self.now, self.ids[0], "2026-12-12")
+        pet = game.pet(self.db, UID)
+        self.assertEqual((pet["lonely_since"], pet["back_on"]), (None, "2026-12-10"))   # not alone: Thursday's joy stays
 
     def test_no_friendly_animal_for_a_lonely_pet(self):
         self.assertTrue(game.encounters.situation(self.db, UID, "2026-12-07")["pet"])

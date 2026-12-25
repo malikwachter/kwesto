@@ -92,6 +92,7 @@ ORDER = ("daily", "todo", "project", "habit")
 CUSTOM_CSS_MAX = 20_000   # characters of own CSS: room for a whole color scheme, small enough for every answer
 VIEW_KEYS = {"sort", "rev", "stars", "today", "only"}   # every view has these …
 VIEW_LATER = {"labels": [], "compact": False}           # … and these since v0.12 (older pages don't send them)
+CALENDAR = tuple(key for key in PREFS if key.startswith("cal_"))   # what a calendar link shows: an import sets them with the game
 
 
 def allowed_pref(key, value):

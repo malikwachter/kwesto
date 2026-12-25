@@ -70,7 +70,7 @@ def settle_pet(db, uid, day, planned, hits, met):
     elif planned:
         alone = min(alone + 1, PET_LONELY_DAYS)
         if alone == PET_LONELY_DAYS and not is_lonely(p, day):
-            since, back = day, None
+            since = day   # an older return stays in back_on: a battle from those days may still be open, with its joy
     db.execute("UPDATE pet SET alone = ?, lonely_since = ?, back_on = ?, sad_until = ? WHERE user_id = ?",
                (alone, since, back, sad, uid))
 
@@ -83,8 +83,11 @@ def settle_pet_late(db, uid, day, met):
     if not p:
         return
     db.execute("UPDATE pet SET alone = 0 WHERE user_id = ?", (uid,))
-    if p["lonely_since"] is not None and p["lonely_since"] >= day and not p["back_on"]:
-        db.execute("UPDATE pet SET lonely_since = NULL WHERE user_id = ?", (uid,))   # it was never that long alone
+    since, back = p["lonely_since"], p["back_on"]
+    if since is not None and since >= day:
+        # It was never that long alone, so a return after that was none either. An older one keeps its joy.
+        db.execute("UPDATE pet SET lonely_since = NULL, back_on = ? WHERE user_id = ?",
+                   (back if back is not None and back < since else None, uid))
     elif met and is_lonely(p, day):
         db.execute("UPDATE pet SET back_on = ?, sad_until = NULL WHERE user_id = ?", (day, uid))
 

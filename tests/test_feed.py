@@ -2,6 +2,7 @@
 over HTTP. Run with:  python3 -m unittest discover tests"""
 import json
 import unittest
+from datetime import timedelta
 from unittest import mock
 
 from game_base import UID, Basics, game
@@ -71,7 +72,7 @@ class TestEntries(Basics):   # it is Monday, 2026-12-07
     def test_only_reads(self):
         self.move()
         game.add_quest(self.db, UID, self.now, "Walk", "daily", 2)
-        self.later(days=3)
+        self.now += timedelta(days=3)   # not later(): that would settle the days first
         before = list(self.db.iterdump())
         self.entries()
         self.assertEqual(list(self.db.iterdump()), before)   # no day settled, no battle begun

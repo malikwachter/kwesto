@@ -105,6 +105,15 @@ class Wishes(Basics):
         self.later(days=1)
         self.assertEqual(self.wished(), [(due, "2026-12-09")])
 
+    def test_changes_that_wait_for_tomorrow_count(self):
+        self.db.execute("DELETE FROM quests")
+        put_off, brought_forward = self.add("Tax", "todo", due="2026-12-08"), self.add("Call", "todo", due="2026-12-20")
+        game.edit_quest(self.db, UID, self.now, put_off, "Tax", 2, due="2026-12-18")
+        game.edit_quest(self.db, UID, self.now, brought_forward, "Call", 2, due="2026-12-08")
+        with mock.patch("game.wishes.rng.choice", min):   # the first one, if both were due
+            self.later(days=1)
+        self.assertEqual(self.wished(), [(brought_forward, "2026-12-08")])
+
     def test_no_wish_from_an_egg_or_a_lonely_pet_or_on_a_pause_day(self):
         for change in ("UPDATE pet SET met = 0", "UPDATE pet SET lonely_since = '2026-12-01'"):
             with self.subTest(change):

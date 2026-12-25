@@ -15,9 +15,9 @@ from .core import day_plus, event, is_pause, msg, pet, pet_params, rng
 
 def wants_wish(db, uid, day):
     """Is this a morning with a wish? Not on a pause day and not from a pet in its egg or a lonely one:
-    lonely_since without a return means it is still waiting for you."""
+    lonely_since without a later return means it is still waiting for you."""
     p = pet(db, uid)
-    if not p or is_pause(db, uid, day) or (p["lonely_since"] and not p["back_on"]):
+    if not p or is_pause(db, uid, day) or (p["lonely_since"] or "") > (p["back_on"] or ""):
         return False
     return rng.random() < WISH_CHANCE
 

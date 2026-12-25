@@ -370,6 +370,12 @@ def replace_game(db, uid, now, content, facts, account):
         game.drop_from_import_day(db, uid, game.today_of(db, uid, now))
         game.cap_running(db, uid, game.today_of(db, uid, now).isoformat())
     game.event(db, uid, now, "event.imported", day=facts["day"], test=test)
+    # What the calendar link may show comes in the same step (set_prefs saves both together): a server that stops
+    # right here must not hand out the new game's titles under the old choice. The other settings: apply_settings.
+    saved = content["settings"].get("prefs") if facts["settings"] else None
+    shown = {k: v for k, v in saved.items() if k in prefs.CALENDAR and prefs.allowed_pref(k, v)} if isinstance(saved, dict) else {}
+    if shown:
+        prefs.set_prefs(db, uid, shown)
     db.commit()
     return test, label_ids
 

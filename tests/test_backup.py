@@ -5,6 +5,7 @@ import sys
 import unittest
 from datetime import datetime, timedelta
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "app"))
 import fast_hash  # noqa: E402,F401  (cheap password hash, see there)
@@ -284,6 +285,17 @@ class TestBackup(unittest.TestCase):
         self.assertNotEqual(label["id"], bug)
         saved = prefs.prefs(accounts.get(self.db, self.anna))["lists"]["todo"]
         self.assertEqual(saved["labels"], [0, label["id"]])
+
+    def test_what_the_calendar_link_shows_comes_with_the_game(self):
+        """A server that stops between the game and its settings must not hand out the new game's titles."""
+        prefs.set_prefs(self.db, self.anna, {"cal_names": False, "cal_pauses": True, "font": "large"})
+        text = self.export(settings=True)
+        prefs.set_prefs(self.db, self.anna, {"cal_names": True, "cal_pauses": False, "font": "normal"})
+        with mock.patch("backup.apply_settings", side_effect=KeyboardInterrupt), self.assertRaises(KeyboardInterrupt):
+            self.import_(text)
+        self.db.rollback()
+        saved = prefs.prefs(accounts.get(self.db, self.anna))
+        self.assertEqual((saved["cal_names"], saved["cal_pauses"], saved["font"]), (False, True, "normal"))
 
     def test_a_file_without_settings_empties_the_label_filters(self):
         """The old game's labels are gone: a filter left alone would point at nothing, or later at a

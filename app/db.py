@@ -206,7 +206,7 @@ CREATE TABLE IF NOT EXISTS pet (
     sad_until TEXT,                          -- sad up to and including this game day
     alone     INTEGER NOT NULL DEFAULT 0,    -- days in a row with something planned and nothing done (game.settle_pet)
     lonely_since TEXT,                       -- the game day that made it lonely; stays after the return, see back_on
-    back_on   TEXT,                          -- the first streak day after that: the loneliness ends, the joy begins
+    back_on   TEXT,                          -- the first streak day after a loneliness: it ends, the joy begins. Older than lonely_since = lonely again
     fed_on    TEXT,                          -- the game day the player last fed it (once a day, game.feed_pet)
     met       INTEGER NOT NULL DEFAULT 1,    -- 0 = hatched, but the player hasn't opened the egg yet (hatch.js)
     age       TEXT NOT NULL DEFAULT 'grown'  -- baby, grown or old (PET_AGES): as the player knows it (game.grows_to)
