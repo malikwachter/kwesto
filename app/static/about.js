@@ -93,7 +93,7 @@ function tellApp(message) {
 // kwestoApp above is set once when the page loads, but these change while it is open (the player allows
 // notifications in Android's settings and comes back). So the page asks ({"type": "capabilities"}) and
 // the app answers by calling kwestoAppCapabilities(), and again each time it comes back to the front:
-// { notify: bool, exact: bool or null (Android below 12 has no such permission), widgets: [{ key, placed, add }] }.
+// { accounts: { count, max } (missing = an app with one account), notify: bool, exact: bool or null (Android below 12 has no such permission), widgets: [{ key, placed, add }] }.
 // null = no answer (a browser, or an app older than 0.3): ⚙ shows no topic "App" (drawAppSettings).
 let appCaps = null;
 globalThis.kwestoAppCapabilities = (info) => {

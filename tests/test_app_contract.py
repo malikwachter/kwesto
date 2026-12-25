@@ -56,7 +56,7 @@ class TestAppContract(unittest.TestCase):
         self.holds(self.scripts, 'navigator.userAgent.includes("KwestoAndroid/")')
 
     def test_messages_to_the_app(self):
-        for kind, fields in {"app-news-seen": (), "app-about": (), "app-notifications": (), "capabilities": (),
+        for kind, fields in {"app-news-seen": (), "app-about": (), "app-accounts": (), "app-notifications": (), "capabilities": (),
                              "keep-awake": ("on",), "app-permission": ("which",), "app-widget": ("key",), "app-backup": ("do",),
                              "app-lock": ("on", "after"), "app-icon": ("on",), "queue-check": ("id", "day"),
                              "share-badge": ("key", "step", "tier", "day")}.items():

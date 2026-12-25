@@ -306,9 +306,16 @@ function drawAppSettings() {
         : w.add ? `<button class="btn small" data-action="app-widget" data-kind="${w.key}">${t("settings.app_widget_add")}</button>`
         : `<span class="muted">${t("settings.app_widget_howto")}</span>`}
     </div>`).join("");
-  return perm("notify", "settings.app_notify_off") + perm("exact", "settings.app_exact_off")
+  return drawAppAccounts() + perm("notify", "settings.app_notify_off") + perm("exact", "settings.app_exact_off")
     + (widgets ? setPage("widgets", t("settings.app_widgets"), `<div class="app-widgets">${widgets}</div>`) : "")
     + drawAppIcon() + drawAppLock() + drawAppBackup();
+}
+
+// Several accounts and servers live in the app (a phone's matter): the row only opens the app's own switcher.
+// An app that can't do it leaves "accounts" out: no row.
+function drawAppAccounts() {
+  const n = appCaps.accounts?.count;
+  return Number.isInteger(n) ? setGo("app_accounts", t("settings.app_accounts"), 'data-action="app-accounts"', `<span class="set-state">${n}</span>`) : "";
 }
 
 // The app's icon on the home screen in the colors chosen in ⚙. Like the lock it belongs to the phone:
