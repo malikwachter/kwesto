@@ -1,26 +1,13 @@
-"""The trash bin: everything deleted, read only, until it is erased for good (by hand, or by itself after a while).
-
-What was finished is not here but in the archive (chronicle.py). Erasing takes only texts: days, streaks and
-stars stay, so no number in the game changes (see erase).
+"""The trash bin: what the player threw away, read only, until it is erased for good (by hand, or by itself after
+a while). It shares everything about "gone from the quest list" with the archive (chronicle.py): `trashed` on a
+quest says which of the two it is in. Moving between them only changes where the entry lies, never the game.
 """
 import json
 from datetime import date
 
-from .knobs import ARCHIVE_SIZE, ID_MAX, TRASH_DAYS
-from .core import clean_int, day_plus, GameError, player, today_of
-from .chronicle import copy_values, deleted_summary, erase
-
-# What is in the bin (parameters :uid and :today). Each thing only once:
-# - something deleted today still counts today, so it lands here tomorrow, like in the archive,
-# - a project finished before it was deleted stays in the archive, with its done tasks,
-# - a project's tasks deleted together with it are inside its entry; one deleted on its own is an entry,
-# - a habit's plan and a "keep working on" daily went along with their habit or project,
-# - a quest that was moved lives on as its copy (moved_to), so the original is no trash.
-TRASH = """SELECT q.*, p.title AS project_title FROM quests q LEFT JOIN quests p ON p.id = q.project_id
-    WHERE q.user_id = :uid AND q.deleted_from <= :today AND q.purged IS NULL AND q.moved_to IS NULL AND q.habit_id IS NULL
-    AND NOT (q.kind = 'project' AND q.done_day IS NOT NULL)
-    AND (q.project_id IS NULL OR (q.kind = 'todo' AND NOT (
-        p.deleted_from IS q.deleted_from AND (p.done_day IS NULL OR q.done_day IS NOT NULL))))"""
+from .knobs import ARCHIVE_SIZE, TRASH_DAYS
+from .core import day_plus, today_of
+from .chronicle import ARCHIVED, bookmark, erase, gone_entry, summaries, TRASHED
 
 
 def trash_days(db, uid):
@@ -30,96 +17,64 @@ def trash_days(db, uid):
     return days if type(days) is int and days in TRASH_DAYS else TRASH_DAYS[0]
 
 
-def days_left(q, start, keep, today):
-    """Days until this entry is erased by itself, None = never. Counted from the day it was deleted, but
-    never from before `start` (player.trash_from): the first cleaning after an update or an import must
-    not erase what was deleted long ago without a warning. At least 1: the day change does the cleaning,
+def days_left(q, keep, today):
+    """Days until this entry is erased by itself, None = never. At least 1: the day change does the cleaning,
     so an entry that is over since the setting was made shorter goes tomorrow."""
     if not keep:
         return None
-    since = max(q["deleted_from"], start or "")
-    return max(1, keep - (date.fromisoformat(today) - date.fromisoformat(since)).days)
+    return max(1, keep - (date.fromisoformat(today) - date.fromisoformat(q["trashed"])).days)
 
 
 def trash_count(db, uid, today):
-    return db.execute(f"SELECT count(*) FROM ({TRASH})", {"uid": uid, "today": today}).fetchone()[0]
+    return db.execute(f"SELECT count(*) FROM ({TRASHED})", {"uid": uid, "today": today}).fetchone()[0]
 
 
 def trash(db, uid, now, after=None):
     """One page of the bin, the oldest first: what goes next is on top. after = "day,id" from the last
     page's "next", a bookmark like in the archive."""
     today = today_of(db, uid, now).isoformat()
-    params, more = {"uid": uid, "today": today, "limit": ARCHIVE_SIZE + 1}, ""
+    sql, params = TRASHED, {"uid": uid, "today": today, "limit": ARCHIVE_SIZE + 1}
     if after:
-        day, _, quest_id = str(after).partition(",")
-        try:
-            params["day"] = date.fromisoformat(day).isoformat()
-        except ValueError:
-            raise GameError("error.invalid_input") from None
-        params["id"] = clean_int(quest_id, 1, ID_MAX, "error.invalid_input")
-        more = " WHERE (deleted_from, id) > (:day, :id)"
-    page = db.execute(f"SELECT * FROM ({TRASH}){more} ORDER BY deleted_from, id LIMIT :limit", params).fetchall()
-    start, keep = player(db, uid)["trash_from"], trash_days(db, uid)
-    last = page[ARCHIVE_SIZE - 1] if len(page) > ARCHIVE_SIZE else None
-    return {"entries": [trash_summary(db, q) | {"left": days_left(q, start, keep, today)} for q in page[:ARCHIVE_SIZE]],
+        params |= bookmark(after)
+        sql += " AND (trashed, id) > (:day, :id)"
+    rows = db.execute(sql + " ORDER BY trashed, id LIMIT :limit", params).fetchall()
+    page, keep = rows[:ARCHIVE_SIZE], trash_days(db, uid)
+    return {"entries": [entry | {"left": days_left(q, keep, today)} for q, entry in zip(page, summaries(db, uid, page))],
             "count": trash_count(db, uid, today), "days": keep,
-            "next": f"{last['deleted_from']},{last['id']}" if last else None}
+            "next": f"{page[-1]['trashed']},{page[-1]['id']}" if len(rows) > ARCHIVE_SIZE else None}
 
 
-def trash_summary(db, q):
-    if q["kind"] in ("daily", "habit"):
-        return deleted_summary(db, q)
-    entry = {"id": q["id"], "kind": q["kind"], "title": q["title"], "weight": q["weight"], "created_day": q["created_day"],
-             "deleted_day": day_plus(q["deleted_from"], -1), "due": q["due"]}
-    if q["kind"] == "project":
-        return entry | {"tasks": len(tasks_of(db, q))}
-    return entry | {"done_day": q["done_day"], "project": q["project_title"]}   # project: None = a to-do of its own
+def to_trash(db, uid, now, quest_id):
+    """From the archive into the trash bin. Its days start today."""
+    q = gone_entry(db, uid, now, quest_id, ARCHIVED)
+    db.execute("UPDATE quests SET trashed = ? WHERE id = ?", (today_of(db, uid, now).isoformat(), q["id"]))
+    db.commit()
 
 
-def tasks_of(db, p):
-    """The tasks that went along with a deleted project (the ones deleted earlier are entries of their own)."""
-    return db.execute("SELECT id, title, weight, done_day FROM quests WHERE project_id = ? AND kind = 'todo'"
-                      " AND deleted_from = ? AND purged IS NULL AND moved_to IS NULL ORDER BY id",
-                      (p["id"], p["deleted_from"])).fetchall()
+def to_archive(db, uid, now, quest_id):
+    """From the trash bin into the archive, where nothing is erased by itself. Not back into the quest list:
+    a day without the quest would cost nothing. The way back is a copy with a new streak."""
+    q = gone_entry(db, uid, now, quest_id, TRASHED)
+    db.execute("UPDATE quests SET trashed = NULL WHERE id = ?", (q["id"],))
+    db.commit()
 
 
-def trash_entry(db, uid, now, quest_id):
-    """One quest that is in the bin, else GameError."""
-    quest_id = clean_int(quest_id, 1, ID_MAX, "error.quest_not_found")
-    q = db.execute(f"SELECT * FROM ({TRASH}) WHERE id = :id",
-                   {"uid": uid, "today": today_of(db, uid, now).isoformat(), "id": quest_id}).fetchone()
-    if not q:
-        raise GameError("error.quest_not_found")
-    return q
-
-
-def trashed(db, uid, now, quest_id):
-    """One entry opened. A project: its note and tasks, read only. Anything else: the values for "make a
-    copy" (copy_values), the only way back: a new quest with a new streak, so deleting can't be undone
-    after a day without it."""
-    q = trash_entry(db, uid, now, quest_id)
-    if q["kind"] != "project":
-        return copy_values(db, q)
-    return {"id": q["id"], "note": q["note"] or "",
-            "task_list": [{"title": t["title"], "weight": t["weight"], "done": bool(t["done_day"])} for t in tasks_of(db, q)]}
-
-
-def purge_trashed(db, uid, now, quest_id):
-    """Erases one entry for good."""
-    erase(db, uid, today_of(db, uid, now).isoformat(), [trash_entry(db, uid, now, quest_id)["id"]])
+def purge_quest(db, uid, now, quest_id):
+    """Erases one entry of the bin for good."""
+    erase(db, uid, today_of(db, uid, now).isoformat(), [gone_entry(db, uid, now, quest_id, TRASHED)["id"]])
     db.commit()
 
 
 def empty_trash(db, uid, now):
     """Erases everything in the bin for good."""
     today = today_of(db, uid, now).isoformat()
-    erase(db, uid, today, [q["id"] for q in db.execute(TRASH, {"uid": uid, "today": today}).fetchall()])
+    erase(db, uid, today, [q["id"] for q in db.execute(TRASHED, {"uid": uid, "today": today}).fetchall()])
     db.commit()
 
 
 def clean_trash(db, uid, day):
     """The morning of `day`: erases what has been in the bin for the chosen number of days."""
     keep = trash_days(db, uid)
-    last = day_plus(day, -keep)   # deleted on this day or before: over
-    if keep and (player(db, uid)["trash_from"] or "") <= last:
-        erase(db, uid, day, [q["id"] for q in db.execute(TRASH, {"uid": uid, "today": last}).fetchall()])
+    if keep:
+        rows = db.execute(TRASHED + " AND trashed <= :last", {"uid": uid, "today": day, "last": day_plus(day, -keep)})
+        erase(db, uid, day, [q["id"] for q in rows.fetchall()])

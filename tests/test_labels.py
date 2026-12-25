@@ -82,7 +82,7 @@ class TestLabels(Basics):
         game.set_quest_labels(self.db, UID, todo, [bug])
         game.check_quest(self.db, UID, self.now, todo)
         self.later(days=1)                                         # done yesterday: in the archive
-        self.assertEqual(game.archived_copy(self.db, UID, self.now, todo)["labels"], [bug])
+        self.assertEqual(game.opened(self.db, UID, self.now, todo)["labels"], [bug])
 
     def test_erasing_a_quest_takes_its_labels_too(self):
         bug = game.add_label(self.db, UID, "Bug", 2)
@@ -90,6 +90,7 @@ class TestLabels(Basics):
         game.set_quest_labels(self.db, UID, todo, [bug])
         game.check_quest(self.db, UID, self.now, todo)
         self.later(days=1)
+        game.to_trash(self.db, UID, self.now, todo)
         game.purge_quest(self.db, UID, self.now, todo)
         self.assertEqual(game.quest_label_ids(self.db, todo), [])
 

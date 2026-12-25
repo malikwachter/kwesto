@@ -1,4 +1,4 @@
-"""Tests for the game rules: the trash bin, what is in it, emptying it by hand and by itself."""
+"""Tests for the game rules: into the archive or the trash bin, from one to the other, emptying the bin by hand and by itself."""
 import json
 import unittest
 
@@ -19,6 +19,9 @@ class TestTrash(Basics):
 
     def titles(self):
         return [q["title"] for q in game.trash(self.db, UID, self.now)["entries"]]
+
+    def archived(self, show="all"):
+        return [q["title"] for q in game.archive(self.db, UID, self.now, show)["entries"]]
 
     def keep(self, days):
         self.db.execute("UPDATE accounts SET prefs = ?", (json.dumps({"trash_days": days}),))
@@ -47,18 +50,62 @@ class TestTrash(Basics):
                          [("Chair", 28), ("Water", 29), ("Gnome", 29), ("Garden", 30)])
         self.assertEqual((page["entries"][2]["project"], page["entries"][3]["tasks"], page["count"]), ("Garden", 1, 4))
         self.assertEqual(game.archive(self.db, UID, self.now)["entries"], [])
-        self.assertEqual([t["title"] for t in game.trashed(self.db, UID, self.now, project)["task_list"]], ["Dig"])
-        self.assertEqual(game.trashed(self.db, UID, self.now, gnome)["title"], "Gnome")   # the values for a copy
+        self.assertEqual([t["title"] for t in game.opened(self.db, UID, self.now, project)["task_list"]], ["Dig"])
+        self.assertEqual(game.opened(self.db, UID, self.now, gnome)["title"], "Gnome")   # the values for a copy
 
-    def test_a_finished_project_deleted_later_stays_in_the_archive(self):
+    def test_archiving_keeps_every_kind_and_counts_like_deleting(self):
+        run, water = self.add("Run", "daily"), self.add("Water", "habit")
+        todo, project = self.add("Chair", due="2026-12-07"), self.add("Garden", "project")
+        self.add("Dig", project_id=project)
+        for quest_id in (run, water, todo, project):
+            game.delete_quest(self.db, UID, self.now, quest_id, archive=True)
+        balance = game.day_balance(self.db, UID, "2026-12-07")
+        self.assertIn("Run", [q["title"] for q in balance[0]])   # still attacks tonight: no milder way out
+        self.later(days=40)
+        self.assertEqual(self.archived(), ["Garden", "Chair", "Water", "Run"])   # nothing is erased by itself
+        self.assertEqual((self.archived("daily"), self.archived("habit")), (["Run"], ["Water"]))
+        self.assertEqual(self.titles(), [])
+        entry = game.archive(self.db, UID, self.now, "project")["entries"][0]
+        self.assertEqual((entry["done_day"], entry["removed_day"], entry["tasks"]), (None, "2026-12-07", 1))
+
+    def test_an_entry_moves_between_archive_and_trash_bin(self):
+        todo = self.add("Taxes")
+        game.check_quest(self.db, UID, self.now, todo)
+        with self.assertRaises(game.GameError):   # done today: still in the list
+            game.to_trash(self.db, UID, self.now, todo)
+        self.later(days=50)
+        self.assertEqual(self.archived(), ["Taxes"])
+        game.to_trash(self.db, UID, self.now, todo)
+        self.assertEqual((self.archived(), self.titles()), ([], ["Taxes"]))
+        self.assertEqual(game.trash(self.db, UID, self.now)["entries"][0]["left"], 30)   # the days start now
+        game.to_archive(self.db, UID, self.now, todo)
+        self.later(days=50)
+        self.assertEqual((self.archived(), self.titles()), (["Taxes"], []))
+        with self.assertRaises(game.GameError):   # erased only from the trash bin
+            game.purge_quest(self.db, UID, self.now, todo)
+
+    def test_an_archived_task_stays_when_its_project_is_erased(self):
+        project = self.add("Garden", "project")
+        task = self.add("Gnome", project_id=project)
+        self.add("Secret", project_id=project)
+        game.delete_quest(self.db, UID, self.now, task, archive=True)
+        self.later(days=1)
+        self.delete(project)
+        self.later(days=1)
+        game.empty_trash(self.db, UID, self.now)
+        self.assertEqual(self.archived(), ["Gnome"])
+        for text in ("Garden", "Secret"):
+            self.assertNotIn(text, self.stored())
+
+    def test_an_open_task_thrown_away_with_a_finished_project_is_an_entry_of_its_own(self):
         project = self.add("Move", "project")
         task, extra = self.add("Boxes", project_id=project), self.add("Extra", project_id=project)
         game.check_quest(self.db, UID, self.now, task)
         self.delete(extra)      # the last open one: the project is done
         self.delete(project)
         self.later(days=1)
-        self.assertEqual(self.titles(), ["Extra"])   # never done, so the archive doesn't show it
-        self.assertEqual([q["title"] for q in game.archive(self.db, UID, self.now)["entries"]], ["Move"])
+        self.assertEqual((self.titles(), self.archived()), (["Move", "Extra"], []))   # the done task is inside "Move"
+        self.assertEqual([t["title"] for t in game.opened(self.db, UID, self.now, project)["task_list"]], ["Boxes"])
 
     def test_a_done_todo_that_was_deleted_is_in_the_bin_and_not_in_the_archive(self):
         todo = self.add("Taxes")
@@ -98,16 +145,16 @@ class TestTrash(Basics):
         self.later(days=1)
         self.delete(chair)
         with self.assertRaises(game.GameError):   # still counts today
-            game.purge_trashed(self.db, UID, self.now, chair)
+            game.purge_quest(self.db, UID, self.now, chair)
         self.later(days=1)
         game.settle(self.db, 2, self.now)
         for uid, quest_id in ((2, chair), (UID, desk), (UID, "x")):
-            for call in (game.purge_trashed, game.trashed):
+            for call in (game.purge_quest, game.opened, game.to_trash, game.to_archive):
                 with self.assertRaises(game.GameError):
                     call(self.db, uid, self.now, quest_id)
         game.empty_trash(self.db, 2, self.now)
         self.assertEqual(self.titles(), ["Chair"])
-        game.purge_trashed(self.db, UID, self.now, chair)
+        game.purge_quest(self.db, UID, self.now, chair)
         self.assertEqual(self.titles(), [])
 
     def test_an_entry_is_erased_by_itself_after_30_days_or_the_chosen_number(self):
@@ -132,18 +179,6 @@ class TestTrash(Basics):
         self.later(days=7)
         self.assertEqual(self.titles(), ["Chair"])
         game.close_day(self.db, UID, self.now)
-        self.later(days=1)
-        self.assertEqual(self.titles(), [])
-
-    def test_after_an_update_the_days_start_anew(self):
-        self.keep(0)
-        self.delete(self.add("Old"))
-        self.later(days=100)
-        self.db.execute("UPDATE player SET trash_from = ?", (self.now.date().isoformat(),))   # what db.to_v0_15 does
-        self.keep(30)
-        self.assertEqual(game.trash(self.db, UID, self.now)["entries"][0]["left"], 30)
-        self.later(days=29)
-        self.assertEqual(self.titles(), ["Old"])
         self.later(days=1)
         self.assertEqual(self.titles(), [])
 

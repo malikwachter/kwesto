@@ -21,8 +21,8 @@ no import cycles (a module half loaded while another one needs it):
     shop        using items, shop, rewards
     history     what the statistics page tells about the whole game: quests, battles, journey, records, gold, pet
     statistics  statistics page
-    chronicle   the archive of the chronicle, erasing quests for good
-    trash       the trash bin: what was deleted, emptying it
+    chronicle   what left the quest list: the archive, erasing for good
+    trash       the trash bin: moving things in and out, emptying it
     battle      boss, the battle
     practice    practice fight against a training dummy
     encounters  random encounters: who comes in the morning, answers, effects that run for days

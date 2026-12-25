@@ -61,8 +61,7 @@ OWN_TABLES = ["player", "quests", "days", "pauses", "battles", "bosses", "pet", 
               "rewards", "discoveries", "achievements", "events", "encounters", "calendar", "phases", "moods", "labels"]   # older files lack the newer ones: fine
 # Columns of `player` that never travel. game_id names this game on this server, an import is a new game
 # (game.game_id). trial_day: an import is no first day, and a file must not be able to skip a battle.
-# trash_from: set on import, so the trash bin's days start anew.
-OWN_TO_SERVER = ("game_id", "trial_day", "trash_from")
+OWN_TO_SERVER = ("game_id", "trial_day")
 # Tables that belong to a quest (quest_id) instead of an account.
 QUEST_TABLES = ["completions", "catch_ups", "checklist", "habit_taps", "quest_labels", "wishes"]
 # Their own id is only a number in this database: on import they get new ones.
@@ -77,7 +76,7 @@ TEXTS = {("quests", "title"): (game.TITLE_MAX, False),
 # file. Not here: encounters.until, phases.start and moods.day, there the game lets an odd row go (see write_tables).
 DAYS = {"player": ["settled_until", "died_on", "suggest_after"],
         "quests": ["start_day", "due", "done_day", "created_day", "deleted_from", "goal_week", "first_due",
-                   "extended_day", "plan_start", "purged"],
+                   "extended_day", "plan_start", "purged", "trashed"],
         "days": ["day"], "pauses": ["day"], "battles": ["day"], "bosses": ["start_day", "end_day", "quiet_until"],
         "pet": ["sad_until", "lonely_since", "back_on", "fed_on"], "discoveries": ["day"], "achievements": ["day"],
         "encounters": ["day", "answered"], "calendar": ["day", "until"], "completions": ["day"],
@@ -368,7 +367,9 @@ def replace_game(db, uid, now, content, facts, account):
     travelled = now + timedelta(minutes=offset - account["time_offset"])   # a test file's own clock
     game.drop_odd_phases(db, uid, game.today_of(db, uid, travelled).isoformat())
     game.drop_odd_wishes(db, uid, game.today_of(db, uid, travelled).isoformat())
-    db.execute("UPDATE player SET trash_from = ? WHERE user_id = ?", (game.today_of(db, uid, travelled).isoformat(), uid))
+    # The trash bin's days start anew: the next day change must not erase what lay in an old file for long
+    today = game.today_of(db, uid, travelled).isoformat()
+    db.execute("UPDATE quests SET trashed = ? WHERE user_id = ? AND trashed < ?", (today, uid, today))
     if moved:
         game.drop_from_import_day(db, uid, game.today_of(db, uid, now))
         game.cap_running(db, uid, game.today_of(db, uid, now).isoformat())
@@ -420,6 +421,9 @@ def write_tables(db, uid, tables):
             old_id = values.pop("id", None) if table in NEW_IDS else None
             if table == "quests":
                 check_reminders(values)
+                if "trashed" not in row and values.get("deleted_from") and (
+                        values["kind"] == "todo" or values["kind"] == "project" and not values.get("done_day")):
+                    values["trashed"] = values["deleted_from"]   # a file from before v0.15, see db.to_v0_15
                 values["habit_id"] = values["project_id"] = values["moved_to"] = None   # set below, when all quests have their new ids
                 check_rhythms(values)
                 values["pending"] = clean_pending(values.get("pending"), values.get("bad"))

@@ -140,14 +140,16 @@
     </form>
   </dialog>
 
-  <!-- A finished project from the chronicle's archive: read only, nothing to tick or change. -->
+  <!-- An entry of the archive or the trash bin: read only, nothing to tick or change (showArchived in hero.js). -->
   <dialog id="archive-dialog">
     <form method="dialog" class="card">
       <h2 id="archive-title"></h2>
       <div id="archive-body"></div>
       <div class="row">
         <button type="button" class="btn" id="archive-copy" data-action="archive-copy" data-i18n="archive.copy"></button>
-        <button type="button" class="btn red" data-action="archive-purge" data-i18n="archive.purge"></button>
+        <button type="button" class="btn grey" id="archive-back" data-action="trash-to-archive" data-i18n="quest.to_archive"></button>
+        <button type="button" class="btn red" id="archive-trash" data-action="archive-to-trash" data-i18n="quest.to_trash"></button>
+        <button type="button" class="btn red" id="archive-purge" data-action="archive-purge" data-i18n="archive.purge"></button>
         <button type="button" class="btn grey" data-action="close-archive" data-i18n="close"></button>
       </div>
     </form>
@@ -397,7 +399,11 @@
       <button type="button" class="btn grey" id="quest-duplicate" data-action="duplicate-quest" data-i18n="quest.duplicate" hidden></button>
       <!-- Only for a missed daily that came back: also on its card, but the compact view has no room for it there. -->
       <button type="button" class="btn grey" id="quest-let-go" data-action="let-go" data-i18n="quest.let_go" hidden></button>
-      <button type="button" class="btn red" id="quest-delete" data-action="delete-quest" data-i18n="quest.delete" hidden></button>
+      <!-- Out of the list: both count the same in the game, the archive keeps it, the trash bin erases it after a while. -->
+      <div class="row" id="quest-remove" hidden>
+        <button type="button" class="btn grey" data-action="archive-quest" data-i18n="quest.to_archive"></button>
+        <button type="button" class="btn red" data-action="delete-quest" data-i18n="quest.to_trash"></button>
+      </div>
       <!-- Always in view at the bottom edge, however long the form is: a name alone is often enough. -->
       <div class="row form-ok">
         <button type="button" class="btn grey" data-action="close-dialog" data-i18n="cancel"></button>

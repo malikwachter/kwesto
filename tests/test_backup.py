@@ -140,7 +140,7 @@ class TestBackup(unittest.TestCase):
         messages = self.import_(text)
         self.assertEqual(messages, [game.msg("msg.imported")])
         # An import is a new game (new id), but no first day (no trial day)
-        same = lambda row: {k: v for k, v in dict(row).items() if k not in ("game_id", "trial_day", "trash_from")}
+        same = lambda row: {k: v for k, v in dict(row).items() if k not in ("game_id", "trial_day")}
         self.assertEqual(same(game.player(self.db, self.anna)), same(before))
         self.assertIsNone(game.player(self.db, self.anna)["trial_day"])
         quests = self.quests(self.anna)
@@ -161,6 +161,18 @@ class TestBackup(unittest.TestCase):
         entries = game.trash(self.db, self.anna, self.now)["entries"]
         # The moved original still points at its copy (new ids), so it is no trash
         self.assertEqual([(q["title"], q["left"]) for q in entries], [("Chair", 30)])
+
+    def test_an_old_file_puts_deleted_todos_into_the_trash_bin_and_dailies_into_the_archive(self):
+        for title, kind in (("Chair", "todo"), ("Run", "daily")):
+            game.delete_quest(self.db, self.anna, self.now, game.add_quest(self.db, self.anna, self.now, title, kind))
+        content = json.loads(self.export())
+        for q in content["tables"]["quests"]:
+            del q["trashed"], q["moved_to"]   # as written before v0.15
+        self.import_(json.dumps(content))
+        self.now += timedelta(days=1)
+        game.settle(self.db, self.anna, self.now)
+        self.assertEqual([q["title"] for q in game.trash(self.db, self.anna, self.now)["entries"]], ["Chair"])
+        self.assertIn("Run", [q["title"] for q in game.archive(self.db, self.anna, self.now)["entries"]])
 
     def test_encounters_travel_and_the_bounty_keeps_its_todo(self):
         old_boxes = self.quests(self.anna)["todo", "Boxes"]["id"]
@@ -708,6 +720,7 @@ class TestBackup(unittest.TestCase):
 
     def test_an_erased_quest_travels_without_its_texts_and_stays_erased(self):
         tax = self.quests(self.anna)["todo", "Tax"]
+        game.to_trash(self.db, self.anna, self.now, tax["id"])
         game.purge_quest(self.db, self.anna, self.now, tax["id"])   # done yesterday: in the archive
         text = self.export()
         self.assertNotIn('"Tax"', text)

@@ -36,10 +36,10 @@ the deleted rows with zeros. Kwesto's own copies of the database still hold it u
 replaced: the nightly copies for at most 7 days, a copy made before a version update until three
 newer updates have run. The same holds for mood data a player deletes in ⚙. Backups you make of the server yourself keep it as long as you keep them. A player can also export their game as a file (⚙ → Backup). That file is not encrypted: it holds the whole game, with the mood logbook if it is on, and it is kept wherever the player saves it (the Android app's backup folder too, which another app may sync).
 
-A single archived quest can be **erased for good** (📜 → archive): its title, note and checklist are
+A quest in the **trash bin** (📜, below the archive) can be **erased for good**: its title, note and checklist are
 gone, also from old battles and the chronicle (unless another quest or a reward has the same title), but its numbers stay (done days, streaks, weight, battles).
-Deleted quests stay in the **trash bin** (📜, below the archive) and are erased in the same way by themselves after
-30 days; the player can choose 7, 90 or 365 days or never, or empty it at any time. Backups the player made before still hold the text.
+This happens by itself after 30 days in the bin; the player can choose 7, 90 or 365 days or never, or empty it at any time.
+The archive keeps finished and archived quests until the player moves them into the trash bin. Backups the player made before still hold the text.
 
 **Course import:** when a player creates a project from an online course, the server loads the
 course page they pasted (and, for pages built in the browser, its data file) once, at that moment.

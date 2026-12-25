@@ -504,7 +504,9 @@ def streak_bonus(db, uid, day, q):
     return pay(db, uid, day, q["weight"], min(q["streak"] * QUEST_STREAK_BONUS, QUEST_STREAK_BONUS_MAX))
 
 
-def delete_quest(db, uid, now, quest_id):
+def delete_quest(db, uid, now, quest_id, archive=False):
+    """Takes a quest out of the list: into the trash bin, or with archive=True into the archive. In the game both
+    are the same, so archiving is no milder way out."""
     # A quest deleted today still counts today. Otherwise you could quickly delete
     # everything unfinished in the evening and escape the boss.
     today = today_of(db, uid, now)
@@ -514,8 +516,8 @@ def delete_quest(db, uid, now, quest_id):
     if task and q["deleted_from"] is None:
         # A finished project's bonus was counted from its tasks: they stay until it is open again.
         open_project(db, uid, today.isoformat(), q["project_id"])
-    db.execute("UPDATE quests SET deleted_from = ? WHERE id = ? AND user_id = ? AND deleted_from IS NULL",
-               (tomorrow, quest_id, uid))
+    db.execute("UPDATE quests SET deleted_from = ?, trashed = ? WHERE id = ? AND user_id = ? AND deleted_from IS NULL",
+               (tomorrow, None if archive else tomorrow, quest_id, uid))
     # A habit takes its plan along: a plan without its habit could never be done.
     # A project takes its tasks and its "keep working on" daily.
     db.execute("UPDATE quests SET deleted_from = ? WHERE (habit_id = ? OR project_id = ?) AND user_id = ?"

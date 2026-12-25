@@ -70,7 +70,6 @@ CREATE TABLE IF NOT EXISTS player (
     badges_seen   INTEGER NOT NULL DEFAULT 0,  -- how many achievements rows the player was shown (game.badge_news)
     suggest_after TEXT,                -- no Schonzeit/Schwungzeit suggestion before this game day (game/mood.py), NULL = any day
     game_id       TEXT,                -- random, new for each game (game.game_id); never in a backup file, NULL = not made yet
-    trash_from    TEXT,                -- the trash bin's days count from here at the earliest (game.days_left), NULL = no limit; never in a backup file
     trial_day     TEXT                 -- first game day of a new game: no battle that night (game/day.py); never in a backup file
 );
 
@@ -107,6 +106,7 @@ CREATE TABLE IF NOT EXISTS quests (
     remind_on    INTEGER NOT NULL DEFAULT 0,         -- dailies only: 1 = the Android app reminds at remind_time
     remind_before INTEGER,                           -- to-dos and projects only: reminder hours before the evening hour of the due day (empty = none)
     catch_up     INTEGER NOT NULL DEFAULT 0,         -- dailies only: 1 = missed, it comes back until it is done (catch_ups)
+    trashed      TEXT,                               -- in the trash bin since this game day, its days count from here (empty = in the archive, once it left the list: game/chronicle.py)
     moved_to     INTEGER REFERENCES quests(id),      -- to-dos only: the copy it lives on as after moving (game.move_quest)
     on_time      INTEGER                             -- projects only: 1 = no milestone missed so far, 0 = one was; empty = from before achievements (never counts)
 );
@@ -605,11 +605,14 @@ def to_v0_14(db):
 
 
 def to_v0_15(db):
-    """v0.15.0: the trash bin."""
-    if "trash_from" not in columns(db, "player"):
-        # What was deleted long ago gets its full time from the update on, not from the day it was deleted
-        add_column(db, "player", "trash_from TEXT")
-        db.execute("UPDATE player SET trash_from = date('now')")
+    """v0.15.0: archive and trash bin."""
+    if "trashed" not in columns(db, "quests"):
+        add_column(db, "quests", "trashed TEXT")
+        # Deleted to-dos, tasks and unfinished projects were shown nowhere: into the trash bin, with the full time
+        # from the update on. Deleted dailies, habits and finished projects were in the archive and stay there.
+        # The same rule for old backup files: backup.write_tables.
+        db.execute("UPDATE quests SET trashed = max(deleted_from, date('now')) WHERE deleted_from IS NOT NULL"
+                   " AND (kind = 'todo' OR (kind = 'project' AND done_day IS NULL))")
     add_column(db, "quests", "moved_to INTEGER REFERENCES quests(id)")   # NULL: older moves can't be told from deleting
 
 

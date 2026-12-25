@@ -118,6 +118,24 @@ class TestOldDatabases(unittest.TestCase):
                 game.settle(db, 1, now + timedelta(days=1))
                 db.close()
 
+    def test_what_was_deleted_before_the_trash_bin(self):
+        path = self.restore(FIXTURES / "db-v0.14.0.sql")
+        raw = sqlite3.connect(path)
+        for title, kind, done in (("Old todo", "todo", None), ("Old daily", "daily", None),
+                                  ("Open project", "project", None), ("Done project", "project", "2025-01-02")):
+            raw.execute("INSERT INTO quests (title, kind, done_day, created_day, deleted_from) VALUES (?, ?, ?, '2025-01-01', '2025-01-03')",
+                        (title, kind, done))
+        raw.commit()
+        raw.close()
+        db = database.connect(path)
+        now = datetime.now()
+        days = {r["title"]: r["trashed"] for r in db.execute("SELECT title, trashed FROM quests WHERE created_day = '2025-01-01'")}
+        # The archive showed the daily and the finished project, so they stay there. The others get their days from now on.
+        self.assertEqual((days["Old daily"], days["Done project"]), (None, None))
+        for title in ("Old todo", "Open project"):
+            self.assertLessEqual(abs((date.fromisoformat(days[title]) - now.date()).days), 1)
+        db.close()
+
     def test_a_ghost_that_still_stands_becomes_another_boss(self):
         path = Path(self.folder.name) / "ghost.db"
         db = database.connect(path)

@@ -386,19 +386,22 @@ Off by default (⚙ → Game rules → Mood logbook). Switched on, closing the d
 ## Chronicle and archive (📜)
 
 - **Chronicle:** the latest 30 events (level up, finds, battles, projects, purchases …), newest first.
-- **Archive:** what you finished, **read only**, in one list, newest first, 15 at a time (**Load more** shows the next 15, back to the very first entry). A done quest leaves the list the day after (until then it can be taken back), so it lands in the archive then, not on the day itself. Nothing can be ticked or changed there. Tap an entry to see its note (a project also its tasks) and two buttons:
-  - **Make a copy** (not projects): opens the form like "Duplicate" with the old values (checklist without ticks). The copy is a new quest with every rule of one: new streak, no done days, starts today, tomorrow or on a chosen day.
-  - **Erase for good** (after one more question): title, note, checklist and labels are gone, also those of what went along with it (a project's tasks and "keep working on" daily, a habit's plan). Everything that counts stays: done days, streaks, weight, battles, statistics. So erasing never makes a game look better. The entry never shows up in the archive again; the statistics' nemesis, old battles, the chronicle and an old bounty show "(erased)" instead of the title (a title another quest or one of your rewards still carries stays). Backups made afterwards hold the entry without any text; older backups still hold the text and bring it back when imported (an import replaces the whole game).
-  - **Filter:** All, Projects, To-dos.
+- **Archive or trash bin:** whatever leaves the quest list lies in one of the two, **read only**. A done to-do and a finished project go into the **archive** by themselves the day after. Everything else goes where you put it: the edit form has the buttons **Archive** and **Trash**, for every kind of quest.
+  - In the game both buttons do exactly the same (see deleting): the quest still counts today, a daily's streak ends, a project is settled pro rata. So archiving is no milder way out. It lands there tomorrow.
+  - An entry can be moved at any time: **Trash** in the archive, **Archive** in the trash bin. That only changes where it lies.
+  - **Getting something back:** "Make a copy" (not for projects) opens the form like "Duplicate" with the old values (checklist without ticks). The copy is a new quest with every rule of one: new streak, no done days, starts today, tomorrow or on a chosen day. There is no way straight back into the list: a day without the quest would cost nothing.
+  - A project removed unfinished is one entry with its note and the tasks that went with it. A task removed on its own is an entry of its own and names its project. A habit's plan and a "keep working on" daily went along with their habit or project. A to-do moved into or out of a project lives on as its copy, the original shows up in neither.
+- **Archive:** keeps everything until you throw it away. One list, newest first, 15 at a time (**Load more** shows the next 15, back to the very first entry). Tap an entry to see its note, a project also its tasks.
+  - **Filter:** All, Projects, To-dos, Dailies, Habits.
   - **Search:** looks through the titles and notes of everything in the archive, also old entries, upper and lower case alike (Enter or 🔍; emptying the field shows everything again). It works together with the filter. The 🔍 search below the boss stays for active quests.
-  - **Finished projects** (deleted ones too: they were finished) with the day, bonus, critical hit factor, delay penalty, active days and number of tasks. Tap one to see its note and its done tasks.
-  - **Done to-dos** outside projects, with weight, the day they were created and done and, with a due date, how many days early or late. Deleted ones are in the trash bin.
-- **Trash bin** (button below the archive, with the number of entries): everything you deleted, **read only**, the oldest first. What you delete today still counts today, so it lands there tomorrow.
-  - **By itself**, an entry is erased for good 30 days after it was deleted. ⚙ → Quests & lists: 7, 30, 90 or 365 days, or never. A new choice counts from the next day change. After the update to v0.15 and after an import the days start anew.
-  - **Empty it** (after one more question) erases everything in it, an entry's own **Erase for good** only that one. Both work as in the archive: texts go, everything that counts stays, and old battles and the chronicle show "(erased)".
-  - **Getting something back:** "Make a copy", as in the archive (not for projects). There is no undelete: a day without a quest would cost nothing.
-  - A deleted project is one entry with its note and the tasks that went with it. A task deleted on its own is an entry of its own and names its project. A habit's plan and a "keep working on" daily went along with their habit or project.
-  - A finished project stays in the archive, even when it is deleted afterwards. A moved to-do is no trash, it lives on as its copy (to-dos moved before v0.15 can't be told apart and may show up once).
+  - **Finished projects** with the day, bonus, critical hit factor, delay penalty, active days and number of tasks.
+  - **To-dos** with weight, the day they were created and done and, with a due date, how many days early or late, or "not done".
+  - **Dailies and habits** with rhythm or good/bad, weight, the day they were created, best streak and how often they were done or tapped.
+- **Trash bin** (button below the archive, with the number of entries), the oldest first.
+  - **By itself**, an entry is erased for good after 30 days in the bin. ⚙ → Quests & lists: 7, 30, 90 or 365 days, or never. A new choice counts from the next day change.
+  - **Empty it** (after one more question) erases everything in it, an entry's own **Erase for good** only that one.
+  - **Erased** means: title, note, checklist and labels are gone, also those of what went along with it. Everything that counts stays: done days, streaks, weight, battles, statistics. So erasing never makes a game look better. The statistics' nemesis, old battles, the chronicle and an old bounty show "(erased)" instead of the title (a title another quest or one of your rewards still carries stays). Backups made afterwards hold the entry without any text; older backups still hold the text and bring it back when imported (an import replaces the whole game).
+  - **From before v0.15:** deleted dailies, habits and finished projects stay in the archive, where they were. Deleted to-dos, tasks and unfinished projects, which were shown nowhere, go into the trash bin, and their days start with the update (a to-do you had moved may show up once). After an import the days start anew.
 
 ## Shop
 

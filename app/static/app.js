@@ -372,8 +372,10 @@ document.addEventListener("click", async (e) => {
     case "archive-purge": await purgeArchived(); break;
     case "archive-show": archiveFilter(id, AR.words); break;
     case "archive-more": await loadArchive(true); break;
+    case "archive-to-trash": await moveArchived("trash"); break;
+    case "trash-to-archive": await moveArchived("archive"); break;
     case "trash-open": await openTrash(); break;
-    case "trash-entry": await openTrashed(Number(id)); break;
+    case "trash-entry": await openArchived(Number(id), "trash"); break;
     case "trash-more": await loadTrash(true); break;
     case "trash-empty": await emptyTrash(); break;
     case "close-trash": $("#trash-dialog").close(); break;
@@ -427,10 +429,12 @@ document.addEventListener("click", async (e) => {
       if (q) await letGo(q);
       break;
     }
-    case "delete-quest": {   // the red button in the edit form
+    case "archive-quest":
+    case "delete-quest": {   // the two buttons in the edit form
       // A project takes its tasks and its daily with it: that deserves its own question.
-      const question = byId(S.quests, editId)?.kind === "project" ? "confirm.delete_project" : "confirm.delete";
-      if ((!prefs.confirm_delete || await ask(t(question))) && await run(`/api/quests/${editId}/delete`)) dialog.close();
+      const what = action === "archive-quest" ? "archive" : "delete";
+      const question = `confirm.${what}${byId(S.quests, editId)?.kind === "project" ? "_project" : ""}`;
+      if ((!prefs.confirm_delete || await ask(t(question))) && await run(`/api/quests/${editId}/${what}`)) dialog.close();
       break;
     }
     case "close-day": await closeDay(); break;

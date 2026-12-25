@@ -178,7 +178,7 @@ function openQuestForm(q, habit = null, project = null, work = null) {
   f.multi.checked = false;
   f.lines.value = "";
   $("#multi-offer").hidden = true;
-  $("#quest-delete").hidden = !q;   // deleting only makes sense for an existing quest
+  $("#quest-remove").hidden = !q;   // only an existing quest can go into the archive or trash bin
   // The id, for checking off from Home Assistant: only if HA can play this game, and only for
   // what HA can check off (not habits, projects, "keep working on").
   const idTag = $("#quest-id");
@@ -286,7 +286,7 @@ function startCopy(q, values = null) {
   if (f.due.value && f.due.value < S.today) f.due.value = "";   // an overdue original: a new quest can't be due in the past
   setKey($("#quest-form-title"), "copy.title");
   setKey($("#quest-form-ok"), "create");
-  for (const id of ["#quest-id", "#edit-hint", "#quest-delete", "#quest-let-go", "#quest-duplicate", "#quest-plan", "#move-field", "#hourglass-field",
+  for (const id of ["#quest-id", "#edit-hint", "#quest-remove", "#quest-let-go", "#quest-duplicate", "#quest-plan", "#move-field", "#hourglass-field",
     "#multi-field"]) {
     $(id).hidden = true;
   }
