@@ -132,6 +132,7 @@ CREATE TABLE IF NOT EXISTS completions (
     day      TEXT NOT NULL,
     bonus_xp   INTEGER NOT NULL DEFAULT 0,   -- streak bonus given, so unchecking takes back exactly that
     bonus_gold INTEGER NOT NULL DEFAULT 0,
+    caught_up  INTEGER NOT NULL DEFAULT 0,   -- 1 = made up for a missed date (game.catch_up_of): no date of its own
     PRIMARY KEY (quest_id, day)
 );
 
@@ -587,13 +588,14 @@ def to_v0_13(db):
 
 def to_v0_14(db):
     """v0.14.0: the lonely pet and its joy when you come back, its food, a while without a boss after a win,
-    a medal for every win, the pet's age, the calendar feed's link."""
+    a medal for every win, the pet's age, the calendar feed's link, which ticks made up for a missed date."""
     add_column(db, "pet", "alone INTEGER NOT NULL DEFAULT 0")   # starts counting now
     add_column(db, "pet", "lonely_since TEXT")   # NULL = never lonely, as every pet from before
     add_column(db, "pet", "back_on TEXT")
     add_column(db, "pet", "met INTEGER NOT NULL DEFAULT 1")   # every pet from before is known already
     add_column(db, "pet", "fed_on TEXT")
     add_column(db, "pet", "age TEXT NOT NULL DEFAULT 'grown'")   # pets from before looked grown from the start: no way back
+    add_column(db, "completions", "caught_up INTEGER NOT NULL DEFAULT 0")   # known from now on
     add_column(db, "bosses", "quiet_until TEXT")   # NULL = the next boss comes at once, as before
     add_column(db, "bosses", "medal TEXT")   # NULL = beaten before there were medals: counts as bronze
     add_column(db, "accounts", "calendar_key TEXT")   # NULL = no link

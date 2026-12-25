@@ -12,7 +12,7 @@ from .knobs import (AUTO_BATTLE_HIT, BOSS_DAYS, BOSS_MEDALS, BOSS_REST, BOSS_SIZ
                     BOSS_WIN_XP, CLOSE_CALL_HP, DAMAGE_FULL_MISSED_DAY, DEATH_ITEM_LOSS_CHANCE, DIFFICULTIES, FATIGUE_MAX,
                     HEAL_GOOD_DAY, HINT_CANDIDATES, HINT_CARDS, HINT_CARE_MIN, HINT_SAD_FORGET, HINT_STEPS, HIT_TIERS,
                     HP_MAX, WEAR_SHARE)
-from .core import (base_damage, day_plus, discover, drop, equipped, equipped_joker, event,
+from .core import (any_pet, base_damage, day_plus, discover, drop, equipped, equipped_joker, event,
                    GameError, give_xp, info, msg, pet, pet_params, player, protection_percent,
                    phase_factor, read_plan, rng, set_player, today_of, attack_value)
 from .badges import badge_news, badges_seen, check_achievements, count_events, give_badge
@@ -409,7 +409,7 @@ def boss_defeated(db, uid, now, boss, plan, messages, score=0, days=0):
     set_player(db, uid, gold=player(db, uid)["gold"] + gold)
     give_xp(db, uid, now, xp, found)
     drop(db, uid, now, "boss", found)
-    if not pet(db, uid):
+    if not any_pet(db, uid):
         species = rng.choice(PETS)
         db.execute("INSERT INTO pet (user_id, species, met, age) VALUES (?, ?, 0, 'baby')", (uid, species))
         found.append(msg("battle.egg_hatched", species=species))

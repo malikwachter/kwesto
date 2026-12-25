@@ -408,8 +408,8 @@ def check_quest(db, uid, now, quest_id, done=None, day=None):
             return tap_habit(db, uid, now, q["habit_id"], undo=not target)
         if target:
             bonus_xp, bonus_gold = (0, 0) if late else streak_bonus(db, uid, today, q)
-            db.execute("INSERT INTO completions (quest_id, day, bonus_xp, bonus_gold) VALUES (?, ?, ?, ?)",
-                       (q["id"], today, bonus_xp, bonus_gold))
+            db.execute("INSERT INTO completions (quest_id, day, bonus_xp, bonus_gold, caught_up) VALUES (?, ?, ?, ?, ?)",
+                       (q["id"], today, bonus_xp, bonus_gold, int(bool(late))))
         else:
             # Take back exactly the bonus that was given, even if the streak changed since.
             row = db.execute("SELECT * FROM completions WHERE quest_id = ? AND day = ?", (q["id"], today)).fetchone()

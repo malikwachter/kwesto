@@ -30,7 +30,7 @@ from .core import (add_gold, add_item, day_plus, difficulty_on, drop, equipped, 
                    is_pause, msg, pet, pet_params, player, rng, running_encounter, set_player, today_of,
                    xp_needed)
 from .calendar import is_new_moon, season, SEASON_GOODS
-from .pets import care, care_percent, eat, is_lonely, is_sad
+from .pets import care, care_percent, eat, is_lonely, is_sad, pet_now
 
 
 # How many days each running effect lasts at most (counted from the day it starts), for cap_running().
@@ -513,10 +513,13 @@ def do_dig(db, uid, now, today, data, messages, **_):
 
 def do_friend(db, uid, now, today, data, messages, **_):
     """Feeds the pet right away: nothing lands in the bag, so it can't be saved up. It is a gift, so it doesn't
-    use up the day's own feeding, and it holds if the care fell while he was waiting."""
-    pt = pet(db, uid)
+    use up the day's own feeding, and it holds if the care fell while he was waiting. A pet that got lonely
+    meanwhile eats from nobody: he stays (until his last day) and can be asked again once it noticed you."""
+    pt = pet_now(db, uid, today)
     if not pt:
         raise GameError("error.encounter_gone")
+    if is_lonely(pt, today):
+        raise GameError("error.feed_lonely", **pet_params(pt))
     sad = is_sad(pt, today)
     if sad:
         db.execute("UPDATE pet SET sad_until = NULL WHERE user_id = ?", (uid,))

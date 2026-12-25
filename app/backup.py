@@ -339,6 +339,7 @@ def replace_game(db, uid, now, content, facts, account):
     db.execute("UPDATE accounts SET test_account = ?, time_offset = ? WHERE id = ?", (int(test), offset, uid))
     travelled = now + timedelta(minutes=offset - account["time_offset"])   # a test file's own clock
     game.drop_odd_phases(db, uid, game.today_of(db, uid, travelled).isoformat())
+    game.drop_odd_wishes(db, uid, game.today_of(db, uid, travelled).isoformat())
     if moved:
         game.drop_from_import_day(db, uid, game.today_of(db, uid, now))
         game.cap_running(db, uid, game.today_of(db, uid, now).isoformat())
@@ -388,6 +389,8 @@ def write_tables(db, uid, tables):
             if table == "catch_ups":   # the page counts days with it: a broken date refuses the file
                 values["day"] = date.fromisoformat(values["day"]).isoformat()
                 values["until"] = values.get("until") and date.fromisoformat(values["until"]).isoformat()
+            if table == "wishes":
+                values["day"] = date.fromisoformat(values["day"]).isoformat()
             if table in QUEST_TABLES:
                 values["quest_id"] = quest_ids[values["quest_id"]]   # KeyError: points at no quest
                 if table == "quest_labels":

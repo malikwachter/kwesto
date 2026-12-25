@@ -189,7 +189,7 @@ def answer_festival(db, uid, now, action):
         event(db, uid, now, "event.cal.festival", festival=key)
         drop(db, uid, now, "streak", messages)
         p = pet(db, uid)
-        if p and p["met"]:
+        if p:
             messages.append(give_food(db, uid, now, p, "event.food_festival"))
     elif action == "buy":
         item = SEASON_GOODS[FESTIVALS[key][2]]

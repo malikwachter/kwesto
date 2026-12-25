@@ -193,4 +193,4 @@ def stats(db, uid, now):
         "pet": pet_stats(db, uid, battles),
         "mood": mood_stats(db, uid, today),   # private: only here
     }
-    return page | {"facts": facts(db, uid, today, page, dates)}
+    return page | {"facts": facts(db, uid, today, page)}

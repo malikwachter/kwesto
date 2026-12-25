@@ -3,6 +3,7 @@ subscribe to an address. Which entries there are: game/feed.py.
 
 The one place where the server sends finished words: a calendar app has no language files of ours.
 """
+import hashlib
 from datetime import datetime, timedelta, timezone
 
 REFRESH = "PT6H"      # how often an app should fetch again (a wish, many apps have their own setting)
@@ -55,9 +56,12 @@ def description(entry, words, now):
     return status + "\n" + words["as_of"].format(now=now)
 
 
-def calendar_file(entries, now, language="en", names=True, address=None):
+def calendar_file(entries, now, game, language="en", names=True, address=None):
     """The whole file. now: the player's own time, for "as of". names: with the quests' titles, otherwise
-    only what kind of day it is: then nothing private goes out, no progress and no address either."""
+    only what kind of day it is: then nothing private goes out, no progress and no address either.
+    game: the game's id. A calendar app takes two entries with the same UID for one, and "todo-1" is in every game:
+    two accounts in one calendar would overwrite each other. Only a hash of it, the id itself is the app's business."""
+    owner = hashlib.sha256(str(game).encode()).hexdigest()[:12]
     words = WORDS.get(language, WORDS["en"])
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Kwesto//Calendar feed//EN", "CALSCALE:GREGORIAN",
@@ -66,7 +70,7 @@ def calendar_file(entries, now, language="en", names=True, address=None):
     for e in entries:
         title = words[e["kind"]].format(**e) if names else words["neutral." + e["kind"]]
         end = datetime.strptime(e["last"], "%Y-%m-%d") + timedelta(days=1)   # the end is the first day after it
-        lines += ["BEGIN:VEVENT", f"UID:{e['id']}@kwesto", f"DTSTAMP:{stamp}",
+        lines += ["BEGIN:VEVENT", f"UID:{e['id']}@{owner}.kwesto", f"DTSTAMP:{stamp}",
                   f"DTSTART;VALUE=DATE:{e['first'].replace('-', '')}", f"DTEND;VALUE=DATE:{end:%Y%m%d}",
                   "SUMMARY:" + text(title), "TRANSP:TRANSPARENT"]   # transparent: the day stays free, not "busy"
         about = description(e, words, now) if names else ""

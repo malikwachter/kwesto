@@ -102,6 +102,26 @@ class TestCatchUp(Basics):
         self.assertEqual((plan["done"], plan["budget"]), (["Laundry"], 2))   # a hit, like an overdue to-do
         self.assertEqual(plan["streak"]["done"], 1)                          # and it counts for the 35 %
 
+    def test_one_missed_date_in_the_statistics(self):
+        """The evenings it attacks while open and the day it gets done are no dates of the quest."""
+        qid = self.laundry()
+        self.later(days=3)
+        self.check(qid)   # Thursday, for Monday
+        self.later(days=5)   # Monday the 14th missed too, now it is Tuesday
+        self.later(days=1)
+        daily = game.stats(self.db, UID, self.now)["quests"]["dailies"][0]
+        self.assertEqual((daily["dates"], daily["rate"], daily["last"]), (2, 0, [0, 0]))
+        one = game.quest_history(self.db, UID, self.now, qid)
+        self.assertEqual((one["marks"][-10:], one["times"], one["rate"]), ("0..1...0..", 1, 0))   # the calendar shows the tick
+        self.assertEqual(self.attacks("2026-12-15"), ["Laundry"])   # nothing changes for the battles
+
+    def test_offline_tick_is_no_date_either(self):
+        qid = self.laundry()
+        self.later(days=3)
+        game.check_late(self.db, UID, self.now, qid, "2026-12-08")
+        daily = game.stats(self.db, UID, self.now)["quests"]["dailies"][0]
+        self.assertEqual((daily["dates"], daily["rate"]), (1, 0))
+
     def test_pays_75_percent_without_streak_bonus(self):
         qid = self.laundry()
         self.db.execute("UPDATE quests SET streak = 5 WHERE id = ?", (qid,))

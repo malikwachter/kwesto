@@ -91,6 +91,15 @@ class TestBackup(unittest.TestCase):
         pet = game.state(self.db, self.ben, self.now)["pet"]
         self.assertEqual((pet["friendship"]["hearts"], pet["wish"]["title"], pet["wish"]["done"]), (1, "Walk", True))
         self.assertNotEqual(pet["wish"]["id"], walk)
+        odd = json.loads(self.export())   # made-up wishes for the days to come: a heart for every quest
+        odd["tables"]["wishes"] += [{"quest_id": walk, "day": day} for day in ("2026-12-09", "2026-12-10", "2027-01-01")]
+        self.import_(json.dumps(odd), self.ben, "secret456")
+        days = [r["day"] for r in self.db.execute("SELECT w.day FROM wishes w JOIN quests q ON q.id = w.quest_id WHERE user_id = ?"
+                                                  " ORDER BY w.day", (self.ben,))]
+        self.assertEqual(days, ["2026-12-08", "2026-12-09"])   # tomorrow's is real once the day is closed
+        odd["tables"]["wishes"][0]["day"] = "soon"
+        with self.assertRaises(game.GameError):
+            self.import_(json.dumps(odd), self.ben, "secret456")
 
     def test_no_secrets_in_the_file(self):
         accounts.new_ha_token(self.db, self.anna, "secret123")

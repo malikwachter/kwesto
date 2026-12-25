@@ -10,14 +10,14 @@ arrives a day later still brings one. Nothing has to be counted up or down.
 import json
 
 from .knobs import FRIEND_HEARTS, WISH_CHANCE
-from .core import event, is_pause, msg, pet, pet_params, rng
+from .core import day_plus, event, is_pause, msg, pet, pet_params, rng
 
 
 def wants_wish(db, uid, day):
     """Is this a morning with a wish? Not on a pause day and not from a pet in its egg or a lonely one:
     lonely_since without a return means it is still waiting for you."""
     p = pet(db, uid)
-    if not p or not p["met"] or is_pause(db, uid, day) or (p["lonely_since"] and not p["back_on"]):
+    if not p or is_pause(db, uid, day) or (p["lonely_since"] and not p["back_on"]):
         return False
     return rng.random() < WISH_CHANCE
 
@@ -29,6 +29,12 @@ def make_wish(db, uid, day, due):
     ids = [q["id"] for q in due if q["kind"] in ("daily", "todo") and not q["habit_id"] and not q["project_id"]]
     if ids:
         db.execute("INSERT OR IGNORE INTO wishes (quest_id, day) VALUES (?, ?)", (rng.choice(ids), day))
+
+
+def drop_odd_wishes(db, uid, today):
+    """After an import: wishes for days to come go. A real game knows today's and, once the day is closed, tomorrow's;
+    a file with more would promise a heart for every quest of the next weeks."""
+    db.execute("DELETE FROM wishes WHERE day > ? AND quest_id IN (SELECT id FROM quests WHERE user_id = ?)", (day_plus(today, 1), uid))
 
 
 def hearts(db, uid):

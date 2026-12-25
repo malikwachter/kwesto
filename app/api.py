@@ -380,7 +380,7 @@ def api_calendar(db, uid, now, data, g):
     settings = prefs.prefs_or_default(account)
     entries = game.feed_entries(db, uid, now, projects=settings["cal_projects"], todos=settings["cal_todos"],
                                 pauses=settings["cal_pauses"])
-    return ical.calendar_file(entries, now, account["language"] or data.get("lang"), settings["cal_names"],
+    return ical.calendar_file(entries, now, game.game_id(db, uid), account["language"] or data.get("lang"), settings["cal_names"],
                               this_request.address)
 
 

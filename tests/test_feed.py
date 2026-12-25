@@ -83,15 +83,22 @@ class TestFile(Basics):
                  "title": "Move house", "k": 1, "n": 4, "goal": 3, "done": 2}
 
     def lines(self, *entries, **options):
-        return unfolded(ical.calendar_file(entries, self.now, **options))
+        return unfolded(ical.calendar_file(entries, self.now, "a1b2", **options))
 
     def test_an_entry_lasts_the_whole_day_and_never_blocks_it(self):
         lines = self.lines(self.TODO)
-        for line in ("UID:todo-1@kwesto", "DTSTART;VALUE=DATE:20261231", "DTEND;VALUE=DATE:20270101", "SUMMARY:Tax",
+        for line in ("DTSTART;VALUE=DATE:20261231", "DTEND;VALUE=DATE:20270101", "SUMMARY:Tax",
                      "TRANSP:TRANSPARENT"):
             self.assertIn(line, lines)
         self.assertNotIn("VALARM", "".join(lines))   # reminding is Kwesto's own job
         self.assertEqual((lines[0], lines[-2], lines[-1]), ("BEGIN:VCALENDAR", "END:VCALENDAR", ""))
+
+    def test_two_games_never_share_an_entry(self):
+        """Two accounts in one calendar: "todo-1" is in both, and a calendar app keeps only one entry per UID."""
+        uid = lambda game: next(line for line in unfolded(ical.calendar_file([self.TODO], self.now, game)) if line.startswith("UID"))
+        self.assertRegex(uid("a1b2"), r"^UID:todo-1@[0-9a-f]{12}\.kwesto$")
+        self.assertEqual(uid("a1b2"), uid("a1b2"))   # fetched again it is the same entry
+        self.assertNotEqual(uid("a1b2"), uid("c3d4"))
 
     def test_names_or_neutral(self):
         address = "https://quests.example.org/"
@@ -111,7 +118,7 @@ class TestFile(Basics):
 
     def test_long_lines_are_folded_between_characters(self):
         title = "Größe übt Müßiggang " * 10
-        file = ical.calendar_file([self.TODO | {"title": title}], self.now)
+        file = ical.calendar_file([self.TODO | {"title": title}], self.now, "a1b2")
         self.assertLessEqual(max(len(line.encode()) for line in file.split("\r\n")), 75)
         self.assertIn("SUMMARY:" + title, unfolded(file))
 

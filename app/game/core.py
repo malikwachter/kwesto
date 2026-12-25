@@ -268,8 +268,16 @@ def own_item(db, uid, inventory_id):
     return row
 
 
-def pet(db, uid):
+def any_pet(db, uid):
+    """The pet, also while its egg is still closed (met = 0): only to show the egg, open it, and never drop a second one."""
     return db.execute("SELECT * FROM pet WHERE user_id = ?", (uid,)).fetchone()
+
+
+def pet(db, uid):
+    """The pet the player knows, None before that. The rules ask for this one, so an egg nobody has opened yet doesn't
+    bite, learn or get lonely."""
+    p = any_pet(db, uid)
+    return p if p and p["met"] else None
 
 
 def pet_params(p):

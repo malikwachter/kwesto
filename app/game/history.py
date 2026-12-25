@@ -56,9 +56,8 @@ def label_stars(db, uid, today):
     if not labels:
         return None
     of = {}   # quest id -> its label ids
-    for r in db.execute("SELECT quest_id, label_id FROM quest_labels"):
-        if r["label_id"] in labels:
-            of.setdefault(r["quest_id"], []).append(r["label_id"])
+    for r in db.execute("SELECT quest_id, label_id FROM quest_labels JOIN labels ON labels.id = label_id WHERE user_id = ?", (uid,)):
+        of.setdefault(r["quest_id"], []).append(r["label_id"])
     projects = dict(tuple(r) for r in db.execute("SELECT id, project_id FROM quests WHERE user_id = ? AND project_id IS NOT NULL",
                                                  (uid,)))
     sums = {}
@@ -169,12 +168,16 @@ def journey(db, uid, hour):
 # ---------------------------------------------------------------------------
 def quest_dates(db, uid, battles):
     """The dates of every daily: {quest id: {day: 1 done, 0 missed}}. A missed one is an attack of that day's boss,
-    so days without a battle (pauses, the first day) don't count."""
+    so days without a battle (pauses, the first day) don't count. While a missed one waits to be caught up it attacks
+    every evening, and it gets done on a day it wasn't due: both belong to the date that was missed, else one missed
+    Monday would be up to seven misses. (Battles and ticks from before v0.14 don't know that about themselves.)"""
     dates = {}
     for battle in battles:
         for attack in battle["attacks"]:
-            dates.setdefault(attack.get("quest_id"), {})[battle["day"]] = 0
-    for r in db.execute("SELECT c.quest_id, c.day FROM completions c JOIN quests q ON q.id = c.quest_id WHERE q.user_id = ?", (uid,)):
+            if not attack.get("caught_up"):
+                dates.setdefault(attack.get("quest_id"), {})[battle["day"]] = 0
+    for r in db.execute("SELECT c.quest_id, c.day FROM completions c JOIN quests q ON q.id = c.quest_id"
+                        " WHERE q.user_id = ? AND NOT c.caught_up", (uid,)):
         dates.setdefault(r["quest_id"], {})[r["day"]] = 1   # after the attacks: made up for offline counts as done
     return dates
 
@@ -239,11 +242,14 @@ def quest_history(db, uid, now, quest_id):
     if q["kind"] == "habit":
         taps = {r["day"]: r["taps"] for r in db.execute("SELECT day, taps FROM habit_taps WHERE quest_id = ? AND taps > 0", (q["id"],))}
         dates, times = dict.fromkeys(taps, 1), sum(taps.values())
+        marks = dates
     else:
         dates = quest_dates(db, uid, all_battles(db, uid)).get(q["id"], {})
         if not dates.get(today.isoformat()):
             dates.pop(today.isoformat(), None)
-        times = sum(dates.values())
+        # The calendar and the count show every day it was done, also one it was caught up on
+        ticked = [r["day"] for r in db.execute("SELECT day FROM completions WHERE quest_id = ?", (q["id"],))]
+        marks, times = dates | dict.fromkeys(ticked, 1), len(ticked)
     start_day = week_start_day(db, uid, today.isoformat())
     first = today - timedelta(days=(today.weekday() - start_day) % 7, weeks=QUEST_CALENDAR_WEEKS - 1)
     days = [(first + timedelta(days=i)).isoformat() for i in range((today - first).days + 1)]
@@ -252,9 +258,9 @@ def quest_history(db, uid, now, quest_id):
         per_day[date.fromisoformat(day).weekday()].append(done)
     q = with_parent(db, q)
     return {**{k: q[k] for k in ("id", "kind", "project_id", "title", "streak", "best_streak", "week_goal")},
-            "since": min([*dates, q["created_day"]]), "times": times,
+            "since": min([*marks, q["created_day"]]), "times": times,
             "rate": date_rate(recent(dates, today, QUEST_RATE_DAYS)) if q["kind"] == "daily" else None,
-            "first": first.isoformat(), "marks": "".join(str(dates.get(d, ".")) for d in days),
+            "first": first.isoformat(), "marks": "".join(str(marks.get(d, ".")) for d in days),
             "weekdays": [sum(d) if q["kind"] == "habit" else
                          round(sum(d) / len(d) * 100) if len(d) >= STATS_WEEKDAY_MIN_DAYS else None for d in per_day]}
 
@@ -317,11 +323,11 @@ def gold_stats(db, uid, now_gold):
 
 def pet_stats(db, uid, battles):
     """What you and your pet did together. None without one (or while its egg is still closed)."""
-    p = pet(db, uid)
-    if not p or not p["met"]:
+    if not pet(db, uid):
         return None
     dealt, bitten = sum(b["dealt"] for b in battles), sum(b["bitten"] for b in battles)
-    meals = db.execute("SELECT count(*) FROM events WHERE user_id = ? AND key = 'event.pet_fed'", (uid,)).fetchone()[0]
+    meals = db.execute("SELECT count(*) FROM events WHERE user_id = ? AND key IN ('event.pet_fed', 'event.enc.friend',"
+                       " 'event.enc.friend_cheered')", (uid,)).fetchone()[0]   # your food and the animal friend's
     return {"since": hatch_day(db, uid), "bitten": bitten, "you": max(0, dealt - bitten),
             "caught": sum(b["caught"] for b in battles), "meals": meals, "hearts": hearts(db, uid)}
 
@@ -329,7 +335,7 @@ def pet_stats(db, uid, battles):
 # ---------------------------------------------------------------------------
 # The pet's facts
 # ---------------------------------------------------------------------------
-def facts(db, uid, today, page, dates):
+def facts(db, uid, today, page):
     """Friendly facts the pet tells, as messages. `page` = what statistics.stats has worked out already. Each waits for
     enough of it (FACT_MIN). Never about a miss or a death."""
     if not page["pet"]:
@@ -338,7 +344,9 @@ def facts(db, uid, today, page, dates):
     def tell(name, n, **params):
         if n >= FACT_MIN[name]:
             found.append(msg("fact." + name, n=n, **params))
-    rows = [(sum(dates.get(q["id"], {}).values()), q["title"]) for q in page["quests"]["dailies"]]
+    ticks = dict(tuple(r) for r in db.execute("SELECT c.quest_id, count(*) FROM completions c JOIN quests q ON q.id = c.quest_id"
+                                              " WHERE q.user_id = ? GROUP BY c.quest_id", (uid,)))
+    rows = [(ticks.get(q["id"], 0), q["title"]) for q in page["quests"]["dailies"]]
     times, title = max(rows, default=(0, ""))
     tell("quest", times, title=title)
     row = db.execute("SELECT q.title, sum(t.taps) AS n FROM habit_taps t JOIN quests q ON q.id = t.quest_id WHERE q.user_id = ?"

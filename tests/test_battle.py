@@ -57,8 +57,8 @@ class TestBattle(Basics):
         self.later(hours=20)            # Tuesday 8:00, battle for Monday is open
         result = self.click_through_battle()
         self.assertEqual(result["result"], "victory")
-        self.assertIsNotNone(game.pet(self.db, UID))
-        self.assertIsNone(game.pet(self.db, UID)["name"])   # no name yet: the app shows the species
+        self.assertIsNone(game.any_pet(self.db, UID)["name"])   # no name yet: the app shows the species
+        self.assertIsNone(game.pet(self.db, UID))               # and still in its egg
 
     def bonus(self, days, hits=(), earlier=None):
         """win_bonus for a boss that came on Monday 2026-12-07, after these (planned, done[, pause]) days."""
@@ -477,6 +477,20 @@ class TestNextBoss(Basics):
         game.cap_running(self.db, UID, "2026-12-08")
         self.later(days=1)
         self.assertIsNotNone(self.boss())
+
+    def test_nothing_reaches_the_pet_in_a_closed_egg(self):
+        """Whoever plays with the widgets only may leave it closed for days: it doesn't bite, learn or feel lonely."""
+        self.db.execute("INSERT INTO pet (user_id, species, met) VALUES (?, 'fox', 0)", (UID,))
+        quest = game.add_quest(self.db, UID, self.now, "Read", "daily", 2)
+        game.check_quest(self.db, UID, self.now, quest)
+        self.later(days=1)
+        self.assertIsNone(game.battle_view(self.db, UID, self.now)["pet"])
+        self.assertNotIn("battle.pet_bites", [m["key"] for m in game.battle_turn(self.db, UID, self.now, "attack", 1)["messages"]])
+        self.later(days=4)
+        egg = game.any_pet(self.db, UID)
+        self.assertEqual((egg["xp"], egg["alone"], egg["lonely_since"]), (0, 0, None))
+        self.assertEqual(game.state(self.db, UID, self.now)["pet"]["met"], 0)   # the page can still show it
+        self.assertFalse(game.situation(self.db, UID, "2026-12-12")["pet"])     # and nobody comes to play with it
 
     def test_the_egg_waits_to_be_opened(self):
         self.win_in_the_morning()

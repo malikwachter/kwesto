@@ -89,6 +89,20 @@ class TestFeeding(Food):
         self.assertEqual(self.pet()["feed"], "lonely")
         self.refused("error.feed_lonely")
 
+    def test_it_eats_on_the_day_it_notices_you(self):
+        """The page shows it overjoyed with "can eat" as soon as today counts for the streak: then it does."""
+        self.care(80)
+        self.bowl(2)
+        self.db.execute("UPDATE pet SET lonely_since = '2026-12-06'")
+        quest = game.add_quest(self.db, UID, self.now, "Read", "daily", 1)
+        game.check_quest(self.db, UID, self.now, quest)
+        self.assertEqual((self.pet()["mood"], self.pet()["feed"]), ("overjoyed", "now"))
+        self.feed()
+        self.assertEqual((self.pet()["level"], self.pet()["feed"]), (5, "fed"))
+        game.check_quest(self.db, UID, self.now, quest, False)
+        self.assertEqual(self.pet()["feed"], "lonely")
+        self.refused("error.feed_lonely")
+
     def test_nobody_to_feed(self):
         self.care(80)
         self.bowl()
@@ -222,6 +236,20 @@ class TestAnimalFriend(Food):
         self.care(60)
         [message] = game.answer_encounter(self.db, UID, self.now, friend, "take")
         self.assertEqual((message["key"], self.pet()["level"]), ("event.enc.friend", 5))
+
+    def test_he_waits_while_it_is_lonely(self):
+        self.care(80)
+        friend = self.come()
+        self.db.execute("UPDATE pet SET lonely_since = '2026-12-06'")
+        with self.assertRaises(game.GameError) as refused:
+            game.answer_encounter(self.db, UID, self.now, friend, "take")
+        self.assertEqual(refused.exception.key, "error.feed_lonely")
+        self.assertEqual(game.open_encounter(self.db, UID, self.today)["id"], friend)   # still there
+        quest = game.add_quest(self.db, UID, self.now, "Read", "daily", 1)
+        game.check_quest(self.db, UID, self.now, quest)
+        game.answer_encounter(self.db, UID, self.now, friend, "take")
+        self.assertEqual(self.pet()["level"], 5)
+        self.assertEqual(game.stats(self.db, UID, self.now)["pet"]["meals"], 1)   # his bowl is a meal too
 
     def test_he_also_comes_in_hardcore_mode(self):
         self.care(100)

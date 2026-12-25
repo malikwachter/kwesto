@@ -4,7 +4,7 @@ from items import TALENTS
 from .knobs import (CAL_FULL_MOON_BITE, ENC_PLAYMATE, FEED_CARE, FOOD_FIND, PET_AGES, PET_BITE_BASE, PET_BITE_PER_LEVEL,
                     PET_BITES_PER_BATTLE, PET_JOY_BITE, PET_JOY_DAYS, PET_LONELY_DAYS, PET_NAME_MAX, SAD_FACTOR,
                     TALENT_BITE, TALENT_CATCH, TALENT_COINS, TALENT_FOOD, TALENT_OLD, TALENT_ZONE)
-from .core import (clean_text, day_plus, event, GameError, give_food, is_pause, pet, pet_level_ups, pet_params, player, rng,
+from .core import (any_pet, clean_text, day_plus, event, GameError, give_food, is_pause, pet, pet_level_ups, pet_params, player, rng,
                    running_encounter, set_player)
 from .badges import hatch_day
 from .calendar import is_full_moon, years_on
@@ -171,10 +171,17 @@ def eat(db, uid, day):
     return level
 
 
+def pet_now(db, uid, day):
+    """The pet the player knows as the page shows it right now (day.pet_today): a lonely one that noticed you today
+    already eats today. None without one."""
+    from .day import pet_today   # not at the top: day.py needs this file first
+    return pet_today(db, uid, day) if pet(db, uid) else None
+
+
 def feed_pet(db, uid, now, day):
     """The player feeds it (shop.use_item takes the food out of the bag). Returns the new level."""
-    p = pet(db, uid)
-    if not p or not p["met"]:
+    p = pet_now(db, uid, day)
+    if not p:
         raise GameError("error.no_pet")
     state = feed_state(db, uid, p, day)
     if state != "now":
@@ -190,7 +197,7 @@ def pet_morning(db, uid, day, now):
     the more likely. Not on a pause day, not while it is lonely, and not without anything planned lately: care
     counts as 50 % then, so an account nobody uses would collect food. On its birthday there is always some."""
     new, p = day_plus(day, 1), pet(db, uid)
-    if not p or not p["met"]:
+    if not p:
         return
     if years_on(hatch_day(db, uid), new):
         give_food(db, uid, now, p, "event.food_birthday")
@@ -235,7 +242,7 @@ def rename_pet(db, uid, name, now=None):
     """Names the pet. A real change goes into the chronicle (old = the name before, None the first time):
     the "identity crisis" badge counts those."""
     name = clean_text(name, PET_NAME_MAX, "error.name_missing")
-    pt = pet(db, uid)
+    pt = any_pet(db, uid)   # it may get its name while the egg opens (meet_pet)
     db.execute("UPDATE pet SET name = ? WHERE user_id = ?", (name, uid))
     if pt and now and pt["name"] != name:
         event(db, uid, now, "event.pet_renamed", name=name, old=pt["name"])

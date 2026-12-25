@@ -7,8 +7,8 @@ from datetime import date, datetime, time, timedelta
 
 from .knobs import (CATCH_UP_PAY, HABIT_REWARDED_TAPS, LATE_CHECK_MAX_DAYS, PAUSE_MAX_DAYS_AHEAD, PAUSE_RANGE_MAX_DAYS, PAUSE_SPONTANEOUS_MAX, PAUSE_SPONTANEOUS_WINDOW,
                     STREAK_MIN_SHARE, TURNS_PERFECT_DAY, WEEK_GOAL_MAX_ATTACKS)
-from .core import (add_gold, battle_deadline_hour, counts_on, create_if_new, day_plus, difficulty_on, event,
-                   GameError, give_xp, is_pause, msg, own_quest, pay, pet, phase_on, player, read_plan, rng, running_encounter, set_player,
+from .core import (add_gold, any_pet, battle_deadline_hour, counts_on, create_if_new, day_plus, difficulty_on, event,
+                   GameError, give_xp, is_pause, msg, own_quest, pay, phase_on, player, read_plan, rng, running_encounter, set_player,
                    today_of, week_of, week_start)
 from .projects import check_days, note_milestones, project_attacks, project_crits, settle_projects
 from .badges import check_achievements
@@ -86,7 +86,7 @@ def check_late(db, uid, now, quest_id, day):
     attack = next((a for a in read_plan(battle)["attacks"] if a.get("quest_id") == q["id"]), None) if battle else None
     bonus_xp = bonus_gold = old = 0
     if late_for:   # no streak in either direction, like in check_quest
-        db.execute("INSERT INTO completions (quest_id, day) VALUES (?, ?)", (q["id"], day))
+        db.execute("INSERT INTO completions (quest_id, day, caught_up) VALUES (?, ?, 1)", (q["id"], day))
         db.execute("UPDATE checklist SET done_day = ? WHERE quest_id = ?", (day, q["id"]))
     elif q["kind"] == "daily":
         old = attack.get("streak", 0) if attack else 0   # the streak before that day's settlement reset it
@@ -321,7 +321,7 @@ def day_balance(db, uid, day):
                     continue
                 # Caught up later: counts like an overdue to-do. Its own streak only knows its regular dates,
                 # so none goes along (the jester has nothing to give back) and "caught_up" keeps
-                # settle_quest_streaks away from it.
+                # settle_quest_streaks and the statistics' dates away from it.
                 q = {**dict(q), "streak": 0, "caught_up": True}
             if is_done(db, q, day):
                 hits.append(q)
@@ -421,10 +421,10 @@ def streak_status(attacks, hits):
 
 
 def pet_today(db, uid, today):
-    """The pet as it is right now (None before the first boss), with its mood (pets.pet_mood). As soon as
+    """The pet as it is right now, also in its egg (None before the first boss), with its mood (pets.pet_mood). As soon as
     today counts for the streak, a lonely pet notices you: it shows that at once, not only after the day
     change (unticked again, it is as lonely as before; settle_pet decides for good)."""
-    p = pet(db, uid)
+    p = any_pet(db, uid)
     if not p:
         return None
     p = dict(p)
@@ -520,8 +520,10 @@ def prepare_day(db, uid, day, now):
         # share: how much of a "fully missed day" this attack is worth.
         # That way a missed day always hurts the same, no matter how many quests you have.
         # quest_id and streak (before it was reset): so a later item can give a quest its streak back.
+        # caught_up only where it is true: this day was no date of the quest (see history.quest_dates).
         "attacks": [{"title": q["title"], "weight": q["weight"], "share": q["weight"] / planned,
-                     "quest_id": q["id"], "streak": q["streak"]} for q in attacks],
+                     "quest_id": q["id"], "streak": q["streak"]} | ({"caught_up": True} if "caught_up" in q.keys() else {})
+                    for q in attacks],
         "done": [q["title"] for q in hits],
         # Critical hits of finished projects: only on a day with hits, else the highest damage would be 0.
         "crits": project_crits(db, uid, day) if hits else [],
