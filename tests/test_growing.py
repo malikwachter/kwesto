@@ -51,7 +51,11 @@ class Growing(Basics):
 
     def test_pets_from_before_are_grown(self):
         self.pet_with(31)
-        self.db.execute("ALTER TABLE pet DROP COLUMN age")
+        # The table as v0.13 had it. Not DROP COLUMN: an older SQLite cuts at the last comma before the column's
+        # name, and that one stands in a comment of the schema
+        self.db.execute("CREATE TABLE old_pet AS SELECT user_id, name, species, level, xp, sad_until FROM pet")
+        self.db.execute("DROP TABLE pet")
+        self.db.execute("ALTER TABLE old_pet RENAME TO pet")
         database.upgrade(self.db)
         self.assertEqual(self.seen(), ("grown", "old"))   # the headband comes with its moment
 
