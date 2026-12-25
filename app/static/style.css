@@ -544,7 +544,7 @@ button.stage-bowl::after { content: ""; position: absolute; inset: -6px -6px 0; 
 .archive-more, .trash-btn { display: block; width: 100%; margin-top: .6rem; }
 /* The trash bin: emptied, its rows fall down in steps, not all at the same moment (TRASH_FALL_MS in trash.js) */
 #trash-body.falling-out { overflow: hidden; }
-.falling-out .archive-row { animation: fall-out .5s steps(6) forwards; }
+.falling-out .archive-row[data-counts="false"] { animation: fall-out .5s steps(6) forwards; }
 .falling-out .archive-row:nth-child(3n) { animation-delay: .1s; }
 .falling-out .archive-row:nth-child(3n+1) { animation-delay: .2s; }
 @keyframes fall-out { to { transform: translateY(60px); opacity: 0; } }

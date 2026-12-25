@@ -274,7 +274,7 @@ function archiveFilter(show, words) {
 // label = false: a project's task in its popup, a plain row without kind (they are all to-dos).
 function archiveRow(q, label = true) {
   const inner = `<span class="title">${q.kind === "project" ? icon("finish") + " " : ""}${esc(q.title)}<br><small class="muted">${archiveDetails(q, true, label)}</small></span>
-      <span>${fmtDate(q.done_day || q.removed_day)}</span>`;
+      <span>${q.counts ? `<small>${t("archive.counts")}</small>` : fmtDate(q.done_day || q.removed_day)}</span>`;
   return label
     ? `<button type="button" class="shop-row archive-row" data-action="archive-open" data-id="${q.id}">${inner}</button>`
     : `<div class="shop-row">${inner}</div>`;
@@ -324,7 +324,7 @@ async function openArchived(id, from = "archive") {
   let full;
   try { full = (await api(`/api/archive/${id}`)).quest; } catch (e) { toast(e.message, "error"); return; }
   archived = { entry, full, from };
-  const when = !entry.done_day ? t("archive.removed", { date: fmtDate(entry.removed_day) })
+  const when = entry.counts ? t("archive.counts") : !entry.done_day ? t("archive.removed", { date: fmtDate(entry.removed_day) })
     : project ? t("archive.done", { date: fmtDate(entry.done_day) }) : "";
   $("#archive-title").innerHTML = esc((project ? mark("finish") + " " : "") + entry.title);
   $("#archive-body").innerHTML = `
@@ -333,7 +333,8 @@ async function openArchived(id, from = "archive") {
     ${full.task_list?.length ? `<h3>${t("archive.tasks")}</h3>${full.task_list.map((q) => entry.done_day ? archiveRow(q, false) : taskRow(q)).join("")}` : ""}`;   // markdown() escapes every piece
   $("#archive-copy").hidden = project;
   $("#archive-trash").hidden = from === "trash";
-  $("#archive-back").hidden = $("#archive-purge").hidden = from !== "trash";
+  $("#archive-back").hidden = from !== "trash";
+  $("#archive-purge").hidden = from !== "trash" || entry.counts;   // tonight's battle still needs its name
   $("#archive-dialog").showModal();
   $("#archive-body").scrollTop = 0;
 }

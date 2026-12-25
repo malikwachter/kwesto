@@ -165,6 +165,7 @@ STRINGS.en = {
   "archive.not_done": "not done",
   "archive.removed": "removed {date}",
   "archive.task_of": "Task from “{project}”",
+  "archive.counts": "still counts today",
   "archive.moved": "Now in the archive.",
   "archive.on_time": "on the deadline day",
   "archive.copy": "⧉ Make a copy",
@@ -182,7 +183,6 @@ STRINGS.en = {
   "trash.empty": "{i:trash} Empty it",
   "trash.empty_ask": "Erase all {n} entries for good? Titles, notes and checklists will be gone, also from future backups. The days they were done keep counting. This cannot be undone; older backups still hold the texts.",
   "trash.empty_ask_one": "Erase the entry for good? Title, note and checklist will be gone, also from future backups. The days it was done keep counting. This cannot be undone; older backups still hold the text.",
-  "trash.emptied": "The trash bin is empty.",
   "tab.settings": "Settings",
   "tab.more": "More",
 

@@ -17,8 +17,9 @@ from .labels import quest_label_ids
 
 # ---------------------------------------------------------------------------
 # What is gone from the quest list (parameters :uid and :today), each thing only once. "gone" = the first day
-# it was no longer in the list. A finished to-do or project leaves it by itself the day after, everything else
-# when the player archives or trashes it. Today it still counts and shows in the list, so it lands here tomorrow.
+# it no longer counts. A finished to-do or project leaves the list by itself that day. What the player archives or
+# trashes leaves the list at once, so it is here at once too, although it still counts today ("gone" is tomorrow):
+# until then it can be moved, but not erased (OVER).
 # - A task removed together with its project is inside the project's entry, one removed on its own is an entry
 #   (OWN_ENTRY). So is an open task removed on the day its project was finished: the project doesn't show it.
 # - A habit's plan and a "keep working on" daily went along with their habit or project.
@@ -32,8 +33,9 @@ GONE = f"""SELECT * FROM (SELECT q.*, p.title AS project_title,
     CASE WHEN q.project_id IS NULL THEN coalesce(date(q.done_day, '+1 day'), q.deleted_from) ELSE q.deleted_from END AS gone
     FROM quests q LEFT JOIN quests p ON p.id = q.project_id
     WHERE q.user_id = :uid AND q.purged IS NULL AND q.moved_to IS NULL AND q.habit_id IS NULL
-    AND (q.project_id IS NULL OR {OWN_ENTRY})) WHERE gone <= :today"""
-ARCHIVED, TRASHED = GONE + " AND trashed IS NULL", GONE + " AND trashed <= :today"
+    AND (q.project_id IS NULL OR {OWN_ENTRY})) WHERE (gone <= :today OR deleted_from IS NOT NULL)"""
+ARCHIVED, TRASHED = GONE + " AND trashed IS NULL", GONE + " AND trashed IS NOT NULL"
+OVER = " AND gone <= :today"   # added to one of them: only what doesn't count any more
 
 
 def project_bonuses(db, uid):
@@ -82,8 +84,8 @@ def rhythm_summary(db, q):
             "bad": bool(q["bad"]), "weeks": bool(q["week_goal"]), "best_streak": q["best_streak"], "count": count}
 
 
-def summaries(db, uid, rows):
-    """The entries of one page (rows of GONE), mixed kinds."""
+def summaries(db, uid, rows, today):
+    """The entries of one page (rows of GONE), mixed kinds. counts = it still counts today."""
     bonus = project_bonuses(db, uid) if any(r["kind"] == "project" for r in rows) else {}
 
     def summary(q):
@@ -92,7 +94,7 @@ def summaries(db, uid, rows):
         if q["kind"] == "todo":
             return todo_summary(q) | {"project": q["project_title"] or None}   # None: a to-do of its own
         return rhythm_summary(db, q)
-    return [summary(q) for q in rows]
+    return [summary(q) | {"counts": q["gone"] > today} for q in rows]
 
 
 def tasks_of(db, p):
@@ -137,7 +139,7 @@ def archive(db, uid, now, show="all", before=None, words=None):
         rows = (r for r in rows if words in r["title"].casefold() or words in (r["note"] or "").casefold())
     page = list(itertools.islice(rows, ARCHIVE_SIZE + 1))   # one more than shown: is there a next page?
     last = page[ARCHIVE_SIZE - 1] if len(page) > ARCHIVE_SIZE else None
-    return {"entries": summaries(db, uid, page[:ARCHIVE_SIZE]), "next": f"{last['gone']},{last['id']}" if last else None}
+    return {"entries": summaries(db, uid, page[:ARCHIVE_SIZE], params["today"]), "next": f"{last['gone']},{last['id']}" if last else None}
 
 
 def gone_entry(db, uid, now, quest_id, place=GONE):

@@ -165,6 +165,7 @@ STRINGS.de = {
   "archive.not_done": "nicht erledigt",
   "archive.removed": "entfernt {date}",
   "archive.task_of": "Aufgabe aus „{project}“",
+  "archive.counts": "zählt heute noch",
   "archive.moved": "Liegt jetzt im Archiv.",
   "archive.on_time": "am Fristtag",
   "archive.copy": "⧉ Kopie erstellen",
@@ -182,7 +183,6 @@ STRINGS.de = {
   "trash.empty": "{i:trash} Leeren",
   "trash.empty_ask": "Alle {n} Einträge endgültig löschen? Titel, Notizen und Checklisten sind dann weg, auch in künftigen Sicherungen. Die erledigten Tage zählen weiter. Das kann nicht rückgängig gemacht werden; ältere Sicherungen enthalten die Texte noch.",
   "trash.empty_ask_one": "Den Eintrag endgültig löschen? Titel, Notiz und Checkliste sind dann weg, auch in künftigen Sicherungen. Die erledigten Tage zählen weiter. Das kann nicht rückgängig gemacht werden; ältere Sicherungen enthalten den Text noch.",
-  "trash.emptied": "Der Papierkorb ist leer.",
   "tab.settings": "Optionen",
   "tab.more": "Mehr",
 

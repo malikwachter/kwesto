@@ -31,14 +31,13 @@ class TestTrash(Basics):
         return "".join(str(tuple(r)) for table in ("quests", "checklist", "battles", "events")
                        for r in self.db.execute(f"SELECT * FROM {table}"))
 
-    def test_everything_deleted_lands_in_it_the_day_after_the_oldest_first(self):
+    def test_everything_deleted_lands_in_it_the_oldest_first(self):
         water = self.add("Water", "habit")
         self.add("Plan", "daily", habit_id=water)
         project = self.add("Garden", "project")
         self.add("Dig", project_id=project)
         gnome = self.add("Gnome", project_id=project)
         self.delete(self.add("Chair"))
-        self.assertEqual(self.titles(), [])   # still counts today
         self.later(days=1)
         self.delete(water, gnome)
         self.later(days=1)
@@ -48,10 +47,30 @@ class TestTrash(Basics):
         # The plan went along with its habit, "Dig" with its project; the task deleted on its own names its project
         self.assertEqual([(q["title"], q["left"]) for q in page["entries"]],
                          [("Chair", 28), ("Water", 29), ("Gnome", 29), ("Garden", 30)])
-        self.assertEqual((page["entries"][2]["project"], page["entries"][3]["tasks"], page["count"]), ("Garden", 1, 4))
+        self.assertEqual((page["entries"][2]["project"], page["entries"][3]["tasks"], page["over"]), ("Garden", 1, 4))
         self.assertEqual(game.archive(self.db, UID, self.now)["entries"], [])
         self.assertEqual([t["title"] for t in game.opened(self.db, UID, self.now, project)["task_list"]], ["Dig"])
         self.assertEqual(game.opened(self.db, UID, self.now, gnome)["title"], "Gnome")   # the values for a copy
+
+    def test_what_still_counts_today_shows_at_once_but_is_not_erased(self):
+        chair, desk = self.add("Chair", due="2026-12-07"), self.add("Desk")
+        self.delete(chair)
+        game.delete_quest(self.db, UID, self.now, desk, archive=True)
+        self.assertEqual((self.titles(), self.archived()), (["Chair"], ["Desk"]))   # in neither list before: lost for a day
+        page = game.trash(self.db, UID, self.now)
+        self.assertEqual((page["entries"][0]["counts"], page["entries"][0]["left"], page["over"]), (True, 30, 0))
+        self.assertTrue(game.archive(self.db, UID, self.now)["entries"][0]["counts"])
+        game.to_trash(self.db, UID, self.now, desk)   # moving is fine
+        game.to_archive(self.db, UID, self.now, chair)
+        game.to_trash(self.db, UID, self.now, chair)
+        game.empty_trash(self.db, UID, self.now)
+        with self.assertRaises(game.GameError):
+            game.purge_quest(self.db, UID, self.now, chair)
+        self.later(days=1)   # it attacked with its name
+        plan = json.loads(self.db.execute("SELECT plan FROM battles WHERE day = '2026-12-07'").fetchone()["plan"])
+        self.assertEqual([a["title"] for a in plan["attacks"]], ["Chair"])
+        page = game.trash(self.db, UID, self.now)
+        self.assertEqual((page["entries"][0]["counts"], page["over"]), (False, 2))
 
     def test_archiving_keeps_every_kind_and_counts_like_deleting(self):
         run, water = self.add("Run", "daily"), self.add("Water", "habit")
@@ -138,7 +157,7 @@ class TestTrash(Basics):
         for text in ("Run", "Chair", "Photo"):
             self.assertNotIn(text, self.stored())
         self.assertIn("Shelf", self.stored())
-        self.assertEqual(game.trash(self.db, UID, self.now)["count"], 0)
+        self.assertEqual(game.trash(self.db, UID, self.now)["over"], 0)
 
     def test_erasing_one_entry_reaches_only_the_own_bin(self):
         chair, desk = self.add("Chair"), self.add("Desk")
