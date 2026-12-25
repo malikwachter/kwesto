@@ -229,6 +229,13 @@ input[type="checkbox"].switch:disabled { opacity: .45; }
 .widget-preview .tiny-stage { display: grid; grid-template-columns: 1fr auto 1fr; justify-items: center; align-items: end; height: calc(3.6rem - 4px); box-sizing: border-box; margin: -.3rem; padding-bottom: 6px;
   background: linear-gradient(transparent calc(100% - 6px), rgba(0, 0, 0, .35) 0), linear-gradient(90deg, #6fbf5a 50%, #5a2a50 50%) 0 100% / 100% 6px no-repeat,
     linear-gradient(90deg, #d98aa8 50%, #1b0c22 50%); }
+.widget-preview .tiny-streak { display: flex; gap: .4rem; align-items: center; justify-content: center; height: 1.9rem; }
+.widget-preview .tiny-streak b { font-size: 1.2rem; line-height: 1; }
+.widget-preview .tiny-bricks { display: flex; gap: 2px; padding: 2px; justify-self: center; background: var(--border); }
+.widget-preview .tiny-bricks i { width: 10px; height: 8px; background: var(--panel-light); }
+.widget-preview .tiny-bricks i.on { background: var(--green); }
+.widget-preview .siege { height: 1.5rem; margin-top: .3rem; }
+.widget-preview .siege > .blocks { gap: 4px; }
 .widget-preview .bar { height: 7px; border-width: 1px; margin: 0; }
 
 /* ------------------------------------------------------------------ Mood logbook, rest and boost */
