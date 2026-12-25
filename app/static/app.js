@@ -432,7 +432,7 @@ document.addEventListener("click", async (e) => {
     case "archive-quest":
     case "delete-quest": {   // the two buttons in the edit form
       // A project takes its tasks and its daily with it: that deserves its own question.
-      const what = action === "archive-quest" ? "archive" : "delete";
+      const what = el.dataset.action === "archive-quest" ? "archive" : "delete";
       const question = `confirm.${what}${byId(S.quests, editId)?.kind === "project" ? "_project" : ""}`;
       if ((!prefs.confirm_delete || await ask(t(question))) && await run(`/api/quests/${editId}/${what}`)) dialog.close();
       break;
