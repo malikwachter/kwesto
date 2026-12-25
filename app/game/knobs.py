@@ -116,6 +116,7 @@ SAVINGS_MIN_DAYS = 3            # … and with fewer than 3 there is none
 PET_NAME_MAX = 30
 RHYTHM_MAX = 100                # a rhythm expression is short ("1-5 * *"); more is never needed
 ARCHIVE_SIZE = 15               # chronicle: archive entries per page ("load more" fetches the next ones)
+TRASH_DAYS = (30, 7, 90, 365, 0)   # trash bin: erased by itself after so many days (0 = never); the first one is the default
 ARCHIVE_SEARCH_MAX = 100        # longest search text for the archive (like the 🔍 search field)
 PREVIEW_DAYS = 7                # week preview: the next 7 days from tomorrow on (today is in the quest list already)
 REMIND_AHEAD_HOURS = 36         # reminders (Android app): the times of the next 36 hours; the app asks again every few hours

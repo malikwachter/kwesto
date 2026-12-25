@@ -372,6 +372,11 @@ document.addEventListener("click", async (e) => {
     case "archive-purge": await purgeArchived(); break;
     case "archive-show": archiveFilter(id, AR.words); break;
     case "archive-more": await loadArchive(true); break;
+    case "trash-open": await openTrash(); break;
+    case "trash-entry": await openTrashed(Number(id)); break;
+    case "trash-more": await loadTrash(true); break;
+    case "trash-empty": await emptyTrash(); break;
+    case "close-trash": $("#trash-dialog").close(); break;
     case "close-archive": $("#archive-dialog").close(); break;
     case "changes": openChanges(); break;
     case "signup-show": showSignup(true); break;

@@ -487,8 +487,8 @@ button.stage-bowl::after { content: ""; position: absolute; inset: -6px -6px 0; 
 #note-dialog, #archive-dialog { width: min(1100px, 94vw); }
 /* Only the text scrolls: title on top, close button in its own box at the bottom stay put.
    minmax(0, 1fr) lets the middle row shrink below its content, otherwise it would never scroll. */
-#note-dialog .card, #archive-dialog .card, #changes-dialog .card, #legal-dialog .card { grid-template-rows: auto minmax(0, 1fr) auto; overflow: hidden; }
-#archive-body, #changes-body, #legal-body { overflow-y: auto; }
+#note-dialog .card, #archive-dialog .card, #trash-dialog .card, #changes-dialog .card, #legal-dialog .card { grid-template-rows: auto minmax(0, 1fr) auto; overflow: hidden; }
+#archive-body, #trash-body, #changes-body, #legal-body { overflow-y: auto; }
 #changes-dialog, #legal-dialog { width: min(720px, 94vw); }   /* wider than a question, narrower than a note: short lines read better */
 #search-dialog .card { grid-template-rows: auto auto minmax(0, 1fr) auto; overflow: hidden; }
 #search-results { overflow-y: auto; }
@@ -533,7 +533,7 @@ button.stage-bowl::after { content: ""; position: absolute; inset: -6px -6px 0; 
 .quest.falling { position: relative; z-index: 2; pointer-events: none; }
 @keyframes found { 50% { box-shadow: 0 0 0 4px var(--gold); } }
 #archive-body > * + * { margin-top: .6rem; }
-#archive-dialog .row { border-top: 1px solid var(--line); padding-top: .8rem; }
+#archive-dialog .row, #trash-dialog .row { border-top: 1px solid var(--line); padding-top: .8rem; }
 /* A finished project in the archive is a button (it opens its tasks), but looks like the other list rows */
 .archive-row { width: 100%; background: none; border: 0; border-bottom: 2px dashed var(--panel-light);
   color: inherit; font: inherit; text-align: left; cursor: pointer; }
@@ -541,7 +541,13 @@ button.stage-bowl::after { content: ""; position: absolute; inset: -6px -6px 0; 
 /* The archive's search: the field takes the width, 🔍 beside it. "Load more" below the last entry. */
 .archive-search { display: flex; gap: .4rem; margin-bottom: .5rem; }
 .archive-search input { flex: 1; min-width: 0; }
-.archive-more { display: block; width: 100%; margin-top: .6rem; }
+.archive-more, .trash-btn { display: block; width: 100%; margin-top: .6rem; }
+/* The trash bin: emptied, its rows fall down in steps, not all at the same moment (TRASH_FALL_MS in trash.js) */
+#trash-body.falling-out { overflow: hidden; }
+.falling-out .archive-row { animation: fall-out .5s steps(6) forwards; }
+.falling-out .archive-row:nth-child(3n) { animation-delay: .1s; }
+.falling-out .archive-row:nth-child(3n+1) { animation-delay: .2s; }
+@keyframes fall-out { to { transform: translateY(60px); opacity: 0; } }
 /* Sunk into the card: darker ground, the shadow inside on top and left (light comes from top left) */
 :is(#note-text, .note-text) {
   white-space: pre-wrap; overflow-wrap: anywhere; overflow-y: auto;

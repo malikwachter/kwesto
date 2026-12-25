@@ -250,7 +250,7 @@ def set_player(db, uid, **values):
 # quest or item just by guessing its number. One place for that check instead of a copy per action.
 def own_quest(db, uid, quest_id, kind=None, error="error.quest_not_found"):
     """A quest of this account that is not deleted (and of the given kind), else GameError.
-    Not an erased one either (purge_quest): editing it could bring a text back."""
+    Not an erased one either (erase): editing it could bring a text back."""
     quest_id = clean_int(quest_id, 1, ID_MAX, error)
     q = db.execute("SELECT * FROM quests WHERE id = ? AND user_id = ? AND deleted_from IS NULL AND purged IS NULL",
                    (quest_id, uid)).fetchone()

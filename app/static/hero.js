@@ -207,8 +207,8 @@ function drawShop() {
 // fetched while this page is open, one page at a time ("load more" fetches the next one).
 // One list of all kinds, newest first, with a filter and a search (both done by the server, so
 // old entries are found too). Notes and checklists come one at a time, when a project is tapped.
-const ARCHIVE_SHOWS = ["all", "project", "todo", "deleted"];
-let AR = { show: "all", words: "", entries: null, next: null };   // entries null = not loaded yet
+const ARCHIVE_SHOWS = ["all", "project", "todo"];
+let AR = { show: "all", words: "", entries: null, next: null, trash: 0 };   // entries null = not loaded yet, trash = entries in the trash bin
 
 // more = true: the next page is added below; otherwise the list starts again (new filter or search).
 async function loadArchive(more = false) {
@@ -221,6 +221,7 @@ async function loadArchive(more = false) {
     if (AR.show !== show || AR.words !== words) return;   // a newer filter or search was asked meanwhile
     AR.entries = more ? [...AR.entries, ...page.entries] : page.entries;
     AR.next = page.next;
+    AR.trash = page.trash || 0;
     drawChronicle();
   } catch (e) { toast(e.message, "error"); }
 }
@@ -246,6 +247,7 @@ function drawChronicle() {
       <div class="review-pick">${ARCHIVE_SHOWS.map((s) =>
         `<button type="button" class="${s === AR.show ? "active" : ""}" data-action="archive-show" data-id="${s}">${t("archive.show_" + s)}</button>`).join("")}</div>
       ${archiveList()}
+      ${AR.entries ? `<button type="button" class="btn small grey trash-btn" data-action="trash-open">${icon("trash")} ${t("trash.open")}${AR.trash ? ` · ${AR.trash}` : ""}</button>` : ""}
     </div>`;
   const input = $("#archive-q");
   input.value = typed;   // set here, not in the HTML: then no typed text can ever become HTML
@@ -262,7 +264,7 @@ function archiveList() {
 
 // A new filter or search: the list starts again at the newest entry.
 function archiveFilter(show, words) {
-  AR = { show, words, entries: AR.entries, next: null };
+  AR = { show, words, entries: AR.entries, next: null, trash: AR.trash };
   drawChronicle();
   loadArchive();
 }
@@ -271,16 +273,15 @@ function archiveFilter(show, words) {
 // the entry's popup (note, a project's tasks, "make a copy", "erase for good").
 // label = false: a project's task in its popup, a plain row without kind (they are all to-dos).
 function archiveRow(q, label = true) {
-  const day = q.kind === "project" || q.kind === "todo" ? fmtDate(q.done_day) : icon("trash") + " " + fmtDate(q.deleted_day);
   const inner = `<span class="title">${q.kind === "project" ? icon("finish") + " " : ""}${esc(q.title)}<br><small class="muted">${archiveDetails(q, true, label)}</small></span>
-      <span>${day}</span>`;
+      <span>${fmtDate(q.done_day)}</span>`;
   return label
     ? `<button type="button" class="shop-row archive-row" data-action="archive-open" data-id="${q.id}">${inner}</button>`
     : `<div class="shop-row">${inner}</div>`;
 }
 
 // The small line. A project: what finishing it brought. A to-do: weight, created, deadline and
-// how many days before (or after) it, as the server counted them. A deleted daily or habit:
+// how many days before (or after) it, as the server counted them. A daily or habit (trash bin):
 // its rhythm or good/bad, weight, created, best streak and how often it was done or tapped.
 // count = false: no "tasks: n" (in the project's popup its tasks are listed right below).
 function archiveDetails(q, count = true, label = true) {
@@ -312,7 +313,7 @@ function archiveDetails(q, count = true, label = true) {
 
 // One archive entry in a popup, read only: its note, a finished project also its tasks as plain rows
 // (nothing to tap or tick). Below: "make a copy" (not for projects, see game.archived_copy) and
-// "erase for good". archived = the entry and, for a copy, its full values from the server.
+// "erase for good". archived = the entry, its full values from the server (for a copy) and where it is from.
 let archived = null;
 async function openArchived(id) {
   const entry = AR.entries.find((q) => q.id === id);
@@ -322,13 +323,20 @@ async function openArchived(id) {
   try {
     full = project ? (await api(`/api/archive/${id}`)).project : (await api(`/api/archive/${id}/copy`)).quest;
   } catch (e) { toast(e.message, "error"); return; }
-  archived = { entry, full };
-  $("#archive-title").innerHTML = esc((project ? mark("finish") + " " : "") + entry.title);
   const when = project ? t("archive.done", { date: fmtDate(entry.done_day) }) + " · " : "";
+  showArchived({ entry, full, from: "archive" }, when + archiveDetails(entry, !project),
+    project ? full.task_list.map((q) => archiveRow(q, false)).join("") : "");
+}
+
+// Fills and opens the popup, for the archive and the trash bin (trash.js). details and tasks are finished HTML.
+function showArchived(what, details, tasks) {
+  archived = what;
+  const { entry, full } = what, project = entry.kind === "project";
+  $("#archive-title").innerHTML = esc((project ? mark("finish") + " " : "") + entry.title);
   $("#archive-body").innerHTML = `
-    <p class="muted">${when}${archiveDetails(entry, !project)}</p>
+    <p class="muted">${details}</p>
     ${full.note ? `<div class="note-text">${markdown(full.note)}</div>` : ""}
-    ${project ? `<h3>${t("archive.tasks")}</h3>${full.task_list.map((q) => archiveRow(q, false)).join("")}` : ""}`;   // markdown() escapes every piece
+    ${tasks ? `<h3>${t("archive.tasks")}</h3>${tasks}` : ""}`;   // markdown() escapes every piece
   $("#archive-copy").hidden = project;
   $("#archive-dialog").showModal();
   $("#archive-body").scrollTop = 0;
@@ -337,17 +345,19 @@ async function openArchived(id) {
 // A copy goes through the edit form like "duplicate" in the quest list: every rule of a new quest holds.
 function copyArchived() {
   $("#archive-dialog").close();
+  $("#trash-dialog").close();
   startCopy(archived.full);
 }
 
-// Title, note and checklist are gone for good; the days it was done keep counting (game.purge_quest).
+// Title, note and checklist are gone for good; the days it was done keep counting (game.erase).
 async function purgeArchived() {
   if (!(await ask(t("archive.purge_ask", { title: archived.entry.title }), { level: "danger" }))) return;
   try {
-    await api(`/api/archive/${archived.entry.id}/purge`, {});
+    await api(`/api/${archived.from}/${archived.entry.id}/purge`, {});
   } catch (e) { toast(e.message, "error"); return; }
   $("#archive-dialog").close();
   toast(t("archive.purged"));
+  if (archived.from === "trash") loadTrash();
   archiveFilter(AR.show, AR.words);   // the list again from the top: the entry is gone
 }
 

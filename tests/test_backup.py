@@ -140,7 +140,7 @@ class TestBackup(unittest.TestCase):
         messages = self.import_(text)
         self.assertEqual(messages, [game.msg("msg.imported")])
         # An import is a new game (new id), but no first day (no trial day)
-        same = lambda row: {k: v for k, v in dict(row).items() if k not in ("game_id", "trial_day")}
+        same = lambda row: {k: v for k, v in dict(row).items() if k not in ("game_id", "trial_day", "trash_from")}
         self.assertEqual(same(game.player(self.db, self.anna)), same(before))
         self.assertIsNone(game.player(self.db, self.anna)["trial_day"])
         quests = self.quests(self.anna)
@@ -149,6 +149,18 @@ class TestBackup(unittest.TestCase):
         self.assertFalse(accounts.get(self.db, self.anna)["test_account"])
         last = self.db.execute("SELECT key FROM events WHERE user_id = ? ORDER BY id DESC", (self.anna,)).fetchone()
         self.assertEqual(last["key"], "event.imported")
+
+    def test_the_trash_bin_travels_and_its_days_start_with_the_import(self):
+        project = game.add_quest(self.db, self.anna, self.now, "Garden", "project")
+        original = game.add_quest(self.db, self.anna, self.now, "Dig", "todo")
+        game.move_quest(self.db, self.anna, self.now, original, project)
+        game.delete_quest(self.db, self.anna, self.now, game.add_quest(self.db, self.anna, self.now, "Chair", "todo"))
+        self.now += timedelta(days=25)
+        game.settle(self.db, self.anna, self.now)
+        self.import_(self.export())
+        entries = game.trash(self.db, self.anna, self.now)["entries"]
+        # The moved original still points at its copy (new ids), so it is no trash
+        self.assertEqual([(q["title"], q["left"]) for q in entries], [("Chair", 30)])
 
     def test_encounters_travel_and_the_bounty_keeps_its_todo(self):
         old_boxes = self.quests(self.anna)["todo", "Boxes"]["id"]

@@ -25,6 +25,7 @@ PREFS = {
     "compact": (False, True),          # quest page: one line per quest, in every list and the smart view
     "done": ("fold", "normal", "end"),  # done quests: folded behind one line / where they are / at the end
     "confirm_delete": (True, False),   # ask before deleting a quest
+    "trash_days": game.TRASH_DAYS,     # the trash bin erases an entry after so many days (0 = never), see game/trash.py
     "weight": (2, 1, 3),               # weight a new quest starts with in the form
     "milestones": tuple(range(1, 13)),   # milestones a new project starts with (game.PROJECT_MILESTONES_MAX)
     "sort": ("weight", "created", "title"),   # old: one order for all lists; now only the start value of LISTS

@@ -70,6 +70,7 @@ CREATE TABLE IF NOT EXISTS player (
     badges_seen   INTEGER NOT NULL DEFAULT 0,  -- how many achievements rows the player was shown (game.badge_news)
     suggest_after TEXT,                -- no Schonzeit/Schwungzeit suggestion before this game day (game/mood.py), NULL = any day
     game_id       TEXT,                -- random, new for each game (game.game_id); never in a backup file, NULL = not made yet
+    trash_from    TEXT,                -- the trash bin's days count from here at the earliest (game.days_left), NULL = no limit; never in a backup file
     trial_day     TEXT                 -- first game day of a new game: no battle that night (game/day.py); never in a backup file
 );
 
@@ -101,11 +102,12 @@ CREATE TABLE IF NOT EXISTS quests (
     milestones   INTEGER NOT NULL DEFAULT 1,         -- projects only: checks until the deadline (1 = only the deadline)
     plan_start   TEXT,                               -- projects only: day a later deadline was set (empty = created_day)
     note         TEXT,                               -- free text for the player (links, details), no effect on the game
-    purged       TEXT,                               -- day its texts were erased for good, see game.purge_quest (title is "" then)
+    purged       TEXT,                               -- day its texts were erased for good, see game.erase (title is "" then)
     remind_time  TEXT,                               -- dailies only: reminder time "HH:MM" on the account's clock (empty = none)
     remind_on    INTEGER NOT NULL DEFAULT 0,         -- dailies only: 1 = the Android app reminds at remind_time
     remind_before INTEGER,                           -- to-dos and projects only: reminder hours before the evening hour of the due day (empty = none)
     catch_up     INTEGER NOT NULL DEFAULT 0,         -- dailies only: 1 = missed, it comes back until it is done (catch_ups)
+    moved_to     INTEGER REFERENCES quests(id),      -- to-dos only: the copy it lives on as after moving (game.move_quest)
     on_time      INTEGER                             -- projects only: 1 = no milestone missed so far, 0 = one was; empty = from before achievements (never counts)
 );
 
@@ -602,6 +604,15 @@ def to_v0_14(db):
     add_column(db, "accounts", "calendar_used TEXT")
 
 
+def to_v0_15(db):
+    """v0.15.0: the trash bin."""
+    if "trash_from" not in columns(db, "player"):
+        # What was deleted long ago gets its full time from the update on, not from the day it was deleted
+        add_column(db, "player", "trash_from TEXT")
+        db.execute("UPDATE player SET trash_from = date('now')")
+    add_column(db, "quests", "moved_to INTEGER REFERENCES quests(id)")   # NULL: older moves can't be told from deleting
+
+
 def replace_old_boss(db):
     """The Grumble Ghost is no boss any more (OLD_BOSSES in items.py). Where one still stands (a database or a backup
     from before v0.14), the Doomscroll Eye takes its place: as strong as it was, with the same HP and days.
@@ -613,7 +624,7 @@ def replace_old_boss(db):
 
 # In the order of the versions. Versions without a change to the tables have no step.
 UPGRADES = [to_v0_1, to_v0_2, to_v0_3, to_v0_4, to_v0_5, to_v0_7, to_v0_8, to_v0_9, to_v0_10, to_v0_11, to_v0_12,
-            to_v0_13, to_v0_14]
+            to_v0_13, to_v0_14, to_v0_15]
 
 
 def every_start(db):

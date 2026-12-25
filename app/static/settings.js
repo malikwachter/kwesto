@@ -49,6 +49,8 @@ function drawQuestSettings() {
   return setGo("view", t("view.title"), `data-action="view-open"`)
     + setLine("done", t("settings.done"), prefSelect("done", DONE_MODES.map((m) => [m, t("settings.done_" + m)])))
     + setLine("confirm_delete", t("settings.confirm_delete"), prefSwitch("confirm_delete"))
+    + setLine("trash_days", t("settings.trash_days"), prefSelect("trash_days",
+      TRASH_DAYS.map((n) => [n, n ? t("settings.trash_after", { n }) : t("settings.trash_never")])))
     + setChoice("weight", t("settings.weight"), "pref-weight", `data-pref="weight"`, [1, 2, 3].map((w) => [w, esc(t("weight." + w))]), prefs.weight)
     + setLine("milestones", t("settings.milestones"), prefSelect("milestones", milestones))
     + setPage("labels", t("settings.labels"), drawLabelSettings())

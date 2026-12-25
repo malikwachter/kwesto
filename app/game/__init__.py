@@ -21,7 +21,8 @@ no import cycles (a module half loaded while another one needs it):
     shop        using items, shop, rewards
     history     what the statistics page tells about the whole game: quests, battles, journey, records, gold, pet
     statistics  statistics page
-    chronicle   the archive of the chronicle
+    chronicle   the archive of the chronicle, erasing quests for good
+    trash       the trash bin: what was deleted, emptying it
     battle      boss, the battle
     practice    practice fight against a training dummy
     encounters  random encounters: who comes in the morning, answers, effects that run for days
@@ -64,6 +65,7 @@ from .shop import *  # noqa: F401,F403
 from .history import *  # noqa: F401,F403
 from .statistics import *  # noqa: F401,F403
 from .chronicle import *  # noqa: F401,F403
+from .trash import *  # noqa: F401,F403
 from .battle import *  # noqa: F401,F403
 from .practice import *  # noqa: F401,F403
 from .encounters import *  # noqa: F401,F403

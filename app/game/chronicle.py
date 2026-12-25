@@ -47,7 +47,7 @@ def todo_summary(q):
 
 
 def deleted_summary(db, q):
-    """One deleted daily or habit for the archive. count = days a daily was done, or a habit's taps in all."""
+    """One deleted daily or habit for the trash bin. count = days a daily was done, or a habit's taps in all."""
     if q["kind"] == "daily":
         count = db.execute("SELECT count(*) FROM completions WHERE quest_id = ?", (q["id"],)).fetchone()[0]
     else:
@@ -58,16 +58,12 @@ def deleted_summary(db, q):
             "bad": bool(q["bad"]), "weeks": bool(q["week_goal"]), "best_streak": q["best_streak"], "count": count}
 
 
-# What the archive holds, by filter. Each kind only once:
+# What the archive holds, by filter: what was finished. Everything deleted is in the trash bin (trash.py).
 # - finished projects (deleted ones too: they were finished, the total in the statistics counts them),
-# - done to-dos outside projects (not deleted ones: deleting means "throw away", and moving a to-do
-#   deletes the original, which would then show up twice; a project's tasks are in its own view),
-# - deleted dailies and habits, without a habit's plan and a project's "keep working on" daily
-#   (they went along with their habit or project, they are no quests of their own).
+# - done to-dos outside projects (a project's tasks are in its own view).
 ARCHIVE_FILTERS = {
     "project": "kind = 'project' AND done_day IS NOT NULL",
     "todo": "kind = 'todo' AND project_id IS NULL AND deleted_from IS NULL AND done_day IS NOT NULL",
-    "deleted": "kind IN ('daily', 'habit') AND habit_id IS NULL AND project_id IS NULL AND deleted_from IS NOT NULL",
 }
 ARCHIVE_FILTERS["all"] = " OR ".join(f"({where})" for where in ARCHIVE_FILTERS.values())
 
@@ -75,10 +71,9 @@ ARCHIVE_FILTERS["all"] = " OR ".join(f"({where})" for where in ARCHIVE_FILTERS.v
 def archive_query(show):
     """The archive's rows as SQL (parameters :uid and :today), each with its "gone" day (see archive).
     One place for the list, copying and erasing, so they always agree on what is in the archive.
-    Erased quests (purge_quest) are never in it again."""
-    return ("SELECT * FROM (SELECT *, CASE WHEN kind IN ('daily', 'habit') THEN deleted_from"
-            " ELSE date(done_day, '+1 day') END AS gone FROM quests WHERE user_id = :uid AND purged IS NULL AND ("
-            + ARCHIVE_FILTERS[show] + ")) WHERE gone <= :today")
+    Erased quests (erase) are never in it again."""
+    return ("SELECT * FROM (SELECT *, date(done_day, '+1 day') AS gone FROM quests"
+            " WHERE user_id = :uid AND purged IS NULL AND (" + ARCHIVE_FILTERS[show] + ")) WHERE gone <= :today")
 
 
 def archive(db, uid, now, show="all", before=None, words=None):
@@ -88,9 +83,8 @@ def archive(db, uid, now, show="all", before=None, words=None):
     A bookmark instead of a count ("skip 15"): if something lands in the archive meanwhile,
     counting would show an entry twice, the bookmark doesn't.
 
-    "gone" is the first day an entry was no longer in the quest list: the day after it was done,
-    or its deleted_from. Something done or deleted today still counts today (it can be taken back),
-    so it lands in the archive tomorrow. A project's note and tasks come with archived_project,
+    "gone" is the first day an entry was no longer in the quest list: the day after it was done.
+    Something done today can still be taken back, so it lands in the archive tomorrow. A project's note and tasks come with archived_project,
     so a page stays a small answer."""
     if show not in ARCHIVE_FILTERS:
         raise GameError("error.invalid_input")
@@ -112,8 +106,7 @@ def archive(db, uid, now, show="all", before=None, words=None):
         rows = (r for r in rows if words in r["title"].casefold() or words in (r["note"] or "").casefold())
     page = list(itertools.islice(rows, ARCHIVE_SIZE + 1))   # one more than shown: is there a next page?
     bonus = project_bonuses(db, uid) if any(r["kind"] == "project" for r in page) else {}
-    entries = [project_summary(db, r, bonus) if r["kind"] == "project" else todo_summary(r) if r["kind"] == "todo"
-               else deleted_summary(db, r) for r in page[:ARCHIVE_SIZE]]
+    entries = [project_summary(db, r, bonus) if r["kind"] == "project" else todo_summary(r) for r in page[:ARCHIVE_SIZE]]
     last = page[ARCHIVE_SIZE - 1] if len(page) > ARCHIVE_SIZE else None
     return {"entries": entries, "next": f"{last['gone']},{last['id']}" if last else None}
 
@@ -137,37 +130,57 @@ def archive_entry(db, uid, now, quest_id, show="all", error="error.quest_not_fou
 
 
 def archived_copy(db, uid, now, quest_id):
-    """A done to-do or deleted daily/habit of the archive, with what the app's edit form needs to make
-    a copy of it ("duplicate", startCopy in quest-form.js). The copy itself is a new quest (add_quest with all
-    its rules): new streak, no done days, so copying gains nothing. Not a project: it would need its
+    """A done to-do of the archive as values for a copy (copy_values). Not a project: it would need its
     tasks and deadline copied too (like "duplicate" in the quest list)."""
     q = archive_entry(db, uid, now, quest_id)
     if q["kind"] == "project":
         raise GameError("error.quest_not_found")
+    return copy_values(db, q)
+
+
+def copy_values(db, q):
+    """What the app's edit form needs to make a copy of a quest that is gone ("duplicate", startCopy in
+    quest-form.js). The copy itself is a new quest (add_quest with all its rules): new streak, no done
+    days, so copying gains nothing."""
     return {k: q[k] for k in ("id", "kind", "title", "weight", "rhythm", "due", "week_goal", "note")} | {
         "bad": bool(q["bad"]), "checklist": [{"text": c["text"]} for c in checklist_rows(db, q["id"])],
         "labels": quest_label_ids(db, q["id"])}   # like "duplicate" in the quest list; deleted labels are gone from it
 
 
 def purge_quest(db, uid, now, quest_id):
-    """Erases an archived quest for good: its title, note, checklist and labels. Only what the archive lists,
-    so only what is final (done or deleted before today): nothing in today's battle can change.
-    The row itself stays with its days, streaks and weight, so statistics, boss HP and
-    old battles count exactly as before: erasing can never make a game look better.
-    What belongs to it goes along (a project's tasks and "keep working on" daily, a habit's plan):
-    they carry the same text. Its title also goes from old battles and the chronicle (erase_titles).
-    `purged` (the day) marks it: never in the archive again, never editable (own_quest)."""
-    q = archive_entry(db, uid, now, quest_id)
-    ids = [q["id"]] + [r[0] for r in db.execute(
-        "SELECT id FROM quests WHERE (habit_id = ? OR project_id = ?) AND user_id = ?", (q["id"], q["id"], uid))]
-    marks = ", ".join("?" * len(ids))   # one "?" per id: the ids are numbers from the database, never typed text
-    titles = {r[0] for r in db.execute(f"SELECT title FROM quests WHERE id IN ({marks})", ids)}
-    db.execute(f"UPDATE quests SET title = '', note = NULL, purged = ? WHERE id IN ({marks})",
-               [today_of(db, uid, now).isoformat(), *ids])
-    db.execute(f"DELETE FROM checklist WHERE quest_id IN ({marks})", ids)
-    db.execute(f"DELETE FROM quest_labels WHERE quest_id IN ({marks})", ids)   # a label says what it was about
-    erase_titles(db, uid, titles)
+    """Erases an archived quest for good. Only what the archive lists, so only what is final (done before
+    today): nothing in today's battle can change."""
+    erase(db, uid, today_of(db, uid, now).isoformat(), [archive_entry(db, uid, now, quest_id)["id"]])
     db.commit()
+
+
+def erase(db, uid, day, quest_ids):
+    """Erases quests for good: title, note, checklist and labels. The caller checks that they are final
+    and commits. The rows stay with their days, streaks and weight, so statistics, boss HP and
+    old battles count exactly as before: erasing can never make a game look better.
+    What belongs to them goes along, because it carries the same text: a project's tasks and "keep working
+    on" daily, a habit's plan, and the originals of a quest that was moved (moved_to).
+    Their titles also go from old battles and the chronicle, all in one pass (erase_titles).
+    `purged` (the day) marks them: never in the archive or trash bin again, never editable (own_quest)."""
+    if not quest_ids:
+        return
+    belongs = {}   # quest id -> what goes along with it
+    for r in db.execute("SELECT id, habit_id, project_id, moved_to FROM quests WHERE user_id = ?"
+                        " AND (habit_id IS NOT NULL OR project_id IS NOT NULL OR moved_to IS NOT NULL)", (uid,)):
+        for parent in {r["habit_id"], r["project_id"], r["moved_to"]} - {None}:
+            belongs.setdefault(parent, []).append(r["id"])
+    ids, waiting = set(), list(quest_ids)
+    while waiting:   # each id once, so a circle in a hand-made backup file can't run forever
+        quest_id = waiting.pop()
+        if quest_id not in ids:
+            ids.add(quest_id)
+            waiting += belongs.get(quest_id, [])
+    rows = [(i,) for i in sorted(ids)]
+    titles = {db.execute("SELECT title FROM quests WHERE id = ?", row).fetchone()[0] for row in rows}
+    db.executemany("UPDATE quests SET title = '', note = NULL, purged = ? WHERE id = ?", [(day, *row) for row in rows])
+    db.executemany("DELETE FROM checklist WHERE quest_id = ?", rows)
+    db.executemany("DELETE FROM quest_labels WHERE quest_id = ?", rows)   # a label says what it was about
+    erase_titles(db, uid, titles)
 
 
 # Where stored battles, chronicle entries and encounters keep a quest's title: a plan's attacks (title) and
@@ -201,10 +214,12 @@ def erase_titles(db, uid, titles):
         for row in db.execute(f"SELECT rowid AS rid, {', '.join(columns)} FROM {table} WHERE user_id = ?", (uid,)).fetchall():
             changed = {}
             for c in columns:
-                if row[c] and any(t in row[c] for t in needles):   # cheap check first: most rows don't hold it
-                    new = json.dumps(scrub(json.loads(row[c])))
-                    if new != row[c]:
-                        changed[c] = new
+                # Cheap check first: most rows hold none. With many titles (emptying the trash bin) just reading is cheaper.
+                if row[c] and (len(titles) > 50 or any(t in row[c] for t in needles)):
+                    stored = json.loads(row[c])
+                    new = scrub(stored)
+                    if new != stored:
+                        changed[c] = json.dumps(new)
             if changed:
                 sets = ", ".join(f"{c} = ?" for c in changed)   # column names from the tuple above, never typed text
                 db.execute(f"UPDATE {table} SET {sets} WHERE rowid = ?", (*changed.values(), row["rid"]))

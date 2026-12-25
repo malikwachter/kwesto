@@ -59,6 +59,10 @@ CLAMPED = {("player", "hp"): (0, game.HP_MAX),
 # tables below point at them.
 OWN_TABLES = ["player", "quests", "days", "pauses", "battles", "bosses", "pet", "inventory",
               "rewards", "discoveries", "achievements", "events", "encounters", "calendar", "phases", "moods", "labels"]   # older files lack the newer ones: fine
+# Columns of `player` that never travel. game_id names this game on this server, an import is a new game
+# (game.game_id). trial_day: an import is no first day, and a file must not be able to skip a battle.
+# trash_from: set on import, so the trash bin's days start anew.
+OWN_TO_SERVER = ("game_id", "trial_day", "trash_from")
 # Tables that belong to a quest (quest_id) instead of an account.
 QUEST_TABLES = ["completions", "catch_ups", "checklist", "habit_taps", "quest_labels", "wishes"]
 # Their own id is only a number in this database: on import they get new ones.
@@ -141,9 +145,7 @@ def export(db, uid, now, key, with_settings):
         # In the order they were written (rowid): an index (db.upgrade) would otherwise hand them out sorted
         # by key, and the import gives new ids in file order, so the chronicle would come back mixed up.
         rows = db.execute(f"SELECT * FROM {table} WHERE user_id = ? ORDER BY rowid", (uid,)).fetchall()
-        # game_id stays out: it names this game on this server, an import is a new game (game.game_id).
-        # trial_day too: an import is no first day, and a file must not be able to skip a battle.
-        tables[table] = [{k: r[k] for k in r.keys() if k not in ("user_id", "game_id", "trial_day")} for r in rows]
+        tables[table] = [{k: r[k] for k in r.keys() if k not in ("user_id", *OWN_TO_SERVER)} for r in rows]
     for table in QUEST_TABLES:
         rows = db.execute(f"SELECT t.* FROM {table} t JOIN quests q ON q.id = t.quest_id"
                           " WHERE q.user_id = ? ORDER BY t.rowid", (uid,)).fetchall()
@@ -366,6 +368,7 @@ def replace_game(db, uid, now, content, facts, account):
     travelled = now + timedelta(minutes=offset - account["time_offset"])   # a test file's own clock
     game.drop_odd_phases(db, uid, game.today_of(db, uid, travelled).isoformat())
     game.drop_odd_wishes(db, uid, game.today_of(db, uid, travelled).isoformat())
+    db.execute("UPDATE player SET trash_from = ? WHERE user_id = ?", (game.today_of(db, uid, travelled).isoformat(), uid))
     if moved:
         game.drop_from_import_day(db, uid, game.today_of(db, uid, now))
         game.cap_running(db, uid, game.today_of(db, uid, now).isoformat())
@@ -391,7 +394,7 @@ def write_tables(db, uid, tables):
     label_names, labels_cut, labels_of = {}, set(), {}   # name -> new id; old ids left out; new quest id -> its label ids
     plans, turns = [], 0
     for table in ["quests"] + [t for t in OWN_TABLES + QUEST_TABLES if t != "quests"]:
-        known = set(columns(db, table)) - {"user_id", "game_id", "trial_day"}   # game_id: a new one (game.game_id)
+        known = set(columns(db, table)) - {"user_id", *OWN_TO_SERVER}
         types = column_types(db, table)
         for row in tables.get(table, []):
             if unknown_key(table, row):
@@ -405,7 +408,7 @@ def write_tables(db, uid, tables):
                 if t == table and column in values:
                     values[column] = datetime.fromisoformat(values[column]).isoformat(timespec=exact)
             if table == "quests" and values.get("purged"):
-                values["title"], values["note"] = "", None   # erased for good (game.purge_quest): stays erased
+                values["title"], values["note"] = "", None   # erased for good (game.erase): stays erased
             else:
                 for column in values.keys() & {c for t, c in TEXTS if t == table}:
                     values[column] = fit(values[column], table, column)
@@ -417,7 +420,7 @@ def write_tables(db, uid, tables):
             old_id = values.pop("id", None) if table in NEW_IDS else None
             if table == "quests":
                 check_reminders(values)
-                values["habit_id"] = values["project_id"] = None   # set below, when all quests have their new ids
+                values["habit_id"] = values["project_id"] = values["moved_to"] = None   # set below, when all quests have their new ids
                 check_rhythms(values)
                 values["pending"] = clean_pending(values.get("pending"), values.get("bad"))
             if table == "events" and not isinstance(json.loads(values.get("params", "{}")), dict):
@@ -451,9 +454,9 @@ def write_tables(db, uid, tables):
                 label_ids[old_id] = label_names[name] = cursor.lastrowid
             if table == "battles":
                 plans.append(values["day"])
-    # A good habit's plan and a project's tasks point at another quest: now that every quest has its new id.
+    # A good habit's plan, a project's tasks and a moved original point at another quest: now that every quest has its new id.
     for row in tables.get("quests", []):
-        for column in ("habit_id", "project_id"):   # fixed names, never from the file
+        for column in ("habit_id", "project_id", "moved_to"):   # fixed names, never from the file
             if row.get(column) in quest_ids and row.get("id") in quest_ids:
                 db.execute(f"UPDATE quests SET {column} = ? WHERE id = ?", (quest_ids[row[column]], quest_ids[row["id"]]))
     for day in plans:   # the boss's attacks remember their quest (quest_id), see game.prepare_day

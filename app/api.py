@@ -73,8 +73,9 @@ def api_quest_stats(db, uid, now, data, g):
 def api_archive(db, uid, now, data, g):
     """The archive in the chronicle. Its own address: it grows with every done to-do, so it is only
     read when the page is opened, one page at a time, and without the projects' notes and tasks
-    (see api_archive_project). ?show=all|project|todo|deleted &q=search words &before=bookmark."""
-    return game.archive(db, uid, now, data.get("show", "all"), data.get("before"), data.get("q"))
+    (see api_archive_project). ?show=all|project|todo &q=search words &before=bookmark."""
+    page = game.archive(db, uid, now, data.get("show", "all"), data.get("before"), data.get("q"))
+    return page | {"trash": game.trash_count(db, uid, game.today_of(db, uid, now).isoformat())}   # for the button below it
 
 
 def api_week(db, uid, now, data, g):
@@ -93,6 +94,25 @@ def api_archive_copy(db, uid, now, data, g):
 
 def api_archive_purge(db, uid, now, data, g):
     game.purge_quest(db, uid, now, int(g[0]))
+    return {}
+
+
+def api_trash(db, uid, now, data, g):
+    """The trash bin, one page at a time: ?after=bookmark."""
+    return game.trash(db, uid, now, data.get("after"))
+
+
+def api_trash_entry(db, uid, now, data, g):
+    return {"quest": game.trashed(db, uid, now, int(g[0]))}
+
+
+def api_trash_purge(db, uid, now, data, g):
+    game.purge_trashed(db, uid, now, int(g[0]))
+    return {}
+
+
+def api_trash_empty(db, uid, now, data, g):
+    game.empty_trash(db, uid, now)
     return {}
 
 
@@ -673,6 +693,10 @@ ROUTES = [
     ("GET", r"/api/archive/(\d{1,18})", api_archive_project, "app"),
     ("GET", r"/api/archive/(\d{1,18})/copy", api_archive_copy, "app"),
     ("POST", r"/api/archive/(\d{1,18})/purge", api_archive_purge, "app"),
+    ("GET", r"/api/trash", api_trash, "app"),
+    ("GET", r"/api/trash/(\d{1,18})", api_trash_entry, "app"),
+    ("POST", r"/api/trash/(\d{1,18})/purge", api_trash_purge, "app"),
+    ("POST", r"/api/trash/empty", api_trash_empty, "app"),
     ("GET", r"/api/week", api_week, "app"),
     ("GET", r"/api/widget", api_widget, "app"),
     ("GET", r"/api/changes", api_changes, "app"),

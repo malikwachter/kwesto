@@ -616,6 +616,7 @@ def move_quest(db, uid, now, quest_id, project_id):
     db.execute("INSERT INTO checklist (quest_id, text, position, done_day) SELECT ?, text, position,"
                " CASE WHEN done_day < ? THEN done_day END FROM checklist WHERE quest_id = ?", (new_id, today, q["id"]))
     copy_labels(db, q["id"], new_id)
+    db.execute("UPDATE quests SET moved_to = ? WHERE id = ?", (new_id, q["id"]))   # so it is no trash (trash.py)
     messages = delete_quest(db, uid, now, q["id"])
     return new_id, messages
 
