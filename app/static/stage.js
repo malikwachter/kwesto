@@ -223,6 +223,8 @@ function petTalks() {
 // ------------------------------------------------------------------ When nothing happens
 // The pet blinks now and then, and at night it sleeps under a blanket like the one on your own bed. Only pictures, no
 // effect on the game. A timer changes them for a moment, so no animation runs all day; a hidden page has no timer.
+// "Night" goes by the account's clock. The app's widgets take the phone's, so while you travel (or without a time zone in
+// the settings) one may sleep earlier than the other: it is only a picture, not worth sending a clock along.
 const PET_NIGHT = [22, 6];           // hours on your own clock. Not the game day: that one ends early in the morning
 const PET_BLINK_MS = [4000, 8000];   // the next blink comes after so long, by chance: a fixed beat looks like a machine
 const PET_BREATH_MS = 1100;

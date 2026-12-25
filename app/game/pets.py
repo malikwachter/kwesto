@@ -75,7 +75,9 @@ def settle_pet(db, uid, day, planned, hits, met):
 
 
 def settle_pet_late(db, uid, day, met):
-    """A tick made offline on `day` arrived after its settlement (check_late): that day was not alone."""
+    """A tick made offline on `day` arrived after its settlement (check_late): that day was not alone.
+    The row of days alone starts again at 0, also if later days are settled already: at most two days too kind
+    (LATE_CHECK_MAX_DAYS), and simpler than playing those days again."""
     p = pet(db, uid)
     if not p:
         return
