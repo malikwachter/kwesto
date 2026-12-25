@@ -10,7 +10,7 @@ from items import ACHIEVEMENTS, ITEMS, achievement_step_ok
 
 from .knobs import (BATTLE_DEADLINE_HOURS, BOSS_DAYS, DAY_CHANGE_HOURS, FEED_CARE, HINT_FIRST_QUALITY, HP_MAX, IDEA_NOTE_SHOWN,
                     LABEL_COLORS, LABEL_NAME_MAX, LABELS_MAX, LABELS_PER_QUEST, LOOK_BACK_MAX,
-                    NOTE_MAX, PREVIEW_DAYS, PROJECT_MILESTONES_MAX, PROJECT_NOTE_MAX, QUICK_ADD_MAX, REMIND_BEFORE_HOURS, SECTION_NAME_MAX, SECTIONS_MAX,
+                    NOTE_MAX, PREVIEW_DAYS, PROJECT_MILESTONES_MAX, PROJECT_NOTE_MAX, QUICK_ADD_MAX, REMIND_BEFORE_HOURS, SECTION_NAME_MAX, SECTIONS_MAX, SEVERAL_MAX,
                     STATS_WEEKDAY_MIN_DAYS, STICKY_AHEAD_HOURS)
 from .core import (day_change_hour, day_plus, difficulty_on, equipped_joker, GameError,
                    is_pause, pet, pet_xp_needed, planned, player, protection_percent, read_plan, today_of, attack_value,
@@ -221,6 +221,7 @@ def limits_view():
         "labels_per_quest": LABELS_PER_QUEST,             # … labels on one quest, …
         "sections_max": SECTIONS_MAX,                     # sections of one project, …
         "section_name_max": SECTION_NAME_MAX,             # … and characters of a section's name
+        "several_max": SEVERAL_MAX,                       # tasks changed in one go
         "look_back_max": LOOK_BACK_MAX,                   # characters per answer of a look back
         "label_name_max": LABEL_NAME_MAX,                 # … and characters of a label's name
         "boss_days": BOSS_DAYS,                           # days a boss stays (the tour, if none is there)

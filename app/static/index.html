@@ -98,6 +98,17 @@
         <section id="page-stats" class="page" hidden></section>
         <section id="page-help" class="page" hidden></section>
         <section id="page-settings" class="page" hidden></section>
+        <!-- Choosing several tasks (several.js) -->
+        <div id="pick-bar" role="toolbar" aria-labelledby="pick-count" hidden>
+          <p><b id="pick-count" aria-live="polite"></b><button type="button" data-action="pick-all" data-i18n="pick.all"></button>
+            <button type="button" data-action="pick-end" data-i18n-title="close"><i data-icon="cross"></i></button></p>
+          <button type="button" data-action="pick-do" data-pick="move"><i data-icon="right"></i><span data-i18n="pick.move"></span></button>
+          <button type="button" data-action="pick-do" data-pick="weight"><i data-icon="star"></i><span data-i18n="pick.weight"></span></button>
+          <button type="button" data-action="pick-do" data-pick="label"><i data-icon="pencil"></i><span data-i18n="pick.label"></span></button>
+          <button type="button" data-action="pick-do" data-pick="idea"><i data-icon="bulb"></i><span data-i18n="pick.idea"></span></button>
+          <button type="button" data-action="pick-do" data-pick="archive"><i data-icon="box"></i><span data-i18n="pick.archive"></span></button>
+          <button type="button" data-action="pick-do" data-pick="trash"><i data-icon="trash"></i><span data-i18n="pick.trash"></span></button>
+        </div>
       </main>
     </div>
   </div>
@@ -281,6 +292,30 @@
       <div class="row">
         <button type="button" class="btn grey" data-action="section-cancel" data-i18n="cancel"></button>
         <button class="btn" id="section-ok"></button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Moving, stars or labels for several tasks (several.js) -->
+  <dialog id="pick-dialog" aria-labelledby="pick-title">
+    <form method="dialog" class="card sheet-lines" id="pick-form">
+      <h2 id="pick-title"></h2>
+      <div class="sheet-lines" id="pick-move">
+        <label><span data-i18n="new.project"></span> <select name="project"></select></label>
+        <label id="pick-section"><span data-i18n="section.one"></span> <select name="section"></select></label>
+      </div>
+      <div class="sheet-lines" id="pick-weight">
+        <div class="choice small">
+          <label><input type="radio" name="weight" value="1"><span data-i18n="weight.1"></span></label>
+          <label><input type="radio" name="weight" value="2"><span data-i18n="weight.2"></span></label>
+          <label><input type="radio" name="weight" value="3"><span data-i18n="weight.3"></span></label>
+        </div>
+        <p class="muted" data-i18n="pick.from_tomorrow"></p>
+      </div>
+      <div class="sheet-lines" id="pick-labels"></div>
+      <div class="row">
+        <button type="button" class="btn grey" id="pick-close" data-action="pick-close"></button>
+        <button class="btn" id="pick-ok"></button>
       </div>
     </form>
   </dialog>
@@ -662,6 +697,7 @@
   <script src="/sections.js"></script>
   <script src="/series.js"></script>
   <script src="/copy-text.js"></script>
+  <script src="/several.js"></script>
   <script src="/note-links.js"></script>
   <script src="/labels.js"></script>
   <script src="/hero.js"></script>

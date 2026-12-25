@@ -84,7 +84,7 @@ def remove_idea(db, uid, now, idea_id, archive=False):
     db.commit()
 
 
-def to_idea(db, uid, now, quest_id):
+def to_idea(db, uid, now, quest_id, commit=True):
     """An open to-do or task goes back to being an idea (of the same project). For the game it is deleted, with every
     rule of that: it still counts today, and in its project's section for up to PROJECT_DELETED_DAYS. So this is no
     way out of tonight's attack. The idea keeps stars (also planned ones), note, labels and checklist; the
@@ -105,7 +105,7 @@ def to_idea(db, uid, now, quest_id):
     db.execute("INSERT INTO idea_labels (idea_id, label_id, position) SELECT ?, label_id, position"
                " FROM quest_labels WHERE quest_id = ?", (idea_id, q["id"]))
     db.execute("UPDATE quests SET idea_id = ? WHERE id = ?", (idea_id, q["id"]))
-    return idea_id, delete_quest(db, uid, now, q["id"])
+    return idea_id, delete_quest(db, uid, now, q["id"], commit=commit)
 
 
 def plan_idea(db, uid, now, idea_id, kind="todo", project_id=None):

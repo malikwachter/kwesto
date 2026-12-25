@@ -337,6 +337,7 @@ input[type="checkbox"].switch:disabled { opacity: .45; }
     padding: .5rem .8rem .7rem; background: var(--panel); border-top: var(--pixel) solid var(--border);
   }
   .day-bar .btn { margin: 0; }
+  .picking .day-bar { display: none; }   /* the bar of several.js takes its place */
   .day-bar .day-add { flex: 1; }
   .day-bar .day-close { width: 3.4rem; padding-inline: 0; }
   .day-bar :is(.day-view, .day-close) { flex: none; }

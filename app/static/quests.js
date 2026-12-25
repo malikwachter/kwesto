@@ -49,6 +49,7 @@ function drawQuests() {
     ${prefs.smart ? smartCards() : listOrder().map((name) => cards[name]).join("")}
     ${ideasCard()}
     <div class="row wide day-bar">${addButton}${viewButton()}${closeButton}</div>`;
+  drawPickBar();
   watchStage();
   swallowLater();
 }
@@ -104,6 +105,7 @@ function drawProject(p) {
     </div>
     ${ideasCard(p.id)}
     </div>`;
+  drawPickBar();
 }
 
 // A project's "keep working on" daily (a daily with project_id) shows its project's title.
@@ -123,6 +125,7 @@ function questList(name, all, empty, row = questRow) {
 
 // The rows of one list or group, already ordered and filtered.
 function groupRows(name, list, row) {
+  if (picking?.list === name) return pickRows(list);
   row = laterRow(name, row);
   const open = list.filter((q) => !q.done), done = list.filter((q) => q.done);
   if (prefs.done === "normal") return list.map(row).join("");
@@ -282,7 +285,8 @@ function drawListMenu() {
       <p class="muted">${t("list.sort_hint")}</p>
       ${name === "task" ? `<h3>${t("section.group")}</h3>
         <div class="choice small">${["none", "section", "label"].map((g) => `<label><input type="radio" name="task-group" data-task-group="${g}" ${prefs.task_group === g ? "checked" : ""}><span>${t("section.group_" + g)}</span></label>`).join("")}</div>
-        <button type="button" class="menu-item" data-action="copy-text"><span>${icon("note")} ${t("copy.as_text")}</span></button>` : ""}`
+        <button type="button" class="menu-item" data-action="copy-text"><span>${icon("note")} ${t("copy.as_text")}</span></button>` : ""}
+      ${PICK_LISTS.includes(name) ? `<button type="button" class="menu-item" data-action="pick-start" data-list="${name}"><span>${icon("checkbox_done")} ${t("pick.start")}</span></button>` : ""}`
     : `<h3>${t("list.filter")}</h3>
       <div class="choice small">${[1, 2, 3].map((w) => `<label><input type="checkbox" data-list-star="${w}" ${v.stars.includes(w) ? "checked" : ""}><span>${icon("star").repeat(w)}</span></label>`).join("")}</div>
       ${name === "daily" ? `<label class="check-line"><input type="checkbox" data-list-today ${v.today ? "checked" : ""}> ${t("list.today")}</label>` : ""}

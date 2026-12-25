@@ -604,6 +604,7 @@ function openTab(page, withTour = true) {
   document.querySelectorAll("dialog.sheet[open]").forEach((d) => d.close());
   const menu = $("#more-menu");   // a tap inside the ☰ menu doesn't close it by itself
   if (menu.matches(":popover-open")) menu.hidePopover();
+  endPicking();
   window.scrollTo(0, 0);
   try { sessionStorage.setItem(TAB_STORAGE, tab.dataset.page); } catch { /* blocked: the start page after a reload */ }
   if (tab.dataset.page === "stats") loadStats(true);

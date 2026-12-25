@@ -40,7 +40,7 @@ function taskList(p, tasks) {
 
 function taskGroup(g, shown) {
   const done = g.tasks.filter((q) => q.done).length, total = g.tasks.length, finished = groupFinished(g);
-  let folded = groupFolded(g);
+  let folded = !picking && groupFolded(g);
   if (folded && finished && groupDone.get(g.key) === false && !isCalm()) {   // its last task was ticked just now
     groupClosing.add(g.key);
     setTimeout(() => { groupClosing.delete(g.key); if (S) drawQuests(); }, SECTION_FOLD_MS);
@@ -51,7 +51,7 @@ function taskGroup(g, shown) {
   const opened = groupOpened === g.key;
   if (opened) groupOpened = null;
   // Finished: all its tasks as they are, a second fold for "done" inside would hide them again
-  const rows = finished ? shown.map(prefs.compact ? compactQuest : questRow).join("") : groupRows("task", shown, prefs.compact ? compactQuest : questRow);
+  const rows = finished && !picking ? shown.map(prefs.compact ? compactQuest : questRow).join("") : groupRows("task", shown, prefs.compact ? compactQuest : questRow);
   return `<div class="sec${closing ? " finished" : ""}">
       <button type="button" class="sec-fold" data-action="section-fold" data-id="${g.key}" aria-expanded="${!folded}">
         ${icon(folded ? "right" : "down")}<span class="sec-name">${g.head}</span><small>${done}/${total}${finished ? ` ${icon("tick")}` : ""}</small>
@@ -61,6 +61,7 @@ function taskGroup(g, shown) {
 }
 
 function foldGroup(key) {
+  if (picking) return;   // all unfolded while choosing, so nothing is chosen unseen
   const p = byId(S.quests, projectOpen);
   const g = taskGroups(p, S.quests.filter((q) => q.project_id === p.id && q.kind === "todo"))?.find((x) => x.key === key);
   if (!g) return;

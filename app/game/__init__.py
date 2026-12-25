@@ -63,6 +63,7 @@ from .habits import *  # noqa: F401,F403
 from .wishes import *  # noqa: F401,F403
 from .quests import *  # noqa: F401,F403
 from .ideas import *  # noqa: F401,F403
+from .several import *  # noqa: F401,F403
 from .balance import *  # noqa: F401,F403
 from .calendar import *  # noqa: F401,F403
 from .pets import *  # noqa: F401,F403

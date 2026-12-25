@@ -530,10 +530,11 @@ def streak_bonus(db, uid, day, q):
     return pay(db, uid, day, q["weight"], min(q["streak"] * QUEST_STREAK_BONUS, QUEST_STREAK_BONUS_MAX))
 
 
-def delete_quest(db, uid, now, quest_id, archive=False, ideas_too=False):
+def delete_quest(db, uid, now, quest_id, archive=False, ideas_too=False, commit=True):
     """Takes a quest out of the list: into the trash bin, or with archive=True into the archive. In the game both
     are the same, so archiving is no milder way out.
-    A project's ideas stay as ideas without a project, or go along with it (ideas_too)."""
+    A project's ideas stay as ideas without a project, or go along with it (ideas_too).
+    commit=False (here and below): the caller commits, see several.py."""
     # A quest deleted today still counts today. Otherwise you could quickly delete
     # everything unfinished in the evening and escape the boss.
     today = today_of(db, uid, now)
@@ -557,12 +558,13 @@ def delete_quest(db, uid, now, quest_id, archive=False, ideas_too=False):
     messages = []
     if task:   # deleting the last open task: everything that is left is done
         update_project(db, uid, now, q["project_id"], messages)
-    db.commit()
+    if commit:
+        db.commit()
     return messages
 
 
 def edit_quest(db, uid, now, quest_id, title, weight, rhythm_expr=None, due=None, checklist=None, week_goal=None,
-               milestones=None, note=None, hourglass=False, reminder=None, catch_up=None):
+               milestones=None, note=None, hourglass=False, reminder=None, catch_up=None, commit=True):
     """Changes a quest. The title changes right away (harmless: tonight's battle reads it anyway),
     and so does the note (it does nothing in the game). note=None keeps it, "" removes it.
     Weight, rhythm and due date only count from tomorrow on. The battle is set up from the
@@ -611,7 +613,8 @@ def edit_quest(db, uid, now, quest_id, title, weight, rhythm_expr=None, due=None
         set_deadline(db, uid, now, q, due or None, milestones, hourglass)
     else:   # The checklist changes right away: it is only a help, the battle only looks at the quest itself.
         set_checklist(db, q["id"], checklist)
-    db.commit()
+    if commit:
+        db.commit()
 
 
 def check_move(db, uid, now, quest_id, project_id):
@@ -628,7 +631,7 @@ def check_move(db, uid, now, quest_id, project_id):
     return q, target
 
 
-def move_quest(db, uid, now, quest_id, project_id):
+def move_quest(db, uid, now, quest_id, project_id, commit=True):
     """Moves an open to-do into a project, a task into another project, or out of it (project_id=None).
     It is a copy plus deleting the original, so every rule of deleting holds on its own: the original
     still counts today (an overdue to-do still attacks tonight) and in its old project's section for up
@@ -642,7 +645,7 @@ def move_quest(db, uid, now, quest_id, project_id):
     pending = json.loads(q["pending"]) if q["pending"] else {}
     pending.pop("due", None)
     new_id = add_quest(db, uid, now, q["title"], "todo", q["weight"], project_id=target, source=q["source"],
-                       note=q["note"])
+                       note=q["note"], commit=False)
     db.execute("UPDATE quests SET pending = ?, working = ? WHERE id = ?",
                (json.dumps(pending) if set(pending) - {"from"} else None, q["working"], new_id))
     # Ticks from today stay behind: in sync_work one tick must not keep two projects' dailies going.
@@ -651,7 +654,7 @@ def move_quest(db, uid, now, quest_id, project_id):
                " CASE WHEN done_day < ? THEN done_day END FROM checklist WHERE quest_id = ?", (new_id, today, q["id"]))
     copy_labels(db, q["id"], new_id)
     db.execute("UPDATE quests SET moved_to = ? WHERE id = ?", (new_id, q["id"]))   # so it is no trash (trash.py)
-    messages = delete_quest(db, uid, now, q["id"])
+    messages = delete_quest(db, uid, now, q["id"], commit=commit)
     return new_id, messages
 
 

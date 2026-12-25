@@ -343,6 +343,11 @@ def api_split(db, uid, now, data, g):
     return {"id": game.split_quest(db, uid, now, int(g[0]), data.get("titles"), data.get("big", 0), data.get("items", []))}
 
 
+def api_several(db, uid, now, data, g):
+    """Several open tasks in one go: {ids, do, …} (game.change_several)."""
+    return {"messages": game.change_several(db, uid, now, data.get("ids"), data.get("do"), data)}
+
+
 def api_section_new(db, uid, now, data, g):
     return {"id": game.add_section(db, uid, data.get("project_id"), data.get("name"))}
 
@@ -831,6 +836,7 @@ ROUTES = [
     ("POST", r"/api/lucky/seen", api_lucky_seen, "app"),
     ("POST", r"/api/quests", api_quest_new, "app"),
     ("POST", r"/api/quests/many", api_quest_many, "app"),
+    ("POST", r"/api/quests/several", api_several, "app"),
     ("POST", r"/api/rhythm", api_rhythm, "app"),
     ("POST", r"/api/quests/(\d{1,18})/check", api_check, "app"),
     ("POST", r"/api/quests/(\d{1,18})/tap", api_tap, "app"),

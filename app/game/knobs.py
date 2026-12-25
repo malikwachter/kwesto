@@ -105,6 +105,7 @@ TITLE_MAX = 100                 # longest quest title (the form stops typing the
 QUICK_ADD_MAX = 50              # "several at once": at most this many quests per call (one per line)
 NOTE_MAX = 2000                 # longest note on a quest (links, details); line breaks count as one character
 PROJECT_NOTE_MAX = 10_000       # … on a project: room for its goal, decisions and open questions
+SEVERAL_MAX = 200               # open tasks changed in one go at most (game/several.py)
 REWARD_TITLE_MAX = 60
 IDEAS_MAX = 500                 # ideas per account that are still in a list (game/ideas.py)
 IDEA_NOTE_SHOWN = 200           # characters of an idea's note in the state, the page fetches the rest once

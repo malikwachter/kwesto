@@ -419,6 +419,13 @@ document.addEventListener("click", async (e) => {
     case "md": mdTool(questForm.note, el.dataset.md); break;
     case "item-check": await run(`/api/checklist/${id}/check`); drawChecklist(); break;
     case "checklist-add": addFormItem(); break;
+    case "pick-start": $("#list-menu").close(); startPicking(el.dataset.list); break;
+    case "pick": togglePick(el); break;
+    case "pick-all": pickAll(); break;
+    case "pick-end": endPicking(); break;
+    case "pick-do": await pickAction(el.dataset.pick); break;
+    case "pick-label": await pickLabel(el); break;
+    case "pick-close": $("#pick-dialog").close(); break;
     case "copy-text": $("#list-menu").close(); openCopyText(); break;
     case "archive-text": copyArchivedText(); break;
     case "copy-now": await copyText(); break;
