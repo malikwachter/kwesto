@@ -7,7 +7,7 @@ from datetime import date, timedelta
 
 import rhythm
 
-from .knobs import (CATCH_UP_PAY, CHECKLIST_MAX_ITEMS, CHECKLIST_TEXT_MAX, ENC_BOUNTY, ID_MAX, NOTE_MAX,
+from .knobs import (CATCH_UP_PAY, CHECKLIST_MAX_ITEMS, CHECKLIST_TEXT_MAX, ENC_BOUNTY, ID_MAX, NOTE_MAX, PROJECT_NOTE_MAX,
                     QUEST_STREAK_BONUS, QUEST_STREAK_BONUS_MAX, QUICK_ADD_MAX, REMIND_BEFORE_HOURS, RHYTHM_MAX,
                     TITLE_MAX, WEEK_GOAL_MAX, WEEK_LIMIT_MAX)
 from .core import (add_gold, call_next_boss, clean_int, clean_text, counts_on, day_change_hour, day_plus,
@@ -53,6 +53,10 @@ def clean_note(note, max_len=NOTE_MAX):
     if len(text) > max_len:
         raise GameError("error.text_too_long", max=max_len)
     return text or None
+
+
+def note_max(kind):
+    return PROJECT_NOTE_MAX if kind == "project" else NOTE_MAX
 
 
 def clean_weight(weight):
@@ -160,7 +164,7 @@ def add_quest(db, uid, now, title, kind, weight=2, rhythm_expr="* * *", due=None
         parent = work_parent(db, uid, today, work_of)
         kind, title, weight, checklist, project_id = "daily", parent["title"], parent["weight"], None, None
         work_id = parent["id"]
-    title, note = clean_title(title), clean_note(note)
+    title, note = clean_title(title), clean_note(note, note_max("todo" if project_id is not None else kind))
     if kind not in ("daily", "todo", "habit", "project"):
         raise GameError("error.bad_kind")
     project = None
@@ -565,7 +569,7 @@ def edit_quest(db, uid, now, quest_id, title, weight, rhythm_expr=None, due=None
     goal = old.get("week_goal", q["week_goal"]) if week_goal is None else clean_week_goal(week_goal, q["bad"])
     if q["kind"] == "habit" and goal != q["week_goal"]:   # a goal (good) or a limit (bad), both from next week on
         changes |= {"week_goal": goal, "week_from": next_week_start(db, uid, today_of(db, uid, now).isoformat())}
-    note = q["note"] if note is None else clean_note(note)
+    note = q["note"] if note is None else clean_note(note, note_max(q["kind"]))
     remind = clean_reminder(q["kind"], q["project_id"] if q["kind"] == "todo" else None,
                             {k: q[k] for k in REMIND_COLUMNS} | (reminder or {}))
     db.execute("UPDATE quests SET title = ?, pending = ?, note = ?, remind_time = ?, remind_on = ?, remind_before = ?"

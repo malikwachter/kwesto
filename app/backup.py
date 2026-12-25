@@ -412,7 +412,7 @@ def write_tables(db, uid, tables):
                 values["title"], values["note"] = "", None   # erased for good (game.erase): stays erased
             else:
                 for column in values.keys() & {c for t, c in TEXTS if t == table}:
-                    values[column] = fit(values[column], table, column)
+                    values[column] = fit(values[column], table, column, values.get("kind"))
             for (t, column), (lowest, highest) in CLAMPED.items():
                 if t == table and values.get(column) is not None:
                     values[column] = min(max(values[column], lowest), highest)
@@ -630,11 +630,13 @@ def check_reminders(quest):
         quest.update(game.clean_reminder(quest.get("kind"), quest.get("project_id"), wanted))
 
 
-def fit(value, table, column):
+def fit(value, table, column, kind=None):
     """A text from the file, cleaned like the app cleans what is typed (no invisible characters,
     one Unicode form). Too long is cut instead of refused: a later version may lower a limit, and
     old backups must still work then. An empty title is a broken file (ValueError)."""
     longest, may_be_empty = TEXTS[(table, column)]
+    if kind == "project" and column == "note":
+        longest = game.PROJECT_NOTE_MAX
     if value is None and may_be_empty:
         return None
     if not isinstance(value, str):

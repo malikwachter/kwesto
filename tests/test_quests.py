@@ -107,6 +107,23 @@ class TestEditQuest(Basics):
         with self.assertRaises(game.GameError):
             game.edit_quest(self.db, 2, self.now, q, "Mine now", 2, "* * *")
 
+    def test_long_project_notes_come_apart_from_the_state(self):
+        long = "goal " * 1999 + "ende."   # 10,000 characters
+        p = game.add_quest(self.db, UID, self.now, "Move", "project", note=long)
+        q = next(q for q in game.state(self.db, UID, self.now)["quests"] if q["id"] == p)
+        self.assertEqual((len(q["note"]), game.long_notes(self.db, UID)["quests"][p]),
+                         (2000, {"rev": q["note_rev"], "note": long}))
+        game.edit_quest(self.db, UID, self.now, p, "Move", 2)   # the page couldn't load it: note=None keeps all of it
+        self.assertEqual(self.quest(p)["note"], long)
+        for kind, extra in (("todo", {}), ("project", {"project_id": p})):   # a task is never a project
+            with self.assertRaises(game.GameError):
+                game.add_quest(self.db, UID, self.now, "Task", kind, note=long, **extra)
+        with self.assertRaises(game.GameError):
+            game.edit_quest(self.db, UID, self.now, p, "Move", 2, note=long + "!")
+        game.edit_quest(self.db, UID, self.now, p, "Move", 2, note="short")
+        self.assertEqual(game.long_notes(self.db, UID), {"quests": {}})
+        self.assertNotIn("note_rev", next(q for q in game.state(self.db, UID, self.now)["quests"] if q["id"] == p))
+
     def test_note_keeps_lines_and_changes_right_away(self):
         q = game.add_quest(self.db, UID, self.now, "Taxes", "todo", note="  https://example.org \r\n\n\n‮step 2\t ")
         self.assertEqual(self.quest(q)["note"], "https://example.org\n\nstep 2")   # one empty line, no tricks

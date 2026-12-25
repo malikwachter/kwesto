@@ -709,11 +709,13 @@ class TestBackup(unittest.TestCase):
         content = json.loads(self.export())
         tax = next(q for q in content["tables"]["quests"] if q["title"] == "Tax")
         tax |= {"title": "Tax‮" + "x" * 300, "note": "Line\t1  \n\n\n\nLine 2" + "y" * 5000}
+        next(q for q in content["tables"]["quests"] if q["title"] == "Move")["note"] = "p" * 20_000
         content["tables"]["checklist"][0]["text"] = "forms\x00" + "z" * 500
         self.import_(json.dumps(content))
         tax = next(q for (kind, title), q in self.quests(self.anna).items() if title.startswith("Tax"))
         self.assertEqual(tax["title"], "Tax" + "x" * (game.TITLE_MAX - 3))   # marker gone, cut to the limit
         self.assertEqual(len(tax["note"]), game.NOTE_MAX)
+        self.assertEqual(len(self.quests(self.anna)["project", "Move"]["note"]), game.PROJECT_NOTE_MAX)
         self.assertTrue(tax["note"].startswith("Line    1\n\nLine 2y"))   # tab → spaces, one empty line
         text = self.db.execute("SELECT text FROM checklist WHERE quest_id = ?", (tax["id"],)).fetchone()["text"]
         self.assertEqual(text, "forms" + "z" * (game.CHECKLIST_TEXT_MAX - 5))

@@ -104,6 +104,7 @@ CHECKLIST_TEXT_MAX = 80         # … of at most 80 characters
 TITLE_MAX = 100                 # longest quest title (the form stops typing there too)
 QUICK_ADD_MAX = 50              # "several at once": at most this many quests per call (one per line)
 NOTE_MAX = 2000                 # longest note on a quest (links, details); line breaks count as one character
+PROJECT_NOTE_MAX = 10_000       # … on a project: room for its goal, decisions and open questions
 REWARD_TITLE_MAX = 60
 LABELS_MAX = 20                 # own labels per account (pure order, no game effect) …
 LABELS_PER_QUEST = 3            # … and on one quest, so the cards stay calm

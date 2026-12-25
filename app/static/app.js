@@ -144,7 +144,7 @@ async function jump(j) {
     // Cut like the server does (TITLE_MAX, NOTE_MAX in game/knobs.py). Set after openQuestForm(), so the
     // shared text counts as unsaved: closing the form asks before it is lost.
     questForm.title.value = j.title.replace(/\s+/g, " ").trim().slice(0, 100);
-    questForm.note.value = j.note.trim().slice(0, 2000);
+    questForm.note.value = j.note.trim().slice(0, S.limits.note_max);
     offerMulti(j.title, j.note);   // a shared list: "one quest per line?" (nothing made yet)
   }
 }

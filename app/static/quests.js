@@ -509,10 +509,10 @@ function checklistButton(q) {
 
 // ------------------------------------------------------------------ Note (Markdown: markdown.js)
 // 📝 next to the clipboard, built the same way. Just for fun its bar shows how much of the
-// allowed length the note uses (the limit is the form's maxlength, the server checks it too).
+// allowed length the note uses (noteMax in quest-form.js, the server checks it too).
 function noteButton(q) {
   if (!q.note) return "";
-  const used = Math.min(1, q.note.length / questForm.note.maxLength);
+  const used = Math.min(1, q.note.length / noteMax(q.kind));
   return `<button class="list-btn note-btn" data-action="note" data-id="${q.id}" title="${t("quest.note")}">
     <span class="note-icon">${icon("note")}</span><small>${q.note.length}</small>
     <span class="mini-bar"><i style="width:${used * 100}%"></i></span></button>`;

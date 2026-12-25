@@ -113,6 +113,8 @@ async function load() {
   if (state.pet?.met === 0) [state.egg, state.pet] = [state.pet, null];
   S = state;
   showOffline(storedAt);
+  await fillNotes(state.quests);
+  if (visit !== logouts) return;
   // The language saved in the account wins over the browser's, so it follows you to every device.
   // The weekday buttons follow both the language and the week start (⚙ Settings).
   const language = S.account.language && S.account.language !== LANG;
@@ -142,6 +144,22 @@ async function load() {
   openEgg();
   openLucky();
   openMood();
+}
+
+// Long notes come cut in the state (game.short_note), it is sent after every tap. The whole texts are fetched once
+// and again when their number (note_rev) changes. Afterwards every note is complete: search, popup and form need
+// no special case. If that fails, note_rev stays and the form leaves the note alone (openQuestForm).
+let longNotes = {};
+async function fillNotes(quests) {
+  const cut = quests.filter((q) => q.note_rev !== undefined);
+  if (cut.some((q) => longNotes[q.id]?.rev !== q.note_rev)) {
+    longNotes = (await api("/api/notes").catch(() => null))?.quests || longNotes;
+  }
+  for (const q of cut) {
+    if (longNotes[q.id]?.rev !== q.note_rev) continue;
+    q.note = longNotes[q.id].note;
+    delete q.note_rev;
+  }
 }
 
 // New badges the player wasn't shown yet (game.badge_news): mostly from the day change, which nobody

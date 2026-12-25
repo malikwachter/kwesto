@@ -2,6 +2,7 @@
 the battle view and what Home Assistant may read and do.
 """
 import json
+import zlib
 from datetime import date
 
 import rhythm
@@ -9,7 +10,7 @@ from items import ACHIEVEMENTS, ITEMS, achievement_step_ok
 
 from .knobs import (BATTLE_DEADLINE_HOURS, BOSS_DAYS, DAY_CHANGE_HOURS, FEED_CARE, HINT_FIRST_QUALITY, HP_MAX,
                     LABEL_COLORS, LABEL_NAME_MAX, LABELS_MAX, LABELS_PER_QUEST,
-                    PREVIEW_DAYS, PROJECT_MILESTONES_MAX, QUICK_ADD_MAX, REMIND_BEFORE_HOURS,
+                    NOTE_MAX, PREVIEW_DAYS, PROJECT_MILESTONES_MAX, PROJECT_NOTE_MAX, QUICK_ADD_MAX, REMIND_BEFORE_HOURS,
                     STATS_WEEKDAY_MIN_DAYS, STICKY_AHEAD_HOURS)
 from .core import (day_change_hour, day_plus, difficulty_on, equipped_joker, GameError,
                    is_pause, pet, pet_xp_needed, planned, player, protection_percent, read_plan, today_of, attack_value,
@@ -83,6 +84,20 @@ def next_date(q, today):
     return dates[0].isoformat() if dates else None
 
 
+def short_note(note):
+    """A note for the state. The state is sent after every tap, so of a long note only the beginning goes along,
+    with a number made from the whole text: the page asks for the rest (long_notes) when that number changes."""
+    if not note or len(note) <= NOTE_MAX:
+        return {"note": note}
+    return {"note": note[:NOTE_MAX], "note_rev": zlib.crc32(note.encode())}
+
+
+def long_notes(db, uid):
+    """Every note the state cuts, whole: quest id -> its text and number."""
+    rows = db.execute("SELECT id, note FROM quests WHERE user_id = ? AND deleted_from IS NULL AND length(note) > ?", (uid, NOTE_MAX))
+    return {"quests": {r["id"]: {"rev": short_note(r["note"])["note_rev"], "note": r["note"]} for r in rows}}
+
+
 def visible_quests(db, uid, today):
     result = []
     rows = db.execute("SELECT * FROM quests WHERE user_id = ? AND deleted_from IS NULL"
@@ -138,6 +153,7 @@ def visible_quests(db, uid, today):
         d["checklist"] = [{"id": r["id"], "text": r["text"], "done": item_done(q, r["done_day"], today)}
                           for r in checklist_rows(db, q["id"])]
         d["labels"] = labels.get(q["id"], [])
+        d.update(short_note(q["note"]))
         d["pending"] = json.loads(q["pending"]) if q["pending"] else None   # changes from tomorrow on
         if d["pending"] and "rhythm" in d["pending"]:
             d["pending"]["rhythm_parts"] = rhythm.describe(d["pending"]["rhythm"])
@@ -174,6 +190,8 @@ def limits_view():
         "weekday_min_days": STATS_WEEKDAY_MIN_DAYS,       # best weekday: settled days each weekday needs
         "day_change_hours": list(DAY_CHANGE_HOURS),       # hours the day may end at
         "deadline_hours": list(BATTLE_DEADLINE_HOURS),    # hours the battle deadline may be at
+        "note_max": NOTE_MAX,                             # characters of a note …
+        "project_note_max": PROJECT_NOTE_MAX,             # … and of a project's note
         "quick_max": QUICK_ADD_MAX,                       # "several at once": quests in one go
         "label_colors": LABEL_COLORS,                     # labels: colors to choose from, …
         "labels_max": LABELS_MAX,                         # … labels per account, …

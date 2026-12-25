@@ -238,6 +238,8 @@ function openQuestForm(q, habit = null, project = null, work = null) {
     f.milestones.value = String(prefs.milestones);   // like the weight: the number chosen in ⚙
     f.note.value = "";
   }
+  // A long note that couldn't be loaded (fillNotes): saving its beginning would throw the rest away
+  f.note.disabled = q?.note_rev !== undefined;
   // Reminders change right away like the note, so the saved values (not pending ones) go in.
   const own = q && !habit && !work ? q : null;
   f.remind_on.checked = !!own?.remind_on;
@@ -299,6 +301,8 @@ function startCopy(q, values = null) {
   markSaved(f);
 }
 
+const noteMax = (kind) => kind === "project" ? S.limits.project_note_max : S.limits.note_max;   // characters
+
 // Does the rhythm have a day it is not due? Without one a missed daily can't come back: the next date is always there first.
 let rhythmGaps = true;
 
@@ -306,6 +310,7 @@ function updateForm() {
   const f = questForm;
   updateMulti();
   const daily = f.kind.value === "daily", habit = f.kind.value === "habit", project = f.kind.value === "project";
+  f.note.maxLength = noteMax(f.kind.value);
   $("#daily-fields").hidden = !daily;
   const intoProject = !$("#move-field").hidden && !!f.move.value;   // a task has no date of its own
   $("#due-field").hidden = daily || habit || taskMode || intoProject;
@@ -414,7 +419,7 @@ async function saveQuest() {
     due: dated ? f.due.value || null : null,
     week_goal: f.kind.value === "habit" ? Number(f.week_goal.value) : null,
     milestones: project ? Number(f.milestones.value) : null,
-    note: f.note.value,   // "" removes the note
+    note: f.note.disabled ? null : f.note.value,   // "" removes the note, null keeps it
     labels: pickedLabels(),
     // The time stands on its own (shown on the card); the notification needs one
     remind_time: daily ? f.remind_time.value || null : null,

@@ -83,6 +83,11 @@ def api_week(db, uid, now, data, g):
     return game.week_preview(db, uid, now)
 
 
+def api_notes(db, uid, now, data, g):
+    """The notes that are too long for the state (game.short_note)."""
+    return game.long_notes(db, uid)
+
+
 def api_archive_entry(db, uid, now, data, g):
     """One entry of the archive or trash bin: a project's note and tasks, otherwise the values for "make a copy"
     (creating the copy is the normal /api/quests)."""
@@ -700,6 +705,7 @@ ROUTES = [
     ("POST", r"/api/trash/(\d{1,18})/purge", api_trash_purge, "app"),
     ("POST", r"/api/trash/empty", api_trash_empty, "app"),
     ("GET", r"/api/week", api_week, "app"),
+    ("GET", r"/api/notes", api_notes, "app"),
     ("GET", r"/api/widget", api_widget, "app"),
     ("GET", r"/api/changes", api_changes, "app"),
     ("POST", r"/api/news/seen", api_news_seen, "app"),
