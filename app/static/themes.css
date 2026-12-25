@@ -53,6 +53,7 @@ html[data-theme="contrast"] {   /* high contrast: black, white, strong yellow an
   --dots: transparent;
   --backdrop: rgba(0, 0, 0, .85);
   --backdrop-danger: rgba(80, 0, 0, .9);
+  --siege-next: var(--blue);   /* every border is white here, a white frame would not show */
   --rare: #0b2a66;
   --epic: #3d0b66;
   --scene: #000;

@@ -109,6 +109,7 @@ CREATE TABLE IF NOT EXISTS quests (
     trashed      TEXT,                               -- in the trash bin since this game day, its days count from here (empty = in the archive, once it left the list: game/chronicle.py)
     moved_to     INTEGER REFERENCES quests(id),      -- to-dos only: the copy it lives on as after moving (game.move_quest)
     working      TEXT,                               -- to-dos only: marked "in progress" since this game day (game.set_working), no effect on the game
+    checks_kept  INTEGER NOT NULL DEFAULT 0,         -- projects only: 1 = every past check is in project_checks (0: worked out once, game.keep_checks)
     idea_id      INTEGER REFERENCES ideas(id),       -- to-dos only: the idea it went back to being (game.to_idea)
     on_time      INTEGER                             -- projects only: 1 = no milestone missed so far, 0 = one was; empty = from before achievements (never counts)
 );
@@ -137,6 +138,17 @@ CREATE TABLE IF NOT EXISTS completions (
     bonus_xp   INTEGER NOT NULL DEFAULT 0,   -- streak bonus given, so unchecking takes back exactly that
     bonus_gold INTEGER NOT NULL DEFAULT 0,
     caught_up  INTEGER NOT NULL DEFAULT 0,   -- 1 = made up for a missed date (game.catch_up_of): no date of its own
+    PRIMARY KEY (quest_id, day)
+);
+
+-- How a project's checks (milestones, deadline) ended, one row per check day, written at the day change
+-- (game.note_milestones). Kept, because moving the deadline moves all check days: the timeline must go on
+-- saying what the chronicle says. goal = tasks due by then, missing = how many of them were open (0 = met).
+CREATE TABLE IF NOT EXISTS project_checks (
+    quest_id INTEGER NOT NULL REFERENCES quests(id),
+    day      TEXT NOT NULL,
+    goal     INTEGER NOT NULL,
+    missing  INTEGER NOT NULL,
     PRIMARY KEY (quest_id, day)
 );
 
@@ -640,6 +652,7 @@ def to_v0_15(db):
     add_column(db, "quests", "moved_to INTEGER REFERENCES quests(id)")   # NULL: older moves can't be told from deleting
     add_column(db, "quests", "idea_id INTEGER REFERENCES ideas(id)")
     add_column(db, "quests", "working TEXT")
+    add_column(db, "quests", "checks_kept INTEGER NOT NULL DEFAULT 0")
 
 
 def replace_old_boss(db):
@@ -732,7 +745,7 @@ def delete_game(db, uid):
     db.execute("UPDATE quests SET idea_id = NULL WHERE user_id = ?", (uid,))
     db.execute("DELETE FROM idea_labels WHERE idea_id IN (SELECT id FROM ideas WHERE user_id = ?)", (uid,))
     db.execute("DELETE FROM ideas WHERE user_id = ?", (uid,))
-    for table in ("completions", "catch_ups", "checklist", "habit_taps", "quest_labels", "wishes"):
+    for table in ("completions", "catch_ups", "checklist", "habit_taps", "quest_labels", "wishes", "project_checks"):
         db.execute(f"DELETE FROM {table} WHERE quest_id IN (SELECT id FROM quests WHERE user_id = ?)", (uid,))
     for table in GAINED_USER_ID + REBUILT_WITH_USER_ID + ["discoveries", "achievements", "encounters", "calendar", "phases", "moods",
                                                          "queued_taps", "labels"]:

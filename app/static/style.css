@@ -208,11 +208,47 @@ a.btn { display: inline-block; text-decoration: none; text-align: center; }   /*
    the same strength as ".bar.hp > i", and being later it wins: the pattern stays on every bar. */
 .bar[class] > i { background-image: repeating-linear-gradient(90deg, transparent 0 9px, var(--border) 9px 11px);
   box-shadow: inset 0 2px 0 rgba(255, 255, 255, .35); }
-/* A project's raid boss in its view: picture left, HP bar beside it (also fits a phone) */
-.raid { display: flex; align-items: center; gap: .8rem; }
-.raid > .bar { flex: 1; }
-.raid.hit > .px { animation: shake .4s; }   /* HP went down: one twitch (calm mode turns it off) */
-.raid.defeated > .px { filter: grayscale(1); opacity: .5; transform: rotate(90deg); }   /* all tasks done */
+/* A project's boss card (siege.js): wall or HP bar left, the boss at its end (also fits a phone) */
+.raid { display: flex; align-items: center; gap: .9rem; }
+.raid > .field { flex: 1; min-width: 0; }
+.raid > .foe { flex: none; display: grid; justify-items: center; gap: 4px; font: 700 .7rem var(--font); }
+.raid.hit .foe > .px { animation: flinch .3s step-end; }   /* HP went down: one twitch (calm mode turns it off) */
+.raid.defeated .foe > .px { filter: grayscale(1); opacity: .5; transform: rotate(90deg); }   /* all tasks done */
+@keyframes flinch { 0%, 66% { transform: translateX(3px); } 33% { transform: translateX(-3px); } }
+.raid-top { display: flex; align-items: center; gap: .5rem; }
+.raid-top .title { flex: 1; min-width: 0; font-weight: 700; overflow-wrap: anywhere; }
+.raid-top .tool-btn { flex: none; }
+.quest:not(.raid-small) > .raid-top { border-bottom: 1px solid var(--line); padding-bottom: .35rem; }
+.quest:not(.raid-small) > .raid-top .title { text-align: center; padding-left: 34px; }   /* as wide as the arrow: the title stays in the middle */
+/* The wall: a block per check, a brick per task as high as its stars; what is done leaves the green floor */
+.siege { position: relative; height: 36px; margin-top: 1.3rem; }
+.siege.thin { height: 28px; }
+.siege > .blocks { display: flex; gap: 5px; height: 100%; }
+.siege .blk { flex: 1; min-width: 0; display: flex; align-items: flex-end; gap: 2px; padding: 3px; background: var(--border); border: 0; border-radius: 0; cursor: inherit; }
+.siege button.blk { cursor: pointer; }
+.siege .blk.next { outline: 2px solid var(--siege-next, var(--text)); }
+.siege .blk i { flex: 1; min-width: 0; height: 100%; background: var(--gold); }
+.siege .blk i[data-w="1"]:not(.on) { height: 34%; }
+.siege .blk i[data-w="2"]:not(.on) { height: 67%; }
+.siege .blk i.on { background: linear-gradient(0deg, var(--green) 0 3px, var(--night) 3px); }
+.siege .blk i.miss { background: repeating-linear-gradient(135deg, var(--red) 0 4px, var(--gold) 4px 8px); }
+.siege:is(.joined, .melted) .blk { gap: 0; }
+.siege .arrow { position: absolute; top: -18px; transform: translateX(-50%); color: var(--text); }
+.siege.late .arrow { color: var(--red); }
+.siege-text { display: flex; gap: .4rem; margin-top: 6px; font: .68rem/1.25 var(--font); color: var(--muted); }
+.siege-text b { display: block; color: var(--text); }
+.siege-text .mid { flex: 1; min-width: 0; text-align: center; }
+.siege-text .mid.left { text-align: left; padding-left: .4rem; }
+.siege-text .mid.right { text-align: right; padding-right: .4rem; }
+.siege-text .end { text-align: right; }
+.siege-plan { color: var(--green); }
+.siege-plan.behind { color: var(--red); }
+.raid.hit .blk i.new { animation: knock .3s step-end; }   /* the last brick falls out */
+@keyframes knock {
+  0% { background: var(--text); } 20% { background: var(--gold); transform: translate(2px, 0); }
+  40% { background: var(--gold); transform: translate(-1px, 5px); } 60% { background: var(--gold); transform: translate(1px, 11px); opacity: .6; }
+  80% { opacity: 0; }
+}
 .bar > b { position: absolute; inset: 0; font-size: 10px; line-height: 10px; text-align: center; color: var(--light); text-shadow: 1px 1px 0 var(--border); }
 .stats { display: flex; flex-wrap: wrap; gap: .2rem .9rem; font-size: .85rem; font-weight: 700; }
 .stats > span { white-space: nowrap; }          /* "🪙 222" stays together, only whole stats wrap */

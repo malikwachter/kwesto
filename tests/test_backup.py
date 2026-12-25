@@ -293,6 +293,7 @@ class TestBackup(unittest.TestCase):
         """Anna's file in Ben's account: the quest ids are Anna's, so Ben's copies get new ones,
         and the battle's attacks point at Ben's quests. The signature is Anna's: no test account for that."""
         game.settle(self.db, self.ben, self.now)
+        self.db.execute("INSERT INTO project_checks VALUES (?, '2026-01-02', 3, 1)", (self.quests(self.anna)["project", "Move"]["id"],))
         messages = self.import_(self.export(), uid=self.ben, password="secret456")
         self.assertIn(game.msg("msg.imported_other_account"), messages)   # the preview couldn't tell
         self.assertFalse(accounts.get(self.db, self.ben)["test_account"])
@@ -301,6 +302,8 @@ class TestBackup(unittest.TestCase):
         self.assertNotEqual(ben["habit", "Read"]["id"], anna["habit", "Read"]["id"])
         self.assertEqual(ben["daily", "Read"]["habit_id"], ben["habit", "Read"]["id"])
         self.assertEqual(ben["todo", "Boxes"]["project_id"], ben["project", "Move"]["id"])   # the task finds its project
+        kept = self.db.execute("SELECT * FROM project_checks WHERE quest_id = ?", (ben["project", "Move"]["id"],)).fetchall()
+        self.assertEqual([tuple(r)[1:] for r in kept], [("2026-01-02", 3, 1)])   # how the project's checks ended
         plan = json.loads(self.db.execute("SELECT plan FROM battles WHERE user_id = ?", (self.ben,)).fetchone()["plan"])
         self.assertEqual([a["quest_id"] for a in plan["attacks"]], [ben["daily", "Walk"]["id"]])
         checklist = self.db.execute("SELECT c.* FROM checklist c JOIN quests q ON q.id = c.quest_id"

@@ -72,6 +72,9 @@ A good habit can get **one plan**: a daily with its own rhythm (e.g. "read on Mo
 A project is a long-term goal made of to-dos ("tasks"). In the list it is one card with its progress; a tap opens its own view with all tasks.
 
 - **Raid boss (only a picture):** in the project's view a fortress shows the progress as HP: every open task keeps as many HP as it has stars. Checking a task takes its stars off (the boss twitches, not with "Reduce animations"); a new task adds HP, a deleted one leaves the boss. When all tasks are done it lies defeated. It does no damage and pays nothing.
+- **Timeline:** with a deadline the boss's HP bar is a wall. One block per milestone (the last one is the deadline), in it one brick per task due by then, as high as its stars. A done task leaves only the green floor, the arrow is today, the frame is the next milestone, a tap on a block shows its date and result. With more than 25 tasks the bricks stand without gaps, with more than 60 they melt into one bar per block.
+  - **On track or behind:** the time asks for the tasks evenly over the days, rounded down like a milestone. Behind = fewer are done than it asked for by yesterday evening (red stripes), counted in days since the next missing one was asked for. Ahead = the next one isn't asked for yet. Only a sign: attacks still come from the milestones and the deadline alone.
+  - A milestone's result is fixed at the day change. Moving the deadline later never changes it, so the wall and the chronicle say the same.
 
 - **Tasks are plain to-dos:** they pay when checked and fill the battle budget. They have no due date of their own (the project's deadline counts, no double punishment) and can be deleted freely.
 - **Weight ★–★★★ of the project:** decides how strong its attacks are. The tasks' weights decide their pay.

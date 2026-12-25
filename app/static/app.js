@@ -438,6 +438,13 @@ document.addEventListener("click", async (e) => {
     case "plan-as": await planAs(id); break;
     case "to-idea": await questToIdea(); break;
     case "item-quest": takeItem(id); break;
+    case "raid-open": savePref("raid_open", !prefs.raid_open); drawQuests(); break;
+    case "siege-check": {   // a second tap goes back to the next milestone
+      const [project, day] = id.split("/");
+      siegePick = siegePick?.day === day && siegePick.project === Number(project) ? null : { project: Number(project), day };
+      drawQuests();
+      break;
+    }
     case "working": await toggleWorking(id); break;
     case "form-working": await toggleWorking(editId); break;
     case "split": await openSplit(); break;

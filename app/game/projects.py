@@ -248,16 +248,80 @@ def settle_projects(db, uid, day):
             db.execute("UPDATE quests SET late = MIN(100, late + ?) WHERE id = ?", (PROJECT_LATE_PER_DAY, p["id"]))
 
 
+def check_result(db, p, check):
+    """(goal, missing) of one of the project's checks (see check_days), as of its day."""
+    since, day, k, n = check
+    return milestone_goal(db, p, since, day, k, n)[0], shortfall(db, p, since, day, k, n)
+
+
+def keep_checks(db, p, until):
+    """Writes down how the project's checks before the day `until` ended, once: for a project from before
+    v0.15, or before its deadline moves. From then on note_milestones adds every new one."""
+    if p["checks_kept"]:
+        return
+    for check in check_days(db, p):
+        if check[1] < until:
+            db.execute("INSERT OR IGNORE INTO project_checks (quest_id, day, goal, missing) VALUES (?, ?, ?, ?)",
+                       (p["id"], check[1], *check_result(db, p, check)))
+    db.execute("UPDATE quests SET checks_kept = 1 WHERE id = ?", (p["id"],))
+
+
+def past_checks(db, p, today):
+    """The project's checks that are over, day -> (goal, missing): as they were written down, else worked out.
+    Also today's once the day is closed. Those of an earlier deadline, taken off meanwhile, are left out."""
+    past = {r["day"]: (r["goal"], r["missing"]) for r in db.execute(
+        "SELECT * FROM project_checks WHERE quest_id = ? AND day >= ? AND day <= ?", (p["id"], plan_start(p), today))}
+    if not p["checks_kept"]:
+        past = {c[1]: check_result(db, p, c) for c in check_days(db, p) if c[1] < today} | past
+    return past
+
+
+def timeline(db, p, today):
+    """The project's way to its deadline, for the page and the app's widget (None without a deadline):
+    start, checks = [{day, result ("met", "missed", "open"), need = tasks due by then, missing (past ones)}],
+    asked = how many tasks the time so far asks for, plan = "ahead", "ok" or "behind" (None once finished)
+    and behind_days. The time asks like a check does, evenly over the days and rounded down, so "behind" never
+    contradicts a check that was met. A task is asked for by the evening of its day: today can still be won."""
+    if not p["due"]:
+        return None
+    past, start = past_checks(db, p, today), plan_start(p)
+    plan = check_days(db, p)
+    since = next((c[0] for c in plan if c[1] >= today), plan[-1][0])
+    total, done = milestone_goal(db, p, since, today, 1, 1)   # with tasks just deleted, like the checks count them
+    checks = [{"day": day, "result": "missed" if missing else "met", "need": goal, "missing": missing}
+              for day, (goal, missing) in sorted(past.items())]
+    checks += [{"day": day, "result": "open", "need": total * k // n} for _, day, k, n in plan
+               if day >= today and day not in past]
+    # From which day on the time asks for `tasks` of them: their share of the days, or the first check that needs them
+    days = max(1, days_until(start, p["due"]))
+
+    def asked_from(tasks):
+        share = -(-tasks * days // total)   # rounded up
+        by_time = [day_plus(start, share)] if share < days else []   # the deadline itself may lie after a pause day
+        return min(by_time + [day for _, day, k, n in plan if total * k // n >= tasks])
+
+    asked = sum(1 for tasks in range(1, total + 1) if asked_from(tasks) < today)
+    behind = max(0, days_until(asked_from(done + 1), today)) if done < total else 0
+    state = "behind" if behind else "ahead" if done and asked_from(done) > today else "ok"
+    return {"start": start, "checks": checks, "asked": asked, "plan": None if p["done_day"] else state,
+            "behind_days": 0 if p["done_day"] else behind}
+
+
 def note_milestones(db, uid, day, now):
     """At the day change: a check day of an open project goes into the chronicle. Met only when at
     least one task was due (a goal of 0 is no achievement), missed with the number of missing tasks.
+    Every one is also written down for the timeline (project_checks), whatever its goal.
     The deadline itself can only be missed (finished = no check any more); the days after it are
     not noted, one entry a day would flood the chronicle. A project deleted today is settled
     pro rata (see project_attacks), that is no milestone: no entry."""
     for p in db.execute("SELECT * FROM quests WHERE user_id = ? AND kind = 'project' AND due IS NOT NULL"
                         " AND deleted_from IS NULL AND created_day <= ? AND (done_day IS NULL OR done_day > ?)",
                         (uid, day, day)).fetchall():
+        keep_checks(db, p, day)
         check = next((c for c in check_days(db, p) if c[1] == day), None)
+        if check:
+            db.execute("INSERT OR REPLACE INTO project_checks (quest_id, day, goal, missing) VALUES (?, ?, ?, ?)",
+                       (p["id"], day, *check_result(db, p, check)))
         if not check or not open_tasks_on(db, p, day):
             continue
         since, _, k, n = check
@@ -343,6 +407,8 @@ def set_deadline(db, uid, now, p, due, milestones=None, hourglass=False):
             extended = today
     elif first and due:
         first = min(first, due)
+    if p["due"]:
+        keep_checks(db, p, today)   # before the check days move
     if due and not p["due"]:
         start = today   # a new deadline: its milestones count from today
     db.execute("UPDATE quests SET due = ?, late = ?, extended_day = ?, first_due = ?, milestones = ?, plan_start = ?"

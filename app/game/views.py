@@ -16,7 +16,7 @@ from .core import (day_change_hour, day_plus, difficulty_on, equipped_joker, Gam
                    is_pause, pet, pet_xp_needed, planned, player, protection_percent, read_plan, today_of, attack_value,
                    week_start_view, xp_needed)
 from .projects import (check_days, crit_factor, days_until, deadline_day, deadline_factor,
-                       milestone_goal, milestones_of, next_check, overdue, project_tasks, raid_hp,
+                       milestone_goal, milestones_of, next_check, overdue, project_tasks, raid_hp, timeline,
                        shortfall)
 from .badges import achievement_list, achievement_tier, badge_news, hatch_day
 from .labels import labels_view
@@ -140,6 +140,7 @@ def visible_quests(db, uid, today):
             d["milestones"] = milestones_of(q)   # an older project may hold more than fit
             d["factor"] = round(deadline_factor(db, q, today), 2)   # early boost and delay penalty, as of today
             d["crit"] = crit_factor(db, q) if q["done_day"] else None
+            d["timeline"] = timeline(db, q, today)
             check = next_check(db, q, today) if not q["done_day"] else None
             # The next milestone (not the deadline itself, that one is shown anyway) with its goal as of today.
             d["milestone"] = None if not check or check[2] == check[3] else {

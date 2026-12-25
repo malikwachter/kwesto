@@ -57,22 +57,12 @@ function drawQuests() {
 const dueText = (q, date) => q.overdue ? t("quest.overdue_since", { date: fmtDate(date) })
   : q.due_is_today ? t("quest.due_today") : t("quest.due", { date: fmtDate(date) });
 
-// The project's raid boss in its view: HP = stars of the open tasks (the server counts them).
-// Only a picture, it does no damage. It twitches once when its HP went down since the last drawing.
-const raidSeen = {};   // project id → HP last drawn
-function raidBoss(p) {
-  const { hp, hp_max } = p.raid;
-  const state = hp_max && !hp ? "defeated" : hp < (raidSeen[p.id] ?? hp) ? "hit" : "";
-  raidSeen[p.id] = hp;
-  // A project without tasks shows a full boss: nothing is won yet
-  return `<div class="raid ${state}">${sprite("raid_fort", 4, state === "defeated" ? "dim" : "")}
-    ${hp_max ? bar(hp, hp_max, "raid", `HP ${hp}/${hp_max}`) : bar(1, 1, "raid")}</div>`;
-}
-
 // A project as a card with its progress. In the list a tap opens its view, in its view the edit form
-// (there the raid boss takes the place of the progress bar; a server older than the page sends no
-// `raid`, then the plain bar stays).
+// (there with the raid boss, siege.js). With a deadline the wall takes the place of the progress bar.
+// A server older than the page sends no `raid` and no `timeline`, then the plain bar stays.
 function projectCard(p, action) {
+  const boss = action === "edit" && p.raid;
+  if (boss && !prefs.raid_open) return raidSmall(p);
   const parts = [t("project.tasks", p.tasks)];
   parts.push(p.deadline ? dueText(p, p.deadline) : t("project.no_deadline"));
   const m = p.milestone;   // the next milestone before the deadline, with what is still missing for it
@@ -83,10 +73,10 @@ function projectCard(p, action) {
   if (ideas) parts.push(`${mark("bulb")} ${ideas}`);
   const classes = ["quest", "project", "stacked", p.done && "done", p.overdue && "overdue", p.due_is_today && "due-today"].filter(Boolean).join(" ");
   return `<div class="${classes}" data-action="${action}" data-id="${p.id}">
-    <div class="title">${esc(p.title)}</div>${stamp(p)}
-    ${action === "edit" && p.raid ? raidBoss(p) : bar(p.tasks.done, p.tasks.total || 1, "", `${p.tasks.done}/${p.tasks.total}`)}
+    ${boss ? `<div class="raid-top"><div class="title">${esc(p.title)}</div>${raidArrow()}</div>` : `<div class="title">${esc(p.title)}</div>`}${stamp(p)}
+    ${boss ? raidBoss(p) : p.timeline && p.tasks.total ? siegeWall(p, true) : bar(p.tasks.done, p.tasks.total || 1, "", `${p.tasks.done}/${p.tasks.total}`)}
     <div class="note-line">
-      <div class="meta">${stars(p.weight)} ${parts.map((x) => `<span>${esc(x)}</span>`).join(" · ")}${withTags(p)}</div>
+      <div class="meta">${stars(p.weight)} ${parts.map((x) => `<span>${esc(x)}</span>`).join(" · ")}${siegePlanTag(p)}${withTags(p)}</div>
       ${noteButton(p)}
     </div>
     ${workingLine(p)}

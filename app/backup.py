@@ -50,6 +50,9 @@ BATTLE_TURNS_MAX = 1000
 # too long text is cut (see fit). So a later version may lower a limit and old backups still work.
 CLAMPED = {("player", "hp"): (0, game.HP_MAX),
            ("quests", "catch_up"): (0, 1),
+           ("quests", "checks_kept"): (0, 1),
+           ("project_checks", "goal"): (0, 10**6),
+           ("project_checks", "missing"): (0, 10**6),
            ("quests", "milestones"): (1, game.PROJECT_MILESTONES_MAX),
            ("labels", "color"): (1, game.LABEL_COLORS),
            ("pet", "alone"): (0, game.PET_LONELY_DAYS),
@@ -63,7 +66,7 @@ OWN_TABLES = ["player", "quests", "ideas", "days", "pauses", "battles", "bosses"
 # (game.game_id). trial_day: an import is no first day, and a file must not be able to skip a battle.
 OWN_TO_SERVER = ("game_id", "trial_day")
 # Tables that belong to a quest (quest_id) instead of an account.
-QUEST_TABLES = ["completions", "catch_ups", "checklist", "habit_taps", "quest_labels", "wishes"]
+QUEST_TABLES = ["completions", "catch_ups", "checklist", "habit_taps", "quest_labels", "wishes", "project_checks"]
 # … or to an idea (idea_id).
 IDEA_TABLES = ["idea_labels"]
 # Their own id is only a number in this database: on import they get new ones.
@@ -85,7 +88,7 @@ DAYS = {"player": ["settled_until", "died_on", "suggest_after"],
         "days": ["day"], "pauses": ["day"], "battles": ["day"], "bosses": ["start_day", "end_day", "quiet_until"],
         "pet": ["sad_until", "lonely_since", "back_on", "fed_on"], "discoveries": ["day"], "achievements": ["day"],
         "encounters": ["day", "answered"], "calendar": ["day", "until"], "completions": ["day"],
-        "catch_ups": ["day", "until"], "checklist": ["done_day"], "habit_taps": ["day"], "wishes": ["day"]}
+        "catch_ups": ["day", "until"], "checklist": ["done_day"], "habit_taps": ["day"], "wishes": ["day"], "project_checks": ["day"]}
 # The same for a moment, and how exactly the game writes it (isoformat's timespec).
 TIMES = {("events", "time"): "minutes", ("battles", "deadline"): "seconds"}
 
