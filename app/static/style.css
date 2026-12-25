@@ -661,6 +661,9 @@ button.stage-bowl::after { content: ""; position: absolute; inset: -6px -6px 0; 
 #note-dialog .row { border-top: 1px solid var(--line); padding-top: .8rem; }
 :is(#note-text, .note-text) a { color: var(--gold); }
 /* Markdown in the note: smaller headings than the page's own, little space between blocks */
+:is(#note-text, .note-text) .note-link { display: inline; padding: 0; font: inherit; text-align: left; white-space: normal; color: var(--gold); background: none; border: 0; text-decoration: underline; cursor: pointer; }
+:is(#note-text, .note-text) .note-link .px { margin-right: .3em; }
+:is(#note-text, .note-text) .note-link.done { color: var(--muted); text-decoration: line-through; }
 :is(#note-text, .note-text) > * { margin: 0 0 .5rem; }
 :is(#note-text, .note-text) > :last-child { margin-bottom: 0; }
 :is(#note-text, .note-text) h1 { font-size: 1.15rem; text-shadow: 2px 2px 0 var(--border); }

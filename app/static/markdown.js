@@ -1,13 +1,14 @@
 // Kwesto – a small Markdown reader for quest notes, and the toolbar that writes it.
 // No package on purpose (no build step, nothing foreign to trust). It knows what a note needs:
 // # headings (1–3), **bold**, *italic*, ~~struck~~, `code`, ``` code blocks, [links](https://…),
-// bare https:// links, - lists, 1. lists, - [ ] tasks, > quotes, | tables | and --- lines.
+// bare https:// links, [[#12]] for a quest (note-links.js), - lists, 1. lists, - [ ] tasks, > quotes, | tables | and --- lines.
 //
 // Safety: every piece of the note goes through esc() (core.js) before a tag is put around it,
 // so a note can never bring its own HTML. Links only open http(s) addresses: a "javascript:"
 // link would run code when clicked.
 
-const MD_LINK = /(\[[^\]\n]+\]\(https?:\/\/[^\s)]+\)|https?:\/\/[^\s<>"']+)/;
+const MD_LINK = /(\[\[#\d{1,18}\]\]|\[[^\]\n]+\]\(https?:\/\/[^\s)]+\)|https?:\/\/[^\s<>"']+)/;
+let mdTargets = {};   // where the [[#12]] of the note being read lead (from the server)
 
 // One line's text: `code` first, because nothing inside it counts as Markdown.
 // split() with a group (…) keeps what it split at: the code pieces are every second one.
@@ -19,6 +20,7 @@ function mdInline(text) {
 function mdLinks(text) {
   return text.split(MD_LINK).map((part, i) => {
     if (i % 2 === 0) return mdEmphasis(esc(part));
+    if (part.startsWith("[[#")) return noteLink(part.slice(3, -2), mdTargets);
     const named = part.match(/^\[(.+)\]\((.+)\)$/);
     if (named) return mdAnchor(named[2], mdEmphasis(esc(named[1])));
     // A bare link: a dot or bracket at the end usually ends the sentence, not the link.
@@ -41,7 +43,8 @@ function mdEmphasis(html) {
 
 // The whole note, line by line. Lines of the same kind in a row (a list, a quote, a paragraph)
 // are collected in `block` and written out together when something else starts.
-function markdown(text) {
+function markdown(text, links = {}) {
+  mdTargets = links;
   const out = [];
   let block = null;   // { tag, lines }: the open list, quote or paragraph
   let code = null;    // the lines of an open ``` block

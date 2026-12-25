@@ -1164,6 +1164,7 @@ STRINGS.de = {
   "section.add": "+ Abschnitt",
   "section.new": "Neuer Abschnitt",
   "section.edit": "Abschnitt ändern",
+  "note.pick": "Verweis auf eine Quest",
   "copy.as_text": "Als Text kopieren",
   "copy.done": "Erledigte", "copy.open": "Offene", "copy.all": "Alle",
   "copy.ideas": "mit Ideen",

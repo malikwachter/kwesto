@@ -377,6 +377,9 @@ document.addEventListener("click", async (e) => {
     case "close-encounter": EncounterFight.stop(); $("#encounter-dialog").close(); break;
     case "dev-encounter": await run("/api/dev/encounter", { item: $("#dev-encounter").value }); break;
     case "search": openSearch(); break;
+    case "note-link": await openNoteLink(id); break;
+    case "note-link-pick": pickNoteLink(); break;
+    case "note-link-set": setNoteLink(id); break;
     case "search-go": await goToQuest(id); break;
     case "close-search": $("#search-dialog").close(); break;
     case "week": await openWeek(); break;

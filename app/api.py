@@ -94,7 +94,13 @@ def api_archive_entry(db, uid, now, data, g):
     quest = game.opened(db, uid, now, g[0])
     if g[0].isdecimal():   # an idea ("i12") has no follow-up
         quest["can_follow"] = int(g[0]) not in game.series_links(db, uid)[2]
+    quest["links"] = game.link_targets(db, uid, quest.get("note"))
     return {"quest": quest}
+
+
+def api_linked(db, uid, now, data, g):
+    """A note's link to something that left the quest page: its entry in the archive or trash bin."""
+    return game.linked_entry(db, uid, now, g[0])
 
 
 def api_series(db, uid, now, data, g):
@@ -806,6 +812,7 @@ ROUTES = [
     ("GET", r"/api/help", api_help, "app"),
     ("GET", r"/api/archive", api_archive, "app"),
     ("GET", r"/api/archive/(i?\d{1,18})", api_archive_entry, "app"),
+    ("GET", r"/api/linked/(i?\d{1,18})", api_linked, "app"),
     ("POST", r"/api/archive/(i?\d{1,18})/trash", api_to_trash, "app"),
     ("GET", r"/api/trash", api_trash, "app"),
     ("POST", r"/api/trash/(i?\d{1,18})/archive", api_to_archive, "app"),

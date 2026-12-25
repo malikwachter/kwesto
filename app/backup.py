@@ -503,6 +503,9 @@ def write_tables(db, uid, tables):
             db.execute("UPDATE quests SET section_id = (SELECT s.id FROM sections s WHERE s.id = ? AND s.project_id = quests.project_id)"
                        " WHERE id = ?", (section_ids[row["section_id"]], quest_ids[row["id"]]))
     game.clean_links(db, uid)   # no circles of projects
+    for table in ("quests", "ideas"):   # links in notes
+        for row in db.execute(f"SELECT id, note FROM {table} WHERE user_id = ? AND note LIKE ?", (uid, game.LINKED)).fetchall():
+            db.execute(f"UPDATE {table} SET note = ? WHERE id = ?", (game.renumber_links(row["note"], quest_ids), row["id"]))
     for day in plans:   # the boss's attacks remember their quest (quest_id), see game.prepare_day
         row = db.execute("SELECT status, plan, state FROM battles WHERE user_id = ? AND day = ?", (uid, day)).fetchone()
         plan, state = json.loads(row["plan"]), json.loads(row["state"])

@@ -340,7 +340,7 @@ async function openEntry(entry, from) {
   $("#archive-title").innerHTML = entrySign(entry) + esc(entry.title);
   $("#archive-body").innerHTML = `
     <p class="muted">${when ? when + " · " : ""}${archiveDetails(entry, !project)}</p>
-    ${full.note ? `<div class="note-text">${markdown(full.note)}</div>` : ""}
+    ${full.note ? `<div class="note-text">${markdown(full.note, full.links)}</div>` : ""}
     ${full.task_list?.length ? `<h3>${t("archive.tasks")}</h3>${full.task_list.map((q) => entry.done_day ? archiveRow(q, false) : taskRow(q)).join("")}` : ""}
     ${full.idea_list?.length ? `<h3>${t("idea.title")}</h3>${full.idea_list.map((i) =>
       `<div class="shop-row"><span class="title">${icon("bulb")} ${esc(i.title)}</span><span>${icon("star").repeat(i.weight)}</span></div>`).join("")}` : ""}`;   // markdown() escapes every piece

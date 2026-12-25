@@ -557,7 +557,7 @@ function noteButton(q) {
 
 function openNote(q) {
   $("#note-title").textContent = questTitle(q);
-  $("#note-text").innerHTML = markdown(q.note);   // safe: markdown() escapes every piece
+  $("#note-text").innerHTML = markdown(q.note, S.note_links);   // safe: markdown() escapes every piece
   showSheet($("#note-dialog"));
 }
 
@@ -566,6 +566,7 @@ function openNote(q) {
 // today, habits, projects with their tasks, to-dos done today). What is only in the archive is not found.
 // Lower case on both sides, so "äpfel" finds "Äpfel" too.
 function openSearch() {
+  setKey($("#search-title"), linkPicking ? "note.pick" : "search.title");
   $("#search-input").value = "";
   drawSearch();
   $("#search-dialog").showModal();
@@ -574,14 +575,14 @@ function openSearch() {
 
 function drawSearch() {
   const words = $("#search-input").value.trim().toLocaleLowerCase();
-  if (!words) { $("#search-results").innerHTML = ""; return; }
+  if (!words) { $("#search-results").innerHTML = linkPicking ? nearQuests().map((q) => searchRow(q, "")).join("") : ""; return; }
   // "#bug" finds the quests with a label of that name (the whole name, case ignored)
   const tag = words.startsWith("#") && words.length > 1 ? words.slice(1) : null;
   const found = (q) => tag
     ? questLabels(q).some((l) => l.name.toLocaleLowerCase() === tag)
     : questTitle(q).toLocaleLowerCase().includes(words) || (q.note || "").toLocaleLowerCase().includes(words);
-  $("#search-results").innerHTML = S.quests.filter(found).map((q) => searchRow(q, words)).join("")
-    + S.ideas.filter(found).map((i) => searchRow({ ...i, kind: "idea" }, words)).join("")
+  $("#search-results").innerHTML = S.quests.filter((q) => found(q) && (!linkPicking || canLink(q))).map((q) => searchRow(q, words)).join("")
+    + (linkPicking ? [] : S.ideas).filter(found).map((i) => searchRow({ ...i, kind: "idea" }, words)).join("")
     || `<p class="muted">${t("search.nothing")}</p>`;
 }
 
@@ -591,9 +592,9 @@ function searchRow(q, words) {
   const project = q.project_id && byId(S.quests, q.project_id);
   if (project && !isWork(q)) where.push(mark("finish") + " " + project.title);   // a "keep working on" daily names it already
   if (q.done) where.push(mark("tick"));
-  const at = (q.note || "").toLocaleLowerCase().indexOf(words);
+  const at = words ? (q.note || "").toLocaleLowerCase().indexOf(words) : -1;
   const bit = at < 0 ? "" : (at > 20 ? "…" : "") + q.note.slice(Math.max(0, at - 20), at + words.length + 30) + "…";
-  return `<button type="button" class="shop-row archive-row" data-action="${q.kind === "idea" ? "search-idea" : "search-go"}" data-id="${q.id}">
+  return `<button type="button" class="shop-row archive-row" data-action="${linkPicking ? "note-link-set" : q.kind === "idea" ? "search-idea" : "search-go"}" data-id="${q.id}">
       <span class="title">${esc(questTitle(q))} ${labelTags(q)}<br><small class="muted">${esc(where.join(" · "))}${bit ? `<br>${icon("note")} ${esc(bit)}` : ""}</small></span>
     </button>`;
 }

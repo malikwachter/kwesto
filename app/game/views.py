@@ -20,6 +20,7 @@ from .projects import (check_days, crit_factor, days_until, deadline_day, deadli
                        shortfall)
 from .badges import achievement_list, achievement_tier, badge_news, hatch_day
 from .labels import labels_view
+from .note_links import note_links
 from .sections import sections_view
 from .series import series_links, series_view, wants_window
 from .habits import habit_taps, tapped_days, week_taps
@@ -283,6 +284,7 @@ def state(db, uid, now):
         "trial_today": p["trial_day"] == today,   # first day of a new game: no battle tonight
         "quick_max": QUICK_ADD_MAX,   # until v0.13 for a page still cached from v0.11: it is in limits now
         "ideas": ideas_view(db, uid, quests),
+        "note_links": note_links(db, uid),
         "limits": limits_view(),
         "phase": phases,
         "mood": mood_view(db, uid, now, phases),

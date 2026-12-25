@@ -308,7 +308,7 @@
   <!-- Search through the active quests (titles and notes). A hit leads to its quest in the list. -->
   <dialog id="search-dialog">
     <form method="dialog" class="card">
-      <h2 data-i18n="search.title"></h2>
+      <h2 id="search-title" data-i18n="search.title"></h2>
       <input id="search-input" type="search" maxlength="100" autocomplete="off" data-i18n-placeholder="search.placeholder">
       <div id="search-results"></div>
       <div class="row">
@@ -465,6 +465,7 @@
         <button type="button" data-action="md" data-md="h2" data-i18n-title="md.h2">H2</button>
         <button type="button" data-action="md" data-md="h3" data-i18n-title="md.h3">H3</button>
         <button type="button" data-action="md" data-md="link" data-i18n-title="md.link"><i data-icon="link"></i></button>
+        <button type="button" data-action="note-link-pick" data-i18n-title="note.pick">#</button>
         <button type="button" data-action="md" data-md="list" data-i18n-title="md.list">•</button>
         <button type="button" data-action="md" data-md="numbered" data-i18n-title="md.numbered">1.</button>
         <button type="button" data-action="md" data-md="task" data-i18n-title="md.task"><i data-icon="checkbox"></i></button>
@@ -661,6 +662,7 @@
   <script src="/sections.js"></script>
   <script src="/series.js"></script>
   <script src="/copy-text.js"></script>
+  <script src="/note-links.js"></script>
   <script src="/labels.js"></script>
   <script src="/hero.js"></script>
   <script src="/trash.js"></script>

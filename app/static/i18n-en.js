@@ -1173,6 +1173,7 @@ STRINGS.en = {
   "section.add": "+ Section",
   "section.new": "New section",
   "section.edit": "Change section",
+  "note.pick": "Link to a quest",
   "copy.as_text": "Copy as text",
   "copy.done": "Done", "copy.open": "Open", "copy.all": "All",
   "copy.ideas": "with ideas",

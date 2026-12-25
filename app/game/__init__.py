@@ -72,6 +72,7 @@ from .statistics import *  # noqa: F401,F403
 from .chronicle import *  # noqa: F401,F403
 from .series import *  # noqa: F401,F403
 from .trash import *  # noqa: F401,F403
+from .note_links import *  # noqa: F401,F403
 from .battle import *  # noqa: F401,F403
 from .practice import *  # noqa: F401,F403
 from .encounters import *  # noqa: F401,F403
