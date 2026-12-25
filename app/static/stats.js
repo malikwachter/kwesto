@@ -249,10 +249,10 @@ function dayAxis(first, days, free = 0) {
 }
 const journeyPage = () => ({ pauses: ST.activity.pauses, ends: ST.battles.ends, year: pictureYear("journey") });
 function tapJourney(e) {
-  const canvas = $("#page-stats .journey-picture canvas"), x = Math.floor((e.clientX - canvas.getBoundingClientRect().left) / CELL);
+  const x = Math.floor((e.clientX - $("#page-stats .journey-picture canvas").getBoundingClientRect().left) / CELL);
   if (!journeyPicture || x < 0 || x >= journeyPicture.end) return;
   const d = journeyPicture.at(x);
-  paintJourney(canvas, ST.journey, journeyPage(), x);
+  journeyPicture.point(x);
   $("#page-stats .journey-text").innerHTML = `<b>${fmtDate(d.first)} – ${farDate(d.last)}</b> · ${d.rate === null ? "–" : d.rate + " %"} · LV ${d.level}${d.bosses ? ` · ${icon("crown_s")} ${d.bosses}` : ""}`;
 }
 

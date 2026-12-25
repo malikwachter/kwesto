@@ -654,13 +654,12 @@ function sprite(name, size = 4, cssClass = "", colors = null) {
 // Draws a picture once per color mix and keeps it: { src (a data: URL), w, h } in screen pixels.
 function drawSprite(name, size, cssClass, colors) {
   const grid = SPRITES[name] || SPRITES.egg;
-  const toneText = getComputedStyle(document.documentElement).getPropertyValue("--px-tones").trim();
-  const tones = toneText.split(/\s+/);
+  const allowed = pxTones(), tones = allowed.split(/\s+/);   // theme.js
   let palette = { ...COLORS, ...SPRITE_COLORS[name], ...colors };
   // In four tones a "dim" picture is drawn darker instead of grey (style.css drops the filter there)
   const darker = tones.length === 4 && cssClass.split(" ").includes("dim");
   if (tones.length === 4) palette = toTones(palette, tones, darker);
-  const cacheKey = name + "@" + size + (colors ? JSON.stringify(colors) : "") + toneText + (darker ? "-dim" : "");
+  const cacheKey = name + "@" + size + (colors ? JSON.stringify(colors) : "") + allowed + (darker ? "-dim" : "");
   if (!_spriteCache[cacheKey]) {
     const width = Math.max(...grid.map((row) => row.length));
     const c = document.createElement("canvas");

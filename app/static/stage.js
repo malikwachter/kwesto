@@ -58,7 +58,7 @@ const mixColor = (hex, to, part) => "#" + [1, 3, 5].map((i) =>
   Math.round(parseInt(hex.slice(i, i + 2), 16) * (1 - part) + parseInt(to.slice(i, i + 2), 16) * part).toString(16).padStart(2, "0")).join("");
 // A scheme with only four tones (--px-tones, sprites.js) gets the painted surfaces in them too.
 function stageColors(colors) {
-  const tones = getComputedStyle(document.documentElement).getPropertyValue("--px-tones").trim().split(/\s+/);
+  const tones = pxTones().split(/\s+/);
   return tones.length === 4 ? toTones(colors, tones) : colors;
 }
 

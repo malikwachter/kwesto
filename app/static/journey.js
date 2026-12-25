@@ -41,9 +41,9 @@ function shownDays(first, n, year) {
 
 // ------------------------------------------------------------------ The journey
 // Paints it and returns what the page needs to know about it: at(x) = the days and numbers of a column, ground(x) = the
-// height of the land there and hero = the hero's column, null in a year that is over. page: the pauses, the bosses' ends
-// and the year to show. mark: a column to point at (after a tap).
-function paintJourney(canvas, journey, page, mark = null) {
+// height of the land there, hero = the hero's column, null in a year that is over, and point(x), which marks a column
+// (after a tap). page: the pauses, the bosses' ends and the year to show.
+function paintJourney(canvas, journey, page) {
   const { rates } = journey, n = rates.length, from = dayNumber(journey.first), W = cellsIn(canvas);
   const { a, b, z } = shownDays(journey.first, n, page.year), today = b === n - 1;
   const X = page.year ? Math.max(2, Math.round((b - a + 1) * W / (z - a + 1))) : W - JOURNEY_FREE;   // what comes after it is dark
@@ -69,10 +69,18 @@ function paintJourney(canvas, journey, page, mark = null) {
   const seasons = Object.fromEntries(Object.entries(STAGE_SEASONS).map(([key, s]) => [key, stageColors({ turf: s.turf, soil: s.soil })]));
   const { edge } = stageColors({ edge: "#ffffff" });   // only a few tones: sky and land may share one, a light line parts them
   for (let x = 0; x < W; x++) {
-    for (let y = 0; y < H; y++) {   // the edge between two skies is dithered
-      const at = Math.min(X - 1, Math.max(0, x + ((x + y) % 2 ? 2 : -1)));
-      ctx.fillStyle = x < X ? skies[sky[at]][Math.min(3, Math.floor(y / 15))] : night.sky;
+    const [left, right] = [x - 1, x + 2].map((at) => skies[sky[Math.min(X - 1, Math.max(0, at))]]);
+    for (let y = 0; x < X && left !== right && y < H; y++) {   // the edge between two skies is dithered, pixel by pixel
+      ctx.fillStyle = ((x + y) % 2 ? right : left)[Math.min(3, Math.floor(y / 15))];
       ctx.fillRect(x, y, 1, 1);
+    }
+    for (let band = 0; x < X && left === right && band < 4; band++) {   // elsewhere four pieces are enough
+      ctx.fillStyle = left[band];
+      ctx.fillRect(x, band * 15, 1, band < 3 ? 15 : H - 45);
+    }
+    if (x >= X) {
+      ctx.fillStyle = night.sky;
+      ctx.fillRect(x, 0, 1, H);
     }
     const { turf, soil } = x < X ? seasons[seasonOf(isoOf(from + dayAt(x)))] : night;
     ctx.fillStyle = soil;
@@ -125,16 +133,21 @@ function paintJourney(canvas, journey, page, mark = null) {
     ctx.fillStyle = strip[medal || "fled"];
     ctx.fillRect(Math.max(0, Math.min(X - 2, columnOf(day))), H + (medal ? 1 : 3), 2, medal ? 4 : 1);
   }
-  if (mark !== null) {
+  // The finished picture is kept, so a tap only draws its line on it and not the whole land again
+  const plain = document.createElement("canvas");
+  [plain.width, plain.height] = [canvas.width, canvas.height];
+  plain.getContext("2d").drawImage(canvas, 0, 0);
+  const point = (x) => {
+    ctx.drawImage(plain, 0, 0);
     ctx.fillStyle = strip.mark;
-    for (let y = 0; y < H; y += 3) ctx.fillRect(mark, y, 1, 2);
-  }
+    for (let y = 0; y < H; y += 3) ctx.fillRect(x, y, 1, 2);
+  };
   const at = (x) => {
     const i = dayAt(x), last = isoOf(from + i), since = isoOf(from + Math.max(0, i - 6));
     return { first: since, last, rate: rates[i], level: journey.levels.filter((l) => l[0] <= last).at(-1)?.[1] ?? 1,
       bosses: page.ends.filter(([day, medal]) => medal && day >= since && day <= last).length };
   };
-  return { at, ground, hero: today ? Math.max(0, Math.min(X - 14, W - 16)) : null, end: X };
+  return { at, ground, point, hero: today ? Math.max(0, Math.min(X - 14, W - 16)) : null, end: X };
 }
 
 function paintNumber(ctx, number, x, y) {
