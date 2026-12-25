@@ -94,6 +94,11 @@ function showCalendarLink(path) {
   $("#calendar-open").href = link.replace(/^http/, "webcal");
   $("#calendar-dialog").showModal();
 }
+// "Shown once" also means: it doesn't stay in the hidden popup.
+$("#calendar-dialog").addEventListener("close", () => {
+  $("#calendar-dialog .cal-link").textContent = "";
+  $("#calendar-open").removeAttribute("href");
+});
 
 // Own CSS: saved with a button, not while typing, so a half-written rule can't hide the box you type in.
 // The switch (prefs.css) turns it off without losing the text. 20000 = CUSTOM_CSS_MAX in prefs.py.

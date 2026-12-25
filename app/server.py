@@ -140,8 +140,10 @@ def cookie_session(db, value, agent=""):
 
 def log_path(path):
     """A request's address for a log line, without the key in a calendar link: whoever reads the log
-    must not be able to read the calendar."""
-    return re.sub(r"(/api/calendar/)[^/?\s]*", r"\1…", path)[:200]
+    must not be able to read the calendar. The key also goes by its own look (kc_…), wherever it stands: a link
+    pasted wrongly (a slash too many, a typo before it) ends as a 404 in the log, and its key is still the right one."""
+    path = re.sub(r"(/api/calendar/)[^/?\s]*", r"\1…", path)
+    return re.sub(r"kc(_|%5F)[\w%-]+", "kc_…", path, flags=re.IGNORECASE)[:200]
 
 
 def shown_host(host):
@@ -173,7 +175,9 @@ class Handler(BaseHTTPRequestHandler):
         """http.server calls this once per answer. Only changes (POST) and errors are written:
         a line for every app.js, every /health check or every read (the Android app asks /api/widget
         at every alarm, the page /api/state whenever it is shown) would hide what matters."""
-        path = self.path.split("?")[0]   # without query parameters
+        path = getattr(self, "path", "").split("?")[0]   # without query parameters
+        if not path:
+            return   # a request line http.server couldn't read, so there is no address: log_error wrote it down
         status = int(code) if str(code).isdigit() or isinstance(code, int) else 0
         if status < 400 and (not path.startswith("/api/") or self.command == "GET" or path == "/api/rhythm"):
             return   # (/api/rhythm: the form preview asks on every click)

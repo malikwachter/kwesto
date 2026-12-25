@@ -94,11 +94,13 @@ class TestFile(Basics):
         self.assertEqual((lines[0], lines[-2], lines[-1]), ("BEGIN:VCALENDAR", "END:VCALENDAR", ""))
 
     def test_two_games_never_share_an_entry(self):
-        """Two accounts in one calendar: "todo-1" is in both, and a calendar app keeps only one entry per UID."""
-        uid = lambda game: next(line for line in unfolded(ical.calendar_file([self.TODO], self.now, game)) if line.startswith("UID"))
-        self.assertRegex(uid("a1b2"), r"^UID:todo-1@[0-9a-f]{12}\.kwesto$")
+        """Two accounts in one calendar: "todo-1" is in both, and a calendar app keeps only one entry per UID.
+        And the UID doesn't tell which quest it is: with neutral titles the link shows only that something is due."""
+        def uid(game, entry=self.TODO):
+            return next(line for line in unfolded(ical.calendar_file([entry], self.now, game)) if line.startswith("UID"))
+        self.assertRegex(uid("a1b2"), r"^UID:[0-9a-f]{24}@kwesto$")
         self.assertEqual(uid("a1b2"), uid("a1b2"))   # fetched again it is the same entry
-        self.assertNotEqual(uid("a1b2"), uid("c3d4"))
+        self.assertEqual(len({uid("a1b2"), uid("c3d4"), uid("a1b2", self.TODO | {"id": "todo-2"})}), 3)
 
     def test_names_or_neutral(self):
         address = "https://quests.example.org/"
@@ -195,6 +197,12 @@ class TestLink(ServerCase):
         self.assertIn("internal error", text)
         self.assertNotIn(key, text)
         self.assertNotIn(key, server.log_path(f"code 400, message Bad request syntax ('GET {path} HTTP/x y')"))
+        with self.assertLogs("kwesto", "INFO") as logs:   # pasted wrongly: no calendar address any more, but the right key
+            for odd in (f"/api/calendar//{key}.ics", f"/API/CALENDAR/{key}.ics", f"/api/calendar%2F{key}.ics",
+                        f"/api/calender/{key}.ics", f"/{key.replace('_', '%5F', 1)}"):
+                self.assertEqual(self.request(odd)[0], 404, odd)
+        self.assertEqual(len(logs.output), 5)
+        self.assertNotIn(key[3:], "\n".join(logs.output))
 
     def test_4_fetching_settles_nothing(self):
         self.log_in()

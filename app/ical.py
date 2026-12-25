@@ -60,8 +60,8 @@ def calendar_file(entries, now, game, language="en", names=True, address=None):
     """The whole file. now: the player's own time, for "as of". names: with the quests' titles, otherwise
     only what kind of day it is: then nothing private goes out, no progress and no address either.
     game: the game's id. A calendar app takes two entries with the same UID for one, and "todo-1" is in every game:
-    two accounts in one calendar would overwrite each other. Only a hash of it, the id itself is the app's business."""
-    owner = hashlib.sha256(str(game).encode()).hexdigest()[:12]
+    two accounts in one calendar would overwrite each other. The UID is a hash of both: the game's id is the app's
+    business, and the quest's number would tell which entries belong together, also without names."""
     words = WORDS.get(language, WORDS["en"])
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Kwesto//Calendar feed//EN", "CALSCALE:GREGORIAN",
@@ -70,7 +70,8 @@ def calendar_file(entries, now, game, language="en", names=True, address=None):
     for e in entries:
         title = words[e["kind"]].format(**e) if names else words["neutral." + e["kind"]]
         end = datetime.strptime(e["last"], "%Y-%m-%d") + timedelta(days=1)   # the end is the first day after it
-        lines += ["BEGIN:VEVENT", f"UID:{e['id']}@{owner}.kwesto", f"DTSTAMP:{stamp}",
+        uid = hashlib.sha256(f"{game} {e['id']}".encode()).hexdigest()[:24]
+        lines += ["BEGIN:VEVENT", f"UID:{uid}@kwesto", f"DTSTAMP:{stamp}",
                   f"DTSTART;VALUE=DATE:{e['first'].replace('-', '')}", f"DTEND;VALUE=DATE:{end:%Y%m%d}",
                   "SUMMARY:" + text(title), "TRANSP:TRANSPARENT"]   # transparent: the day stays free, not "busy"
         about = description(e, words, now) if names else ""

@@ -455,9 +455,9 @@
   </dialog>
 
   <!-- The calendar feed's link (⚙), shown once right after it was made (showCalendarLink in settings.js). -->
-  <dialog id="calendar-dialog">
+  <dialog id="calendar-dialog" aria-labelledby="calendar-title">
     <form method="dialog" class="card">
-      <h2 data-i18n="settings.cal_link"></h2>
+      <h2 id="calendar-title" data-i18n="settings.cal_link"></h2>
       <div class="cal-ready" aria-hidden="true"></div>
       <p data-i18n="settings.cal_show"></p>
       <p class="cal-link"></p>
