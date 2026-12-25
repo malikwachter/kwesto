@@ -67,18 +67,30 @@ call("api_settings", now, {"language": "en"})
 ids = {}
 for key, q in {
     "teeth": {"title": "Brush teeth", "kind": "daily", "weight": 1, "rhythm": "* * *",
-              "checklist": ["Top", "Bottom"]},
+              "checklist": [{"text": "Top"}, {"text": "Bottom"}]},
     "workout": {"title": "Workout", "kind": "daily", "weight": 3, "rhythm": "* * 1,3,5"},
     "plants": {"title": "Water the plants", "kind": "daily", "weight": 1, "rhythm": "* * 2,4,6"},
     "tax": {"title": "Tax return", "kind": "todo", "weight": 3, "due": "2026-03-10"},
     "shelf": {"title": "Build the shelf", "kind": "todo", "weight": 2},
     "water": {"title": "Drink water", "kind": "habit", "weight": 1},
     "snack": {"title": "Late snack", "kind": "habit", "weight": 1, "bad": True},
-    "garden": {"title": "Garden", "kind": "project", "weight": 3, "due": "2026-04-30"},
+    "garden": {"title": "Garden", "kind": "project", "weight": 3, "due": "2026-04-30",
+               "milestones": 3, "note": "**Goal:** herbs by summer"},
 }.items():
     r = call("api_quest_new", now, q)
     if "id" in r:
         ids[key] = r["id"]
+if "garden" in ids:   # projects came with v0.3, labels with v0.13: an older version just skips what it doesn't know
+    label = call("api_label_new", now, {"name": "Outside", "color": 3}).get("id")
+    for key, q in {
+        "soil": {"title": "Buy soil", "weight": 1},
+        "bed": {"title": "Build a raised bed", "weight": 3, "checklist": [{"text": "Boards"}, {"text": "Screws"}]},
+        "herbs": {"title": "Sow herbs", "weight": 2, "note": "Basil, chives"},
+        "gnome": {"title": "Paint the gnome", "weight": 1},
+    }.items():
+        q |= {"kind": "todo", "project_id": ids["garden"]} | ({"labels": [label]} if label else {})
+        ids[key] = call("api_quest_new", now, q).get("id")
+    call("api_quest_new", now, {"title": "", "kind": "daily", "rhythm": "* * *", "work_of": ids["garden"]})
 call("api_reward_new", now, {"title": "Cinema", "price": 60})
 call("api_pause", now, {"day": "2026-03-14", "on": True})
 call("api_pet_name", now, {"name": "Pip"})
@@ -98,6 +110,10 @@ for day in range(21):
         call("api_check", now, {}, (ids["tax"],))
     if day == 8 and "shelf" in ids:
         call("api_edit", now, {"title": "Build the bookshelf", "weight": 2}, (ids["shelf"],))
+    if day == 3 and "garden" in ids:
+        call("api_check", now, {}, (ids["soil"],))
+    if day == 6 and "garden" in ids:
+        call("api_delete", now, {}, (ids["gnome"],))
     if day == 12:
         call("api_reward_buy", now, {}, (1,))
 call("api_state", now)
