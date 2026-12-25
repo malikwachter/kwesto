@@ -3,6 +3,7 @@
 """
 import json
 from datetime import date, datetime, time, timedelta
+from functools import cached_property
 
 from items import ENCOUNTERS
 
@@ -54,7 +55,19 @@ class Reminders:
         self.evening = settings.get("remind_hour", REMIND_EVENING_HOURS[0])
         self.morning = settings.get("remind_morning_hour", REMIND_MORNING_HOURS[0])
         self.change = day_change_hour(db, uid)
+        self.pet = pet_today(db, uid, self.today)
         self.found = {}   # (kind, time) -> entry
+
+    # Several parts of one answer need these two: worked out on first use, then kept.
+    @cached_property
+    def balance(self):
+        """day_balance of the running day."""
+        return day_balance(self.db, self.uid, self.today)
+
+    @cached_property
+    def open_groups(self):
+        """sticky_groups(): the notification and the widget "right now" show the same quests, only not as many."""
+        return self.sticky_groups()
 
     def add(self, kind, day, at, count=1, quest=None, until=None, checkable=False, **info):
         """One notification. The same kind at the same time adds up: five to-dos due together are one.
@@ -116,7 +129,7 @@ class Reminders:
         if self.today in self.running:
             open_quests = open_today(self.quests, self.today)
             if open_quests:
-                streak = streak_status(*map(streak_quests, day_balance(self.db, self.uid, self.today)[:2]))
+                streak = streak_status(*map(streak_quests, self.balance[:2]))
                 # Only a streak there is to lose: at 0 days there is nothing at risk.
                 risk = {"streak": self.player["streak"], "done": streak["done"], "needed": streak["needed"]} \
                     if self.player["streak"] and streak["needed"] and not streak["met"] else {}
@@ -208,7 +221,7 @@ class Reminders:
         before = week_of(self.db, self.uid, day_plus(start, -1))
         settled = settled_days(self.db, self.uid, before[0], last)
         if last in self.running:
-            settled[last] = day_balance(self.db, self.uid, last)[2:4]
+            settled[last] = self.balance[2:4]   # it can only be today
         share = lambda a, b: rate([v for day, v in settled.items() if a <= day <= b])
         now = share(start, last)
         if now is None:
@@ -230,7 +243,7 @@ class Reminders:
     def morning_kinds(self):
         """In the morning: HP low, the lonely pet, and the overview of the day (quests, deadlines, battle waiting)."""
         b = open_battle(self.db, self.uid)
-        pt = pet_today(self.db, self.uid, self.today)
+        pt = self.pet
         # Twice, then silence: whoever is really gone shall not be nagged. Not on a pause day (self.days has none).
         misses = [day_plus(pt["lonely_since"], n) for n in REMIND_LONELY_DAYS] if pt and pt["mood"] == "lonely" else []
         for day in self.days:
@@ -281,14 +294,14 @@ class Reminders:
             result["pause"] = True   # the app says "paused today" instead of "nothing open" (older apps ignore it)
             return result   # a pause day: nothing is due, nothing to celebrate
         if self.today in self.running:
-            groups, later, count = self.sticky_groups()
+            groups, later, count = self.open_groups
             result["items"] = fill_slots(groups, most)
             result["count"] = count
             result["more"] = count - len(result["items"])
             # The next timed daily after the window: "next: 21:15 …" when nothing is pressing.
             result["next"] = min(later, key=lambda e: e["in"], default=None)
         if not result["count"]:
-            result["done"] = day_summary(self.db, self.uid, self.today, self.player, closed=self.closed)
+            result["done"] = day_summary(self.db, self.uid, self.today, self.player, self.balance, closed=self.closed)
         return result
 
     def sticky_groups(self):
@@ -393,12 +406,12 @@ def earned_today(db, uid, day):
     return xp, gold
 
 
-def day_summary(db, uid, day, p, closed):
+def day_summary(db, uid, day, p, balance, closed):
     """The numbers of the "all done" celebration (and of a day closed with quests left, then without
     celebration: closed=True). quests/of = what counts for the streak (dailies, to-dos), done and due.
     streak = the profile streak after this day. perfect = no boss attack tonight: only yes or no,
     how often the boss strikes stays secret (like in battle_view)."""
-    attacks, hits = day_balance(db, uid, day)[:2]
+    attacks, hits = balance[:2]
     counted = streak_status(*map(streak_quests, (attacks, hits)))
     # The streak counts at the end of the day's battle (settle_profile_streak). Fought early, right after
     # "close day", it is in already; else this day still adds to it.
@@ -415,8 +428,8 @@ def day_summary(db, uid, day, p, closed):
             "closed": closed}
 
 
-def hero_card(db, uid, now, wish):
-    """For the app's home screen widget "hero": the hero's bars and the pet, only to read.
+def hero_card(db, uid, now, pt, wish):
+    """For the app's home screen widget "hero": the hero's bars and the pet (pt, from pet_today), only to read.
     pet = None before the first win and until its egg is opened on the page (egg = there is one to open): age "baby",
     "grown" or "old" (it grows when the page shows it, never by itself), mood "lonely", "overjoyed" or None,
     until = its last overjoyed day, sad is true for a lonely pet too (older apps know only that), care in
@@ -426,7 +439,6 @@ def hero_card(db, uid, now, wish):
     quest and whether it is done) or None. Gold may be below 0 (debt)."""
     p = player(db, uid)
     today = today_of(db, uid, now).isoformat()
-    pt = pet_today(db, uid, today)
     return {"level": p["level"], "xp": p["xp"], "xp_needed": xp_needed(p["level"]),
             "hp": p["hp"], "hp_max": HP_MAX, "gold": p["gold"], "egg": bool(pt and not pt["met"]),
             "pet": ({"species": pt["species"], "age": pt["age"], "name": pt["name"], "level": pt["level"],
@@ -479,7 +491,7 @@ def reminders(db, uid, now, settings, home=False, hero=False, boss=False, habits
             "last_auto_battle": r.last_auto_battle() if settings.get("remind_result") else None,
             "sticky": r.sticky() if settings.get("remind_sticky") else None,
             "home": r.sticky(STICKY_HOME_MAX) if home else None,
-            "hero": hero_card(db, uid, now, r.wish) if hero else None,
+            "hero": hero_card(db, uid, now, r.pet, r.wish) if hero else None,
             "badges": badge_news(db, uid) if settings.get("remind_badge") else None,
             "goal": goal_view(db, uid, r.today) if settings.get("remind_goal") else None,
             "encounter": encounter_card(db, uid, r),
@@ -506,7 +518,7 @@ def boss_card(db, uid, r):
     quiet = r.closed or paused or r.player["trial_day"] == r.today
     return {"key": b["key"], "hp": b["hp"], "hp_max": b["hp_max"], "paused": paused,
             "days_left": max(1, days_until(r.today, b["end_day"]) + 1),
-            "threatened_hits": 0 if quiet else len(day_balance(db, uid, r.today)[0]),
+            "threatened_hits": 0 if quiet else len(r.balance[0]),
             "battle_until": None if quiet else r.seconds(r.on(r.tomorrow, r.change))}
 
 

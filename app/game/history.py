@@ -244,7 +244,10 @@ def quest_history(db, uid, now, quest_id):
         dates, times = dict.fromkeys(taps, 1), sum(taps.values())
         marks = dates
     else:
-        dates = quest_dates(db, uid, all_battles(db, uid)).get(q["id"], {})
+        # Only the plans, not all_battles: more than half of a battle is its log, and nobody asks for that here
+        battles = [{"day": b["day"], "attacks": read_plan(b)["attacks"]}
+                   for b in db.execute("SELECT day, plan FROM battles WHERE user_id = ?", (uid,))]
+        dates = quest_dates(db, uid, battles).get(q["id"], {})
         if not dates.get(today.isoformat()):
             dates.pop(today.isoformat(), None)
         # The calendar and the count show every day it was done, also one it was caught up on
