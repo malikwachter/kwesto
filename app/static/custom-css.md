@@ -132,13 +132,17 @@ the sidebar appears on the left.
 | `.stage`, `.stage-view`, `.stage-bars` | the card with pet and boss on the quest page, its picture and the numbers below it (`.mine` = care, `.his` = the boss's HP). The picture's own colors come from care and season |
 | `.stage-tag`, `.stage-talk` | in that picture: the sign with the boss's name and days, and the pet's speech bubble (`.stage-talk.think` when it thinks of its wish) |
 | `.wish-paw` | the paw on the quest the pet wishes for |
+| `.stage-pet`, `.stage-foe`, `.stage-bowl` | what stands in that picture: the pet, the boss, and the bowl you tap to feed the pet |
 | `.friends`, `.heart-row` | the friendship on the pet's card: its level and the row of hearts |
+| `.pet-stats`, `.talent` | in the pet's cards: its picture with the lines next to it (statistics page), and its talent (hero page) |
+| `#hatch`, `.hatch-box`, `.hatch-egg` | the first pet hatches: the popup, its content, the egg you tap |
 | `.enc-banner`, `.enc-banner.fresh` | the banner under the header when a random traveller (or a festival) waits; `.fresh` until its card was opened (the picture hops, the `.bang` blinks) |
 | `#encounter-dialog`, `.enc-card`, `#encounter-body`, `.bubble` | a traveller's or festival's card: picture, speech bubble (`.bubble`) and the offer |
 | `.stats-menu`, `.stats-back`, `.stats-main` | on the statistics page: the topics (tiles on a phone, a list on the left on wide screens), the way back on a phone, and what is open |
 | `.journey-picture`, `.gold-picture` | the painted pictures there: your journey and your gold (each a `<canvas>`) |
 | `.bars`, `.lying`, `.wall`, `.records` | standing bars (weeks, weekdays), lying bars, the boss wall and the records |
 | `#quest-stats`, `.quest-calendar` | the popup of one daily or habit and its calendar |
+| `.pet-fact`, `.quest-ask` | on the statistics page: the pet that tells you something, the question about a quest that rarely fits |
 | `#boss-story`, `.story-scene`, `.story-foe`, `.story-stamp` | who a boss is, tapped in its logbook: the popup, the picture on top (`.story-foe` = the boss) and the stamp of the wanted poster in the Seal scheme |
 | `#lucky`, `.lucky-scene`, `.lucky-title`, `.lucky-won` | the Lucky Day (the pet beat the boss alone): the popup, the scene with the bed (also on the result card after a battle), its title and the line with the medal |
 | `.medal`, `.slot-medal`, `.medals` | the medals for beaten bosses: on the result card after a battle, on the boss in its logbook, counted in its story |

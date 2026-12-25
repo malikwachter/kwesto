@@ -450,6 +450,8 @@ def drop(db, uid, now, source, messages):
     add_item(db, uid, now, key)
     messages.append(msg("msg.found", item=key, rarity=rarity))
     event(db, uid, now, "event.found", item=key)
+
+
 KEEP_FORMAT = {"\u200c", "\u200d"}   # zero-width (non-)joiner: needed for emoji like 👨‍👩‍👧 and some scripts
 
 
@@ -499,6 +501,8 @@ def counts_on(quest, day):
 def equipped_joker(db, uid):
     rows = db.execute("SELECT * FROM inventory WHERE user_id = ? AND equipped = 1", (uid,)).fetchall()
     return next((r for r in rows if ITEMS[r["item"]].get("effect") == "joker"), None)
+
+
 def read_plan(battle):
     """Reads the stored plan. If the format ever changes, older battles get converted here."""
     plan = json.loads(battle["plan"])
@@ -511,6 +515,8 @@ def read_plan(battle):
 def info(key, **params):
     """A message in the battle that is not a hit (found item, streak, …)."""
     return {"who": "info", "damage": 0, **msg(key, **params)}
+
+
 # What a quest's `pending` may hold (see edit_quest): the planned columns and the two dates they count from.
 # apply_pending writes these keys as column names, so nothing else may ever pass (a crafted backup file did).
 PENDING_COLUMNS = ("weight", "rhythm", "due", "week_goal")
