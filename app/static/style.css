@@ -349,6 +349,12 @@ button.stage-bowl::after { content: ""; position: absolute; inset: -6px -6px 0; 
 .stage-view > .stage-heart { z-index: 7; }
 /* The pet's wish: a paw on the quest, which jumps to the pet once it is done (wishJump in quest-fx.js) */
 .wish-paw { flex: none; line-height: 0; }
+.quest.done.pops { opacity: 1; }   /* ticked off just now: bright until the page is drawn anew (tickPop in quest-fx.js) */
+.quest.pops .check:not(.undo) { animation: box-pop .18s step-end; }
+@keyframes box-pop { 0% { transform: scale(.8); background: var(--gold); } 33% { transform: scale(1.2); background: var(--gold); } 66% { transform: scale(1.1); } }
+.sparks { position: fixed; z-index: 60; pointer-events: none; }
+.sparks > b { position: absolute; width: 4px; height: 4px; background: var(--green); }
+.sparks > b:nth-child(even) { background: var(--gold); }
 .wish-jump { position: fixed; z-index: 60; line-height: 0; pointer-events: none; }
 .stage-turf { position: relative; height: 8px; background: linear-gradient(90deg, var(--soil) 0 var(--g), var(--n-soil) var(--g)); }
 .stage-turf::before { content: ""; position: absolute; inset: 0 0 auto; height: 4px; background: linear-gradient(90deg, var(--turf) 0 var(--g), var(--n-turf) var(--g)); }

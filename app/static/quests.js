@@ -335,14 +335,15 @@ const waitingSync = new Map();
 
 // Ticking a quest. Inside an app that can queue (kwestoApp.offline_queue) a tick that finds no network goes
 // to the app instead of failing. Taking a tick back needs network: it shows the normal error.
-async function checkQuest(id) {
+async function checkQuest(id, box) {
   const q = byId(S.quests, id);
-  if (q.done || APP?.offline_queue !== true) return run(`/api/quests/${id}/check`);
+  if (q.done || APP?.offline_queue !== true) return run(`/api/quests/${id}/check`, {}, q.done ? null : box);
   if (waitingSync.has(q.id)) return;
   try {
     const r = await api(`/api/quests/${id}/check`, {});
+    const popped = tickPop(box);
     showMessages(r.messages || []);
-    await load();
+    await load(popped);
   } catch (e) {
     // fetch throws a TypeError only when no answer came at all; an answer with an error is a real refusal.
     if (!(e instanceof TypeError)) return toast(e.message, "error");

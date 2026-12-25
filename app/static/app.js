@@ -359,10 +359,10 @@ document.addEventListener("click", async (e) => {
       const q = byId(S.quests, id);
       const done = listDone(q), total = q.checklist.length;
       if (!q.done && done < total && !(await ask(t("confirm.check_all", { done, total }), { level: "info" }))) break;
-      await checkQuest(id);
+      await checkQuest(id, el);
       break;
     }
-    case "tap": await run(`/api/quests/${id}/tap`); break;
+    case "tap": await run(`/api/quests/${id}/tap`, {}, byId(S.quests, id).bad ? null : el); break;
     case "untap": await run(`/api/quests/${id}/tap`, { undo: true }); break;
     case "checklist": checklistId = Number(id); drawChecklist(); showSheet($("#checklist-dialog")); break;
     case "close-checklist": $("#checklist-dialog").close(); break;
@@ -417,7 +417,7 @@ document.addEventListener("click", async (e) => {
     case "app-backup": tellApp({ type: "app-backup", do: el.dataset.kind }); break;
     case "legal": openLegal(el.dataset.kind); break;
     case "md": mdTool(questForm.note, el.dataset.md); break;
-    case "item-check": await run(`/api/checklist/${id}/check`); drawChecklist(); break;
+    case "item-check": await run(`/api/checklist/${id}/check`, {}, el.closest(".done") ? null : el); drawChecklist(); break;
     case "checklist-add": addFormItem(); break;
     case "pick-start": $("#list-menu").close(); startPicking(el.dataset.list); break;
     case "pick": togglePick(el); break;

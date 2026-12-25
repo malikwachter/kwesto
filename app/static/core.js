@@ -62,11 +62,13 @@ function forgetStored() {
 const itemDef = (key) => S.items[key];
 
 // Runs an action, shows the messages and reloads afterwards.
-async function run(path, data = {}) {
+// box: the check box that was ticked off with it. It pops up as soon as the server said yes (quest-fx.js).
+async function run(path, data = {}, box = null) {
   try {
     const r = await api(path, data);
+    const popped = tickPop(box);
     showMessages(r.messages || []);
-    await load();
+    await load(popped);
     return r;
   } catch (e) { toast(e.message, "error"); }
 }
@@ -103,9 +105,10 @@ function restart(el, name) {
   el.classList.add(name);
 }
 
-async function load() {
+// first: what is still playing on the page and has to end before it is drawn anew (tickPop in quest-fx.js)
+async function load(first = null) {
   const before = S, visit = logouts;
-  const state = await api("/api/state");
+  const [state] = await Promise.all([api("/api/state"), first]);
   if (visit !== logouts) return;   // logged out meanwhile: don't draw the old account over the login page
   // When the server's clock (state.now) was read: now, or when the service worker stored the answer
   state.now_at = storedAt || Date.now();
