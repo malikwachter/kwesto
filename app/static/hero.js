@@ -207,7 +207,7 @@ function drawShop() {
 // fetched while this page is open, one page at a time ("load more" fetches the next one).
 // One list of all kinds, newest first, with a filter and a search (both done by the server, so
 // old entries are found too). Notes and checklists come one at a time, when a project is tapped.
-const ARCHIVE_SHOWS = ["all", "project", "todo", "daily", "habit"];
+const ARCHIVE_SHOWS = ["all", "project", "todo", "daily", "habit", "idea"];
 let AR = { show: "all", words: "", entries: null, next: null, trash: 0 };   // entries null = not loaded yet, trash = entries in the trash bin
 
 // more = true: the next page is added below; otherwise the list starts again (new filter or search).
@@ -269,11 +269,14 @@ function archiveFilter(show, words) {
   loadArchive();
 }
 
+// A project's flag or an idea's bulb before the title
+const entrySign = (q) => q.kind === "project" ? icon("finish") + " " : q.kind === "idea" ? icon("bulb") + " " : "";
+
 // One entry: title and day, a small line below with everything worth knowing. A button: it opens
 // the entry's popup (note, a project's tasks, "make a copy", "erase for good").
 // label = false: a project's task in its popup, a plain row without kind (they are all to-dos).
 function archiveRow(q, label = true) {
-  const inner = `<span class="title">${q.kind === "project" ? icon("finish") + " " : ""}${esc(q.title)}<br><small class="muted">${archiveDetails(q, true, label)}</small></span>
+  const inner = `<span class="title">${entrySign(q)}${esc(q.title)}<br><small class="muted">${archiveDetails(q, true, label)}</small></span>
       <span>${q.counts ? `<small>${t("archive.counts")}</small>` : fmtDate(q.done_day || q.removed_day)}</span>`;
   return label
     ? `<button type="button" class="shop-row archive-row" data-action="archive-open" data-id="${q.id}">${inner}</button>`
@@ -285,6 +288,10 @@ function archiveRow(q, label = true) {
 // its rhythm or good/bad, weight, created, best streak and how often it was done or tapped.
 // count = false: no "tasks: n" (in the project's popup its tasks are listed right below).
 function archiveDetails(q, count = true, label = true) {
+  if (q.kind === "idea") {
+    return [q.project ? t("archive.idea_of", { project: esc(q.project) }) : t("kind.idea"), icon("star").repeat(q.weight),
+      t("archive.created", { date: fmtDate(q.created_day) })].join(" · ");
+  }
   if (q.kind === "daily" || q.kind === "habit") {
     return [
       q.kind === "daily" ? `${t("kind.daily")}: ${rhythmText(q.rhythm_parts)}` : t(q.bad ? "archive.bad_habit" : "kind.habit"),
@@ -300,12 +307,14 @@ function archiveDetails(q, count = true, label = true) {
     q.late ? t("archive.late", { percent: q.late }) : "",
     t("archive.active_days", { n: q.active_days }),
     count ? t("archive.task_count", { n: q.tasks }) : "",
+    count && q.ideas ? t("archive.idea_count", { n: q.ideas }) : "",
   ] : [
     label ? q.kind === "project" ? t("kind.project") : q.project ? t("archive.task_of", { project: esc(q.project) }) : t("kind.todo") : "",
     icon("star").repeat(q.weight),
     t("archive.created", { date: fmtDate(q.created_day) }),
     q.due ? t("archive.due", { date: fmtDate(q.due) }) : "",
     q.kind === "project" && count ? t("archive.task_count", { n: q.tasks }) : "",
+    count && q.ideas ? t("archive.idea_count", { n: q.ideas }) : "",
     !q.done_day ? t("archive.not_done") : !q.due ? "" : q.early > 0 ? t("archive.early", { n: q.early })
       : q.early < 0 ? t("archive.overdue", { n: -q.early }) : t("archive.on_time"),
   ];
@@ -318,7 +327,7 @@ function archiveDetails(q, count = true, label = true) {
 // archived = the entry, its full values from the server (for a copy) and where it is from.
 let archived = null;
 async function openArchived(id, from = "archive") {
-  const entry = (from === "trash" ? TR : AR).entries.find((q) => q.id === id);
+  const entry = (from === "trash" ? TR : AR).entries.find((q) => String(q.id) === id);   // "12", an idea "i12"
   if (!entry) return;
   const project = entry.kind === "project";
   let full;
@@ -326,11 +335,13 @@ async function openArchived(id, from = "archive") {
   archived = { entry, full, from };
   const when = entry.counts ? t("archive.counts") : !entry.done_day ? t("archive.removed", { date: fmtDate(entry.removed_day) })
     : project ? t("archive.done", { date: fmtDate(entry.done_day) }) : "";
-  $("#archive-title").innerHTML = esc((project ? mark("finish") + " " : "") + entry.title);
+  $("#archive-title").innerHTML = entrySign(entry) + esc(entry.title);
   $("#archive-body").innerHTML = `
     <p class="muted">${when ? when + " · " : ""}${archiveDetails(entry, !project)}</p>
     ${full.note ? `<div class="note-text">${markdown(full.note)}</div>` : ""}
-    ${full.task_list?.length ? `<h3>${t("archive.tasks")}</h3>${full.task_list.map((q) => entry.done_day ? archiveRow(q, false) : taskRow(q)).join("")}` : ""}`;   // markdown() escapes every piece
+    ${full.task_list?.length ? `<h3>${t("archive.tasks")}</h3>${full.task_list.map((q) => entry.done_day ? archiveRow(q, false) : taskRow(q)).join("")}` : ""}
+    ${full.idea_list?.length ? `<h3>${t("idea.title")}</h3>${full.idea_list.map((i) =>
+      `<div class="shop-row"><span class="title">${icon("bulb")} ${esc(i.title)}</span><span>${icon("star").repeat(i.weight)}</span></div>`).join("")}` : ""}`;   // markdown() escapes every piece
   $("#archive-copy").hidden = project;
   $("#archive-trash").hidden = from === "trash";
   $("#archive-back").hidden = from !== "trash";
@@ -360,7 +371,8 @@ function archivedGone() {
 function copyArchived() {
   $("#archive-dialog").close();
   $("#trash-dialog").close();
-  startCopy(archived.full);
+  if (archived.entry.kind === "idea") openIdeaForm(null, null, archived.full);
+  else startCopy(archived.full);
 }
 
 // Title, note and checklist are gone for good; the days it was done keep counting (game.erase).

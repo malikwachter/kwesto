@@ -113,7 +113,7 @@ async function load() {
   if (state.pet?.met === 0) [state.egg, state.pet] = [state.pet, null];
   S = state;
   showOffline(storedAt);
-  await fillNotes(state.quests);
+  await fillNotes(state);
   if (visit !== logouts) return;
   // The language saved in the account wins over the browser's, so it follows you to every device.
   // The weekday buttons follow both the language and the week start (⚙ Settings).
@@ -149,15 +149,13 @@ async function load() {
 // Long notes come cut in the state (game.short_note), it is sent after every tap. The whole texts are fetched once
 // and again when their number (note_rev) changes. Afterwards every note is complete: search, popup and form need
 // no special case. If that fails, note_rev stays and the form leaves the note alone (openQuestForm).
-let longNotes = {};
-async function fillNotes(quests) {
-  const cut = quests.filter((q) => q.note_rev !== undefined);
-  if (cut.some((q) => longNotes[q.id]?.rev !== q.note_rev)) {
-    longNotes = (await api("/api/notes").catch(() => null))?.quests || longNotes;
-  }
-  for (const q of cut) {
-    if (longNotes[q.id]?.rev !== q.note_rev) continue;
-    q.note = longNotes[q.id].note;
+let longNotes = {};   // { quests: { id: { rev, note } }, ideas: the same }
+async function fillNotes(state) {
+  const cut = ["quests", "ideas"].flatMap((name) => state[name].filter((q) => q.note_rev !== undefined).map((q) => [name, q]));
+  const known = ([name, q]) => longNotes[name]?.[q.id]?.rev === q.note_rev;
+  if (!cut.every(known)) longNotes = await api("/api/notes").catch(() => null) || longNotes;
+  for (const [name, q] of cut.filter(known)) {
+    q.note = longNotes[name][q.id].note;
     delete q.note_rev;
   }
 }
@@ -251,6 +249,25 @@ const petLook = (p, size) => p.mood === "lonely" ? [petPicture(p, "_low"), size]
 // Finds a quest, item or account by its id. Number() because ids from data-id arrive as text.
 const byId = (list, id) => list.find((x) => x.id === Number(id));
 
+// Opens a dialog that asks something and waits for the answer: the pressed button's value, "" for Esc or "Cancel".
+// The answer is taken at the tap. The browser's "close" event can come late on a slow page, when the same dialog
+// already asks the next question: reading returnValue only then would mix up the two answers.
+function dialogAnswer(box) {
+  box.settle?.("");   // the question before was closed, but its event is still on the way
+  box.returnValue = "";   // Esc keeps the last answer otherwise
+  box.showModal();
+  const stop = new AbortController(), signal = stop.signal;
+  return new Promise((resolve) => {
+    box.settle = (answer) => { stop.abort(); box.settle = null; resolve(answer); };
+    box.addEventListener("submit", (e) => {
+      e.preventDefault();
+      box.close(e.submitter?.value ?? "");
+      box.settle(box.returnValue);
+    }, { signal });
+    box.addEventListener("close", () => { if (!box.open) box.settle(box.returnValue); }, { signal });
+  });
+}
+
 // Our own popup instead of confirm()/prompt(), so it looks like the rest of the app.
 // level: "info" (a plain question), "warn" (think twice), "danger" (cannot be undone).
 // Returns a Promise: true/false, or, when `value` is given, the typed text (null = cancelled).
@@ -275,16 +292,15 @@ function ask(text, { level = "warn", value = null, maxLength = 30, extra = null,
   input.type = secret ? "password" : "text";
   input.value = value ?? "";
   input.maxLength = maxLength;
-  box.returnValue = "";
-  box.showModal();
+  const answer = dialogAnswer(box);
   // Danger: the cursor starts on "Cancel", so a quick Enter never does the irreversible thing.
   (value !== null ? input : level === "danger" ? $("#ask-cancel") : $("#ask-ok")).focus();
   if (value) input.select();   // a value to copy (e.g. a token) is selected right away
   // With an input: the typed text, "" if OK with an empty field, null if cancelled.
-  return new Promise((resolve) => box.addEventListener("close", () => {
-    const ok = box.returnValue === "ok";   // Esc and "Cancel" leave returnValue empty
-    resolve(value === null ? ok : ok ? (secret ? input.value : input.value.trim()) : null);
-  }, { once: true }));
+  return answer.then((a) => {
+    const ok = a === "ok";
+    return value === null ? ok : ok ? (secret ? input.value : input.value.trim()) : null;
+  });
 }
 
 // An admin's changes to accounts ask for the admin's own password (the server checks it).
@@ -442,13 +458,9 @@ async function leaveDrafts(page) {
 }
 
 // The question itself: "save", "discard" or "" (cancel, also Esc). `names` = where the changes are.
-async function askUnsaved(names) {
-  const box = $("#unsaved");
+function askUnsaved(names) {
   $("#unsaved-text").textContent = t("unsaved.text", { list: names.join(", ") });
-  box.returnValue = "";   // Esc keeps the last answer otherwise
-  box.showModal();
-  await new Promise((resolve) => box.addEventListener("close", resolve, { once: true }));
-  return box.returnValue;
+  return dialogAnswer($("#unsaved"));
 }
 
 // Closing or reloading the page: the browser's own question (it allows no own text or buttons).

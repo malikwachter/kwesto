@@ -769,6 +769,7 @@ const ICONS = {
   key: [".YY....", "Y..YYYY", ".YY.Y.Y"],
   unlock: [".aaa.", "a...a", "a....", "YYYYY", "YyyyY", "YyNyY", "YYYYY"],
   gear: ["a.aaa.a", ".aaaaa.", "aaAAAaa", "aaA.Aaa", "aaAAAaa", ".aaaaa.", "a.aaa.a"],
+  bulb: ["..yyy..", ".ywyyy.", ".yyyyy.", ".yyyyy.", "..yyy..", "..ccc..", "...c..."],   // an idea
   star: ["...Y...", "..YyY..", "YYYyYYY", "YyywyyY", ".YyyyY.", "YyYYYyY", "YY...YY"],
   // Plain signs: "x" is not a color. They are drawn as a mask and take the color of the text
   // around them (CSS currentColor), like the characters they replace.
@@ -795,6 +796,7 @@ for (const [name, grid] of Object.entries(ICONS)) SPRITES["i:" + name] = grid;
 // The weather of the mood logbook in the drafts' own tones: a warm grey cloud, a dark storm cloud, gold sun, blue rain.
 const WEATHER_COLORS = { c: "#c99a98", d: "#7a6264", y: "#ffc53d", b: "#6fb7ff" };
 for (const name of ["moon", "mood_1", "mood_2", "mood_3", "mood_4", "mood_5", "mood_6"]) SPRITE_COLORS["i:" + name] = WEATHER_COLORS;
+SPRITE_COLORS["i:bulb"] = { y: "#ffc53d", w: "#fff6d8", c: "#c99a98" };
 
 // An icon as HTML ("" for an unknown name). Decoration only: the text next to it says the same.
 function icon(name, size = 2) {

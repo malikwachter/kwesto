@@ -266,6 +266,7 @@
         <label><input type="radio" name="kind" value="todo"><span data-i18n="kind.todo"></span></label>
         <label><input type="radio" name="kind" value="habit"><span data-i18n="kind.habit"></span></label>
         <label><input type="radio" name="kind" value="project"><span data-i18n="kind.project"></span></label>
+        <label><input type="radio" name="kind" value="idea"><span data-i18n="kind.idea"></span></label>
       </div>
       <!-- Habits only: good ones pay when tapped, bad ones attack in the evening battle. -->
       <div class="choice" id="habit-fields" hidden>
@@ -331,7 +332,7 @@
         <p class="muted" data-i18n="new.starts_hint"></p>
         </div>
       </div>
-      <!-- Editing an open to-do or task: move it into a project, to another one or out (game.move_quest). -->
+      <!-- Editing an open to-do or task: move it into a project, to another one or out (game.move_quest). An idea: its project. -->
       <label id="move-field" hidden><span data-i18n="new.project"></span> <select name="move"></select></label>
       <label id="due-field" hidden><span data-i18n="new.due"></span> <input type="date" name="due"></label>
       <!-- To-dos and projects with a date: how long before the evening hour of that day the Android app reminds. -->
@@ -396,7 +397,12 @@
       <!-- Only when editing a good habit without a plan: opens this form as a new daily for it. -->
       <button type="button" class="btn" id="quest-plan" data-action="plan-habit" data-i18n="habit.plan" hidden></button>
       <!-- Only when editing: turns the form into a new quest with the same values (see startCopy in quest-form.js). -->
-      <button type="button" class="btn grey" id="quest-duplicate" data-action="duplicate-quest" data-i18n="quest.duplicate" hidden></button>
+      <!-- Next to it, only for an open to-do or task: back to an idea (game.to_idea). Only for an idea: plan it. -->
+      <div class="row quest-more">
+        <button type="button" class="btn grey" id="quest-duplicate" data-action="duplicate-quest" data-i18n="quest.duplicate" hidden></button>
+        <button type="button" class="btn grey" id="quest-to-idea" data-action="to-idea" data-i18n="quest.to_idea" hidden></button>
+        <button type="button" class="btn gold" id="idea-plan" data-action="idea-plan" data-i18n="idea.plan_it" hidden></button>
+      </div>
       <!-- Only for a missed daily that came back: also on its card, but the compact view has no room for it there. -->
       <button type="button" class="btn grey" id="quest-let-go" data-action="let-go" data-i18n="quest.let_go" hidden></button>
       <!-- Out of the list: both count the same in the game, the archive keeps it, the trash bin erases it after a while. -->
@@ -472,6 +478,34 @@
     </form>
   </dialog>
 
+  <!-- An idea without a project is planned (planIdea in ideas.js): what should it become? -->
+  <dialog id="plan-dialog" aria-labelledby="plan-title">
+    <form method="dialog" class="card">
+      <h2 id="plan-title" data-i18n="idea.plan_it"></h2>
+      <p id="plan-idea"></p>
+      <div class="row"><button type="button" class="btn" data-action="plan-as" data-id="todo" data-i18n="idea.as_todo"></button></div>
+      <div id="plan-into">
+        <label><span data-i18n="idea.into"></span> <select id="plan-project"></select></label>
+        <div class="row"><button type="button" class="btn" data-action="plan-as" data-id="task" data-i18n="idea.into_project"></button></div>
+      </div>
+      <div class="row"><button type="button" class="btn gold" data-action="plan-as" data-id="project" data-i18n="idea.as_project"></button></div>
+      <div class="row"><button class="btn grey" data-i18n="cancel"></button></div>
+    </form>
+  </dialog>
+
+  <!-- A project with ideas goes into the archive or trash bin (askIdeas in ideas.js). The pressed button is the answer. -->
+  <dialog id="project-ideas">
+    <form method="dialog" class="card">
+      <h2 data-i18n="ask.warn"></h2>
+      <p id="project-ideas-text"></p>
+      <div class="row">
+        <button class="btn" value="keep" data-i18n="idea.keep"></button>
+        <button class="btn red" value="along" data-i18n="idea.along"></button>
+      </div>
+      <div class="row"><button class="btn grey" value="" data-i18n="cancel"></button></div>
+    </form>
+  </dialog>
+
   <!-- The calendar feed's link (⚙), shown once right after it was made (showCalendarLink in settings.js). -->
   <dialog id="calendar-dialog" aria-labelledby="calendar-title">
     <form method="dialog" class="card">
@@ -515,6 +549,7 @@
   <script src="/quest-fx.js"></script>
   <script src="/party.js"></script>
   <script src="/quest-form.js"></script>
+  <script src="/ideas.js"></script>
   <script src="/labels.js"></script>
   <script src="/hero.js"></script>
   <script src="/trash.js"></script>

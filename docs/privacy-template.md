@@ -23,7 +23,7 @@ and the page loads nothing from other servers (no fonts, no analytics, no ads).
 | Account name and role | logging in, admin rights | until the account is deleted |
 | When the account was last active (any device, to within about 10 minutes), visible to admins in their account list | managing accounts, e.g. noticing ones nobody uses any more | until the account is deleted |
 | Password, only as a salted hash (scrypt) | logging in; the password itself is never stored | until it is changed or the account is deleted |
-| The game: quests with their notes, checklists, reminder times, completions, rewards, pauses, hero, pet, items, badges, battles, chronicle | the app itself | until the account is deleted |
+| The game: quests and ideas with their notes, checklists, reminder times, completions, rewards, pauses, hero, pet, items, badges, battles, chronicle | the app itself | until the account is deleted |
 | Settings: language, time zone, day change, display settings, notification switches and hours, own CSS, the last version whose news the player has seen | the app itself, the same on every device | until the account is deleted |
 | Logins, one per device: a rough device name guessed from the browser ("Firefox · Linux", the player may rename it), when it was made and last active, and a hash of the cookie's key. Not the full browser string, not the IP address | the list of logged-in devices in ⚙, logging out one device | until logout, 90 days, a new password or the account is deleted |
 | Home Assistant token, only as a hash, and when it was last used | if the player made one in ⚙ | until it is deleted |

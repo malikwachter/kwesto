@@ -30,7 +30,7 @@ function drawTrash() {
 function trashRow(q) {
   const left = q.counts ? t("archive.counts") : q.left === null ? fmtDate(q.done_day || q.removed_day) : t(q.left === 1 ? "trash.left_one" : "trash.left", { n: q.left });
   return `<button type="button" class="shop-row archive-row" data-action="trash-entry" data-counts="${q.counts}" data-id="${q.id}">
-      <span class="title">${q.kind === "project" ? icon("finish") + " " : ""}${esc(q.title)}<br><small class="muted">${archiveDetails(q)}</small></span>
+      <span class="title">${entrySign(q)}${esc(q.title)}<br><small class="muted">${archiveDetails(q)}</small></span>
       <small>${left}</small></button>`;
 }
 

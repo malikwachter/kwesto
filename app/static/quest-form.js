@@ -95,6 +95,7 @@ let planMode = false;   // the form shows a habit's plan (new or existing): titl
 let taskOf = null;      // project id when the form makes a new task for it
 let taskMode = false;   // the form shows a project's task (new or existing): a to-do without a date
 let workOf = null;      // project when the form makes its "keep working on" daily
+let editMovable = false;   // the form edits an open to-do or task: the only ones that can move
 let copyMode = false;   // the form makes a copy of a quest (see startCopy): kind and good/bad stay hidden
 
 // A text from i18n.js that changes with the form's mode. data-i18n remembers the key,
@@ -157,12 +158,29 @@ function remindBeforeMax(q, due, n) {
   return Math.max(...S.limits.remind_before.filter((h) => h < shortest * 24));
 }
 
+// The options of a <select>. Via textContent: titles are user text.
+function fillOptions(select, list) {
+  select.replaceChildren(...list.map((p) => {
+    const o = document.createElement("option");
+    o.value = p.id;
+    o.textContent = p.title;
+    return o;
+  }));
+}
+function fillProjects(chosen) {
+  const targets = S.quests.filter((p) => p.kind === "project" && (!p.done || p.id === chosen));
+  fillOptions(questForm.move, [{ id: "", title: t("new.no_project") }, ...targets]);
+  questForm.move.value = chosen || "";
+}
+
 function openQuestForm(q, habit = null, project = null, work = null) {
   const f = questForm;
   editId = q ? q.id : null;
   editStart = q?.start_day || "";
   planOf = habit ? habit.id : null;
   workOf = work ? work.id : null;
+  ideaId = null;
+  $("#idea-plan").hidden = true;
   const working = !!work || !!(q && isWork(q));
   planMode = !!habit || !!(q && q.habit_id) || working;
   taskOf = project;
@@ -194,19 +212,10 @@ function openQuestForm(q, habit = null, project = null, work = null) {
   $("#kind-choice").hidden = !!q || planMode || taskMode;   // kind (and good/bad) stay fixed: no need to show them
   $("#plan-hint").hidden = !planMode;
   $("#quest-plan").hidden = !(q && q.kind === "habit" && !q.bad && !q.has_plan);
-  // Only open to-dos and tasks can move (see game.move_quest). Options via textContent: titles are user text.
-  const movable = !!q && q.kind === "todo" && !q.done;
-  $("#move-field").hidden = !movable;
-  if (movable) {
-    const targets = S.quests.filter((p) => p.kind === "project" && (!p.done || p.id === q.project_id));
-    f.move.replaceChildren(...[{ id: "", title: t("new.no_project") }, ...targets].map((p) => {
-      const o = document.createElement("option");
-      o.value = p.id;
-      o.textContent = p.title;
-      return o;
-    }));
-    f.move.value = q.project_id || "";
-  }
+  // Only open to-dos and tasks can move (see game.move_quest) or go back to an idea.
+  editMovable = !!q && q.kind === "todo" && !q.done;
+  $("#quest-to-idea").hidden = !editMovable;
+  fillProjects(q?.project_id);
   if (habit || work) {
     f.title.value = work ? questTitle({ kind: "daily", project_id: work.id, title: work.title }) : habit.title;
     f.kind.value = "daily";
@@ -283,12 +292,13 @@ function startCopy(q, values = null) {
   taskOf = q.kind === "todo" ? (moving ? Number(f.move.value) || null : q.project_id) : null;
   taskMode = !!taskOf;
   editId = null;
+  editMovable = false;
   copyMode = true;
   formItems = formItems.map(({ text }) => ({ text }));   // no ids: new items, not the original's
   if (f.due.value && f.due.value < S.today) f.due.value = "";   // an overdue original: a new quest can't be due in the past
   setKey($("#quest-form-title"), "copy.title");
   setKey($("#quest-form-ok"), "create");
-  for (const id of ["#quest-id", "#edit-hint", "#quest-remove", "#quest-let-go", "#quest-duplicate", "#quest-plan", "#move-field", "#hourglass-field",
+  for (const id of ["#quest-id", "#edit-hint", "#quest-remove", "#quest-let-go", "#quest-duplicate", "#quest-to-idea", "#quest-plan", "#move-field", "#hourglass-field",
     "#multi-field"]) {
     $(id).hidden = true;
   }
@@ -312,8 +322,10 @@ function updateForm() {
   const daily = f.kind.value === "daily", habit = f.kind.value === "habit", project = f.kind.value === "project";
   f.note.maxLength = noteMax(f.kind.value);
   $("#daily-fields").hidden = !daily;
+  const idea = isIdeaForm();
+  $("#move-field").hidden = !(editMovable || (idea && f.move.options.length > 1));   // an idea may belong to a project
   const intoProject = !$("#move-field").hidden && !!f.move.value;   // a task has no date of its own
-  $("#due-field").hidden = daily || habit || taskMode || intoProject;
+  $("#due-field").hidden = daily || habit || idea || taskMode || intoProject;
   // How early to remind: only with a date to count from, for a project shorter than its sections.
   // A daily notifies only with a time of its own.
   $("#remind-before-field").hidden = $("#due-field").hidden || !f.due.value;
@@ -341,7 +353,7 @@ function updateForm() {
   $("#goal-good").hidden = bad;
   $("#goal-bad").hidden = !bad;
   f.week_goal.max = bad ? "20" : "6";
-  $("#checklist-fields").hidden = habit || planMode || project || multiOn();   // a habit is a single tap; a project's steps are its tasks
+  $("#checklist-fields").hidden = habit || idea || planMode || project || multiOn();   // a habit is a single tap; a project's steps are its tasks
   const mode = f.rmode.value;
   // Switching to "advanced": take over the rhythm chosen so far as text
   if (mode === "advanced" && lastMode !== "advanced") f.expression.value = expressionFromButtons(lastMode);
@@ -409,6 +421,7 @@ questForm.addEventListener("submit", (e) => {
 async function saveQuest() {
   const f = questForm;
   if (!f.reportValidity()) return false;   // "save all" skips the browser's own check of the submit button
+  if (isIdeaForm()) return saveIdea();   // ideas.js
   const daily = f.kind.value === "daily", project = f.kind.value === "project";
   const dated = (f.kind.value === "todo" && !taskMode) || project;
   addFormItem();   // text still typed in the "add" field counts too
@@ -449,6 +462,7 @@ async function saveQuest() {
     ? await run(`/api/quests/${editId}/edit`, values)
     : await run("/api/quests", { ...values, kind: f.kind.value, start: daily ? startValue() : null,
                                  bad: f.bad.value === "1", habit_id: planOf, project_id: taskOf, work_of: workOf });
+  savedId = r?.id ?? null;
   if (r) { dialog.close(); f.title.value = ""; f.due.value = ""; if (!editing) showLater([r.id], r.later); }
   return !!r;
 }
@@ -485,7 +499,7 @@ function updateMulti() {
   box.hidden = !multi;
   const ok = $("#quest-form-ok");
   if (!multi) {
-    if (!editId && ok.dataset.i18n !== "create") setKey(ok, "create");
+    if (!editId && !ideaId && ok.dataset.i18n !== "create") setKey(ok, "create");
     return;
   }
   const lines = multiLines();

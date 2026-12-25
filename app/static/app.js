@@ -96,7 +96,7 @@ $("#signup-form").addEventListener("submit", async (e) => {
 // "close" asks "close the day?" (the app's "all done" celebration): nothing happens without a yes.
 // "hero" opens the hero page with the badges (the app's notification "new badge").
 // "shop" opens the shop with the rewards (the app's notification "enough gold for your goal").
-const JUMPS = ["new", "today", "battle", "close", "hero", "shop", "encounter"];
+const JUMPS = ["new", "today", "battle", "close", "hero", "shop", "encounter", "idea"];
 // The Android app asks for this list: a server without it gets no shortcuts there.
 globalThis.kwestoJumps = JUMPS;
 
@@ -139,8 +139,9 @@ async function jump(j) {
   if (j.go === "battle") Battle.open();   // no battle waiting: it says so itself
   if (j.go === "encounter" && S.encounter) openEncounter();   // gone meanwhile: the quest list is enough
   if (j.go === "close" && !S.closed) await closeDay();   // closed already: the list shows it
-  if (j.go === "new") {
+  if (j.go === "new" || j.go === "idea") {
     openQuestForm(null);
+    if (j.go === "idea") { questForm.kind.value = "idea"; updateForm(); }
     // Cut like the server does (TITLE_MAX, NOTE_MAX in game/knobs.py). Set after openQuestForm(), so the
     // shared text counts as unsaved: closing the form asks before it is lost.
     questForm.title.value = j.title.replace(/\s+/g, " ").trim().slice(0, 100);
@@ -367,7 +368,7 @@ document.addEventListener("click", async (e) => {
     case "close-search": $("#search-dialog").close(); break;
     case "week": await openWeek(); break;
     case "close-week": $("#week-dialog").close(); break;
-    case "archive-open": await openArchived(Number(id)); break;
+    case "archive-open": await openArchived(id); break;
     case "archive-copy": copyArchived(); break;
     case "archive-purge": await purgeArchived(); break;
     case "archive-show": archiveFilter(id, AR.words); break;
@@ -375,7 +376,7 @@ document.addEventListener("click", async (e) => {
     case "archive-to-trash": await moveArchived("trash"); break;
     case "trash-to-archive": await moveArchived("archive"); break;
     case "trash-open": await openTrash(); break;
-    case "trash-entry": await openArchived(Number(id), "trash"); break;
+    case "trash-entry": await openArchived(id, "trash"); break;
     case "trash-more": await loadTrash(true); break;
     case "trash-empty": await emptyTrash(); break;
     case "close-trash": $("#trash-dialog").close(); break;
@@ -430,10 +431,24 @@ document.addEventListener("click", async (e) => {
       if (q) await letGo(q);
       break;
     }
+    case "idea-new": openIdeaForm(null, Number(id) || null); break;
+    case "idea-edit": openIdeaForm(byId(S.ideas, id)); break;
+    case "idea-note": openNote(byId(S.ideas, id)); break;
+    case "idea-plan": await planFrom(id); break;
+    case "plan-as": await planAs(id); break;
+    case "to-idea": await questToIdea(); break;
+    case "search-idea": await goToIdea(Number(id)); break;
     case "archive-quest":
     case "delete-quest": {   // the two buttons in the edit form
       // A project takes its tasks and its daily with it: that deserves its own question.
       const what = el.dataset.action === "archive-quest" ? "archive" : "delete";
+      if (ideaId) { await removeIdea(what); break; }
+      const ideas = ideasOf(Number(editId)).length;
+      if (ideas) {
+        const answer = await askIdeas(what, ideas);
+        if (answer && await run(`/api/quests/${editId}/${what}`, { ideas: answer })) dialog.close();
+        break;
+      }
       const question = `confirm.${what}${byId(S.quests, editId)?.kind === "project" ? "_project" : ""}`;
       if ((!prefs.confirm_delete || await ask(t(question))) && await run(`/api/quests/${editId}/${what}`)) dialog.close();
       break;

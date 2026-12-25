@@ -98,6 +98,15 @@ A project is a long-term goal made of to-dos ("tasks"). In the list it is one ca
 - **From an online course (only when creating a project):** paste the address of a course page and tap "Load lessons". Kwesto reads the page's lessons (schema.org course data, otherwise the links one level below the course address; for pages that are built only in the browser, their data file, with one lesson per module or section) and shows them as a list: tick, rename and give stars to each one. The stars are only suggested by the lesson's length (up to 10 minutes ★, up to 30 ★★, longer ★★★; without a length the project's stars). Creating makes the project and one task per ticked lesson at once; a lesson's link goes into its task's note, the course address into the project's note if it has none. If the page shows no lessons (or can't be loaded), paste the lessons instead, one per line. The server only loads public addresses, never ones in your own network.
 - **Deleting a project** deletes its tasks and its daily. As with every quest, everything still counts on the day of deleting. With a deadline it is also **settled pro rata** that day: the goal as of the deleting day (a quarter of the time = a quarter of the tasks, rounded down), one attack per missing task, at most 3.
 
+### Ideas
+
+- **An idea is noted, but not promised yet:** title, stars, note, labels and, if you like, a project. It never attacks, never pays and counts nowhere, not even as an open task of its project. At most 500.
+- **Where:** in its project's view next to the tasks; ideas without a project have a card below the quest lists. Both are only there when there are ideas. A project's card shows their number. The search finds them, the week preview doesn't.
+- **Plan** makes a real quest of it, with every rule of a new one: in a project a task at once, otherwise you choose a to-do, a task of a project or a project of its own. Title, stars, note, labels and an old checklist go along.
+- **Back to the ideas:** an open to-do or task can become an idea again. For the game that is **deleting** it: it still counts today, and in a milestone like every deleted task. So it is no way out of tonight's attack.
+- **Archive or trash bin** work as for quests, only that an idea never counts today. If its project goes there, you are asked: keep the ideas on the quest page, or let them go along inside the project's entry.
+- A finished project's ideas stay and lose their project at the day change.
+
 ### Rhythm of dailies
 
 Buttons for the usual cases, behind them is an expression like for cron jobs (only about days):
@@ -392,7 +401,7 @@ Off by default (⚙ → Game rules → Mood logbook). Switched on, closing the d
   - **Getting something back:** "Make a copy" (not for projects) opens the form like "Duplicate" with the old values (checklist without ticks). The copy is a new quest with every rule of one: new streak, no done days, starts today, tomorrow or on a chosen day. There is no way straight back into the list: a day without the quest would cost nothing.
   - A project removed unfinished is one entry with its note and the tasks that went with it. A task removed on its own is an entry of its own and names its project. A habit's plan and a "keep working on" daily went along with their habit or project. A to-do moved into or out of a project lives on as its copy, the original shows up in neither.
 - **Archive:** keeps everything until you throw it away. One list, newest first, 15 at a time (**Load more** shows the next 15, back to the very first entry). Tap an entry to see its note, a project also its tasks.
-  - **Filter:** All, Projects, To-dos, Dailies, Habits.
+  - **Filter:** All, Projects, To-dos, Dailies, Habits, Ideas.
   - **Search:** looks through the titles and notes of everything in the archive, also old entries, upper and lower case alike (Enter or 🔍; emptying the field shows everything again). It works together with the filter. The 🔍 search below the boss stays for active quests.
   - **Finished projects** with the day, bonus, critical hit factor, delay penalty, active days and number of tasks.
   - **To-dos** with weight, the day they were created and done and, with a due date, how many days early or late, or "not done".

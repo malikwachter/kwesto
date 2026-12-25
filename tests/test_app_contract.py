@@ -42,7 +42,7 @@ class TestAppContract(unittest.TestCase):
         """/#go=…: shortcuts, sharing, the tile, notifications and widgets open a part of the page."""
         self.holds(self.scripts, "globalThis.kwestoJumps = JUMPS;")
         jumps = re.search(r"const JUMPS = \[(.*?)\]", self.scripts)[1]
-        for name in ("new", "today", "battle", "close", "hero", "shop", "encounter"):
+        for name in ("new", "today", "battle", "close", "hero", "shop", "encounter", "idea"):
             self.holds(jumps, f'"{name}"')
         self.holds(self.scripts, 'location.hash.startsWith("#go=")')
         self.has(self.scripts, r'addEventListener\("hashchange", \(\) => jump\(')   # the app sets it in the open page

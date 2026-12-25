@@ -47,6 +47,7 @@ function drawQuests() {
       </div>
     </div>
     ${prefs.smart ? smartCards() : listOrder().map((name) => cards[name]).join("")}
+    ${ideasCard()}
     <div class="row wide day-bar">${addButton}${viewButton()}${closeButton}</div>`;
   watchStage();
   swallowLater();
@@ -78,6 +79,8 @@ function projectCard(p, action) {
   if (m) parts.push(t(m.missing ? "project.milestone" : "project.milestone_met", { ...m, date: fmtDate(m.day) }));
   if (p.factor !== 1) parts.push(t("project.factor", { factor: p.factor }));   // early boost or delay penalty
   if (p.pending) parts.push(t("quest.pending", { changes: pendingText(p.pending) }));
+  const ideas = action === "edit" ? 0 : ideasOf(p.id).length;   // in its view their card says it
+  if (ideas) parts.push(`${mark("bulb")} ${ideas}`);
   const classes = ["quest", "project", "stacked", p.done && "done", p.overdue && "overdue", p.due_is_today && "due-today"].filter(Boolean).join(" ");
   return `<div class="${classes}" data-action="${action}" data-id="${p.id}">
     <div class="title">${esc(p.title)}</div>${stamp(p)}
@@ -89,20 +92,24 @@ function projectCard(p, action) {
   </div>`;
 }
 
-// The project's own view, in place of the quest list: its card, its tasks, a button for a new task
+// The project's own view, in place of the quest list: its card, its tasks, its ideas (ideas.js), a button for a new task
 // and one for its "keep working on" daily (only one per project, not for a finished one).
 function drawProject(p) {
   const tasks = S.quests.filter((q) => q.project_id === p.id && q.kind === "todo");
   $("#page-quests").innerHTML = `
     <div class="row wide"><button class="btn grey" data-action="close-project">${esc(t("project.back"))}</button></div>
     <div class="card wide">${projectCard(p, "edit")}</div>
-    <div class="card wide">
+    <div class="project-cols wide">
+    <div class="card">
       ${listHead("task", t("list.tasks"))}
       ${questList("task", tasks, t("project.no_tasks"))}
       <div class="row">
         <button class="btn gold" data-action="new-task" ${p.done && S.closed ? "disabled" : ""}>${t("project.add_task")}</button>
         ${p.has_work || p.done ? "" : `<button class="btn" data-action="new-work">${esc(t("work.add"))}</button>`}
+        ${ideasOf(p.id).length ? "" : ideaButton(p.id)}
       </div>
+    </div>
+    ${ideasCard(p.id)}
     </div>`;
 }
 
@@ -540,10 +547,11 @@ function drawSearch() {
   if (!words) { $("#search-results").innerHTML = ""; return; }
   // "#bug" finds the quests with a label of that name (the whole name, case ignored)
   const tag = words.startsWith("#") && words.length > 1 ? words.slice(1) : null;
-  const hits = (S.quests.filter((q) => tag
+  const found = (q) => tag
     ? questLabels(q).some((l) => l.name.toLocaleLowerCase() === tag)
-    : questTitle(q).toLocaleLowerCase().includes(words) || (q.note || "").toLocaleLowerCase().includes(words)));
-  $("#search-results").innerHTML = hits.map((q) => searchRow(q, words)).join("")
+    : questTitle(q).toLocaleLowerCase().includes(words) || (q.note || "").toLocaleLowerCase().includes(words);
+  $("#search-results").innerHTML = S.quests.filter(found).map((q) => searchRow(q, words)).join("")
+    + S.ideas.filter(found).map((i) => searchRow({ ...i, kind: "idea" }, words)).join("")
     || `<p class="muted">${t("search.nothing")}</p>`;
 }
 
@@ -555,7 +563,7 @@ function searchRow(q, words) {
   if (q.done) where.push(mark("tick"));
   const at = (q.note || "").toLocaleLowerCase().indexOf(words);
   const bit = at < 0 ? "" : (at > 20 ? "…" : "") + q.note.slice(Math.max(0, at - 20), at + words.length + 30) + "…";
-  return `<button type="button" class="shop-row archive-row" data-action="search-go" data-id="${q.id}">
+  return `<button type="button" class="shop-row archive-row" data-action="${q.kind === "idea" ? "search-idea" : "search-go"}" data-id="${q.id}">
       <span class="title">${esc(questTitle(q))} ${labelTags(q)}<br><small class="muted">${esc(where.join(" · "))}${bit ? `<br>${icon("note")} ${esc(bit)}` : ""}</small></span>
     </button>`;
 }

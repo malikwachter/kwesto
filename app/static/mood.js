@@ -51,13 +51,10 @@ function moodDialog(mode) {
     } else if (tile) box.close(tile.dataset.level);
     else if (button) box.close(button.dataset.answer);
   };
-  box.returnValue = "";
-  box.showModal();
-  return new Promise((resolve) => box.addEventListener("close", () => {
-    const answer = box.returnValue;   // Esc leaves it empty: cancelled, or "later"
-    if (mode === "close") resolve(answer === "ok" ? { level: picked } : null);
-    else resolve(answer === "skip" ? 0 : answer ? Number(answer) : null);
-  }, { once: true }));
+  return dialogAnswer(box).then((answer) => {   // Esc leaves it empty: cancelled, or "later"
+    if (mode === "close") return answer === "ok" ? { level: picked } : null;
+    return answer === "skip" ? 0 : answer ? Number(answer) : null;
+  });
 }
 
 async function askYesterday() {

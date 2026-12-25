@@ -704,6 +704,13 @@ h2 + .quest-stat { border-top: 0; padding-top: 0; }
   .slider { height: 56px; }
 }
 
+/* A project's tasks and ideas next to each other */
+.project-cols { display: grid; gap: 1rem; align-items: start; grid-template-columns: minmax(0, 1fr); }
+.project-cols > .card { margin: 0; }
+@media (min-width: 1000px) {
+  .project-cols:has(> .ideas) { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
+}
+
 /* --- Very wide: quests in three columns (boss on the right) --- */
 @media (min-width: 1400px) {
   #page-quests { grid-template-columns: 1fr 1fr 340px; grid-auto-flow: row dense; }
