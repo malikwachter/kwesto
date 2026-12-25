@@ -38,7 +38,7 @@ class TestServerLogin(ServerCase):
     def test_1_only_public_routes_without_login(self):
         """Every address except the "public" ones must refuse a visitor without a cookie."""
         for method, pattern, _, who in server.ROUTES:
-            path = pattern.replace(r"(\d{1,18})", "1").replace(r"(\w+)", "potion")
+            path = pattern.replace(r"(\d{1,18})", "1").replace(r"(i?\d{1,18})", "i1").replace(r"(\w+)", "potion")
             path = path.replace("(kc_[A-Za-z0-9_-]{20,100})", "kc_" + "x" * 43).replace("\\", "")
             status = self.request(path, {} if method == "POST" else None)[0]
             if who == "public":

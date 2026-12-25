@@ -8,7 +8,7 @@ from datetime import date
 import rhythm
 from items import ACHIEVEMENTS, ITEMS, achievement_step_ok
 
-from .knobs import (BATTLE_DEADLINE_HOURS, BOSS_DAYS, DAY_CHANGE_HOURS, FEED_CARE, HINT_FIRST_QUALITY, HP_MAX,
+from .knobs import (BATTLE_DEADLINE_HOURS, BOSS_DAYS, DAY_CHANGE_HOURS, FEED_CARE, HINT_FIRST_QUALITY, HP_MAX, IDEA_NOTE_SHOWN,
                     LABEL_COLORS, LABEL_NAME_MAX, LABELS_MAX, LABELS_PER_QUEST,
                     NOTE_MAX, PREVIEW_DAYS, PROJECT_MILESTONES_MAX, PROJECT_NOTE_MAX, QUICK_ADD_MAX, REMIND_BEFORE_HOURS,
                     STATS_WEEKDAY_MIN_DAYS, STICKY_AHEAD_HOURS)
@@ -84,18 +84,33 @@ def next_date(q, today):
     return dates[0].isoformat() if dates else None
 
 
-def short_note(note):
+def short_note(note, shown=NOTE_MAX):
     """A note for the state. The state is sent after every tap, so of a long note only the beginning goes along,
     with a number made from the whole text: the page asks for the rest (long_notes) when that number changes."""
-    if not note or len(note) <= NOTE_MAX:
+    if not note or len(note) <= shown:
         return {"note": note}
-    return {"note": note[:NOTE_MAX], "note_rev": zlib.crc32(note.encode())}
+    return {"note": note[:shown], "note_rev": zlib.crc32(note.encode())}
 
 
 def long_notes(db, uid):
-    """Every note the state cuts, whole: quest id -> its text and number."""
+    """Every note the state cuts, whole: quests and ideas, each id -> its text and number."""
     rows = db.execute("SELECT id, note FROM quests WHERE user_id = ? AND deleted_from IS NULL AND length(note) > ?", (uid, NOTE_MAX))
-    return {"quests": {r["id"]: {"rev": short_note(r["note"])["note_rev"], "note": r["note"]} for r in rows}}
+    ideas = db.execute("SELECT id, note FROM ideas WHERE user_id = ? AND gone IS NULL AND length(note) > ?", (uid, IDEA_NOTE_SHOWN))
+    return {"quests": {r["id"]: {"rev": short_note(r["note"])["note_rev"], "note": r["note"]} for r in rows},
+            "ideas": {r["id"]: {"rev": short_note(r["note"], IDEA_NOTE_SHOWN)["note_rev"], "note": r["note"]} for r in ideas}}
+
+
+def ideas_view(db, uid, quests):
+    """The ideas in the lists, oldest first. One whose project isn't shown any more (finished, see free_ideas)
+    shows without a project already."""
+    projects = {q["id"] for q in quests if q["kind"] == "project"}
+    labels = {}
+    for r in db.execute("SELECT il.idea_id, il.label_id FROM idea_labels il JOIN ideas i ON i.id = il.idea_id"
+                        " WHERE i.user_id = ? ORDER BY il.position", (uid,)):
+        labels.setdefault(r[0], []).append(r[1])
+    return [{k: i[k] for k in ("id", "title", "weight", "created_day")} | short_note(i["note"], IDEA_NOTE_SHOWN) | {
+                "project_id": i["project_id"] if i["project_id"] in projects else None, "labels": labels.get(i["id"], [])}
+            for i in db.execute("SELECT * FROM ideas WHERE user_id = ? AND gone IS NULL ORDER BY id", (uid,))]
 
 
 def visible_quests(db, uid, today):
@@ -257,6 +272,7 @@ def state(db, uid, now):
         "pause_today": is_pause(db, uid, today),
         "trial_today": p["trial_day"] == today,   # first day of a new game: no battle tonight
         "quick_max": QUICK_ADD_MAX,   # until v0.13 for a page still cached from v0.11: it is in limits now
+        "ideas": ideas_view(db, uid, quests),
         "limits": limits_view(),
         "phase": phases,
         "mood": mood_view(db, uid, now, phases),

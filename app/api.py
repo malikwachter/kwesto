@@ -73,7 +73,7 @@ def api_quest_stats(db, uid, now, data, g):
 def api_archive(db, uid, now, data, g):
     """The archive in the chronicle. Its own address: it grows with every done to-do, so it is only
     read when the page is opened, one page at a time, and without the projects' notes and tasks
-    (see api_archive_entry). ?show=all|project|todo|daily|habit &q=search words &before=bookmark."""
+    (see api_archive_entry). ?show=all|project|todo|daily|habit|idea &q=search words &before=bookmark."""
     page = game.archive(db, uid, now, data.get("show", "all"), data.get("before"), data.get("q"))
     return page | {"trash": game.trash_count(db, uid, game.today_of(db, uid, now).isoformat())}   # for the button below it
 
@@ -91,16 +91,16 @@ def api_notes(db, uid, now, data, g):
 def api_archive_entry(db, uid, now, data, g):
     """One entry of the archive or trash bin: a project's note and tasks, otherwise the values for "make a copy"
     (creating the copy is the normal /api/quests)."""
-    return {"quest": game.opened(db, uid, now, int(g[0]))}
+    return {"quest": game.opened(db, uid, now, g[0])}
 
 
 def api_to_trash(db, uid, now, data, g):
-    game.to_trash(db, uid, now, int(g[0]))
+    game.to_trash(db, uid, now, g[0])
     return {}
 
 
 def api_to_archive(db, uid, now, data, g):
-    game.to_archive(db, uid, now, int(g[0]))
+    game.to_archive(db, uid, now, g[0])
     return {}
 
 
@@ -110,7 +110,7 @@ def api_trash(db, uid, now, data, g):
 
 
 def api_trash_purge(db, uid, now, data, g):
-    game.purge_quest(db, uid, now, int(g[0]))
+    game.purge_quest(db, uid, now, g[0])
     return {}
 
 
@@ -178,6 +178,35 @@ def api_quest_many(db, uid, now, data, g):
         game.set_labels_of(db, uid, ids, labels)
     # All lines share the rhythm and the start, so one day stands for all of them
     return {"ids": ids, "later": game.first_day_later(db, ids[0], game.today_of(db, uid, now).isoformat())}
+
+
+def api_idea_new(db, uid, now, data, g):
+    """One idea, or one per line like api_quest_many ({lines: [{title, weight}], …})."""
+    lines = data["lines"] if "lines" in data else [{"title": data.get("title"), "weight": data.get("weight", 2)}]
+    return {"ids": game.add_ideas(db, uid, now, lines, data.get("note"), data.get("project_id"), data.get("labels"))}
+
+
+def api_idea_edit(db, uid, now, data, g):
+    game.edit_idea(db, uid, now, int(g[0]), data.get("title"), data.get("weight", 2), data.get("note"),
+                   data.get("project_id"), data.get("labels"))
+
+
+def api_idea_plan(db, uid, now, data, g):
+    """{"kind": "todo" or "project", "project_id": for a task}."""
+    return {"id": game.plan_idea(db, uid, now, int(g[0]), data.get("kind", "todo"), data.get("project_id"))}
+
+
+def api_idea_delete(db, uid, now, data, g):
+    game.remove_idea(db, uid, now, int(g[0]))
+
+
+def api_idea_archive(db, uid, now, data, g):
+    game.remove_idea(db, uid, now, int(g[0]), archive=True)
+
+
+def api_to_idea(db, uid, now, data, g):
+    idea_id, messages = game.to_idea(db, uid, now, int(g[0]))
+    return {"id": idea_id, "messages": messages}
 
 
 def reminder_of(data):
@@ -278,12 +307,13 @@ def api_let_go(db, uid, now, data, g):
 
 
 def api_delete(db, uid, now, data, g):
-    return {"messages": game.delete_quest(db, uid, now, int(g[0]))}
+    """A project with ideas says what happens to them: {"ideas": "along"} takes them with it, otherwise they stay."""
+    return {"messages": game.delete_quest(db, uid, now, int(g[0]), ideas_too=data.get("ideas") == "along")}
 
 
 def api_put_away(db, uid, now, data, g):
     """Out of the list into the archive: the same as deleting, only kept."""
-    return {"messages": game.delete_quest(db, uid, now, int(g[0]), archive=True)}
+    return {"messages": game.delete_quest(db, uid, now, int(g[0]), archive=True, ideas_too=data.get("ideas") == "along")}
 
 
 def api_close_day(db, uid, now, data, g):
@@ -698,11 +728,11 @@ ROUTES = [
     ("GET", r"/api/stats/quest/(\d{1,18})", api_quest_stats, "app"),
     ("GET", r"/api/help", api_help, "app"),
     ("GET", r"/api/archive", api_archive, "app"),
-    ("GET", r"/api/archive/(\d{1,18})", api_archive_entry, "app"),
-    ("POST", r"/api/archive/(\d{1,18})/trash", api_to_trash, "app"),
+    ("GET", r"/api/archive/(i?\d{1,18})", api_archive_entry, "app"),
+    ("POST", r"/api/archive/(i?\d{1,18})/trash", api_to_trash, "app"),
     ("GET", r"/api/trash", api_trash, "app"),
-    ("POST", r"/api/trash/(\d{1,18})/archive", api_to_archive, "app"),
-    ("POST", r"/api/trash/(\d{1,18})/purge", api_trash_purge, "app"),
+    ("POST", r"/api/trash/(i?\d{1,18})/archive", api_to_archive, "app"),
+    ("POST", r"/api/trash/(i?\d{1,18})/purge", api_trash_purge, "app"),
     ("POST", r"/api/trash/empty", api_trash_empty, "app"),
     ("GET", r"/api/week", api_week, "app"),
     ("GET", r"/api/notes", api_notes, "app"),
@@ -724,6 +754,12 @@ ROUTES = [
     ("POST", r"/api/quests/(\d{1,18})/let-go", api_let_go, "app"),
     ("POST", r"/api/quests/(\d{1,18})/delete", api_delete, "app"),
     ("POST", r"/api/quests/(\d{1,18})/archive", api_put_away, "app"),
+    ("POST", r"/api/quests/(\d{1,18})/idea", api_to_idea, "app"),
+    ("POST", r"/api/ideas", api_idea_new, "app"),
+    ("POST", r"/api/ideas/(\d{1,18})/edit", api_idea_edit, "app"),
+    ("POST", r"/api/ideas/(\d{1,18})/plan", api_idea_plan, "app"),
+    ("POST", r"/api/ideas/(\d{1,18})/delete", api_idea_delete, "app"),
+    ("POST", r"/api/ideas/(\d{1,18})/archive", api_idea_archive, "app"),
     ("POST", r"/api/checklist/(\d{1,18})/check", api_check_item, "app"),
     ("POST", r"/api/close-day", api_close_day, "app"),
     ("POST", r"/api/mood", api_mood, "app"),

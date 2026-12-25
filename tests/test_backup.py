@@ -62,7 +62,28 @@ class TestBackup(unittest.TestCase):
         # accounts, counters, site (imprint/privacy) and sessions (logins) belong to the server, not to one player's game.
         # queued_taps only stops an offline tap from counting twice: an imported game has none waiting.
         self.assertEqual(tables - {"accounts", "counters", "site", "sessions", "queued_taps"},
-                         set(backup.OWN_TABLES + backup.QUEST_TABLES))
+                         set(backup.OWN_TABLES + backup.QUEST_TABLES + backup.IDEA_TABLES))
+
+    def test_ideas_come_along_with_everything_they_point_at(self):
+        """Labels, the project, the to-do an idea once was: all under their new ids, also in another account."""
+        label = game.add_label(self.db, self.anna, "Bug", 1)
+        project = self.quests(self.anna)["project", "Move"]["id"]
+        game.add_ideas(self.db, self.anna, self.now, [{"title": "Lamp"}], project_id=project, labels=[label])
+        todo = game.add_quest(self.db, self.anna, self.now, "Paint", "todo", checklist=[{"text": "brush"}])
+        idea, _ = game.to_idea(self.db, self.anna, self.now, todo)
+        game.remove_idea(self.db, self.anna, self.now, idea)
+        content = json.loads(self.export())
+        lamp = next(i for i in content["tables"]["ideas"] if i["title"] == "Lamp")
+        lamp |= {"note": "n" * 9000, "checklist": "broken", "along": 1}   # along without having gone: edited by hand
+        self.import_(json.dumps(content), uid=self.ben, password="secret456")
+        shown = game.state(self.db, self.ben, self.now)["ideas"][0]
+        self.assertEqual((shown["title"], shown["project_id"], len(shown["labels"])), ("Lamp", self.quests(self.ben)["project", "Move"]["id"], 1))
+        self.assertNotEqual(shown["project_id"], project)
+        self.assertEqual(len(game.long_notes(self.db, self.ben)["ideas"][shown["id"]]["note"]), game.NOTE_MAX)
+        entry = next(e for e in game.trash(self.db, self.ben, self.now)["entries"] if e["title"] == "Paint")
+        self.assertEqual((entry["kind"], entry["counts"]), ("idea", True))   # still tied to its to-do
+        row = self.db.execute("SELECT * FROM ideas WHERE id = ?", (int(entry["id"][1:]),)).fetchone()
+        self.assertEqual(game.idea_items(row["checklist"]), [{"text": "brush", "done_day": None}])
 
     def test_open_catch_up_quest_comes_along(self):
         """A missed daily that came back is still open in the imported game, under the quest's new id."""

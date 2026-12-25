@@ -108,6 +108,7 @@ CREATE TABLE IF NOT EXISTS quests (
     catch_up     INTEGER NOT NULL DEFAULT 0,         -- dailies only: 1 = missed, it comes back until it is done (catch_ups)
     trashed      TEXT,                               -- in the trash bin since this game day, its days count from here (empty = in the archive, once it left the list: game/chronicle.py)
     moved_to     INTEGER REFERENCES quests(id),      -- to-dos only: the copy it lives on as after moving (game.move_quest)
+    idea_id      INTEGER REFERENCES ideas(id),       -- to-dos only: the idea it went back to being (game.to_idea)
     on_time      INTEGER                             -- projects only: 1 = no milestone missed so far, 0 = one was; empty = from before achievements (never counts)
 );
 
@@ -312,6 +313,28 @@ CREATE TABLE IF NOT EXISTS labels (
     color    INTEGER NOT NULL,
     position INTEGER NOT NULL DEFAULT 0
 );
+-- Noted, but not promised yet: no effect on the game (game/ideas.py).
+-- (Older databases get these two tables from here too: CREATE TABLE IF NOT EXISTS runs on every start.)
+CREATE TABLE IF NOT EXISTS ideas (
+    id          INTEGER PRIMARY KEY,
+    user_id     INTEGER NOT NULL,
+    project_id  INTEGER REFERENCES quests(id),   -- empty = without a project
+    title       TEXT NOT NULL,
+    weight      INTEGER NOT NULL DEFAULT 2 CHECK (weight BETWEEN 1 AND 3),
+    note        TEXT,
+    checklist   TEXT,                            -- of the to-do it once was, as JSON: comes back when it is planned
+    created_day TEXT NOT NULL,
+    gone        TEXT,                            -- game day it left the lists (empty = it is in one)
+    along       INTEGER NOT NULL DEFAULT 0,      -- 1 = it went along with its project, no entry of its own
+    trashed     TEXT                             -- as on quests: in the trash bin since this game day
+);
+CREATE TABLE IF NOT EXISTS idea_labels (
+    idea_id  INTEGER NOT NULL REFERENCES ideas(id),
+    label_id INTEGER NOT NULL REFERENCES labels(id),
+    position INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (idea_id, label_id)
+);
+
 -- Which labels a quest has (at most LABELS_PER_QUEST), in the order chosen.
 CREATE TABLE IF NOT EXISTS quest_labels (
     quest_id INTEGER NOT NULL REFERENCES quests(id),
@@ -605,7 +628,7 @@ def to_v0_14(db):
 
 
 def to_v0_15(db):
-    """v0.15.0: archive and trash bin."""
+    """v0.15.0: archive and trash bin, ideas (their tables come from SCHEMA)."""
     if "trashed" not in columns(db, "quests"):
         add_column(db, "quests", "trashed TEXT")
         # Deleted to-dos, tasks and unfinished projects were shown nowhere: into the trash bin, with the full time
@@ -614,6 +637,7 @@ def to_v0_15(db):
         db.execute("UPDATE quests SET trashed = max(deleted_from, date('now')) WHERE deleted_from IS NOT NULL"
                    " AND (kind = 'todo' OR (kind = 'project' AND done_day IS NULL))")
     add_column(db, "quests", "moved_to INTEGER REFERENCES quests(id)")   # NULL: older moves can't be told from deleting
+    add_column(db, "quests", "idea_id INTEGER REFERENCES ideas(id)")
 
 
 def replace_old_boss(db):
@@ -702,6 +726,10 @@ def rebuild_quests(db):
 def delete_game(db, uid):
     """Deletes one account's whole game (dev mode reset, deleting an account). The account itself stays.
     completions, checklist and habit_taps first: they point at quests, so they must go before the quests do."""
+    # Quests and ideas point at each other: cut that first, then the ideas can go before the quests
+    db.execute("UPDATE quests SET idea_id = NULL WHERE user_id = ?", (uid,))
+    db.execute("DELETE FROM idea_labels WHERE idea_id IN (SELECT id FROM ideas WHERE user_id = ?)", (uid,))
+    db.execute("DELETE FROM ideas WHERE user_id = ?", (uid,))
     for table in ("completions", "catch_ups", "checklist", "habit_taps", "quest_labels", "wishes"):
         db.execute(f"DELETE FROM {table} WHERE quest_id IN (SELECT id FROM quests WHERE user_id = ?)", (uid,))
     for table in GAINED_USER_ID + REBUILT_WITH_USER_ID + ["discoveries", "achievements", "encounters", "calendar", "phases", "moods",

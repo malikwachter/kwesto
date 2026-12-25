@@ -121,7 +121,7 @@ class TestEditQuest(Basics):
         with self.assertRaises(game.GameError):
             game.edit_quest(self.db, UID, self.now, p, "Move", 2, note=long + "!")
         game.edit_quest(self.db, UID, self.now, p, "Move", 2, note="short")
-        self.assertEqual(game.long_notes(self.db, UID), {"quests": {}})
+        self.assertEqual(game.long_notes(self.db, UID)["quests"], {})
         self.assertNotIn("note_rev", next(q for q in game.state(self.db, UID, self.now)["quests"] if q["id"] == p))
 
     def test_note_keeps_lines_and_changes_right_away(self):

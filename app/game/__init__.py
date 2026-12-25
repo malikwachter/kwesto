@@ -21,6 +21,7 @@ no import cycles (a module half loaded while another one needs it):
     shop        using items, shop, rewards
     history     what the statistics page tells about the whole game: quests, battles, journey, records, gold, pet
     statistics  statistics page
+    ideas       ideas: noted but not promised, planning them, a to-do going back to one
     chronicle   what left the quest list: the archive, erasing for good
     trash       the trash bin: moving things in and out, emptying it
     battle      boss, the battle
@@ -58,6 +59,7 @@ from .labels import *  # noqa: F401,F403
 from .habits import *  # noqa: F401,F403
 from .wishes import *  # noqa: F401,F403
 from .quests import *  # noqa: F401,F403
+from .ideas import *  # noqa: F401,F403
 from .balance import *  # noqa: F401,F403
 from .calendar import *  # noqa: F401,F403
 from .pets import *  # noqa: F401,F403

@@ -8,7 +8,7 @@
 // always goes to the network. The page empties API_CACHE on log out and log in; this file on a 401.
 const VERSION = "kw-309";
 const API_CACHE = "kw-api";
-const STORED_API = /^\/api\/(logged-in|state|stats|week|notes|widget|help|archive(\/\d+)?)$/;
+const STORED_API = /^\/api\/(logged-in|state|stats|week|notes|widget|help|archive(\/i?\d+)?)$/;
 const FILES = ["/", "/index.html", "/style.css", "/pages.css", "/themes.css", "/theme.js", "/i18n.js", "/i18n-en.js", "/i18n-de.js", "/core.js", "/quests.js", "/stage.js", "/hatch.js", "/lucky.js", "/quest-fx.js", "/party.js", "/quest-form.js", "/labels.js", "/hero.js", "/trash.js", "/encounters.js", "/mood.js", "/calendar.js", "/journey.js", "/stats.js", "/find.js", "/help.js", "/settings.js", "/settings-page.js", "/about.js", "/list-order.js", "/smart-view.js", "/account.js", "/tour.js", "/app.js", "/battle-fx.js", "/battle.js", "/sprites.js", "/creatures.js", "/markdown.js",
   "/custom-css.html", "/custom-css.de.html", "/custom-css.md",
   "/manifest.webmanifest", "/icons/icon-192.png", "/icons/icon-512.png"];

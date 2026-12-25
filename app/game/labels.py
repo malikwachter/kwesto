@@ -47,9 +47,10 @@ def edit_label(db, uid, label_id, name, color):
 
 
 def delete_label(db, uid, label_id):
-    """Takes the label off every quest; the quests stay."""
+    """Takes the label off every quest and idea; they stay."""
     own_label(db, uid, label_id)
     db.execute("DELETE FROM quest_labels WHERE label_id = ?", (label_id,))
+    db.execute("DELETE FROM idea_labels WHERE label_id = ?", (label_id,))
     db.execute("DELETE FROM labels WHERE id = ?", (label_id,))
     db.commit()
 

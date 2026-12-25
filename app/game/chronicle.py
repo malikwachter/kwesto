@@ -23,7 +23,7 @@ from .labels import quest_label_ids
 # - A task removed together with its project is inside the project's entry, one removed on its own is an entry
 #   (OWN_ENTRY). So is an open task removed on the day its project was finished: the project doesn't show it.
 # - A habit's plan and a "keep working on" daily went along with their habit or project.
-# - A quest that was moved lives on as its copy (moved_to).
+# - A quest that was moved lives on as its copy (moved_to), one that went back to an idea as that idea (idea_id).
 # - Erased quests (erase) are never in it again.
 # `trashed` says where it lies: empty = archive, a day = in the trash bin since then.
 # ---------------------------------------------------------------------------
@@ -32,9 +32,15 @@ OWN_ENTRY = """(q.kind = 'todo' AND q.deleted_from IS NOT NULL AND NOT (
 GONE = f"""SELECT * FROM (SELECT q.*, p.title AS project_title,
     CASE WHEN q.project_id IS NULL THEN coalesce(date(q.done_day, '+1 day'), q.deleted_from) ELSE q.deleted_from END AS gone
     FROM quests q LEFT JOIN quests p ON p.id = q.project_id
-    WHERE q.user_id = :uid AND q.purged IS NULL AND q.moved_to IS NULL AND q.habit_id IS NULL
+    WHERE q.user_id = :uid AND q.purged IS NULL AND q.moved_to IS NULL AND q.idea_id IS NULL AND q.habit_id IS NULL
     AND (q.project_id IS NULL OR {OWN_ENTRY})) WHERE (gone <= :today OR deleted_from IS NOT NULL)"""
-ARCHIVED, TRASHED = GONE + " AND trashed IS NULL", GONE + " AND trashed IS NOT NULL"
+# Quests and ideas in one list (idea = 1: an idea, with ids of its own). An idea that was a to-do until today
+# counts as long as that to-do does.
+ENTRIES = f"""SELECT * FROM (SELECT 0 AS idea, id, kind, title, note, gone, trashed FROM ({GONE})
+    UNION ALL SELECT 1, i.id, 'idea', i.title, i.note, coalesce((SELECT q.deleted_from FROM quests q
+        WHERE q.idea_id = i.id AND q.deleted_from > :today), i.gone), i.trashed
+    FROM ideas i WHERE i.user_id = :uid AND i.gone IS NOT NULL AND i.along = 0) WHERE """
+ARCHIVED, TRASHED = ENTRIES + "trashed IS NULL", ENTRIES + "trashed IS NOT NULL"
 OVER = " AND gone <= :today"   # added to one of them: only what doesn't count any more
 
 
@@ -55,13 +61,21 @@ def project_summary(db, p, bonus):
     return {"id": p["id"], "kind": "project", "title": p["title"], "weight": p["weight"],
             "created_day": p["created_day"], "done_day": p["done_day"], "due": p["due"], "note": bool(p["note"]),
             "xp": paid.get("xp"), "gold": paid.get("gold"), "crit": crit_factor(db, p),
-            "late": p["late"], "active_days": active_days(tasks), "tasks": len(tasks)}
+            "late": p["late"], "active_days": active_days(tasks), "tasks": len(tasks),
+            "ideas": len(ideas_along(db, p))}
 
 
 def open_project_summary(db, p):
     """A project that was removed unfinished."""
     return {"id": p["id"], "kind": "project", "title": p["title"], "weight": p["weight"], "created_day": p["created_day"],
-            "done_day": None, "removed_day": day_plus(p["deleted_from"], -1), "due": p["due"], "tasks": len(tasks_of(db, p))}
+            "done_day": None, "removed_day": day_plus(p["deleted_from"], -1), "due": p["due"],
+            "tasks": len(tasks_of(db, p)), "ideas": len(ideas_along(db, p))}
+
+
+def idea_summary(db, i):
+    project = db.execute("SELECT title FROM quests WHERE id = ?", (i["project_id"],)).fetchone()
+    return {"id": f"i{i['id']}", "kind": "idea", "title": i["title"], "weight": i["weight"], "created_day": i["created_day"],
+            "done_day": None, "removed_day": i["gone"], "project": (project and project["title"]) or None}
 
 
 def todo_summary(q):
@@ -85,10 +99,19 @@ def rhythm_summary(db, q):
 
 
 def summaries(db, uid, rows, today):
-    """The entries of one page (rows of GONE), mixed kinds. counts = it still counts today."""
+    """The entries of one page (rows of ENTRIES), mixed kinds. counts = it still counts today."""
     bonus = project_bonuses(db, uid) if any(r["kind"] == "project" for r in rows) else {}
 
-    def summary(q):
+    def full(sql, idea):   # id -> the whole row
+        ids = json.dumps([r["id"] for r in rows if r["idea"] == idea])
+        return {r["id"]: r for r in db.execute(sql + " AND id IN (SELECT value FROM json_each(:ids))",
+                                               {"uid": uid, "today": today, "ids": ids})}
+    quests, ideas = full(GONE, 0), full("SELECT * FROM ideas WHERE user_id = :uid", 1)
+
+    def summary(row):
+        if row["idea"]:
+            return idea_summary(db, ideas[row["id"]])
+        q = quests[row["id"]]
         if q["kind"] == "project":
             return project_summary(db, q, bonus) if q["done_day"] else open_project_summary(db, q)
         if q["kind"] == "todo":
@@ -100,20 +123,36 @@ def summaries(db, uid, rows, today):
 def tasks_of(db, p):
     """The tasks that went along with a project removed unfinished."""
     return db.execute("SELECT * FROM quests WHERE project_id = ? AND kind = 'todo' AND deleted_from = ?"
-                      " AND purged IS NULL AND moved_to IS NULL ORDER BY id", (p["id"], p["deleted_from"])).fetchall()
+                      " AND purged IS NULL AND moved_to IS NULL AND idea_id IS NULL ORDER BY id", (p["id"], p["deleted_from"])).fetchall()
 
 
-ARCHIVE_SHOWS = ("all", "project", "todo", "daily", "habit")   # the filter
+def ideas_along(db, p):
+    """The ideas that went along with a project."""
+    return db.execute("SELECT * FROM ideas WHERE project_id = ? AND along = 1 ORDER BY id", (p["id"],)).fetchall()
+
+
+ARCHIVE_SHOWS = ("all", "project", "todo", "daily", "habit", "idea")   # the filter
+
+
+def entry_ref(text):
+    """(is an idea, id) of an entry: "12" is a quest, "i12" an idea. Both count their ids on their own."""
+    text = str(text)
+    return int(text.startswith("i")), clean_int(text.removeprefix("i"), 1, ID_MAX, "error.quest_not_found")
+
+
+def ref_of(row):
+    return f"i{row['id']}" if row["idea"] else str(row["id"])
 
 
 def bookmark(text):
-    """"day,id" of the last entry of a page, as values for the query of the next one."""
-    day, _, quest_id = str(text).partition(",")
+    """"day,id" of the last entry of a page (id as in entry_ref), as values for the query of the next one."""
+    day, _, ref = str(text).partition(",")
     try:
         day = date.fromisoformat(day).isoformat()
     except ValueError:
         raise GameError("error.invalid_input") from None
-    return {"day": day, "id": clean_int(quest_id, 1, ID_MAX, "error.invalid_input")}
+    idea, entry_id = entry_ref(ref)
+    return {"day": day, "idea": idea, "id": entry_id}
 
 
 def archive(db, uid, now, show="all", before=None, words=None):
@@ -132,34 +171,42 @@ def archive(db, uid, now, show="all", before=None, words=None):
         sql, params = sql + " AND kind = :kind", params | {"kind": show}
     if before:
         params |= bookmark(before)
-        sql += " AND (gone, id) < (:day, :id)"   # everything after the bookmark in the order below
-    sql += " ORDER BY gone DESC, id DESC"
+        sql += " AND (gone, idea, id) < (:day, :idea, :id)"   # everything after the bookmark in the order below
+    sql += " ORDER BY gone DESC, idea DESC, id DESC"
     rows = db.execute(sql + ("" if words else " LIMIT :limit"), params | {"limit": ARCHIVE_SIZE + 1})
     if words:
         rows = (r for r in rows if words in r["title"].casefold() or words in (r["note"] or "").casefold())
     page = list(itertools.islice(rows, ARCHIVE_SIZE + 1))   # one more than shown: is there a next page?
     last = page[ARCHIVE_SIZE - 1] if len(page) > ARCHIVE_SIZE else None
-    return {"entries": summaries(db, uid, page[:ARCHIVE_SIZE], params["today"]), "next": f"{last['gone']},{last['id']}" if last else None}
+    return {"entries": summaries(db, uid, page[:ARCHIVE_SIZE], params["today"]), "next": f"{last['gone']},{ref_of(last)}" if last else None}
 
 
-def gone_entry(db, uid, now, quest_id, place=GONE):
-    """One entry of the archive (place=ARCHIVED), the trash bin (TRASHED) or either, else GameError."""
-    quest_id = clean_int(quest_id, 1, ID_MAX, "error.quest_not_found")
-    q = db.execute(place + " AND id = :id", {"uid": uid, "today": today_of(db, uid, now).isoformat(), "id": quest_id}).fetchone()
+def gone_entry(db, uid, now, ref, place=ENTRIES + "1"):
+    """One entry (a row of ENTRIES) of the archive (place=ARCHIVED), the trash bin (TRASHED) or either, else GameError."""
+    idea, entry_id = entry_ref(ref)
+    q = db.execute(place + " AND idea = :idea AND id = :id",
+                   {"uid": uid, "today": today_of(db, uid, now).isoformat(), "idea": idea, "id": entry_id}).fetchone()
     if not q:
         raise GameError("error.quest_not_found")
     return q
 
 
-def opened(db, uid, now, quest_id):
-    """One entry opened, from the archive or the trash bin. A project: its note and tasks, read only; it can't be
+def opened(db, uid, now, ref):
+    """One entry opened, from the archive or the trash bin. A project: its note, tasks and ideas, read only; it can't be
     copied, that would need its tasks and deadline copied too (like "duplicate" in the quest list).
     Anything else: the values for "make a copy" (copy_values)."""
-    q = gone_entry(db, uid, now, quest_id)
+    entry = gone_entry(db, uid, now, ref)
+    if entry["idea"]:
+        i = db.execute("SELECT * FROM ideas WHERE id = ?", (entry["id"],)).fetchone()
+        labels = db.execute("SELECT label_id FROM idea_labels WHERE idea_id = ? ORDER BY position", (i["id"],))
+        return {k: i[k] for k in ("title", "weight", "note")} | {
+            "id": ref_of(entry), "kind": "idea", "checklist": [], "labels": [r[0] for r in labels]}
+    q = db.execute("SELECT * FROM quests WHERE id = ?", (entry["id"],)).fetchone()
     if q["kind"] != "project":
         return copy_values(db, q)
     tasks = finished_tasks(db, q) if q["done_day"] else tasks_of(db, q)
-    return {"id": q["id"], "note": q["note"] or "", "task_list": [todo_summary(t) for t in tasks]}
+    return {"id": q["id"], "note": q["note"] or "", "task_list": [todo_summary(t) for t in tasks],
+            "idea_list": [{"title": i["title"], "weight": i["weight"]} for i in ideas_along(db, q)]}
 
 
 def copy_values(db, q):
@@ -171,29 +218,38 @@ def copy_values(db, q):
         "labels": quest_label_ids(db, q["id"])}   # like "duplicate" in the quest list; deleted labels are gone from it
 
 
-def erase(db, uid, day, quest_ids):
-    """Erases quests for good: title, note, checklist and labels. The caller checks that they are final
+def erase(db, uid, day, quest_ids, idea_ids=()):
+    """Erases quests and ideas for good: title, note, checklist and labels. The caller checks that they are final
     and commits. The rows stay with their days, streaks and weight, so statistics, boss HP and
     old battles count exactly as before: erasing can never make a game look better.
-    What belongs to them goes along, because it carries the same text: a project's tasks and "keep working
-    on" daily, a habit's plan, and the originals of a quest that was moved (moved_to). Not a task removed on its own: it has its
+    An idea has no days to keep: its row goes. What belongs to them goes along, because it carries the same text: a project's tasks and "keep working
+    on" daily, a habit's plan, the originals of a quest that was moved (moved_to), the ideas that went along with a
+    project and the to-do an idea once was (idea_id). Not a task removed on its own: it has its
     own entry, which may lie in the archive while its project is erased.
     Their titles also go from old battles and the chronicle, all in one pass (erase_titles).
     `purged` (the day) marks them: never in the archive or trash bin again, never editable (own_quest)."""
-    if not quest_ids:
+    if not quest_ids and not idea_ids:
         return
-    belongs = {}   # quest id -> what goes along with it
+    belongs = {}   # quest id, or -id for an idea -> what goes along with it
+    for r in db.execute("SELECT id, project_id FROM ideas WHERE user_id = ? AND along = 1", (uid,)):
+        belongs.setdefault(r["project_id"], []).append(-r["id"])
+    for r in db.execute("SELECT id, idea_id FROM quests WHERE user_id = ? AND idea_id IS NOT NULL", (uid,)):
+        belongs.setdefault(-r["idea_id"], []).append(r["id"])
     for r in db.execute("SELECT q.id, coalesce(q.moved_to, q.habit_id, q.project_id) AS parent FROM quests q"
                         " LEFT JOIN quests p ON p.id = q.project_id WHERE q.user_id = ? AND parent IS NOT NULL"
                         f" AND (q.moved_to IS NOT NULL OR q.project_id IS NULL OR NOT {OWN_ENTRY})", (uid,)):
         belongs.setdefault(r["parent"], []).append(r["id"])
-    ids, waiting = set(), list(quest_ids)
+    ids, waiting = set(), [*quest_ids, *(-i for i in idea_ids)]
     while waiting:   # each id once, so a circle in a hand-made backup file can't run forever
         quest_id = waiting.pop()
         if quest_id not in ids:
             ids.add(quest_id)
             waiting += belongs.get(quest_id, [])
-    rows = [(i,) for i in sorted(ids)]
+    ideas = [(-i,) for i in ids if i < 0]
+    db.executemany("UPDATE quests SET idea_id = NULL WHERE idea_id = ?", ideas)
+    db.executemany("DELETE FROM idea_labels WHERE idea_id = ?", ideas)
+    db.executemany("DELETE FROM ideas WHERE id = ?", ideas)
+    rows = [(i,) for i in sorted(ids) if i > 0]
     titles = {db.execute("SELECT title FROM quests WHERE id = ?", row).fetchone()[0] for row in rows}
     db.executemany("UPDATE quests SET title = '', note = NULL, purged = ? WHERE id = ?", [(day, *row) for row in rows])
     db.executemany("DELETE FROM checklist WHERE quest_id = ?", rows)

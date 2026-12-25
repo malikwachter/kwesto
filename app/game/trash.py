@@ -7,7 +7,7 @@ from datetime import date
 
 from .knobs import ARCHIVE_SIZE, TRASH_DAYS
 from .core import day_plus, today_of
-from .chronicle import ARCHIVED, bookmark, erase, gone_entry, OVER, summaries, TRASHED
+from .chronicle import ARCHIVED, bookmark, erase, gone_entry, OVER, ref_of, summaries, TRASHED
 
 
 def trash_days(db, uid):
@@ -37,39 +37,45 @@ def trash(db, uid, now, after=None):
     sql, params = TRASHED, {"uid": uid, "today": today, "limit": ARCHIVE_SIZE + 1}
     if after:
         params |= bookmark(after)
-        sql += " AND (trashed, id) > (:day, :id)"
-    rows = db.execute(sql + " ORDER BY trashed, id LIMIT :limit", params).fetchall()
+        sql += " AND (trashed, idea, id) > (:day, :idea, :id)"
+    rows = db.execute(sql + " ORDER BY trashed, idea, id LIMIT :limit", params).fetchall()
     page, keep = rows[:ARCHIVE_SIZE], trash_days(db, uid)
     return {"entries": [entry | {"left": days_left(q, keep, today)} for q, entry in zip(page, summaries(db, uid, page, today))],
             "over": trash_count(db, uid, today, OVER), "days": keep,   # over: how many "empty" would erase
-            "next": f"{page[-1]['trashed']},{page[-1]['id']}" if len(rows) > ARCHIVE_SIZE else None}
+            "next": f"{page[-1]['trashed']},{ref_of(page[-1])}" if len(rows) > ARCHIVE_SIZE else None}
 
 
-def to_trash(db, uid, now, quest_id):
-    """From the archive into the trash bin. Its days start today."""
-    q = gone_entry(db, uid, now, quest_id, ARCHIVED)
-    db.execute("UPDATE quests SET trashed = ? WHERE id = ?", (today_of(db, uid, now).isoformat(), q["id"]))
+def lay(db, entry, trashed):
+    """Notes where an entry (a row of ENTRIES) lies: a day = in the bin since then, None = in the archive."""
+    db.execute(f"UPDATE {'ideas' if entry['idea'] else 'quests'} SET trashed = ? WHERE id = ?", (trashed, entry["id"]))
     db.commit()
 
 
-def to_archive(db, uid, now, quest_id):
+def erase_entries(db, uid, day, entries):
+    erase(db, uid, day, [e["id"] for e in entries if not e["idea"]], [e["id"] for e in entries if e["idea"]])
+
+
+def to_trash(db, uid, now, ref):
+    """From the archive into the trash bin. Its days start today."""
+    lay(db, gone_entry(db, uid, now, ref, ARCHIVED), today_of(db, uid, now).isoformat())
+
+
+def to_archive(db, uid, now, ref):
     """From the trash bin into the archive, where nothing is erased by itself. Not back into the quest list:
     a day without the quest would cost nothing. The way back is a copy with a new streak."""
-    q = gone_entry(db, uid, now, quest_id, TRASHED)
-    db.execute("UPDATE quests SET trashed = NULL WHERE id = ?", (q["id"],))
-    db.commit()
+    lay(db, gone_entry(db, uid, now, ref, TRASHED), None)
 
 
-def purge_quest(db, uid, now, quest_id):
+def purge_quest(db, uid, now, ref):
     """Erases one entry of the bin for good. Not one that still counts today: tonight's battle needs its name."""
-    erase(db, uid, today_of(db, uid, now).isoformat(), [gone_entry(db, uid, now, quest_id, TRASHED + OVER)["id"]])
+    erase_entries(db, uid, today_of(db, uid, now).isoformat(), [gone_entry(db, uid, now, ref, TRASHED + OVER)])
     db.commit()
 
 
 def empty_trash(db, uid, now):
     """Erases everything in the bin for good, except what still counts today."""
     today = today_of(db, uid, now).isoformat()
-    erase(db, uid, today, [q["id"] for q in db.execute(TRASHED + OVER, {"uid": uid, "today": today}).fetchall()])
+    erase_entries(db, uid, today, db.execute(TRASHED + OVER, {"uid": uid, "today": today}).fetchall())
     db.commit()
 
 
@@ -78,4 +84,4 @@ def clean_trash(db, uid, day):
     keep = trash_days(db, uid)
     if keep:
         rows = db.execute(TRASHED + OVER + " AND trashed <= :last", {"uid": uid, "today": day, "last": day_plus(day, -keep)})
-        erase(db, uid, day, [q["id"] for q in rows.fetchall()])
+        erase_entries(db, uid, day, rows.fetchall())

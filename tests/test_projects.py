@@ -228,7 +228,7 @@ class TestProjects(Basics):
         self.assertEqual(game.archive(self.db, UID, self.now, "project")["entries"], [
             {"id": pid, "kind": "project", "title": "Move", "weight": 2, "created_day": "2026-12-07",
              "done_day": "2026-12-09", "due": None, "note": False, "xp": 30, "gold": 12,
-             "crit": 1.47, "late": 0, "active_days": 3, "tasks": 3, "counts": False}])
+             "crit": 1.47, "late": 0, "active_days": 3, "tasks": 3, "ideas": 0, "counts": False}])
 
     def test_archive_lists_done_todos_from_the_next_day_without_deleted_ones_and_tasks(self):
         early = game.add_quest(self.db, UID, self.now, "Taxes", "todo", 3, due="2026-12-10",
