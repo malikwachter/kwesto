@@ -18,12 +18,12 @@ from .projects import (check_days, days_until, deadline_day, project_bonus, proj
 from .badges import badge_news, hatch_day
 from .habits import habit_items, habit_taps, tapped_days
 from .quests import catch_up_of, is_work, scheduled_on, work_ended
+from .balance import day_balance, streak_quests, streak_status, week_goal_missing
 from .shop import goal_view
 from .battle import boss_now, open_battle
-from .pets import care_percent, feed_state, food_left
+from .pets import care_percent, feed_state, food_left, pet_today
 from .encounters import open_encounter
 from .calendar import calendar_view, years_on
-from .day import day_balance, pet_today, streak_quests, streak_status, week_goal_missing
 from .phases import phase_status
 from .statistics import rate, settled_days
 from .views import due_of, open_today, visible_quests

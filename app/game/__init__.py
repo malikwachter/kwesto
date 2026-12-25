@@ -15,6 +15,7 @@ no import cycles (a module half loaded while another one needs it):
     habits      taps of a habit, weekly goals and limits
     wishes      the pet's wishes, the hearts and the friendship from them
     quests      creating, editing, checking off quests; checklists
+    balance     what was due on a day and what got done, the streak's share
     calendar    moon, seasons, festivals, New Year's resolution, anniversary, seasonal goods
     pets        the pet: care, mood, bite, food, name
     shop        using items, shop, rewards
@@ -56,6 +57,7 @@ from .labels import *  # noqa: F401,F403
 from .habits import *  # noqa: F401,F403
 from .wishes import *  # noqa: F401,F403
 from .quests import *  # noqa: F401,F403
+from .balance import *  # noqa: F401,F403
 from .calendar import *  # noqa: F401,F403
 from .pets import *  # noqa: F401,F403
 from .shop import *  # noqa: F401,F403

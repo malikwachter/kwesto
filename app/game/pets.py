@@ -7,6 +7,7 @@ from .knobs import (CAL_FULL_MOON_BITE, ENC_PLAYMATE, FEED_CARE, FOOD_FIND, PET_
 from .core import (any_pet, clean_text, day_plus, event, GameError, give_food, is_pause, pet, pet_level_ups, pet_params, player, rng,
                    running_encounter, set_player)
 from .badges import hatch_day
+from .balance import day_balance, streak_quests, streak_status
 from .calendar import is_full_moon, years_on
 
 
@@ -173,10 +174,24 @@ def eat(db, uid, day):
     return level
 
 
+def pet_today(db, uid, today):
+    """The pet as it is right now, also in its egg (None before the first boss), with its mood (pet_mood). As soon as
+    today counts for the streak, a lonely pet notices you: it shows that at once, not only after the day
+    change (unticked again, it is as lonely as before; settle_pet decides for good)."""
+    p = any_pet(db, uid)
+    if not p:
+        return None
+    p = dict(p)
+    if is_lonely(p, today) and not is_pause(db, uid, today):
+        attacks, hits = day_balance(db, uid, today)[:2]
+        if streak_status(streak_quests(attacks), streak_quests(hits))["met"]:
+            p.update(back_on=today, sad_until=None)
+    return p | pet_mood(p, today)
+
+
 def pet_now(db, uid, day):
-    """The pet the player knows as the page shows it right now (day.pet_today): a lonely one that noticed you today
+    """The pet the player knows as the page shows it right now (pet_today): a lonely one that noticed you today
     already eats today. None without one."""
-    from .day import pet_today   # not at the top: day.py needs this file first
     return pet_today(db, uid, day) if pet(db, uid) else None
 
 

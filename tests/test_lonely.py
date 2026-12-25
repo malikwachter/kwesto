@@ -1,4 +1,4 @@
-"""The lonely pet and its joy when you come back (battle.settle_pet, day.pet_today, the reminder)."""
+"""The lonely pet and its joy when you come back (battle.settle_pet, pets.pet_today, the reminder)."""
 import unittest
 
 from game_base import UID, Basics  # sets the path to app/ first

@@ -23,10 +23,11 @@ from .habits import habit_taps, tapped_days, week_taps
 from .wishes import friendship, hearts, wish_view
 from .quests import (catch_up_of, check_quest, checklist_rows, clean_title, is_done, is_work, item_done, scheduled_on,
                      with_parent, work_ended)
+from .balance import day_balance, streak_quests, streak_status, week_check_day, week_goal_missing
 from .shop import goal_view, rewards_view, sell_price
 from .battle import active_boss, boss_now, boss_view, fatigue, lucky_news, make_hint, max_damage, open_battle
-from .pets import care_percent, feed_state, food_left, full_bite, grows_to, pet_mood, talent_view, zone_width
-from .day import day_balance, pause_quota, pet_today, streak_quests, streak_status, week_check_day, week_goal_missing
+from .pets import care_percent, feed_state, food_left, full_bite, grows_to, pet_mood, pet_today, talent_view, zone_width
+from .day import pause_quota
 from .phases import phase_status
 from .mood import mood_view
 from .dev import dev_view

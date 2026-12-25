@@ -44,6 +44,7 @@ from files above it. Lint checks each file alone, so a `let` that another file c
 | `app/game/help.py` | the numbers of the help page: rule values from `knobs.py` and the player's own (day change, difficulty, pause days left) | a number a help text needs |
 | `app/game/wishes.py` | the pet's wishes (table `wishes`), hearts and friendship. A heart is not stored, it is a wish whose quest was done that day | wishes, friendship |
 | `app/game/quests.py`, `habits.py`, `projects.py` | quests and checklists; taps, weekly goals and limits of habits; projects, milestones, deadlines | quest rules |
+| `app/game/balance.py` | what was due on a day and what got done, the streak's share: battle, streak, pet and widgets start from it | what counts as missed |
 | `app/game/day.py`, `battle.py` | the daily settlement and pause days; boss and the battle | battle rules |
 | `app/game/pets.py` | the pet: care, moods (sad, lonely, overjoyed), its bite, food (finding, feeding), growing up, talents, hatching and name | pet rules, where food comes from |
 | `app/game/phases.py` | rest and boost time (Schonzeit, Schwungzeit; table `phases`), `core.phase_on` says which runs on a day | how long, how often |
