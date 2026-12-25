@@ -89,7 +89,7 @@ function drawProject(p) {
   const tasks = S.quests.filter((q) => q.project_id === p.id && q.kind === "todo");
   $("#page-quests").innerHTML = `
     <div class="row wide"><button class="btn grey" data-action="close-project">${esc(t("project.back"))}</button></div>
-    <div class="card wide">${projectCard(p, "edit")}</div>
+    <div class="card wide">${seriesRow(p)}${projectCard(p, "edit")}</div>
     <div class="project-cols wide">
     <div class="card">
       ${listHead("task", t("list.tasks"))}
@@ -97,6 +97,7 @@ function drawProject(p) {
       <div class="row add-row">
         <button class="btn gold" data-action="new-task" ${p.done && S.closed ? "disabled" : ""}>${t("project.add_task")}</button>
         ${p.has_work || p.done ? "" : `<button class="btn" data-action="new-work">${esc(t("work.add"))}</button>`}
+        ${finishButton(p)}
         ${sectionButton(p)}
         ${ideasOf(p.id).length ? "" : ideaButton(p.id)}
       </div>

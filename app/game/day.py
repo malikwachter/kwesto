@@ -21,6 +21,7 @@ from .wishes import make_wish, wants_wish, wish_ticked
 from .encounters import encounter_morning
 from .calendar import calendar_morning
 from .ideas import free_ideas
+from .series import hand_over
 from .trash import clean_trash
 
 
@@ -38,6 +39,7 @@ def settle(db, uid, now):
     while day < today:
         apply_pending(db, uid, day.isoformat())   # changes planned for this day, before its battle is set up
         prepare_day(db, uid, day.isoformat(), now)
+        hand_over(db, uid, day.isoformat())   # after the day's streaks are settled
         set_player(db, uid, settled_until=day.isoformat())
         day += timedelta(days=1)
     apply_pending(db, uid, today.isoformat())
@@ -51,6 +53,7 @@ def close_day(db, uid, now):
     if player(db, uid)["settled_until"] >= today:
         raise GameError("error.already_closed")
     prepare_day(db, uid, today, now)
+    hand_over(db, uid, today)
     set_player(db, uid, settled_until=today)
     db.commit()
 

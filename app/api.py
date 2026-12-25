@@ -91,7 +91,35 @@ def api_notes(db, uid, now, data, g):
 def api_archive_entry(db, uid, now, data, g):
     """One entry of the archive or trash bin: a project's note and tasks, otherwise the values for "make a copy"
     (creating the copy is the normal /api/quests)."""
-    return {"quest": game.opened(db, uid, now, g[0])}
+    quest = game.opened(db, uid, now, g[0])
+    if g[0].isdecimal():   # an idea ("i12") has no follow-up
+        quest["can_follow"] = int(g[0]) not in game.series_links(db, uid)[2]
+    return {"quest": quest}
+
+
+def api_series(db, uid, now, data, g):
+    """Every part of a project's series, for the window behind the forts."""
+    return {"parts": game.series(db, uid, int(g[0]))}
+
+
+def api_earlier(db, uid, now, data, g):
+    """The projects a project can continue. ?for=<id>, without it for a new one."""
+    project_id = int(data["for"]) if str(data.get("for") or "").isdecimal() else None
+    before = game.series_links(db, uid)[1].get(project_id)
+    return {"projects": game.earlier_parts(db, uid, project_id), "before": before}
+
+
+def api_follows(db, uid, now, data, g):
+    game.set_follows(db, uid, int(g[0]), data.get("follows_id"))
+
+
+def api_finish_offer(db, uid, now, data, g):
+    return game.follow_offer(db, uid, now, int(g[0]))
+
+
+def api_finish(db, uid, now, data, g):
+    """The window "project finished": look back, ideas, follow-up (see game.finish_project)."""
+    return {"id": game.finish_project(db, uid, now, int(g[0]), data)}
 
 
 def api_to_trash(db, uid, now, data, g):
@@ -156,6 +184,7 @@ def api_lucky_seen(db, uid, now, data, g):
 
 def api_quest_new(db, uid, now, data, g, source="app"):
     labels = game.clean_quest_labels(db, uid, data["labels"]) if "labels" in data else None   # before: all or nothing
+    follows = game.check_follows(db, uid, data["follows_id"]) if data.get("follows_id") and data.get("kind") == "project" else None
     new_id = game.add_quest(db, uid, now, data.get("title"), data.get("kind", "todo"), data.get("weight", 2),
                             data.get("rhythm") or "* * *", data.get("due"), source, data.get("start"),
                             data.get("checklist"), bool(data.get("bad")), data.get("habit_id"),
@@ -164,6 +193,8 @@ def api_quest_new(db, uid, now, data, g, source="app"):
                             from_item=data.get("from_item"), section_id=data.get("section_id"))
     if labels:
         game.set_quest_labels(db, uid, new_id, labels)
+    if follows:
+        game.set_follows(db, uid, new_id, follows)
     return {"id": new_id, "later": game.first_day_later(db, new_id, game.today_of(db, uid, now).isoformat())}
 
 
@@ -278,6 +309,8 @@ def api_edit(db, uid, now, data, g):
     elif "section_id" in data:
         q = game.own_quest(db, uid, int(g[0]), kind="todo")
         project_id = q["project_id"]
+    if "follows_id" in data:   # a project's "Continues …", first and not saved yet: refused, nothing else changes either
+        game.set_follows(db, uid, int(g[0]), data["follows_id"], commit=False)
     if "section_id" in data:   # of the project it is in afterwards
         game.clean_section(db, uid, data["section_id"], project_id)
     labels = game.clean_quest_labels(db, uid, data["labels"]) if "labels" in data else None   # the same for labels
@@ -687,12 +720,15 @@ def api_course_create(db, uid, now, data, g):
     labels = game.clean_quest_labels(db, uid, data["labels"]) if "labels" in data else None   # the project's own
     # The course page goes into the project's note, unless the player wrote one
     note = data.get("note") or (data.get("url") if isinstance(data.get("url"), str) else None)
+    follows = game.check_follows(db, uid, data["follows_id"]) if data.get("follows_id") else None
     project_id = game.add_quest(db, uid, now, data.get("title"), "project", data.get("weight", 2),
                                 due=data.get("due"), milestones=data.get("milestones"), note=note)
     for title, weight, url in tasks:
         game.add_quest(db, uid, now, title, "todo", weight, project_id=project_id, note=url)
     if labels:
         game.set_quest_labels(db, uid, project_id, labels)
+    if follows:
+        game.set_follows(db, uid, project_id, follows)
     return {"id": project_id, "tasks": len(tasks)}
 
 
@@ -802,6 +838,11 @@ ROUTES = [
     ("POST", r"/api/ideas/(\d{1,18})/plan", api_idea_plan, "app"),
     ("POST", r"/api/ideas/(\d{1,18})/delete", api_idea_delete, "app"),
     ("POST", r"/api/ideas/(\d{1,18})/archive", api_idea_archive, "app"),
+    ("GET", r"/api/quests/(\d{1,18})/series", api_series, "app"),
+    ("GET", r"/api/quests/(\d{1,18})/finish", api_finish_offer, "app"),
+    ("POST", r"/api/quests/(\d{1,18})/finish", api_finish, "app"),
+    ("GET", r"/api/earlier-projects", api_earlier, "app"),
+    ("POST", r"/api/quests/(\d{1,18})/follows", api_follows, "app"),
     ("POST", r"/api/quests/(\d{1,18})/split", api_split, "app"),
     ("POST", r"/api/checklist/(\d{1,18})/check", api_check_item, "app"),
     ("POST", r"/api/close-day", api_close_day, "app"),

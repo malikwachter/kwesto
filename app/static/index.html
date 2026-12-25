@@ -144,7 +144,18 @@
   <dialog id="archive-dialog">
     <form method="dialog" class="card">
       <h2 id="archive-title"></h2>
+      <div id="archive-scroll">
       <div id="archive-body"></div>
+      <!-- Only a finished project (series.js) -->
+      <div id="archive-series" class="sheet-lines" hidden>
+        <label id="archive-follows"><span data-i18n="series.continues"></span> <select id="archive-before"></select></label>
+        <div id="archive-look"></div>
+        <div class="row">
+          <button type="button" class="btn grey" data-action="archive-look" data-i18n="look.title"></button>
+          <button type="button" class="btn" id="archive-follow" data-action="archive-follow" data-i18n="follow.title"></button>
+        </div>
+      </div>
+      </div>
       <div class="row">
         <button type="button" class="btn" id="archive-copy" data-action="archive-copy" data-i18n="archive.copy"></button>
         <button type="button" class="btn grey" id="archive-back" data-action="trash-to-archive" data-i18n="quest.to_archive"></button>
@@ -214,6 +225,45 @@
         <button type="button" class="btn grey" data-action="label-cancel" data-i18n="cancel"></button>
         <button type="button" class="btn red" id="label-delete" data-action="label-delete" data-i18n="label.delete" hidden></button>
       </div>
+    </form>
+  </dialog>
+
+  <!-- All parts of a series of projects (series.js) -->
+  <dialog id="series-dialog" aria-labelledby="series-title">
+    <form method="dialog" class="card">
+      <h2 id="series-title" data-i18n="series.title"></h2>
+      <div id="series-body"></div>
+      <div class="row"><button type="button" class="btn grey" data-action="series-close" data-i18n="close"></button></div>
+    </form>
+  </dialog>
+
+  <!-- A project is finished: reward, follow-up, ideas, look back. Nothing has to be filled in (series.js). -->
+  <dialog id="finish-dialog" aria-labelledby="finish-title">
+    <form method="dialog" class="card sheet-lines" id="finish-form">
+      <h2 id="finish-title"></h2>
+      <div class="paid" id="finish-paid"></div>
+      <details class="foldline" id="finish-follow">
+        <summary><i data-icon="fort"></i><span><b data-i18n="follow.title"></b><br><small id="finish-next"></small></span></summary>
+        <label><span data-i18n="label.name"></span><input name="title" maxlength="100" autocomplete="off"></label>
+        <label><span data-i18n="new.due"></span><input type="date" name="due"></label>
+        <label class="check-line" id="finish-take-ideas"><input type="checkbox" name="take_ideas" checked> <span id="finish-ideas-text"></span></label>
+        <label class="check-line"><input type="checkbox" name="take_shape" checked> <span data-i18n="follow.shape"></span></label>
+        <label class="check-line" id="finish-take-note"><input type="checkbox" name="take_note" checked> <span data-i18n="follow.note"></span></label>
+        <label class="check-line" id="finish-take-work"><input type="checkbox" name="take_work" checked> <span id="finish-work-text"></span></label>
+      </details>
+      <div class="foldline" id="finish-ideas">
+        <div class="fold-head"><i data-icon="bulb"></i><b id="finish-ideas-line"></b></div>
+        <div class="choice small">
+          <label><input type="radio" name="ideas" value="keep" checked><span data-i18n="idea.keep"></span></label>
+          <label><input type="radio" name="ideas" value="along"><span data-i18n="finish.along"></span></label>
+        </div>
+      </div>
+      <details class="foldline" id="finish-look">
+        <summary><i data-icon="note"></i><span><b data-i18n="look.title"></b><br><small data-i18n="look.hint"></small></span></summary>
+        <label><span data-i18n="look.went_well"></span><textarea name="went_well" rows="3"></textarea></label>
+        <label><span data-i18n="look.next_time"></span><textarea name="next_time" rows="3"></textarea></label>
+      </details>
+      <div class="row"><button class="btn" id="finish-ok"></button></div>
     </form>
   </dialog>
 
@@ -358,6 +408,7 @@
         <select name="remind_before"></select></label>
       <label id="milestones-field" hidden><span data-i18n="new.milestones"></span>
         <input type="number" name="milestones" min="1" max="12" value="1"></label>
+      <label id="follows-field" hidden><span data-i18n="series.continues"></span> <select name="follows"></select></label>
       <!-- New projects only: one task per lesson of an online course (courses.py). The lessons are drawn by
            quest-form.js (drawCourse); when the page shows none, a list can be pasted instead. -->
       <div id="course-fields" hidden>
@@ -587,6 +638,7 @@
   <script src="/ideas.js"></script>
   <script src="/split.js"></script>
   <script src="/sections.js"></script>
+  <script src="/series.js"></script>
   <script src="/labels.js"></script>
   <script src="/hero.js"></script>
   <script src="/trash.js"></script>

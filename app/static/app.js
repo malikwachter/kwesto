@@ -312,6 +312,12 @@ document.addEventListener("click", async (e) => {
   const id = el.dataset.id;
   switch (el.dataset.action) {
     case "new": openQuestForm(null); break;
+    case "series": await openSeries(id); break;
+    case "series-part": openPart(Number(id)); break;
+    case "series-close": $("#series-dialog").close(); break;
+    case "finish-open": await openFinish(id); break;
+    case "archive-follow": await openFinish(archived.entry.id, "follow"); break;
+    case "archive-look": await openFinish(archived.entry.id, "look"); break;
     case "section-fold": foldGroup(id); break;
     case "section-new": openSectionBox(); break;
     case "section-edit": openSectionBox(Number(id)); break;

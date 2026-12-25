@@ -52,6 +52,7 @@ CLAMPED = {("player", "hp"): (0, game.HP_MAX),
            ("quests", "catch_up"): (0, 1),
            ("sections", "folded"): (0, 1),
            ("quests", "checks_kept"): (0, 1),
+           ("quests", "finish_seen"): (0, 1),
            ("project_checks", "goal"): (0, 10**6),
            ("project_checks", "missing"): (0, 10**6),
            ("quests", "milestones"): (1, game.PROJECT_MILESTONES_MAX),
@@ -75,6 +76,8 @@ NEW_IDS = ["quests", "sections", "ideas", "checklist", "bosses", "inventory", "r
 # Texts the player typed: cleaned like in the app (see fit). (table, column) -> (longest, may be empty)
 TEXTS = {("quests", "title"): (game.TITLE_MAX, False),
          ("quests", "note"): (game.NOTE_MAX, True),
+         ("quests", "went_well"): (game.LOOK_BACK_MAX, True),
+         ("quests", "next_time"): (game.LOOK_BACK_MAX, True),
          ("ideas", "title"): (game.TITLE_MAX, False),
          ("ideas", "note"): (game.NOTE_MAX, True),
          ("checklist", "text"): (game.CHECKLIST_TEXT_MAX, False),
@@ -425,7 +428,8 @@ def write_tables(db, uid, tables):
                 if t == table and column in values:
                     values[column] = datetime.fromisoformat(values[column]).isoformat(timespec=exact)
             if table == "quests" and values.get("purged"):
-                values["title"], values["note"] = "", None   # erased for good (game.erase): stays erased
+                values["title"] = ""
+                values["note"] = values["went_well"] = values["next_time"] = None   # erased for good (game.erase): stays erased
             else:
                 for column in values.keys() & {c for t, c in TEXTS if t == table}:
                     values[column] = fit(values[column], table, column, values.get("kind"))
@@ -440,7 +444,7 @@ def write_tables(db, uid, tables):
                 if "trashed" not in row and values.get("deleted_from") and (
                         values["kind"] == "todo" or values["kind"] == "project" and not values.get("done_day")):
                     values["trashed"] = values["deleted_from"]   # a file from before v0.15, see db.to_v0_15
-                values["habit_id"] = values["project_id"] = values["moved_to"] = values["idea_id"] = values["section_id"] = None   # set below, when all quests have their new ids
+                values["habit_id"] = values["project_id"] = values["moved_to"] = values["idea_id"] = values["section_id"] = values["follows_id"] = values["streak_from"] = None   # set below, when all quests have their new ids
                 check_rhythms(values)
                 values["pending"] = clean_pending(values.get("pending"), values.get("bad"))
             if table == "events" and not isinstance(json.loads(values.get("params", "{}")), dict):
@@ -490,7 +494,7 @@ def write_tables(db, uid, tables):
                 plans.append(values["day"])
     # A good habit's plan, a project's tasks and a moved original point at another quest: now that every quest has its new id.
     for row in tables.get("quests", []):
-        for column in ("habit_id", "project_id", "moved_to"):   # fixed names, never from the file
+        for column in ("habit_id", "project_id", "moved_to", "follows_id", "streak_from"):   # fixed names, never from the file
             if row.get(column) in quest_ids and row.get("id") in quest_ids:
                 db.execute(f"UPDATE quests SET {column} = ? WHERE id = ?", (quest_ids[row[column]], quest_ids[row["id"]]))
         if row.get("idea_id") in idea_ids and row.get("id") in quest_ids:
@@ -498,6 +502,7 @@ def write_tables(db, uid, tables):
         if row.get("section_id") in section_ids and row.get("id") in quest_ids:   # only one of its own project
             db.execute("UPDATE quests SET section_id = (SELECT s.id FROM sections s WHERE s.id = ? AND s.project_id = quests.project_id)"
                        " WHERE id = ?", (section_ids[row["section_id"]], quest_ids[row["id"]]))
+    game.clean_links(db, uid)   # no circles of projects
     for day in plans:   # the boss's attacks remember their quest (quest_id), see game.prepare_day
         row = db.execute("SELECT status, plan, state FROM battles WHERE user_id = ? AND day = ?", (uid, day)).fetchone()
         plan, state = json.loads(row["plan"]), json.loads(row["state"])
@@ -676,7 +681,7 @@ def fit(value, table, column, kind=None):
         return None
     if not isinstance(value, str):
         raise ValueError("bad text")
-    if column == "note":
+    if column in ("note", "went_well", "next_time"):
         return (game.clean_note(value, TEXT_MAX) or "")[:longest].rstrip() or None
     text = game.clean_text(value, TEXT_MAX, missing=None)[:longest].rstrip()
     if not text:

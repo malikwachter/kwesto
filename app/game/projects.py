@@ -129,7 +129,11 @@ def update_project(db, uid, now, project_id, messages, adding=False):
         event(db, uid, now, "event.project_done", id=p["id"], title=p["title"], xp=xp, gold=gold)
         if crit_factor(db, p) and not p["crit_used"]:
             messages.append(msg("msg.project_crit", factor=crit_factor(db, p)))
-    else:   # opened again on the same day: the chronicle must not keep a finish that isn't one any more
+    else:
+        # Its window opens anew with the next finish, and ideas that went along are back
+        db.execute("UPDATE quests SET finish_seen = 0 WHERE id = ?", (project_id,))
+        db.execute("UPDATE ideas SET gone = NULL, along = 0 WHERE project_id = ? AND along = 1", (project_id,))
+        # Opened again on the same day: the chronicle must not keep a finish that isn't one any more
         db.execute("DELETE FROM events WHERE id = (SELECT max(id) FROM events WHERE user_id = ?"
                    " AND key = 'event.project_done' AND json_extract(params, '$.id') = ?)", (uid, project_id))
     add_gold(db, uid, sign * gold)

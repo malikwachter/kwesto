@@ -110,6 +110,11 @@ CREATE TABLE IF NOT EXISTS quests (
     moved_to     INTEGER REFERENCES quests(id),      -- to-dos only: the copy it lives on as after moving (game.move_quest)
     section_id   INTEGER REFERENCES sections(id),    -- tasks only: the section of its project it is in (empty = none)
     working      TEXT,                               -- to-dos only: marked "in progress" since this game day (game.set_working), no effect on the game
+    follows_id   INTEGER REFERENCES quests(id),      -- projects only: the project it continues (game/series.py)
+    went_well    TEXT,                               -- projects only: the look back when it was finished, both optional
+    next_time    TEXT,
+    finish_seen  INTEGER NOT NULL DEFAULT 0,         -- projects only: 1 = the window "project finished" was answered
+    streak_from  INTEGER REFERENCES quests(id),      -- a follow-up's "keep working on" daily: gets this one's streak at the day change (game.hand_over)
     checks_kept  INTEGER NOT NULL DEFAULT 0,         -- projects only: 1 = every past check is in project_checks (0: worked out once, game.keep_checks)
     idea_id      INTEGER REFERENCES ideas(id),       -- to-dos only: the idea it went back to being (game.to_idea)
     on_time      INTEGER                             -- projects only: 1 = no milestone missed so far, 0 = one was; empty = from before achievements (never counts)
@@ -664,6 +669,9 @@ def to_v0_15(db):
     add_column(db, "quests", "working TEXT")
     add_column(db, "quests", "section_id INTEGER REFERENCES sections(id)")
     add_column(db, "quests", "checks_kept INTEGER NOT NULL DEFAULT 0")
+    for column in ("follows_id INTEGER REFERENCES quests(id)", "went_well TEXT", "next_time TEXT",
+                   "finish_seen INTEGER NOT NULL DEFAULT 0", "streak_from INTEGER REFERENCES quests(id)"):
+        add_column(db, "quests", column)
 
 
 def replace_old_boss(db):

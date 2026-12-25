@@ -144,6 +144,7 @@ async function load() {
   openEgg();
   openLucky();
   openMood();
+  askFinish();
 }
 
 // Long notes come cut in the state (game.short_note), it is sent after every tap. The whole texts are fetched once

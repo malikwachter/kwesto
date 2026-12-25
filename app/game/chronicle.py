@@ -205,7 +205,7 @@ def opened(db, uid, now, ref):
     if q["kind"] != "project":
         return copy_values(db, q)
     tasks = finished_tasks(db, q) if q["done_day"] else tasks_of(db, q)
-    return {"id": q["id"], "note": q["note"] or "", "task_list": [todo_summary(t) for t in tasks],
+    return {"id": q["id"], "note": q["note"] or "", "went_well": q["went_well"], "next_time": q["next_time"], "task_list": [todo_summary(t) for t in tasks],
             "idea_list": [{"title": i["title"], "weight": i["weight"]} for i in ideas_along(db, q)]}
 
 
@@ -253,7 +253,7 @@ def erase(db, uid, day, quest_ids, idea_ids=()):
     db.executemany("UPDATE quests SET section_id = NULL WHERE section_id IN (SELECT id FROM sections WHERE project_id = ?)", rows)
     db.executemany("DELETE FROM sections WHERE project_id = ?", rows)   # their names are texts too
     titles = {db.execute("SELECT title FROM quests WHERE id = ?", row).fetchone()[0] for row in rows}
-    db.executemany("UPDATE quests SET title = '', note = NULL, purged = ? WHERE id = ?", [(day, *row) for row in rows])
+    db.executemany("UPDATE quests SET title = '', note = NULL, went_well = NULL, next_time = NULL, purged = ? WHERE id = ?", [(day, *row) for row in rows])
     db.executemany("DELETE FROM checklist WHERE quest_id = ?", rows)
     db.executemany("DELETE FROM quest_labels WHERE quest_id = ?", rows)   # a label says what it was about
     erase_titles(db, uid, titles)

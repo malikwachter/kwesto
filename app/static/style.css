@@ -531,6 +531,39 @@ button.stage-bowl::after { content: ""; position: absolute; inset: -6px -6px 0; 
 .now-line { display: flex; align-items: center; gap: .4rem; font-size: .85rem; color: var(--blue); border-top: 1px solid var(--line); padding-top: .4rem; }
 .now-line span { color: var(--text); min-width: 0; overflow-wrap: anywhere; }
 .now-line small { color: var(--muted); margin-left: auto; white-space: nowrap; }
+/* A series of projects (series.js): forts with names, a road between them */
+.series { display: flex; align-items: flex-end; gap: 6px; width: 100%; min-height: 44px; margin-bottom: .6rem; padding: 0 0 .5rem; background: none;
+  border: 0; border-bottom: 1px solid var(--line); color: var(--muted); font: 700 .75rem var(--font); cursor: pointer; }
+.series .named { min-width: 0; display: grid; justify-items: center; gap: 3px; }
+.series .named > span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.series .now, .part .running { color: var(--gold); }
+.series .won > .icon, .part .won { color: var(--green); }
+.series .way-bit { flex: 1; min-width: 8px; height: 4px; margin-bottom: 1.4rem; background: repeating-linear-gradient(90deg, var(--green) 0 4px, transparent 4px 8px); }
+.series .more { margin-bottom: 1.1rem; }
+.series.build .now > .icon { animation: fort-build .7s steps(6); }
+@keyframes fort-build { from { clip-path: inset(100% 0 0 0); } to { clip-path: inset(0); } }
+.part { align-items: center; gap: .7rem; }
+.part .title { flex: 1; }
+.part.now .title { color: var(--gold); }
+.look { margin-bottom: .6rem; font-size: .85rem; }
+.look summary { color: var(--muted); cursor: pointer; }
+.look-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+/* The window "project finished": the reward, then one line each that unfolds */
+.sheet-lines { display: grid; gap: .8rem; }
+.sheet-lines[hidden] { display: none; }
+.sheet-lines > * { margin: 0; min-width: 0; }
+.paid { display: flex; gap: .8rem; align-items: center; }
+.foldline { background: var(--panel-light); border: 2px solid var(--border); padding: .6rem; }
+.foldline[open] { border-color: var(--gold); }
+.foldline > summary, .fold-head { display: flex; align-items: center; gap: .6rem; }
+.foldline > summary { cursor: pointer; }
+.foldline > summary > span { flex: 1; min-width: 0; }
+.foldline > summary::after { content: "▸"; color: var(--gold); }
+.foldline[open] > summary::after { content: "▾"; }
+.foldline > summary::-webkit-details-marker { display: none; }
+.foldline small { color: var(--muted); }
+.foldline > label { margin-top: .6rem; }
+.foldline > .choice { margin-top: .5rem; }
 /* A section of a project's tasks (sections.js): a line with arrow, name, count and bar, a tap folds it */
 .sec { display: flex; align-items: center; gap: .5rem; border-bottom: 2px solid var(--line); margin-bottom: .5rem; }
 .sec-fold { flex: 1; min-width: 0; display: flex; align-items: center; gap: .5rem; min-height: 40px; padding: 0; background: none; border: 0;
@@ -559,7 +592,7 @@ button.stage-bowl::after { content: ""; position: absolute; inset: -6px -6px 0; 
 /* Only the text scrolls: title on top, close button in its own box at the bottom stay put.
    minmax(0, 1fr) lets the middle row shrink below its content, otherwise it would never scroll. */
 #note-dialog .card, #archive-dialog .card, #trash-dialog .card, #changes-dialog .card, #legal-dialog .card { grid-template-rows: auto minmax(0, 1fr) auto; overflow: hidden; }
-#archive-body, #trash-body, #changes-body, #legal-body { overflow-y: auto; }
+#archive-scroll, #trash-body, #changes-body, #legal-body { overflow-y: auto; }
 #changes-dialog, #legal-dialog { width: min(720px, 94vw); }   /* wider than a question, narrower than a note: short lines read better */
 #search-dialog .card { grid-template-rows: auto auto minmax(0, 1fr) auto; overflow: hidden; }
 #search-results { overflow-y: auto; }
@@ -603,7 +636,7 @@ button.stage-bowl::after { content: ""; position: absolute; inset: -6px -6px 0; 
 .card:has(> .trap-hole) { position: relative; }
 .quest.falling { position: relative; z-index: 2; pointer-events: none; }
 @keyframes found { 50% { box-shadow: 0 0 0 4px var(--gold); } }
-#archive-body > * + * { margin-top: .6rem; }
+#archive-body > * + *, #archive-series { margin-top: .6rem; }
 #archive-dialog .row, #trash-dialog .row { border-top: 1px solid var(--line); padding-top: .8rem; }
 /* A finished project in the archive is a button (it opens its tasks), but looks like the other list rows */
 .archive-row { width: 100%; background: none; border: 0; border-bottom: 2px dashed var(--panel-light);

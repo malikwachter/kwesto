@@ -10,6 +10,7 @@ no import cycles (a module half loaded while another one needs it):
     knobs       every tuning number
     core        errors, messages, game day and week, player, equipment, XP, drops, input basics
     projects    projects, milestones, deadlines
+    series      projects that follow one another, a project's finish and look back
     sections    a project's tasks in named groups (order only, no game effect)
     badges      achievements and the news of new ones
     labels      the player's own labels on quests (order only, no game effect)
@@ -69,6 +70,7 @@ from .shop import *  # noqa: F401,F403
 from .history import *  # noqa: F401,F403
 from .statistics import *  # noqa: F401,F403
 from .chronicle import *  # noqa: F401,F403
+from .series import *  # noqa: F401,F403
 from .trash import *  # noqa: F401,F403
 from .battle import *  # noqa: F401,F403
 from .practice import *  # noqa: F401,F403

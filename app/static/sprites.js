@@ -771,6 +771,7 @@ const ICONS = {
   gear: ["a.aaa.a", ".aaaaa.", "aaAAAaa", "aaA.Aaa", "aaAAAaa", ".aaaaa.", "a.aaa.a"],
   bulb: ["..yyy..", ".ywyyy.", ".yyyyy.", ".yyyyy.", "..yyy..", "..ccc..", "...c..."],   // an idea
   hammer: ["xxxxxx.", "xxxxxxx", "xxxxxx.", "..xx...", "..xx...", "..xx...", "..xx..."],   // in progress
+  fort: ["x.xx.x", "xxxxxx", "x.xx.x", "xxxxxx", "xx..xx", "xx..xx"],   // a part of a series
   split: ["xxx.xxx", "x.x.x.x", "x.x.x.x", "x.x.x.x", "x.x.x.x", "xxx.xxx"],
   star: ["...Y...", "..YyY..", "YYYyYYY", "YyywyyY", ".YyyyY.", "YyYYYyY", "YY...YY"],
   // Plain signs: "x" is not a color. They are drawn as a mask and take the color of the text

@@ -326,12 +326,14 @@ function archiveDetails(q, count = true, label = true) {
 // bin (trash.js) into the archive and "erase for good".
 // archived = the entry, its full values from the server (for a copy) and where it is from.
 let archived = null;
-async function openArchived(id, from = "archive") {
+function openArchived(id, from = "archive") {
   const entry = (from === "trash" ? TR : AR).entries.find((q) => String(q.id) === id);   // "12", an idea "i12"
-  if (!entry) return;
+  if (entry) return openEntry(entry, from);
+}
+async function openEntry(entry, from) {
   const project = entry.kind === "project";
   let full;
-  try { full = (await api(`/api/archive/${id}`)).quest; } catch (e) { toast(e.message, "error"); return; }
+  try { full = (await api(`/api/archive/${entry.id}`)).quest; } catch (e) { toast(e.message, "error"); return; }
   archived = { entry, full, from };
   const when = entry.counts ? t("archive.counts") : !entry.done_day ? t("archive.removed", { date: fmtDate(entry.removed_day) })
     : project ? t("archive.done", { date: fmtDate(entry.done_day) }) : "";
@@ -346,8 +348,9 @@ async function openArchived(id, from = "archive") {
   $("#archive-trash").hidden = from === "trash";
   $("#archive-back").hidden = from !== "trash";
   $("#archive-purge").hidden = from !== "trash" || entry.counts;   // tonight's battle still needs its name
-  $("#archive-dialog").showModal();
-  $("#archive-body").scrollTop = 0;
+  drawArchiveSeries(entry, full);
+  if (!$("#archive-dialog").open) $("#archive-dialog").showModal();
+  $("#archive-scroll").scrollTop = 0;
 }
 
 // A task of a project that was not finished: was it done?

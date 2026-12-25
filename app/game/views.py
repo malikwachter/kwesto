@@ -9,7 +9,7 @@ import rhythm
 from items import ACHIEVEMENTS, ITEMS, achievement_step_ok
 
 from .knobs import (BATTLE_DEADLINE_HOURS, BOSS_DAYS, DAY_CHANGE_HOURS, FEED_CARE, HINT_FIRST_QUALITY, HP_MAX, IDEA_NOTE_SHOWN,
-                    LABEL_COLORS, LABEL_NAME_MAX, LABELS_MAX, LABELS_PER_QUEST,
+                    LABEL_COLORS, LABEL_NAME_MAX, LABELS_MAX, LABELS_PER_QUEST, LOOK_BACK_MAX,
                     NOTE_MAX, PREVIEW_DAYS, PROJECT_MILESTONES_MAX, PROJECT_NOTE_MAX, QUICK_ADD_MAX, REMIND_BEFORE_HOURS, SECTION_NAME_MAX, SECTIONS_MAX,
                     STATS_WEEKDAY_MIN_DAYS, STICKY_AHEAD_HOURS)
 from .core import (day_change_hour, day_plus, difficulty_on, equipped_joker, GameError,
@@ -21,6 +21,7 @@ from .projects import (check_days, crit_factor, days_until, deadline_day, deadli
 from .badges import achievement_list, achievement_tier, badge_news, hatch_day
 from .labels import labels_view
 from .sections import sections_view
+from .series import series_links, series_view, wants_window
 from .habits import habit_taps, tapped_days, week_taps
 from .wishes import friendship, hearts, wish_view
 from .quests import (catch_up_of, check_quest, checklist_rows, clean_title, is_done, is_work, item_done, scheduled_on,
@@ -124,7 +125,7 @@ def visible_quests(db, uid, today):
     for r in db.execute("SELECT ql.quest_id, ql.label_id FROM quest_labels ql JOIN quests q ON q.id = ql.quest_id"
                         " WHERE q.user_id = ? ORDER BY ql.position", (uid,)):
         labels.setdefault(r[0], []).append(r[1])
-    sections = sections_view(db, uid)
+    sections, links = sections_view(db, uid), series_links(db, uid)
     for q in rows:
         if q["kind"] in ("todo", "project") and q["done_day"] and q["done_day"] < today \
                 and q["project_id"] not in shown_projects:
@@ -138,6 +139,8 @@ def visible_quests(db, uid, today):
             d["tasks"] = {"done": sum(1 for t in tasks if t["done_day"]), "total": len(tasks)}
             d["raid"] = raid_hp(tasks)
             d["sections"] = sections.get(q["id"], [])
+            d["series"] = series_view(links, q)
+            d["finish_ask"] = wants_window(db, q, d["series"], today)
             d["has_work"] = any(is_work(r) for r in rows if r["project_id"] == q["id"])
             d["deadline"] = deadline_day(db, uid, q["due"]) if q["due"] else None   # moved past pause days
             d["milestones"] = milestones_of(q)   # an older project may hold more than fit
@@ -217,6 +220,7 @@ def limits_view():
         "labels_per_quest": LABELS_PER_QUEST,             # … labels on one quest, …
         "sections_max": SECTIONS_MAX,                     # sections of one project, …
         "section_name_max": SECTION_NAME_MAX,             # … and characters of a section's name
+        "look_back_max": LOOK_BACK_MAX,                   # characters per answer of a look back
         "label_name_max": LABEL_NAME_MAX,                 # … and characters of a label's name
         "boss_days": BOSS_DAYS,                           # days a boss stays (the tour, if none is there)
         "feed_care": FEED_CARE,                           # the pet eats from this much care (percent) on
