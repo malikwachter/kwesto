@@ -488,6 +488,16 @@ SPRITES.bed_up = [...SPRITES.bed.slice(0, 2), "4444ihhhksssttt7777777...........
 SPRITE_COLORS.bed = SPRITE_COLORS.bed_up = { ...HERO_COLORS, 1: "#f1ead8", 2: "#cdbf9f", 3: "#8b7f66", 4: "#322014", 5: "#c2473d",
   6: "#93302f", 7: "#571d20", 8: "#f5c542" };
 
+// A boss that breathes in: the row at its chest is there twice, so head and shoulders go up by one pixel and the feet stay.
+function breathIn(name) {
+  const key = name + ":in", grid = SPRITES[name], chest = Math.round(grid.length * .6);
+  if (!SPRITES[key]) {
+    SPRITES[key] = [...grid.slice(0, chest), grid[chest], ...grid.slice(chest)];
+    SPRITE_COLORS[key] = SPRITE_COLORS[name];
+  }
+  return key;
+}
+
 // The pet's blanket at night (stage.js), in the colors of the one on the hero's bed: `width` pixels wide, each row given
 // as its left edge and what fills it. up: the pet breathes in.
 function blanket(width, up) {

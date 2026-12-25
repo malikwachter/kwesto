@@ -250,6 +250,8 @@ const BattleFx = {
       if (egg) drop();
       return 0;
     }
+    boss.dataset.beaten = "1";   // its last breath (foeIdle in stage.js)
+    drawBreath(boss, Battle.data.boss.image, Battle.data.practice ? 8 : BOSS_SIZE, false);
     let ms = 0;
     for (const [name, wait] of dyingPictures(Battle.data.boss.image)) {
       setTimeout(() => (boss.src = drawSprite(name, Battle.data.practice ? 8 : BOSS_SIZE, "", null).src), ms);
