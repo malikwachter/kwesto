@@ -54,6 +54,7 @@ from files above it. Lint checks each file alone, so a `let` that another file c
 | `app/game/badges.py`, `shop.py` | achievements; items, shop, rewards | new badges, items in use |
 | `app/game/practice.py` | the practice fight against a training dummy (`GET /api/practice`, `POST /api/practice/turn` with `turn`, `quality`, `hp`): real formulas on a pretend day, nothing stored; the browser keeps round and dummy HP | `PRACTICE_*` in `knobs.py` |
 | `app/game/labels.py` | the player's own labels (tables `labels`, `quest_labels`; `POST /api/labels`, `/api/labels/<id>`, `/api/labels/<id>/delete`; a quest's `labels` (ids) in the quest routes and the state). Order only, no game effect, never in the widget or Home Assistant. The lists' views (`prefs.lists`) have `labels` (filter, 0 = without a label) and `compact` since v0.12; older views get them empty/off | label limits (`LABELS_*` in `knobs.py`) |
+| `app/game/sections.py` | a project's sections (table `sections`, `quests.section_id`; `POST /api/sections` {project_id, name}, `/api/sections/<id>` {name}, {up} or {folded}, `/api/sections/<id>/delete`; `section_id` in the quest routes; a project's `sections: [{id, name, folded}]` in the state, folded null = open until all its tasks are done). Order only, no game effect | section limits (`SECTIONS_MAX`, `SECTION_NAME_MAX` in `knobs.py`) |
 | `app/game/statistics.py`, `chronicle.py`, `views.py` | statistics, what left the quest list with the archive and erasing for good, the state for the page and Home Assistant | new numbers to show |
 | `app/game/ideas.py` | ideas (tables `ideas`, `idea_labels`): new, edit, plan (`plan_idea`), back from a to-do (`to_idea`), into archive or trash, what a finished project leaves behind (`free_ideas`) | rules for ideas |
 | `app/game/trash.py` | the trash bin: moving entries in and out, emptying it by hand and by itself | what happens to thrown away quests |
@@ -92,6 +93,7 @@ from files above it. Lint checks each file alone, so a `let` that another file c
 | `app/static/hero.js` | hero (inventory, badges), shop, chronicle and archive | those pages |
 | `app/static/ideas.js` | ideas: their cards, their version of the quest form, "Plan", the question about a project's ideas | how ideas look |
 | `app/static/split.js` | a checklist item becomes a quest, an open to-do is split in two (server: `open_item`, `split_quest` in `game/quests.py`) | the split window |
+| `app/static/sections.js` | a project's tasks in groups: by section, by label or none (pref `task_group`), folding, the section window, the form's section field | how sections look and fold |
 | `app/static/trash.js` | the trash bin's window | the trash bin |
 | `app/static/calendar.js` | the calendar's cards on the quest page, the festival banner and card, chronicle pictures | how special days look |
 | `app/static/encounters.js` | random encounters: the banner, the card with its offer and the slider of the two fights, running effects on the quest page | how an encounter looks |

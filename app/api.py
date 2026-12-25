@@ -161,7 +161,7 @@ def api_quest_new(db, uid, now, data, g, source="app"):
                             data.get("checklist"), bool(data.get("bad")), data.get("habit_id"),
                             data.get("week_goal"), data.get("project_id"), data.get("milestones"), data.get("work_of"),
                             data.get("note"), reminder_of(data), catch_up=data.get("catch_up") is True,
-                            from_item=data.get("from_item"))
+                            from_item=data.get("from_item"), section_id=data.get("section_id"))
     if labels:
         game.set_quest_labels(db, uid, new_id, labels)
     return {"id": new_id, "later": game.first_day_later(db, new_id, game.today_of(db, uid, now).isoformat())}
@@ -174,7 +174,7 @@ def api_quest_many(db, uid, now, data, g):
                           rhythm_expr=data.get("rhythm") or "* * *", due=data.get("due"), start=data.get("start"),
                           bad=bool(data.get("bad")), week_goal=data.get("week_goal"), project_id=data.get("project_id"),
                           habit_id=data.get("habit_id"), work_of=data.get("work_of"), reminder=reminder_of(data),
-                          catch_up=data.get("catch_up") is True)
+                          catch_up=data.get("catch_up") is True, section_id=data.get("section_id"))
     if labels:
         game.set_labels_of(db, uid, ids, labels)
     # All lines share the rhythm and the start, so one day stands for all of them
@@ -274,7 +274,12 @@ def api_tap(db, uid, now, data, g):
 
 def api_edit(db, uid, now, data, g):
     if "project_id" in data:   # all or nothing: a move that would fail stops the edit too
-        game.check_move(db, uid, now, int(g[0]), data["project_id"])
+        q, project_id = game.check_move(db, uid, now, int(g[0]), data["project_id"])
+    elif "section_id" in data:
+        q = game.own_quest(db, uid, int(g[0]), kind="todo")
+        project_id = q["project_id"]
+    if "section_id" in data:   # of the project it is in afterwards
+        game.clean_section(db, uid, data["section_id"], project_id)
     labels = game.clean_quest_labels(db, uid, data["labels"]) if "labels" in data else None   # the same for labels
     game.edit_quest(db, uid, now, int(g[0]), data.get("title"), data.get("weight", 2),
                     data.get("rhythm"), data.get("due"), data.get("checklist"), data.get("week_goal"),
@@ -284,7 +289,11 @@ def api_edit(db, uid, now, data, g):
         game.set_labels_of(db, uid, [int(g[0])], labels)
     if "project_id" in data:   # only to-dos and tasks send it: moving into, between or out of projects
         new_id, messages = game.move_quest(db, uid, now, int(g[0]), data["project_id"])
+        if "section_id" in data:
+            game.set_section(db, uid, new_id, data["section_id"])
         return {"id": new_id, "messages": messages}
+    if "section_id" in data:
+        game.set_section(db, uid, int(g[0]), data["section_id"])
 
 
 def api_split(db, uid, now, data, g):
@@ -293,6 +302,25 @@ def api_split(db, uid, now, data, g):
         game.check_split(db, uid, now, int(g[0]))
         return {}
     return {"id": game.split_quest(db, uid, now, int(g[0]), data.get("titles"), data.get("big", 0), data.get("items", []))}
+
+
+def api_section_new(db, uid, now, data, g):
+    return {"id": game.add_section(db, uid, data.get("project_id"), data.get("name"))}
+
+
+def api_section_edit(db, uid, now, data, g):
+    """One of {"name"}, {"up": true or false} (one place) and {"folded": true, false or null}."""
+    section_id = int(g[0])
+    if "name" in data:
+        game.rename_section(db, uid, section_id, data["name"])
+    if "up" in data:
+        game.move_section(db, uid, section_id, data["up"] is True)
+    if "folded" in data:
+        game.fold_section(db, uid, section_id, data["folded"])
+
+
+def api_section_delete(db, uid, now, data, g):
+    game.delete_section(db, uid, int(g[0]))
 
 
 def api_label_new(db, uid, now, data, g):
@@ -784,6 +812,9 @@ ROUTES = [
     ("POST", r"/api/items/(\d{1,18})/equip", api_item_equip, "app"),
     ("POST", r"/api/items/(\w+)/sell", api_item_sell, "app"),   # by item key: one kind, not one piece
     ("POST", r"/api/shop/(\w+)/buy", api_shop_buy, "app"),
+    ("POST", r"/api/sections", api_section_new, "app"),
+    ("POST", r"/api/sections/(\d{1,18})", api_section_edit, "app"),
+    ("POST", r"/api/sections/(\d{1,18})/delete", api_section_delete, "app"),
     ("POST", r"/api/labels", api_label_new, "app"),
     ("POST", r"/api/labels/(\d{1,18})", api_label_edit, "app"),
     ("POST", r"/api/labels/(\d{1,18})/delete", api_label_delete, "app"),

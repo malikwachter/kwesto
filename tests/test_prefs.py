@@ -69,7 +69,7 @@ class TestPrefs(unittest.TestCase):
                                "remind_daily": True, "remind_due": True, "remind_week_goal": True, "remind_hp": True, "remind_lonely": True,
                                "remind_overdue": True, "remind_encounter": True, "remind_goal": True, "remind_morning": False, "remind_morning_hour": 8,
                                "remind_review": False, "remind_sticky": False, "remind_promote": False, "tour": [],
-                               "order": ["daily", "todo", "project", "habit"], "smart": False, "compact": False, "raid_open": False})
+                               "order": ["daily", "todo", "project", "habit"], "smart": False, "compact": False, "raid_open": False, "task_group": "section"})
         # glut, auto and 24 are the defaults: a color scheme nobody chose yet shows Glut (the new standard)
         prefs.set_prefs(self.db, uid, {"weight": 3, "sort": "title", "theme": "contrast"})
         self.assertEqual((shown()["weight"], shown()["sort"], shown()["theme"]), (3, "title", "contrast"))

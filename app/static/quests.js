@@ -93,10 +93,11 @@ function drawProject(p) {
     <div class="project-cols wide">
     <div class="card">
       ${listHead("task", t("list.tasks"))}
-      ${questList("task", tasks, t("project.no_tasks"))}
-      <div class="row">
+      ${taskList(p, tasks)}
+      <div class="row add-row">
         <button class="btn gold" data-action="new-task" ${p.done && S.closed ? "disabled" : ""}>${t("project.add_task")}</button>
         ${p.has_work || p.done ? "" : `<button class="btn" data-action="new-work">${esc(t("work.add"))}</button>`}
+        ${sectionButton(p)}
         ${ideasOf(p.id).length ? "" : ideaButton(p.id)}
       </div>
     </div>
@@ -115,14 +116,18 @@ function questList(name, all, empty, row = questRow) {
   if (prefs.compact) row = row === questRow ? compactQuest : compactProject;
   const { list, hidden } = viewList(name, all);
   const more = hiddenLine(name, hidden);
-  const open = list.filter((q) => !q.done);
-  const done = list.filter((q) => q.done);
   if (!list.length) return hidden ? more : `<p class="muted list-empty">${empty}</p>`;
+  return groupRows(name, list, row) + more;
+}
+
+// The rows of one list or group, already ordered and filtered.
+function groupRows(name, list, row) {
   row = laterRow(name, row);
-  if (prefs.done === "normal") return list.map(row).join("") + more;
-  if (prefs.done === "end" || !done.length) return [...open, ...done].map(row).join("") + more;
+  const open = list.filter((q) => !q.done), done = list.filter((q) => q.done);
+  if (prefs.done === "normal") return list.map(row).join("");
+  if (prefs.done === "end" || !done.length) return [...open, ...done].map(row).join("");
   return open.map(row).join("") + `<details class="done-fold" ${doneOpen ? "open" : ""}>
-    <summary>${esc(t("quests.done_folded", { count: done.length }))}</summary>${done.map(row).join("")}</details>` + more;
+    <summary>${esc(t("quests.done_folded", { count: done.length }))}</summary>${done.map(row).join("")}</details>`;
 }
 
 // Habits are tapped, never "done" for good: no folding, just order and filter.
@@ -269,7 +274,9 @@ function drawListMenu() {
     ? `<h3>${t("list.sort")}</h3>
       ${LIST_SORTS[name].map((s) => `<button type="button" class="menu-item ${s === v.sort ? "active" : ""}" data-action="list-sort-pick" data-sort="${s}">
         <span>${t("sort." + s)}</span>${s === v.sort ? `<small>${t(`sort.${s}_${v.rev ? 1 : 0}`)} ${icon(v.rev ? "up" : "down")}</small>` : ""}</button>`).join("")}
-      <p class="muted">${t("list.sort_hint")}</p>`
+      <p class="muted">${t("list.sort_hint")}</p>
+      ${name === "task" ? `<h3>${t("section.group")}</h3>
+        <div class="choice small">${["none", "section", "label"].map((g) => `<label><input type="radio" name="task-group" data-task-group="${g}" ${prefs.task_group === g ? "checked" : ""}><span>${t("section.group_" + g)}</span></label>`).join("")}</div>` : ""}`
     : `<h3>${t("list.filter")}</h3>
       <div class="choice small">${[1, 2, 3].map((w) => `<label><input type="checkbox" data-list-star="${w}" ${v.stars.includes(w) ? "checked" : ""}><span>${icon("star").repeat(w)}</span></label>`).join("")}</div>
       ${name === "daily" ? `<label class="check-line"><input type="checkbox" data-list-today ${v.today ? "checked" : ""}> ${t("list.today")}</label>` : ""}
@@ -295,6 +302,7 @@ $("#list-menu").addEventListener("close", () => (listMenu = null));
 $("#list-menu").addEventListener("change", (e) => {
   const d = e.target.dataset;
   if (d.view) return changeView(d.view, e.target.value === "true");
+  if (d.taskGroup) { savePref("task_group", d.taskGroup); return drawQuests(); }
   const { name } = listMenu, v = listView(name);
   if (d.listStar) {
     const w = Number(d.listStar);

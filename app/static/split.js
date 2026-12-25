@@ -16,6 +16,7 @@ function takeItem(itemId) {
   f.weight.value = "1";
   $("#kind-choice").hidden = $("#multi-field").hidden = true;
   updateForm();
+  fillSections(q.section_id);   // the same section too
   markSaved(f);
 }
 

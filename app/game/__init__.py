@@ -10,6 +10,7 @@ no import cycles (a module half loaded while another one needs it):
     knobs       every tuning number
     core        errors, messages, game day and week, player, equipment, XP, drops, input basics
     projects    projects, milestones, deadlines
+    sections    a project's tasks in named groups (order only, no game effect)
     badges      achievements and the news of new ones
     labels      the player's own labels on quests (order only, no game effect)
     habits      taps of a habit, weekly goals and limits
@@ -54,6 +55,7 @@ The rules in words are in RULES.md.
 from .knobs import *  # noqa: F401,F403
 from .core import *  # noqa: F401,F403
 from .projects import *  # noqa: F401,F403
+from .sections import *  # noqa: F401,F403
 from .badges import *  # noqa: F401,F403
 from .labels import *  # noqa: F401,F403
 from .habits import *  # noqa: F401,F403

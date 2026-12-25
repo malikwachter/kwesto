@@ -312,6 +312,13 @@ document.addEventListener("click", async (e) => {
   const id = el.dataset.id;
   switch (el.dataset.action) {
     case "new": openQuestForm(null); break;
+    case "section-fold": foldGroup(id); break;
+    case "section-new": openSectionBox(); break;
+    case "section-edit": openSectionBox(Number(id)); break;
+    case "section-up": await moveSection(true); break;
+    case "section-down": await moveSection(false); break;
+    case "section-delete": await deleteSection(); break;
+    case "section-cancel": $("#section-dialog").close(); break;
     case "label-new": openLabelBox(null, !!el.closest("#quest-form")); break;
     case "label-edit": openLabelBox(labelOf(Number(id))); break;
     case "label-cancel": $("#label-dialog").close(); break;

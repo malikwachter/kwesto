@@ -250,6 +250,8 @@ def erase(db, uid, day, quest_ids, idea_ids=()):
     db.executemany("DELETE FROM idea_labels WHERE idea_id = ?", ideas)
     db.executemany("DELETE FROM ideas WHERE id = ?", ideas)
     rows = [(i,) for i in sorted(ids) if i > 0]
+    db.executemany("UPDATE quests SET section_id = NULL WHERE section_id IN (SELECT id FROM sections WHERE project_id = ?)", rows)
+    db.executemany("DELETE FROM sections WHERE project_id = ?", rows)   # their names are texts too
     titles = {db.execute("SELECT title FROM quests WHERE id = ?", row).fetchone()[0] for row in rows}
     db.executemany("UPDATE quests SET title = '', note = NULL, purged = ? WHERE id = ?", [(day, *row) for row in rows])
     db.executemany("DELETE FROM checklist WHERE quest_id = ?", rows)

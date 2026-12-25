@@ -265,6 +265,7 @@ function openQuestForm(q, habit = null, project = null, work = null) {
   clearCourse();
   drawChecklistEdit();
   updateForm();
+  fillSections(q?.section_id);
   // The hourglass only for a project with a deadline and one in the bag; the server checks the rest.
   questForm.hourglass.checked = false;
   $("#hourglass-field").hidden = !(q && q.kind === "project" && q.due && !q.done_day
@@ -325,6 +326,7 @@ function updateForm() {
   $("#daily-fields").hidden = !daily;
   const idea = isIdeaForm();
   $("#move-field").hidden = !(editMovable || (idea && f.move.options.length > 1));   // an idea may belong to a project
+  drawSectionField();
   const intoProject = !$("#move-field").hidden && !!f.move.value;   // a task has no date of its own
   $("#due-field").hidden = daily || habit || idea || taskMode || intoProject;
   // How early to remind: only with a date to count from, for a project shorter than its sections.
@@ -462,6 +464,7 @@ async function saveQuest() {
   };
   // Greyed out it still sends the wish: it does nothing then, but is there again with another rhythm
   if (daily && !$("#catch-up-field").hidden) values.catch_up = f.catch_up.checked;
+  if (!$("#section-field").hidden) values.section_id = Number(f.section.value) || null;
   if (editId && !$("#move-field").hidden) values.project_id = Number(f.move.value) || null;
   if (editId && project && f.hourglass.checked) values.hourglass = true;
   if (multiOn()) {   // one quest per line, the rest of the form for all of them (game.add_quests)

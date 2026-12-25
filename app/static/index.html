@@ -217,6 +217,23 @@
     </form>
   </dialog>
 
+  <!-- A section of a project's tasks (sections.js). Up and down move it at once. -->
+  <dialog id="section-dialog" aria-labelledby="section-title">
+    <form method="dialog" class="card" id="section-form">
+      <h2 id="section-title"></h2>
+      <input name="name" required autocomplete="off" data-i18n-placeholder="label.name">
+      <div class="row" id="section-tools">
+        <button type="button" class="btn grey" id="section-up" data-action="section-up" data-i18n="section.up"></button>
+        <button type="button" class="btn grey" id="section-down" data-action="section-down" data-i18n="section.down"></button>
+        <button type="button" class="btn red" data-action="section-delete" data-i18n="label.delete"></button>
+      </div>
+      <div class="row">
+        <button type="button" class="btn grey" data-action="section-cancel" data-i18n="cancel"></button>
+        <button class="btn" id="section-ok"></button>
+      </div>
+    </form>
+  </dialog>
+
   <!-- Search through the active quests (titles and notes). A hit leads to its quest in the list. -->
   <dialog id="search-dialog">
     <form method="dialog" class="card">
@@ -334,6 +351,7 @@
       </div>
       <!-- Editing an open to-do or task: move it into a project, to another one or out (game.move_quest). An idea: its project. -->
       <label id="move-field" hidden><span data-i18n="new.project"></span> <select name="move"></select></label>
+      <label id="section-field" hidden><span data-i18n="section.one"></span> <select name="section"></select></label>
       <label id="due-field" hidden><span data-i18n="new.due"></span> <input type="date" name="due"></label>
       <!-- To-dos and projects with a date: how long before the evening hour of that day the Android app reminds. -->
       <label class="field-line" id="remind-before-field" hidden><span data-i18n="new.remind_before"></span>
@@ -568,6 +586,7 @@
   <script src="/quest-form.js"></script>
   <script src="/ideas.js"></script>
   <script src="/split.js"></script>
+  <script src="/sections.js"></script>
   <script src="/labels.js"></script>
   <script src="/hero.js"></script>
   <script src="/trash.js"></script>

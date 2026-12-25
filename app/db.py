@@ -108,6 +108,7 @@ CREATE TABLE IF NOT EXISTS quests (
     catch_up     INTEGER NOT NULL DEFAULT 0,         -- dailies only: 1 = missed, it comes back until it is done (catch_ups)
     trashed      TEXT,                               -- in the trash bin since this game day, its days count from here (empty = in the archive, once it left the list: game/chronicle.py)
     moved_to     INTEGER REFERENCES quests(id),      -- to-dos only: the copy it lives on as after moving (game.move_quest)
+    section_id   INTEGER REFERENCES sections(id),    -- tasks only: the section of its project it is in (empty = none)
     working      TEXT,                               -- to-dos only: marked "in progress" since this game day (game.set_working), no effect on the game
     checks_kept  INTEGER NOT NULL DEFAULT 0,         -- projects only: 1 = every past check is in project_checks (0: worked out once, game.keep_checks)
     idea_id      INTEGER REFERENCES ideas(id),       -- to-dos only: the idea it went back to being (game.to_idea)
@@ -325,6 +326,15 @@ CREATE TABLE IF NOT EXISTS labels (
     name     TEXT NOT NULL,
     color    INTEGER NOT NULL,
     position INTEGER NOT NULL DEFAULT 0
+);
+-- A project's tasks in named groups (game/sections.py): order only, no game effect.
+CREATE TABLE IF NOT EXISTS sections (
+    id         INTEGER PRIMARY KEY,
+    user_id    INTEGER NOT NULL,
+    project_id INTEGER NOT NULL REFERENCES quests(id),
+    name       TEXT NOT NULL,
+    position   INTEGER NOT NULL DEFAULT 0,
+    folded     INTEGER                           -- 1/0 = as the player left it, empty = open until all its tasks are done
 );
 -- Noted, but not promised yet: no effect on the game (game/ideas.py).
 -- (Older databases get these two tables from here too: CREATE TABLE IF NOT EXISTS runs on every start.)
@@ -652,6 +662,7 @@ def to_v0_15(db):
     add_column(db, "quests", "moved_to INTEGER REFERENCES quests(id)")   # NULL: older moves can't be told from deleting
     add_column(db, "quests", "idea_id INTEGER REFERENCES ideas(id)")
     add_column(db, "quests", "working TEXT")
+    add_column(db, "quests", "section_id INTEGER REFERENCES sections(id)")
     add_column(db, "quests", "checks_kept INTEGER NOT NULL DEFAULT 0")
 
 
@@ -742,7 +753,8 @@ def delete_game(db, uid):
     """Deletes one account's whole game (dev mode reset, deleting an account). The account itself stays.
     completions, checklist and habit_taps first: they point at quests, so they must go before the quests do."""
     # Quests and ideas point at each other: cut that first, then the ideas can go before the quests
-    db.execute("UPDATE quests SET idea_id = NULL WHERE user_id = ?", (uid,))
+    db.execute("UPDATE quests SET idea_id = NULL, section_id = NULL WHERE user_id = ?", (uid,))
+    db.execute("DELETE FROM sections WHERE user_id = ?", (uid,))   # the same for a project's sections
     db.execute("DELETE FROM idea_labels WHERE idea_id IN (SELECT id FROM ideas WHERE user_id = ?)", (uid,))
     db.execute("DELETE FROM ideas WHERE user_id = ?", (uid,))
     for table in ("completions", "catch_ups", "checklist", "habit_taps", "quest_labels", "wishes", "project_checks"):

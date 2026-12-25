@@ -50,6 +50,7 @@ BATTLE_TURNS_MAX = 1000
 # too long text is cut (see fit). So a later version may lower a limit and old backups still work.
 CLAMPED = {("player", "hp"): (0, game.HP_MAX),
            ("quests", "catch_up"): (0, 1),
+           ("sections", "folded"): (0, 1),
            ("quests", "checks_kept"): (0, 1),
            ("project_checks", "goal"): (0, 10**6),
            ("project_checks", "missing"): (0, 10**6),
@@ -60,7 +61,7 @@ CLAMPED = {("player", "hp"): (0, game.HP_MAX),
 
 # Tables with a user_id column. The order matters for the import: quests first, the
 # tables below point at them.
-OWN_TABLES = ["player", "quests", "ideas", "days", "pauses", "battles", "bosses", "pet", "inventory",
+OWN_TABLES = ["player", "quests", "sections", "ideas", "days", "pauses", "battles", "bosses", "pet", "inventory",
               "rewards", "discoveries", "achievements", "events", "encounters", "calendar", "phases", "moods", "labels"]   # older files lack the newer ones: fine
 # Columns of `player` that never travel. game_id names this game on this server, an import is a new game
 # (game.game_id). trial_day: an import is no first day, and a file must not be able to skip a battle.
@@ -70,7 +71,7 @@ QUEST_TABLES = ["completions", "catch_ups", "checklist", "habit_taps", "quest_la
 # … or to an idea (idea_id).
 IDEA_TABLES = ["idea_labels"]
 # Their own id is only a number in this database: on import they get new ones.
-NEW_IDS = ["quests", "ideas", "checklist", "bosses", "inventory", "rewards", "events", "encounters", "calendar", "phases", "labels"]
+NEW_IDS = ["quests", "sections", "ideas", "checklist", "bosses", "inventory", "rewards", "events", "encounters", "calendar", "phases", "labels"]
 # Texts the player typed: cleaned like in the app (see fit). (table, column) -> (longest, may be empty)
 TEXTS = {("quests", "title"): (game.TITLE_MAX, False),
          ("quests", "note"): (game.NOTE_MAX, True),
@@ -78,7 +79,8 @@ TEXTS = {("quests", "title"): (game.TITLE_MAX, False),
          ("ideas", "note"): (game.NOTE_MAX, True),
          ("checklist", "text"): (game.CHECKLIST_TEXT_MAX, False),
          ("rewards", "title"): (game.REWARD_TITLE_MAX, False),
-         ("labels", "name"): (game.LABEL_NAME_MAX, False)}
+         ("labels", "name"): (game.LABEL_NAME_MAX, False),
+         ("sections", "name"): (game.SECTION_NAME_MAX, False)}
 # Columns that hold a game day. The game counts with them and the page shows them: anything that is no date refuses the
 # file. Not here: encounters.until, phases.start and moods.day, there the game lets an odd row go (see write_tables).
 DAYS = {"player": ["settled_until", "died_on", "suggest_after"],
@@ -404,6 +406,7 @@ def write_tables(db, uid, tables):
     labels above the limit are left out."""
     quest_ids = {}   # old id from the file -> new id here
     idea_ids = {}    # the same for ideas
+    section_ids, sections_in = {}, {}   # the same for sections; new project id -> how many it has
     label_ids = {}   # the same for labels: a quest's labels point at them
     label_names, labels_cut, labels_of = {}, set(), {}   # name -> new id; old ids left out; new quest or idea id -> its label ids
     plans, turns = [], 0
@@ -437,11 +440,16 @@ def write_tables(db, uid, tables):
                 if "trashed" not in row and values.get("deleted_from") and (
                         values["kind"] == "todo" or values["kind"] == "project" and not values.get("done_day")):
                     values["trashed"] = values["deleted_from"]   # a file from before v0.15, see db.to_v0_15
-                values["habit_id"] = values["project_id"] = values["moved_to"] = values["idea_id"] = None   # set below, when all quests have their new ids
+                values["habit_id"] = values["project_id"] = values["moved_to"] = values["idea_id"] = values["section_id"] = None   # set below, when all quests have their new ids
                 check_rhythms(values)
                 values["pending"] = clean_pending(values.get("pending"), values.get("bad"))
             if table == "events" and not isinstance(json.loads(values.get("params", "{}")), dict):
                 raise ValueError("an event's values are no object")
+            if table == "sections":
+                values["project_id"] = quest_ids[values["project_id"]]   # KeyError: points at no quest
+                if sections_in.get(values["project_id"], 0) >= game.SECTIONS_MAX:
+                    continue   # like labels: what is above the limit is left out, its tasks have none then
+                sections_in[values["project_id"]] = sections_in.get(values["project_id"], 0) + 1
             if table == "ideas":
                 values["project_id"] = quest_ids.get(values.get("project_id"))
                 values["along"] = int(values.get("along") == 1 and values["project_id"] is not None and bool(values.get("gone")))
@@ -472,6 +480,8 @@ def write_tables(db, uid, tables):
                                 list(values.values()))
             if table == "quests":
                 quest_ids[old_id] = cursor.lastrowid
+            if table == "sections":
+                section_ids[old_id] = cursor.lastrowid
             if table == "ideas":
                 idea_ids[old_id] = cursor.lastrowid
             if table == "labels":
@@ -485,6 +495,9 @@ def write_tables(db, uid, tables):
                 db.execute(f"UPDATE quests SET {column} = ? WHERE id = ?", (quest_ids[row[column]], quest_ids[row["id"]]))
         if row.get("idea_id") in idea_ids and row.get("id") in quest_ids:
             db.execute("UPDATE quests SET idea_id = ? WHERE id = ?", (idea_ids[row["idea_id"]], quest_ids[row["id"]]))
+        if row.get("section_id") in section_ids and row.get("id") in quest_ids:   # only one of its own project
+            db.execute("UPDATE quests SET section_id = (SELECT s.id FROM sections s WHERE s.id = ? AND s.project_id = quests.project_id)"
+                       " WHERE id = ?", (section_ids[row["section_id"]], quest_ids[row["id"]]))
     for day in plans:   # the boss's attacks remember their quest (quest_id), see game.prepare_day
         row = db.execute("SELECT status, plan, state FROM battles WHERE user_id = ? AND day = ?", (uid, day)).fetchone()
         plan, state = json.loads(row["plan"]), json.loads(row["state"])

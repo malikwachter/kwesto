@@ -14,6 +14,7 @@ from .core import (add_gold, call_next_boss, clean_int, clean_text, counts_on, d
                    GameError, give_xp, is_pause, msg, next_week_start, own_quest, pay, pending_changes, planned, player,
                    refuse_if_paused_today, running_encounter, today_of, visible_only)
 from .projects import clean_milestones, milestones_max, open_project, set_deadline, update_project
+from .sections import clean_section
 from .badges import note_uncheck
 from .labels import copy_labels
 from .habits import habit_taps, tap_habit
@@ -145,7 +146,7 @@ def clean_reminder(kind, project_id, wanted):
 
 def add_quest(db, uid, now, title, kind, weight=2, rhythm_expr="* * *", due=None, source="app", start=None,
               checklist=None, bad=False, habit_id=None, week_goal=None, project_id=None, milestones=None,
-              work_of=None, note=None, reminder=None, commit=True, catch_up=False, from_item=None):
+              work_of=None, note=None, reminder=None, commit=True, catch_up=False, from_item=None, section_id=None):
     """Creates a quest. commit=False: the caller commits (add_quests, so a failure takes back every line). Every quest can carry a `note` (see clean_note), even a habit's plan. Dailies get a rhythm (see rhythm.py) and a date from which
     they count and cause damage when missed. Habits are good or bad (`bad`) and are tapped, not checked.
     With `habit_id` the daily becomes the firm plan of that habit (see plan_parent).
@@ -154,6 +155,7 @@ def add_quest(db, uid, now, title, kind, weight=2, rhythm_expr="* * *", due=None
     A project holds to-dos (`project_id` on the to-do) and has an optional deadline (`due`).
     `reminder` is a dict with the reminder columns (see clean_reminder), None = no reminder.
     catch_up: a daily that comes back when missed (see catch_up_of).
+    section_id: a task's section in its project (see clean_section).
     from_item: the id of a checklist item that becomes this to-do; it leaves its list in the same step (open_item)."""
     today = today_of(db, uid, now).isoformat()
     work_id = None
@@ -183,6 +185,7 @@ def add_quest(db, uid, now, title, kind, weight=2, rhythm_expr="* * *", due=None
         if due and due < today:
             raise GameError("error.due_in_past")
     weight = clean_weight(weight)
+    section_id = clean_section(db, uid, section_id, project["id"] if project else None)
     remind = clean_reminder(kind, project_id, reminder or {})
     if kind == "daily":
         start = start or today
@@ -207,13 +210,13 @@ def add_quest(db, uid, now, title, kind, weight=2, rhythm_expr="* * *", due=None
     pending = json.dumps({"week_goal": goal, "week_from": next_week_start(db, uid, today)}) if goal else None
     cur = db.execute(
         "INSERT INTO quests (user_id, title, kind, weight, rhythm, start_day, due, created_day, source, bad, habit_id,"
-        " pending, project_id, first_due, milestones, note, remind_time, remind_on, remind_before, on_time, catch_up)"
-        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        " pending, project_id, first_due, milestones, note, remind_time, remind_on, remind_before, on_time, catch_up, section_id)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         (uid, title, kind, weight, rhythm_expr, start, due or None, today, source, int(bad), habit_id, pending,
          project["id"] if project else work_id, (due or None) if kind == "project" else None,
          min(clean_milestones(milestones), milestones_max(today, due)) if kind == "project" else 1, note,
          remind["remind_time"], remind["remind_on"], remind["remind_before"], 1 if kind == "project" else None,
-         int(bool(catch_up) and kind == "daily" and habit_id is None and work_id is None)))
+         int(bool(catch_up) and kind == "daily" and habit_id is None and work_id is None), section_id))
     set_checklist(db, cur.lastrowid, checklist)
     if from_item is not None:   # its old quest never ticks itself this way, even if only ticked items are left
         db.execute("DELETE FROM checklist WHERE id = ?", (from_item,))
@@ -652,6 +655,13 @@ def move_quest(db, uid, now, quest_id, project_id):
     return new_id, messages
 
 
+def set_section(db, uid, quest_id, section_id):
+    """Puts a task into a section of its project or out of it (None). At once: order only."""
+    q = own_quest(db, uid, quest_id, kind="todo")
+    db.execute("UPDATE quests SET section_id = ? WHERE id = ?", (clean_section(db, uid, section_id, q["project_id"]), q["id"]))
+    db.commit()
+
+
 def check_split(db, uid, now, quest_id):
     """Everything that can stop split_quest, so the window can ask before anything is typed. Returns the quest.
     Not with a bounty or the pet's wish on it: the small half would earn the whole reward. Not while other stars
@@ -673,7 +683,7 @@ def check_split(db, uid, now, quest_id):
 def split_quest(db, uid, now, quest_id, titles, big=0, items=()):
     """Splits an open to-do or task in two: ★★★ into ★★ + ★, ★★ into ★ + ★, ★ into ★ + ★. `big` = which half (0 or 1)
     gets the second star of three, `items` = the ids of the checklist items that go to the second half (with their
-    ticks). The old quest stays as the first half and only one is added: "delete one, make two" would raise a
+    ticks). Both stay in its section. The old quest stays as the first half and only one is added: "delete one, make two" would raise a
     milestone's goal, because a deleted task still counts there. The stars count at once, otherwise the first half
     would still pay all of them today. Date and labels are the same for both, the note stays with the first.
     Returns the second half's id."""
@@ -688,7 +698,7 @@ def split_quest(db, uid, now, quest_id, titles, big=0, items=()):
     if q["weight"] == 3:
         weights[big] = 2
     new_id = add_quest(db, uid, now, second, "todo", weights[1], project_id=q["project_id"], due=q["due"],
-                       source=q["source"], reminder={k: q[k] for k in REMIND_COLUMNS}, commit=False)
+                       source=q["source"], reminder={k: q[k] for k in REMIND_COLUMNS}, commit=False, section_id=q["section_id"])
     db.execute("UPDATE quests SET pending = ? WHERE id = ?", (q["pending"], new_id))   # a planned date is for both
     db.execute("UPDATE quests SET title = ?, weight = ? WHERE id = ?", (first, weights[0], q["id"]))
     db.executemany("UPDATE checklist SET quest_id = ? WHERE id = ?", [(new_id, item) for item in items])

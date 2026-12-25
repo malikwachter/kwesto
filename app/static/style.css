@@ -170,6 +170,7 @@ a.btn { display: inline-block; text-decoration: none; text-align: center; }   /*
 #pause-form { align-items: stretch; }   /* the button as tall as the date field beside it */
 #pause-form input { min-width: 0; }      /* may shrink with its card; the button wraps below if needed */
 .row > .btn { flex: 1; }
+.add-row > .btn { flex-basis: calc(50% - .3rem); padding-inline: .3rem; letter-spacing: 0; }   /* below a project's tasks: two per line, none breaks on a phone */
 .row > .btn.wide-btn { flex-basis: 100%; }   /* a line of its own below the fields */
 
 /* Header with stats */
@@ -530,6 +531,21 @@ button.stage-bowl::after { content: ""; position: absolute; inset: -6px -6px 0; 
 .now-line { display: flex; align-items: center; gap: .4rem; font-size: .85rem; color: var(--blue); border-top: 1px solid var(--line); padding-top: .4rem; }
 .now-line span { color: var(--text); min-width: 0; overflow-wrap: anywhere; }
 .now-line small { color: var(--muted); margin-left: auto; white-space: nowrap; }
+/* A section of a project's tasks (sections.js): a line with arrow, name, count and bar, a tap folds it */
+.sec { display: flex; align-items: center; gap: .5rem; border-bottom: 2px solid var(--line); margin-bottom: .5rem; }
+.sec-fold { flex: 1; min-width: 0; display: flex; align-items: center; gap: .5rem; min-height: 40px; padding: 0; background: none; border: 0;
+  font: 700 .9rem var(--font); color: var(--text); text-align: left; cursor: pointer; }
+.sec-fold > .icon { flex: none; color: var(--gold); }
+.sec-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sec small { flex: none; color: var(--muted); }
+.sec .mini-bar { flex: none; width: 54px; height: 8px; }
+.sec .mini { flex: none; display: grid; place-items: center; width: 28px; height: 28px; padding: 0; background: none; border: 0; color: var(--muted); cursor: pointer; }
+.sec-body { margin-bottom: .8rem; }
+.sec-body.opening { animation: sec-unfold .3s steps(4); }
+.sec-body.closing { animation: sec-unfold .25s steps(4) .3s reverse forwards; }
+.sec.finished .mini-bar > i { animation: bar-blink .3s step-end; }   /* its last task is done: blinks twice, then the section folds */
+@keyframes sec-unfold { from { clip-path: inset(0 0 100% 0); } to { clip-path: inset(0); } }
+@keyframes bar-blink { 0%, 50% { background: var(--gold); } 25%, 75% { background: var(--green); } }
 /* Note button: like the clipboard, the emoji gets the same height as the 2× pixel clipboard */
 .note-icon { font-size: 1.25rem; line-height: 1.6rem; }
 /* .quest.project = a project card, .note-btn = the 📝 button. No rules of their own: the classes are
