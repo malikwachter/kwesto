@@ -59,6 +59,20 @@ class DemoTest(unittest.TestCase):
         a, b = (accounts.find(db, name)["id"] for db, name in ((first, "demo"), (second, "demo2")))
         self.assertEqual(game.player(first, a)["xp"], game.player(second, b)["xp"])
 
+    def test_the_player_opens_the_egg_and_lets_the_pet_grow(self):
+        with mock.patch.object(demo.Player, "look_after_pet", autospec=True) as morning:
+            db = self.run_demo()
+        self.assertGreater(morning.call_count, 15)   # every morning except on holiday
+        uid = accounts.find(db, "demo")["id"]
+        db.execute("DELETE FROM pet")   # whether a boss fell in these three weeks is up to the dice
+        db.execute("INSERT INTO pet (user_id, species, met, age, level) VALUES (?, 'axolotl', 0, 'baby', ?)",
+                   (uid, game.PET_AGES["grown"]))
+        db.commit()
+        now = datetime.now()
+        demo.Player(db, uid, "en", 7, now.date()).look_after_pet(now)
+        pet = game.any_pet(db, uid)
+        self.assertEqual((pet["met"], pet["age"]), (1, "grown"))
+
     def test_an_existing_account_is_never_touched(self):
         db = self.run_demo()
         before = self.count(db, "SELECT count(*) FROM quests")
