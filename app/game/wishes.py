@@ -33,8 +33,9 @@ def make_wish(db, uid, day, due):
 
 def drop_odd_wishes(db, uid, today):
     """After an import: wishes for days to come go. A real game knows today's and, once the day is closed, tomorrow's;
-    a file with more would promise a heart for every quest of the next weeks."""
-    db.execute("DELETE FROM wishes WHERE day > ? AND quest_id IN (SELECT id FROM quests WHERE user_id = ?)", (day_plus(today, 1), uid))
+    a file with more would promise a heart for every quest of the next weeks. And without a pet nobody wishes: all go."""
+    last = day_plus(today, 1) if pet(db, uid) else ""
+    db.execute("DELETE FROM wishes WHERE day > ? AND quest_id IN (SELECT id FROM quests WHERE user_id = ?)", (last, uid))
 
 
 def hearts(db, uid):

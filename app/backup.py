@@ -19,7 +19,7 @@ import hashlib
 import hmac
 import json
 import sqlite3
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 
 import accounts
 import game
@@ -43,6 +43,9 @@ IMPORT_MAX_AGE_DAYS = 400   # older backups are refused: every day in between is
 # Biggest number a file may hold. No real game comes near it; a made-up 1e300 as XP would make the
 # level-up loop run forever (1e300 - 100 is still 1e300) and stop the whole server.
 NUMBER_MAX = 10**9
+# Most turns left in a file's open battle. A real one has one turn per missed quest; a made-up billion would
+# keep the battle that runs on its own (game.auto_battles) busy for hours, and every other request waiting.
+BATTLE_TURNS_MAX = 1000
 # Numbers the game itself keeps in a range: out of range is moved into it instead of refused, like a
 # too long text is cut (see fit). So a later version may lower a limit and old backups still work.
 CLAMPED = {("player", "hp"): (0, game.HP_MAX),
@@ -66,6 +69,17 @@ TEXTS = {("quests", "title"): (game.TITLE_MAX, False),
          ("checklist", "text"): (game.CHECKLIST_TEXT_MAX, False),
          ("rewards", "title"): (game.REWARD_TITLE_MAX, False),
          ("labels", "name"): (game.LABEL_NAME_MAX, False)}
+# Columns that hold a game day. The game counts with them and the page shows them: anything that is no date refuses the
+# file. Not here: encounters.until, phases.start and moods.day, there the game lets an odd row go (see write_tables).
+DAYS = {"player": ["settled_until", "died_on", "suggest_after"],
+        "quests": ["start_day", "due", "done_day", "created_day", "deleted_from", "goal_week", "first_due",
+                   "extended_day", "plan_start", "purged"],
+        "days": ["day"], "pauses": ["day"], "battles": ["day"], "bosses": ["start_day", "end_day", "quiet_until"],
+        "pet": ["sad_until", "lonely_since", "back_on", "fed_on"], "discoveries": ["day"], "achievements": ["day"],
+        "encounters": ["day", "answered"], "calendar": ["day", "until"], "completions": ["day"],
+        "catch_ups": ["day", "until"], "checklist": ["done_day"], "habit_taps": ["day"], "wishes": ["day"]}
+# The same for a moment, and how exactly the game writes it (isoformat's timespec).
+TIMES = {("events", "time"): "minutes", ("battles", "deadline"): "seconds"}
 
 
 def signature(key, uid, content):
@@ -295,8 +309,9 @@ def trial_run(db, uid, now, content, facts, account):
     next request would. A file that only breaks then (a date that is no date, a game whose last
     settled day is decades ago) is refused before the real game is touched. Without this, such a
     game would fail on every request, keep the server busy for minutes, or even stop it from starting
-    (main() in server.py catches up every account). The copy is needed because settle() saves
-    (commit) along the way, which a rollback could not take back."""
+    (main() in server.py catches up every account). Then it opens what the page and the app open next, and lets
+    an open battle run on its own: a file may get through the day change and break only there. The copy is needed
+    because settle() saves (commit) along the way, which a rollback could not take back."""
     db.commit()   # backup() waits forever for changes that are not saved yet
     copy = sqlite3.connect(":memory:")
     copy.row_factory = sqlite3.Row
@@ -309,13 +324,24 @@ def trial_run(db, uid, now, content, facts, account):
             raise ValueError("too many days to catch up")
         # The next request's time: the same clock, with the time travel the file brought along
         travel = accounts.get(copy, uid)["time_offset"] - account["time_offset"]
-        game.settle(copy, uid, now + timedelta(minutes=travel))
+        now += timedelta(minutes=travel)
+        game.settle(copy, uid, now)
+        open_everything(copy, uid, now)
+        game.settle(copy, uid, now + timedelta(days=2))   # by then an open battle's deadline has passed
+        game.state(copy, uid, now + timedelta(days=2))
     except game.GameError:
         raise
     except Exception:   # any other failure means: this file does not work here
         raise game.GameError("error.import_bad_file") from None
     finally:
         copy.close()
+
+
+def open_everything(db, uid, now):
+    """Works out what the page and the Android app ask for: state, statistics, reminders and widgets."""
+    game.state(db, uid, now)
+    game.stats(db, uid, now)
+    game.reminders(db, uid, now, prefs.prefs_or_default(accounts.get(db, uid)), home=True, hero=True, boss=True, habits=True)
 
 
 def replace_game(db, uid, now, content, facts, account):
@@ -357,16 +383,21 @@ def write_tables(db, uid, tables):
     quest_ids = {}   # old id from the file -> new id here
     label_ids = {}   # the same for labels: a quest's labels point at them
     label_names, labels_cut, labels_of = {}, set(), {}   # name -> new id; old ids left out; new quest id -> its label ids
-    plans = []
+    plans, turns = [], 0
     for table in ["quests"] + [t for t in OWN_TABLES + QUEST_TABLES if t != "quests"]:
         known = set(columns(db, table)) - {"user_id", "game_id", "trial_day"}   # game_id: a new one (game.game_id)
-        whole = whole_number_columns(db, table)
+        types = column_types(db, table)
         for row in tables.get(table, []):
             if unknown_key(table, row):
                 continue   # an item, boss or pet from another version: skipped (listed before)
             values = {k: v for k, v in row.items() if k in known}
             for column, v in values.items():
-                values[column] = check_value(v, column in whole)
+                values[column] = check_value(v, types[column])
+            for column in values.keys() & set(DAYS.get(table, [])):
+                values[column] = check_day(values[column])
+            for (t, column), exact in TIMES.items():
+                if t == table and column in values:
+                    values[column] = datetime.fromisoformat(values[column]).isoformat(timespec=exact)
             if table == "quests" and values.get("purged"):
                 values["title"], values["note"] = "", None   # erased for good (game.purge_quest): stays erased
             else:
@@ -377,20 +408,14 @@ def write_tables(db, uid, tables):
                     values[column] = min(max(values[column], lowest), highest)
             if table in ("player", "pet"):
                 check_levels(table, values)
-            if table == "pet":   # days are counted from these: a broken date refuses the file
-                for column in ("lonely_since", "back_on", "fed_on"):
-                    values[column] = values.get(column) and date.fromisoformat(values[column]).isoformat()
             old_id = values.pop("id", None) if table in NEW_IDS else None
             if table == "quests":
                 check_reminders(values)
                 values["habit_id"] = values["project_id"] = None   # set below, when all quests have their new ids
                 check_rhythms(values)
                 values["pending"] = clean_pending(values.get("pending"), values.get("bad"))
-            if table == "catch_ups":   # the page counts days with it: a broken date refuses the file
-                values["day"] = date.fromisoformat(values["day"]).isoformat()
-                values["until"] = values.get("until") and date.fromisoformat(values["until"]).isoformat()
-            if table == "wishes":
-                values["day"] = date.fromisoformat(values["day"]).isoformat()
+            if table == "events" and not isinstance(json.loads(values.get("params", "{}")), dict):
+                raise ValueError("an event's values are no object")
             if table in QUEST_TABLES:
                 values["quest_id"] = quest_ids[values["quest_id"]]   # KeyError: points at no quest
                 if table == "quest_labels":
@@ -426,12 +451,16 @@ def write_tables(db, uid, tables):
             if row.get(column) in quest_ids and row.get("id") in quest_ids:
                 db.execute(f"UPDATE quests SET {column} = ? WHERE id = ?", (quest_ids[row[column]], quest_ids[row["id"]]))
     for day in plans:   # the boss's attacks remember their quest (quest_id), see game.prepare_day
-        row = db.execute("SELECT plan, state FROM battles WHERE user_id = ? AND day = ?", (uid, day)).fetchone()
+        row = db.execute("SELECT status, plan, state FROM battles WHERE user_id = ? AND day = ?", (uid, day)).fetchone()
         plan, state = json.loads(row["plan"]), json.loads(row["state"])
+        if row["status"] == "open":
+            turns += turns_left(plan, state)
         state.pop("lucky", None)   # a Lucky Day still to be shown is read on every page: nothing from a file gets there
         for attack in plan.get("attacks", []):
             attack["quest_id"] = quest_ids.get(attack.get("quest_id"))
         db.execute("UPDATE battles SET plan = ?, state = ? WHERE user_id = ? AND day = ?", (json.dumps(plan), json.dumps(state), uid, day))
+    if turns > BATTLE_TURNS_MAX:
+        raise ValueError("a battle without an end")
     # An encounter's data is JSON the game reads on every page: a broken one is emptied, so the page still
     # loads. A bounty notice points at its to-do there. Data the game can't use (game.data_ok): a waiting
     # encounter moves on, a running effect ends. The row stays, for the chronicle and the badges.
@@ -475,26 +504,44 @@ def write_tables(db, uid, tables):
     return label_ids
 
 
-def whole_number_columns(db, table):
-    """The columns declared INTEGER. Others (REAL like days.done or bosses.strength) may hold 1.5."""
-    return {row["name"] for row in db.execute(f"PRAGMA table_info({table})") if row["type"].upper() == "INTEGER"}
+def column_types(db, table):
+    """{column: "INTEGER", "REAL" or "TEXT"}, as SCHEMA in db.py declares it."""
+    return {row["name"]: row["type"].upper() for row in db.execute(f"PRAGMA table_info({table})")}
 
 
-def check_value(value, whole):
+def check_value(value, kind):
     """One value from the file: only text, a number or empty. Numbers stay within ±NUMBER_MAX
     (that also refuses NaN and Infinity: they compare false with everything). In an INTEGER column
-    only whole numbers: 3.0 becomes 3, 2.5 is a broken file. Returns the value to store."""
+    only whole numbers: 3.0 becomes 3, 2.5 is a broken file. REAL (days.done, bosses.strength) may hold 1.5.
+    SQLite would store a text in either of them, too: the game could not count with it, and the page puts
+    numbers into its HTML as they are. Returns the value to store."""
     if isinstance(value, bool) or not isinstance(value, (int, float, str, type(None))) \
             or (isinstance(value, str) and len(value) > TEXT_MAX):
         raise ValueError("bad value")
+    if isinstance(value, str) and kind != "TEXT":
+        raise ValueError("text in a number column")
     if isinstance(value, (int, float)):
         if not -NUMBER_MAX <= value <= NUMBER_MAX:
             raise ValueError("number out of range")
-        if whole:
+        if kind == "INTEGER":
             if value != int(value):
                 raise ValueError("not a whole number")
             value = int(value)
     return value
+
+
+def check_day(value):
+    """A game day from the file as the game writes it (YYYY-MM-DD), or None. An empty text is None too: a column that
+    needs a day refuses that itself."""
+    return None if value in (None, "") else date.fromisoformat(value).isoformat()
+
+
+def turns_left(plan, state):
+    """How many turns an open battle from the file still takes: yours, or the boss's attacks if there are more."""
+    turn, attack = state["turn_i"], state["attack_i"]
+    if not type(turn) is type(attack) is type(plan["turns"]) is int or turn < 0 or attack < 0:
+        raise ValueError("impossible battle")
+    return max(plan["turns"] - turn, len(plan["attacks"]) - attack, 0)
 
 
 def check_levels(table, values):

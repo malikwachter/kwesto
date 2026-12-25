@@ -1,5 +1,6 @@
 """Tests for export and import (backup.py). Run with:  python3 -m unittest discover tests"""
 import json
+import re
 import sys
 import unittest
 from datetime import datetime, timedelta
@@ -548,6 +549,86 @@ class TestBackup(unittest.TestCase):
         self.import_(json.dumps(content))   # fine before v0.14 (100 x level), above today's 2,000
         self.assertEqual(game.pet(self.db, self.anna)["xp"], 4300)
         self.assertEqual(len(self.quests(self.anna)), 6)   # the real game is untouched
+
+    def changed(self, table, row=-1, **values):
+        """Anna's file with one row of a table changed."""
+        content = json.loads(self.export())
+        content["tables"][table][row].update(values)
+        return content
+
+    def test_text_where_a_number_belongs_is_refused(self):
+        """The page puts numbers into its HTML as they are, so a text there would bring its own markup, and with a
+        text as gold the game would not even open."""
+        game.active_boss(self.db, self.anna, "2026-12-08", self.now)
+        for table, column in (("player", "gold"), ("player", "streak"), ("quests", "streak"), ("days", "done"), ("days", "gold"),
+                              ("bosses", "hp"), ("bosses", "strength"), ("completions", "bonus_xp"), ("habit_taps", "taps")):
+            content = json.loads(self.export())
+            rows = content["tables"][table] or [{"quest_id": content["tables"]["quests"][0]["id"], "day": "2026-12-07"}]
+            content["tables"][table] = rows
+            self.import_(json.dumps(content))   # fine as it is …
+            content = json.loads(json.dumps(content))
+            rows[-1][column] = "<i>5</i>"
+            self.refused(content | {"tables": content["tables"] | {table: rows}})   # … refused with the text
+        with self.assertRaises(ValueError):
+            backup.check_value("5", "REAL")
+        self.assertEqual([backup.check_value(v, k) for v, k in (("5", "TEXT"), (2.0, "INTEGER"), (1.5, "REAL"), (None, "INTEGER"))],
+                         ["5", 2, 1.5, None])
+
+    def test_a_day_that_is_no_date_is_refused(self):
+        for table, column in (("quests", "created_day"), ("quests", "due"), ("player", "died_on"), ("battles", "day"),
+                              ("battles", "deadline"), ("events", "time"), ("habit_taps", "day"), ("days", "day")):
+            for odd in ("<b>soon</b>", 20261207):
+                self.refused(self.changed(table, **{column: odd}))
+        self.refused(self.changed("events", params="[]"))   # an event's values are always an object
+        self.import_(json.dumps(self.changed("quests", due="")))   # empty is no day
+        self.assertEqual({q["due"] for q in self.quests(self.anna).values()}, {None})
+
+    def test_every_day_column_is_checked(self):
+        """A new column with a game day must go into backup.DAYS, or a file could put anything there."""
+        left_out = {("encounters", "until"), ("phases", "start"), ("moods", "day")}   # such a row is let go instead
+        files = [self.export()] + [f.read_text() for f in (Path(__file__).parent / "fixtures").glob("*.json")]
+        for tables in (json.loads(text)["tables"] for text in files):
+            found = {(table, column) for table, rows in tables.items() for row in rows for column, value in row.items()
+                     if re.fullmatch(r"\d{4}-\d\d-\d\d", str(value))}
+            self.assertEqual({(t, c) for t, c in found - left_out if c not in backup.DAYS.get(t, [])}, set())
+
+    def test_a_battle_without_an_end_is_refused(self):
+        """Its deadline is over, so it runs on its own: a billion turns against a boss with a billion HP would keep the
+        server busy for hours, for everyone."""
+        game.active_boss(self.db, self.anna, "2026-12-08", self.now)
+        content = json.loads(self.export())
+        content["tables"]["bosses"][-1].update(hp=10**9, hp_max=10**9, start_day="2026-12-07")
+        battle = content["tables"]["battles"][-1]
+        battle["deadline"] = "2026-12-08T01:00:00"
+        plan, state = json.loads(battle["plan"]), json.loads(battle["state"])
+        for odd_plan, odd_state in (({"turns": 10**9}, {}), ({}, {"turn_i": -10**9}), ({"turns": "many"}, {}), ({}, {"attack_i": -1})):
+            battle.update(plan=json.dumps(plan | odd_plan), state=json.dumps(state | odd_state))
+            self.refused(content)
+        battle.update(plan=json.dumps(plan), state="{}")   # a battle that forgot where it stands
+        self.refused(content)
+        battle.update(state=json.dumps(state))
+        self.import_(json.dumps(content))
+        game.settle(self.db, self.anna, self.now)
+        self.assertIsNone(game.open_battle(self.db, self.anna))   # it ran, and it ended
+
+    def test_a_file_that_breaks_later_is_refused(self):
+        """The day change works, but the open battle can't be won: only a pet wins alone (Lucky Day), and there is none."""
+        game.active_boss(self.db, self.anna, "2026-12-08", self.now)
+        content = json.loads(self.export())
+        content["tables"]["bosses"][-1].update(hp=0, start_day="2026-12-07")
+        battle = content["tables"]["battles"][-1]
+        battle["plan"] = json.dumps(json.loads(battle["plan"]) | {"budget": 0})
+        self.refused(content)
+        self.assertEqual(len(self.quests(self.anna)), 6)   # the real game is untouched
+
+    def test_wishes_without_a_pet_are_dropped(self):
+        """Ticking such a quest would thank a pet that isn't there."""
+        content = json.loads(self.export())
+        walk = next(q["id"] for q in content["tables"]["quests"] if q["title"] == "Walk")
+        content["tables"]["wishes"] = [{"quest_id": walk, "day": "2026-12-08"}]
+        self.import_(json.dumps(content))
+        game.check_quest(self.db, self.anna, self.now, self.quests(self.anna)["daily", "Walk"]["id"])
+        self.assertEqual(game.hearts(self.db, self.anna), 0)
 
     def test_honest_numbers_still_fit(self):
         """3.0 is a whole number (some tools write it so), REAL columns keep their halves, too much HP
