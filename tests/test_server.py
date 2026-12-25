@@ -244,6 +244,7 @@ class TestServer(ServerCase):
         self.request("/api/settings", {"prefs": {"remind_sticky": False}})
         self.assertIsInstance(json.loads(self.request("/api/widget?home=1")[1])["home"]["count"], int)
         self.assertIsInstance(json.loads(self.request("/api/widget?habits=1")[1])["habits"]["items"], list)
+        self.assertIsInstance(json.loads(self.request("/api/widget?projects=1")[1])["projects"], list)
         # The game's id comes with every answer, the same one as long as the game is not replaced
         self.assertRegex(answer["game"], "^[0-9a-f]{16}$")
         self.assertEqual(json.loads(self.request("/api/widget?habits=1")[1])["game"], answer["game"])

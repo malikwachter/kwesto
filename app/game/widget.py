@@ -14,7 +14,7 @@ from .knobs import (CATCH_UP_PAY, FEED_CARE, HABIT_REWARDED_TAPS, HP_MAX, REMIND
                     STICKY_HOME_MAX, STICKY_MAX, STICKY_SLOTS, WEEK_GOAL_BONUS, ENC_STAY_DAYS)
 from .core import (battle_deadline_hour, day_change_hour, day_plus, game_day, pay, planned, player,
                    today_of, week_of, week_start, xp_needed)
-from .projects import (check_days, days_until, deadline_day, project_bonus, project_tasks,
+from .projects import (check_days, days_until, deadline_day, plan_start, project_bonus, project_tasks,
                        remind_before_max, shortfall)
 from .badges import badge_news, hatch_day
 from .habits import habit_items, habit_taps, tapped_days
@@ -31,6 +31,7 @@ from .views import due_of, open_today, visible_quests
 from .wishes import wish_view
 
 
+SORT_DOWN = ("weight", "progress")   # a project list's orders that start with the most, must match static/core.js
 REMIND_SWITCH = {"milestone": "remind_due"}   # kinds without a switch of their own; the others: "remind_" + kind
 
 
@@ -448,7 +449,35 @@ def hero_card(db, uid, now, pt, wish):
                      "birthday": years_on(hatch_day(db, uid), today) > 0, "wish": wish} if pt and pt["met"] else None)}
 
 
-def reminders(db, uid, now, settings, home=False, hero=False, boss=False, habits=False):
+def project_items(quests, today, view):
+    """The open projects for the app's widget "project", in the order the quest page shows them (view = the
+    list's saved order; its filter doesn't count: the player picks the project when placing the widget).
+    The timeline comes from projects.timeline, so the app knows no rule. working = the newest task in progress."""
+    items = [q for q in quests if q["kind"] == "project" and not q["done"]]
+    # The page's rules (sortValue and viewList in static/quests.js): a project without the value comes last,
+    # equal ones by weight, then age
+    value = {"created": lambda q: q["id"], "title": lambda q: q["title"].casefold(),
+             "urgency": lambda q: (q["milestone"] or {}).get("day") or q["deadline"],
+             "progress": lambda q: q["tasks"]["done"] / q["tasks"]["total"] if q["tasks"]["total"] else None,
+             }.get(view.get("sort"), lambda q: q["weight"])
+    down = view.get("sort", "weight") in SORT_DOWN
+    items.sort(key=lambda q: (-q["weight"], q["id"]))
+    known = sorted((q for q in items if value(q) is not None), key=value, reverse=down != bool(view.get("rev")))
+    result = []
+    for q in known + [q for q in items if value(q) is None]:
+        line = q["timeline"] or {}
+        working = max((t for t in quests if t["kind"] == "todo" and t["project_id"] == q["id"] and t["working"]
+                       and not t["done"]), key=lambda t: (t["working"], t["id"]), default=None)
+        result.append({"id": q["id"], "title": q["title"], "done": q["tasks"]["done"], "total": q["tasks"]["total"],
+                       "start": line.get("start") or plan_start(q), "deadline": q["deadline"],
+                       "days_left": days_until(today, q["deadline"]) if q["deadline"] else None,
+                       "plan": line.get("plan"), "behind_days": line.get("behind_days", 0),
+                       "checks": [{k: c[k] for k in ("day", "result", "need")} for c in line.get("checks", [])],
+                       "working": {"id": working["id"], "title": working["title"]} if working else None})
+    return result
+
+
+def reminders(db, uid, now, settings, home=False, hero=False, boss=False, habits=False, projects=False):
     """The reminders of the next REMIND_AHEAD_HOURS for the Android app, which plans them on the phone.
     The server works out every time (day change, battle deadline and pause days per account), so the app
     knows no game rule. settings = the account's prefs: which kinds are on, and the hours.
@@ -474,7 +503,8 @@ def reminders(db, uid, now, settings, home=False, hero=False, boss=False, habits
     "phase": {"kind": "rest" | "boost", "until": last day} while Schonzeit/Schwungzeit runs today, else missing
     (an older server never sends it: the app reads missing as none).
     habits = the app has a home screen widget "habits": {"closed": today is closed (no taps), "items": every
-    habit (habit_item)} under "habits", else missing (so the app knows an older server by it too)."""
+    habit (habit_item)} under "habits", else missing (so the app knows an older server by it too).
+    projects = the app has a home screen widget "project": the open projects under "projects" (project_items), else missing."""
     r = Reminders(db, uid, now, settings)
     r.battle()
     r.evening_and_dailies()
@@ -499,7 +529,8 @@ def reminders(db, uid, now, settings, home=False, hero=False, boss=False, habits
             "calendar": calendar_card(db, uid, r.today),
             "boss": boss_card(db, uid, r) if boss else None,
             **({"habits": {"closed": player(db, uid)["settled_until"] >= r.today,
-                           "items": habit_items(db, uid, r.today)}} if habits else {})}
+                           "items": habit_items(db, uid, r.today)}} if habits else {}),
+            **({"projects": project_items(r.quests, r.today, (settings.get("lists") or {}).get("project") or {})} if projects else {})}
 
 
 def boss_card(db, uid, r):

@@ -348,6 +348,35 @@ class TestReminders(Basics):
         self.assertEqual((len(home["items"]), home["more"]), (game.STICKY_HOME_MAX, 25 - game.STICKY_HOME_MAX))
         self.assertEqual([e["title"] for e in home["items"][:game.STICKY_MAX]], [t for t, _ in self.sticky_rows()])
 
+    def test_projects_widget(self):
+        """The widget "project": only when asked; open projects in the page's order, each with its timeline."""
+        self.assertNotIn("projects", self.answer())
+        today = game.today_of(self.db, UID, self.now).isoformat()
+        due = game.day_plus(today, 10)
+        site = game.add_quest(self.db, UID, self.now, "Site", "project", 1, due=due, milestones=2)
+        tasks = [game.add_quest(self.db, UID, self.now, f"Page {i}", "todo", 2, project_id=site) for i in range(4)]
+        attic = game.add_quest(self.db, UID, self.now, "Attic", "project", 3)
+        done = game.add_quest(self.db, UID, self.now, "Done", "project", 3)
+        for task in (tasks[0], game.add_quest(self.db, UID, self.now, "All", "todo", 1, project_id=done)):
+            game.check_quest(self.db, UID, self.now, task)
+        for task in tasks[1:3]:
+            game.set_working(self.db, UID, self.now, task, True)
+
+        def shown(**view):
+            return game.reminders(self.db, UID, self.now, {"lists": {"project": view}} if view else {}, projects=True)["projects"]
+        first, second = shown()
+        self.assertEqual(first, {"id": attic, "title": "Attic", "done": 0, "total": 0, "start": today, "deadline": None, "days_left": None,
+                                 "plan": None, "behind_days": 0, "checks": [], "working": None})
+        self.assertEqual(second, {"id": site, "title": "Site", "done": 1, "total": 4, "start": today, "deadline": due, "days_left": 10,
+                                  "plan": "ahead", "behind_days": 0, "working": {"id": tasks[2], "title": "Page 2"},
+                                  "checks": [{"day": game.day_plus(today, 5), "result": "open", "need": 2},
+                                             {"day": due, "result": "open", "need": 4}]})
+        self.assertEqual([p["title"] for p in shown(sort="weight", rev=True)], ["Site", "Attic"])
+        self.assertEqual([p["title"] for p in shown(sort="title", rev=False)], ["Attic", "Site"])
+        self.assertEqual([p["title"] for p in shown(sort="created", rev=False)], ["Site", "Attic"])
+        for rev in (False, True):   # without a date it comes last either way
+            self.assertEqual([p["title"] for p in shown(sort="urgency", rev=rev)], ["Site", "Attic"])
+
     def test_habits_widget(self):
         """The widget "habits": only when asked; good habits first, then by weight; this week's count."""
         self.assertNotIn("habits", self.answer())
