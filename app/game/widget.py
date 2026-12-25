@@ -407,18 +407,29 @@ def earned_today(db, uid, day):
     return xp, gold
 
 
+def streak_card(db, uid, day, p, balance, paused=False):
+    """The profile streak on the running day, for the app's tile "streak" and the day's summary. days = as it stands
+    now, done/needed = the quests that count for it (streak_status), met = this day counts, counted = `days` is
+    final for this day. So "days, plus 1 if met and not counted" is always right, and the app knows no rule.
+    The streak grows at the end of the day's battle (settle_profile_streak): fought early, right after "close
+    day", it is in already. A win counts even below the share, dying never. On a pause day and on a new
+    game's trial day there is no battle, so nothing is added."""
+    status = streak_status(*map(streak_quests, balance[:2]))
+    battle = db.execute("SELECT state FROM battles WHERE user_id = ? AND day = ? AND status = 'done'", (uid, day)).fetchone()
+    result = json.loads(battle["state"]).get("result") if battle else None
+    return {"days": p["streak"], "done": status["done"], "needed": status["needed"],
+            "met": result == "victory" or (status["met"] and result != "death"),
+            "counted": bool(battle) or paused or p["trial_day"] == day}
+
+
 def day_summary(db, uid, day, p, balance, closed):
     """The numbers of the "all done" celebration (and of a day closed with quests left, then without
     celebration: closed=True). quests/of = what counts for the streak (dailies, to-dos), done and due.
     streak = the profile streak after this day. perfect = no boss attack tonight: only yes or no,
     how often the boss strikes stays secret (like in battle_view)."""
     attacks, hits = balance[:2]
-    counted = streak_status(*map(streak_quests, (attacks, hits)))
-    # The streak counts at the end of the day's battle (settle_profile_streak). Fought early, right after
-    # "close day", it is in already; else this day still adds to it.
-    fought = db.execute("SELECT 1 FROM battles WHERE user_id = ? AND day = ? AND status = 'done'",
-                        (uid, day)).fetchone()
-    streak = p["streak"] + (1 if counted["met"] and not fought else 0)
+    counted = streak_card(db, uid, day, p, balance)
+    streak = counted["days"] + (1 if counted["met"] and not counted["counted"] else 0)
     xp, gold = earned_today(db, uid, day)
     taps = db.execute("SELECT coalesce(sum(t.taps), 0) FROM habit_taps t JOIN quests q ON q.id = t.quest_id"
                       " WHERE q.user_id = ? AND q.bad = 0 AND t.day = ?", (uid, day)).fetchone()[0]
@@ -471,13 +482,13 @@ def project_items(quests, today, view):
         result.append({"id": q["id"], "title": q["title"], "done": q["tasks"]["done"], "total": q["tasks"]["total"],
                        "start": line.get("start") or plan_start(q), "deadline": q["deadline"],
                        "days_left": days_until(today, q["deadline"]) if q["deadline"] else None,
-                       "plan": line.get("plan"), "behind_days": line.get("behind_days", 0),
+                       "plan": line.get("plan"), "behind_days": line.get("behind_days", 0), "asked": line.get("asked", 0),
                        "checks": [{k: c[k] for k in ("day", "result", "need")} for c in line.get("checks", [])],
                        "working": {"id": working["id"], "title": working["title"]} if working else None})
     return result
 
 
-def reminders(db, uid, now, settings, home=False, hero=False, boss=False, habits=False, projects=False):
+def reminders(db, uid, now, settings, home=False, hero=False, boss=False, habits=False, projects=False, streak=False):
     """The reminders of the next REMIND_AHEAD_HOURS for the Android app, which plans them on the phone.
     The server works out every time (day change, battle deadline and pause days per account), so the app
     knows no game rule. settings = the account's prefs: which kinds are on, and the hours.
@@ -504,7 +515,8 @@ def reminders(db, uid, now, settings, home=False, hero=False, boss=False, habits
     (an older server never sends it: the app reads missing as none).
     habits = the app has a home screen widget "habits": {"closed": today is closed (no taps), "items": every
     habit (habit_item)} under "habits", else missing (so the app knows an older server by it too).
-    projects = the app has a home screen widget "project": the open projects under "projects" (project_items), else missing."""
+    projects = the app has a home screen widget "project": the open projects under "projects" (project_items), else missing.
+    streak = the app has a home screen tile "streak": the profile streak and today's share under "streak" (streak_card), else missing."""
     r = Reminders(db, uid, now, settings)
     r.battle()
     r.evening_and_dailies()
@@ -530,7 +542,8 @@ def reminders(db, uid, now, settings, home=False, hero=False, boss=False, habits
             "boss": boss_card(db, uid, r) if boss else None,
             **({"habits": {"closed": player(db, uid)["settled_until"] >= r.today,
                            "items": habit_items(db, uid, r.today)}} if habits else {}),
-            **({"projects": project_items(r.quests, r.today, (settings.get("lists") or {}).get("project") or {})} if projects else {})}
+            **({"projects": project_items(r.quests, r.today, (settings.get("lists") or {}).get("project") or {})} if projects else {}),
+            **({"streak": streak_card(db, uid, r.today, r.player, r.balance, r.today not in r.days)} if streak else {})}
 
 
 def boss_card(db, uid, r):

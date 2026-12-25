@@ -746,13 +746,15 @@ def api_course_create(db, uid, now, data, g):
 def api_widget(db, uid, now, data, g):
     """For the Android app: its reminders, with ?home=1 the list for its widget "right now",
     with ?hero=1 the values for its widget "hero", with ?boss=1 the boss for its widget "boss & encounter",
-    with ?habits=1 the habits for its widget "habits", with ?projects=1 the open projects for its widget "project".
+    with ?habits=1 the habits for its widget "habits", with ?projects=1 the open projects for its widget "project",
+    with ?streak=1 the profile streak for its tile "streak".
     "game" = the game's id (game.game_id), new after an import or a new game: the app then drops what it
     kept for the old one (the habit widgets' choices, ticks and taps still waiting), since every quest
     has a new id."""
     return game.reminders(db, uid, now, prefs.prefs_or_default(accounts.get(db, uid)),
                           home=data.get("home") == "1", hero=data.get("hero") == "1", boss=data.get("boss") == "1",
-                          habits=data.get("habits") == "1", projects=data.get("projects") == "1") | {"game": game.game_id(db, uid)}
+                          habits=data.get("habits") == "1", projects=data.get("projects") == "1",
+                          streak=data.get("streak") == "1") | {"game": game.game_id(db, uid)}
 
 
 def api_ha_status(db, uid, now, data, g):
