@@ -592,6 +592,7 @@ button.stage-bowl::after { content: ""; position: absolute; inset: -6px -6px 0; 
 /* Only the text scrolls: title on top, close button in its own box at the bottom stay put.
    minmax(0, 1fr) lets the middle row shrink below its content, otherwise it would never scroll. */
 #note-dialog .card, #archive-dialog .card, #trash-dialog .card, #changes-dialog .card, #legal-dialog .card { grid-template-rows: auto minmax(0, 1fr) auto; overflow: hidden; }
+#copy-form textarea { font-size: .8rem; resize: vertical; max-width: 100%; }
 #archive-scroll, #trash-body, #changes-body, #legal-body { overflow-y: auto; }
 #changes-dialog, #legal-dialog { width: min(720px, 94vw); }   /* wider than a question, narrower than a note: short lines read better */
 #search-dialog .card { grid-template-rows: auto auto minmax(0, 1fr) auto; overflow: hidden; }

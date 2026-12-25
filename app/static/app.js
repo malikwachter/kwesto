@@ -416,6 +416,11 @@ document.addEventListener("click", async (e) => {
     case "md": mdTool(questForm.note, el.dataset.md); break;
     case "item-check": await run(`/api/checklist/${id}/check`); drawChecklist(); break;
     case "checklist-add": addFormItem(); break;
+    case "copy-text": $("#list-menu").close(); openCopyText(); break;
+    case "archive-text": copyArchivedText(); break;
+    case "copy-now": await copyText(); break;
+    case "copy-share": shareText(); break;
+    case "copy-close": $("#copy-dialog").close(); break;
     case "list-sort": openListMenu(el, "sort"); break;
     case "list-filter": openListMenu(el, "filter"); break;
     case "list-sort-pick": {   // another order, or the same one again: turned round

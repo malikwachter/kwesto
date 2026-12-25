@@ -157,6 +157,7 @@
       </div>
       </div>
       <div class="row">
+        <button type="button" class="btn grey" id="archive-text" data-action="archive-text" data-i18n="copy.as_text"></button>
         <button type="button" class="btn" id="archive-copy" data-action="archive-copy" data-i18n="archive.copy"></button>
         <button type="button" class="btn grey" id="archive-back" data-action="trash-to-archive" data-i18n="quest.to_archive"></button>
         <button type="button" class="btn red" id="archive-trash" data-action="archive-to-trash" data-i18n="quest.to_trash"></button>
@@ -280,6 +281,26 @@
       <div class="row">
         <button type="button" class="btn grey" data-action="section-cancel" data-i18n="cancel"></button>
         <button class="btn" id="section-ok"></button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- A project's tasks as text (copy-text.js) -->
+  <dialog id="copy-dialog" aria-labelledby="copy-title">
+    <form method="dialog" class="card sheet-lines" id="copy-form">
+      <h2 id="copy-title" data-i18n="copy.as_text"></h2>
+      <div class="choice small">
+        <label><input type="radio" name="which" value="done"><span data-i18n="copy.done"></span></label>
+        <label><input type="radio" name="which" value="open"><span data-i18n="copy.open"></span></label>
+        <label><input type="radio" name="which" value="all"><span data-i18n="copy.all"></span></label>
+      </div>
+      <div id="copy-group-field"><h3 data-i18n="section.group"></h3><div class="choice small" id="copy-groups"></div></div>
+      <label class="check-line" id="copy-ideas"><input type="checkbox" name="ideas"> <span data-i18n="copy.ideas"></span></label>
+      <textarea name="text" rows="9" spellcheck="false" aria-labelledby="copy-title"></textarea>
+      <div class="row">
+        <button type="button" class="btn grey" data-action="copy-close" data-i18n="close"></button>
+        <button type="button" class="btn" id="copy-share" data-action="copy-share" data-i18n="badges.share"></button>
+        <button type="button" class="btn" data-action="copy-now" data-i18n="copy.copy"></button>
       </div>
     </form>
   </dialog>
@@ -639,6 +660,7 @@
   <script src="/split.js"></script>
   <script src="/sections.js"></script>
   <script src="/series.js"></script>
+  <script src="/copy-text.js"></script>
   <script src="/labels.js"></script>
   <script src="/hero.js"></script>
   <script src="/trash.js"></script>

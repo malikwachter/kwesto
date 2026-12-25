@@ -345,6 +345,7 @@ async function openEntry(entry, from) {
     ${full.idea_list?.length ? `<h3>${t("idea.title")}</h3>${full.idea_list.map((i) =>
       `<div class="shop-row"><span class="title">${icon("bulb")} ${esc(i.title)}</span><span>${icon("star").repeat(i.weight)}</span></div>`).join("")}` : ""}`;   // markdown() escapes every piece
   $("#archive-copy").hidden = project;
+  $("#archive-text").hidden = !full.task_list?.length;
   $("#archive-trash").hidden = from === "trash";
   $("#archive-back").hidden = from !== "trash";
   $("#archive-purge").hidden = from !== "trash" || entry.counts;   // tonight's battle still needs its name

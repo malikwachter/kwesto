@@ -13,6 +13,7 @@ from .core import clean_int, clean_text, day_plus, GameError, today_of
 from .projects import active_days, crit_factor, days_until, finished_tasks
 from .quests import checklist_rows
 from .labels import quest_label_ids
+from .sections import sections_view
 
 
 # ---------------------------------------------------------------------------
@@ -205,7 +206,9 @@ def opened(db, uid, now, ref):
     if q["kind"] != "project":
         return copy_values(db, q)
     tasks = finished_tasks(db, q) if q["done_day"] else tasks_of(db, q)
-    return {"id": q["id"], "note": q["note"] or "", "went_well": q["went_well"], "next_time": q["next_time"], "task_list": [todo_summary(t) for t in tasks],
+    return {"id": q["id"], "note": q["note"] or "", "went_well": q["went_well"], "next_time": q["next_time"],
+            "sections": sections_view(db, uid).get(q["id"], []),
+            "task_list": [todo_summary(t) | {"section_id": t["section_id"], "labels": quest_label_ids(db, t["id"])} for t in tasks],
             "idea_list": [{"title": i["title"], "weight": i["weight"]} for i in ideas_along(db, q)]}
 
 

@@ -218,9 +218,14 @@ function passesFilter(name, v, q) {
 
 function viewList(name, all) {
   const v = listView(name);
-  const list = all.filter((q) => keepQuest(name, v, q));
+  const list = sortQuests(name, all.filter((q) => keepQuest(name, v, q)));
+  return { list, hidden: all.length - list.length };
+}
+
+function sortQuests(name, list) {   // sorts the list itself and returns it
+  const v = listView(name);
   const turn = (SORT_DOWN.includes(v.sort) ? -1 : 1) * (v.rev ? -1 : 1);
-  list.sort((a, b) => {
+  return list.sort((a, b) => {
     const x = sortValue(name, v.sort, a), y = sortValue(name, v.sort, b);
     if (x === null || y === null) {
       if (x !== y) return x === null ? 1 : -1;
@@ -230,7 +235,6 @@ function viewList(name, all) {
     }
     return b.weight - a.weight || a.id - b.id;   // equal: important first, then older first
   });
-  return { list, hidden: all.length - list.length };
 }
 
 function listHead(name, title) {
@@ -277,7 +281,8 @@ function drawListMenu() {
         <span>${t("sort." + s)}</span>${s === v.sort ? `<small>${t(`sort.${s}_${v.rev ? 1 : 0}`)} ${icon(v.rev ? "up" : "down")}</small>` : ""}</button>`).join("")}
       <p class="muted">${t("list.sort_hint")}</p>
       ${name === "task" ? `<h3>${t("section.group")}</h3>
-        <div class="choice small">${["none", "section", "label"].map((g) => `<label><input type="radio" name="task-group" data-task-group="${g}" ${prefs.task_group === g ? "checked" : ""}><span>${t("section.group_" + g)}</span></label>`).join("")}</div>` : ""}`
+        <div class="choice small">${["none", "section", "label"].map((g) => `<label><input type="radio" name="task-group" data-task-group="${g}" ${prefs.task_group === g ? "checked" : ""}><span>${t("section.group_" + g)}</span></label>`).join("")}</div>
+        <button type="button" class="menu-item" data-action="copy-text"><span>${icon("note")} ${t("copy.as_text")}</span></button>` : ""}`
     : `<h3>${t("list.filter")}</h3>
       <div class="choice small">${[1, 2, 3].map((w) => `<label><input type="checkbox" data-list-star="${w}" ${v.stars.includes(w) ? "checked" : ""}><span>${icon("star").repeat(w)}</span></label>`).join("")}</div>
       ${name === "daily" ? `<label class="check-line"><input type="checkbox" data-list-today ${v.today ? "checked" : ""}> ${t("list.today")}</label>` : ""}

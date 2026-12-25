@@ -96,6 +96,7 @@ from files above it. Lint checks each file alone, so a `let` that another file c
 | `app/static/split.js` | a checklist item becomes a quest, an open to-do is split in two (server: `open_item`, `split_quest` in `game/quests.py`) | the split window |
 | `app/static/sections.js` | a project's tasks in groups: by section, by label or none (pref `task_group`), folding, the section window, the form's section field | how sections look and fold |
 | `app/static/series.js` | the forts of a series, its window, the window "project finished", "Continues" in the form and the archive | how a series and the finish look |
+| `app/static/copy-text.js` | "Copy as text": a project's tasks as Markdown, from its page and the archive. In the app (`share_text: true` in `kwestoApp`) also "Share": `tellApp({type: "share-text", title, text})`, under 100,000 characters | what the text looks like |
 | `app/static/trash.js` | the trash bin's window | the trash bin |
 | `app/static/calendar.js` | the calendar's cards on the quest page, the festival banner and card, chronicle pictures | how special days look |
 | `app/static/encounters.js` | random encounters: the banner, the card with its offer and the slider of the two fights, running effects on the quest page | how an encounter looks |

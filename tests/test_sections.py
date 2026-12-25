@@ -52,6 +52,16 @@ class TestSections(Basics):
         self.refused("error.project_not_found", self.section, "Pond", self.add("No project"))
         self.assertTrue(first)
 
+    def test_the_archive_knows_a_projects_groups(self):
+        section, label = self.section(), game.add_label(self.db, UID, "Wet", 1)
+        task = self.add("Dig", project_id=self.garden, section_id=section)
+        game.set_quest_labels(self.db, UID, task, [label])
+        game.check_quest(self.db, UID, self.now, task)
+        self.db.execute("UPDATE quests SET done_day = '2020-01-01' WHERE id IN (?, ?)", (self.garden, task))
+        full = game.opened(self.db, UID, self.now, self.garden)
+        self.assertEqual([s["name"] for s in full["sections"]], ["Pond"])
+        self.assertEqual([(t["section_id"], t["labels"]) for t in full["task_list"]], [(section, [label])])
+
     def test_only_a_section_of_the_own_project(self):
         section = self.section()
         elsewhere = self.section("Roof", self.add("Attic", "project"))
