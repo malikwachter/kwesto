@@ -189,6 +189,7 @@ STRINGS.de = {
   "settings.language": "Sprache",
   "settings.account": "Konto",
   "settings.logged_in_as": "Angemeldet als {name} ({role}).",
+  "account.switch": "Konto wechseln",
   "account.settings": "Konto-Einstellungen",
   "settings.accounts": "Konten",
   "settings.admin_hint": "Tipp: Nutze dieses Admin-Konto nur zum Verwalten und Testen. Zum echten Spielen leg dir ein eigenes User-Konto an. So verführen dich die Dev-Werkzeuge nie.",

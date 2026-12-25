@@ -190,6 +190,7 @@ STRINGS.en = {
   "settings.language": "Language",
   "settings.account": "Account",
   "settings.logged_in_as": "Logged in as {name} ({role}).",
+  "account.switch": "Switch account",
   "account.settings": "Account settings",
   "settings.accounts": "Accounts",
   "settings.admin_hint": "Tip: use this admin account only to manage and test. To really play, create your own user account. That way the dev tools never tempt you.",

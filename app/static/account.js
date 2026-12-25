@@ -54,11 +54,14 @@ const IDENTICON_BUILD = 800, IDENTICON_STEPS = 15;
 function openAccount() {
   const menu = $("#more-menu");
   if (menu.matches(":popover-open")) menu.hidePopover();
+  // Several accounts live in the app: from the second one on, its switcher is one tap away (appCaps, about.js)
+  const more = appCaps?.accounts?.count >= 2;
   $("#account-body").innerHTML = `
     <h2>${t("settings.account")}</h2>
     <div class="account-who">${identicon(S.account.name, 9)}
       <div><b>${esc(S.account.name)}</b><br><span class="muted">${t("role." + S.account.role)}</span></div></div>
-    <button type="button" class="btn" data-action="account-settings">${t("account.settings")}</button>
+    ${more ? `<button type="button" class="btn" data-action="switch-account">${t("account.switch")}</button>` : ""}
+    <button type="button" class="btn${more ? " grey" : ""}" data-action="account-settings">${t("account.settings")}</button>
     <button type="button" class="btn grey" data-action="logout">${t("logout")}</button>
     <button class="btn grey">${t("close")}</button>`;
   $("#account-dialog").showModal();

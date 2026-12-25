@@ -457,6 +457,7 @@ document.addEventListener("click", async (e) => {
     case "close-day-off": toast(el.title); break;
     case "account": openAccount(); break;
     case "account-settings": openAccountSettings(); break;
+    case "switch-account": $("#account-dialog").close(); tellApp({ type: "app-accounts" }); break;
     case "view-menu": openListMenu(el, "view"); break;
     case "view-move": viewMove(el.dataset.list, Number(el.dataset.by)); break;
     case "view-open": await openViewMenu(); break;
