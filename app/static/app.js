@@ -11,6 +11,7 @@ function showLogin() {
   helpHome();
   S = null;
   logouts++;
+  unanswered.clear();   // there may be a password in it
   tourDrop();
   stageDrop();
   luckyDrop();
@@ -423,7 +424,7 @@ document.addEventListener("click", async (e) => {
     case "app-backup": tellApp({ type: "app-backup", do: el.dataset.kind }); break;
     case "legal": openLegal(el.dataset.kind); break;
     case "md": mdTool(questForm.note, el.dataset.md); break;
-    case "item-check": await run(`/api/checklist/${id}/check`, {}, el.closest(".done") ? null : el); drawChecklist(); break;
+    case "item-check": await run(`/api/checklist/${id}/check`, { done: !el.closest(".done") }, el.closest(".done") ? null : el); drawChecklist(); break;
     case "checklist-add": addFormItem(); break;
     case "pick-start": $("#list-menu").close(); startPicking(el.dataset.list); break;
     case "pick": togglePick(el); break;
@@ -518,7 +519,7 @@ document.addEventListener("click", async (e) => {
       if (b) tellApp({ type: "share-badge", key: b.key, step: b.step, tier: b.tier, day: b.day });
       break;
     }
-    case "equip": await run(`/api/items/${id}/equip`); break;
+    case "equip": await run(`/api/items/${id}/equip`, { on: !byId(S.inventory, id).equipped }); break;
     case "use": selectedItem = null; await run(`/api/items/${id}/use`); break;
     case "sell": case "sell-rest": {
       // Selling the last piece of a kind asks first: it is gone then (the logbook keeps the find).

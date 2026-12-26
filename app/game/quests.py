@@ -764,8 +764,8 @@ def set_checklist(db, quest_id, items):
         db.execute("DELETE FROM checklist WHERE id = ?", (item_id,))
 
 
-def check_item(db, uid, now, item_id):
-    """Ticks an item or takes the tick back. The quest follows the list:
+def check_item(db, uid, now, item_id, done=None):
+    """Ticks an item or takes the tick back; done = the state it should have afterwards. The quest follows the list:
     last item ticked -> quest done, an item of a done quest taken back -> quest open again."""
     today = today_of(db, uid, now).isoformat()
     row = db.execute("SELECT c.id, c.done_day, c.quest_id FROM checklist c JOIN quests q ON q.id = c.quest_id"
@@ -780,6 +780,8 @@ def check_item(db, uid, now, item_id):
         if not scheduled_on(q, today) and not catch_up_of(db, q, today):
             raise GameError("error.not_due_today")
     was = item_done(q, row["done_day"], today)
+    if done == was:
+        return []
     db.execute("UPDATE checklist SET done_day = ? WHERE id = ?", (None if was else today, row["id"]))
     all_done = all(item_done(q, r["done_day"], today) for r in checklist_rows(db, q["id"]))
     messages = []

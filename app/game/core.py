@@ -359,13 +359,15 @@ def protection_percent(db, uid):
     return sum(ITEMS[r["item"]]["protection"] for r in equipped(db, uid, "armor") if r["durability"] > 0)
 
 
-def equip(db, uid, now, inventory_id):
-    """Puts an item on, or takes it off if it is already equipped."""
+def equip(db, uid, now, inventory_id, on=None):
+    """Puts an item on, or takes it off if it is already equipped; on = how it should be afterwards."""
     row = own_item(db, uid, inventory_id)
     item = ITEMS[row["item"]]
     joker = item.get("effect") == "joker"
     if item["type"] not in ("weapon", "armor", "pet_gear") and not joker:
         raise GameError("error.cannot_equip")
+    if on is not None and on == bool(row["equipped"]):
+        return
     if row["equipped"]:
         db.execute("UPDATE inventory SET equipped = 0 WHERE id = ?", (inventory_id,))
     elif joker:   # one joker at the ready is enough: it is used up when it saves the streak

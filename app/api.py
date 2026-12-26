@@ -287,12 +287,20 @@ def same_game(db, uid, data):
         raise game.GameError("error.other_game")
 
 
+def target(data, name):
+    """The state a tap wants, or None = the other one. The page says which: sent twice (the first answer got lost, or
+    another device was faster), a tick stays a tick instead of being taken back."""
+    if data.get(name) is not None and not isinstance(data[name], bool):
+        raise game.GameError("error.invalid_input")
+    return data.get(name)
+
+
 def api_check(db, uid, now, data, g):
-    """Without data it toggles (the page). The app's notification sends {"done": true, "day": "…"}:
+    """Without data it toggles. The page sends {"done": true or false}. The app's notification sends {"done": true, "day": "…"}:
     only ever checks off, and only on the notification's game day. With "queued": true (a click the app
     kept while offline) a past day counts too."""
-    done, day = data.get("done"), data.get("day")
-    if (done is not None and not isinstance(done, bool)) or (day is not None and not isinstance(day, str)):
+    done, day = target(data, "done"), data.get("day")
+    if day is not None and not isinstance(day, str):
         raise game.GameError("error.invalid_input")
     if data.get("queued") and done is True and day:
         # Queued offline by the app: counts for its own day, also after the day change (game.check_late).
@@ -304,10 +312,15 @@ def api_check(db, uid, now, data, g):
 def api_tap(db, uid, now, data, g):
     """Habits: +1 tap for today, or with {"undo": true} one tap back. "habit" = the habit afterwards
     (game.habit_item), so the app's habit widget redraws without asking again.
-    Queued offline by the app: {"queued": true, "day", "tap": its id} counts for its own day (game.tap_late)."""
+    Queued offline by the app: {"queued": true, "day", "tap": its id} counts for its own day (game.tap_late).
+    The app may give a tap for today its "tap" id too: if the answer gets lost, it queues the tap with the same id."""
     if data.get("queued"):
         same_game(db, uid, data)
         messages = game.tap_late(db, uid, now, int(g[0]), data.get("day"), data.get("tap"))
+    elif data.get("tap") is not None:
+        if data.get("undo"):
+            raise game.GameError("error.invalid_input")   # taking back is never queued, so it has no id
+        messages = game.tap_late(db, uid, now, int(g[0]), game.today_of(db, uid, now).isoformat(), data["tap"])
     else:
         messages = game.tap_habit(db, uid, now, int(g[0]), bool(data.get("undo")))
     return {"messages": messages, "habit": game.tapped_habit(db, uid, now, int(g[0]))}
@@ -384,7 +397,7 @@ def api_label_delete(db, uid, now, data, g):
 
 
 def api_check_item(db, uid, now, data, g):
-    return {"messages": game.check_item(db, uid, now, int(g[0]))}
+    return {"messages": game.check_item(db, uid, now, int(g[0]), target(data, "done"))}
 
 
 def api_let_go(db, uid, now, data, g):
@@ -415,7 +428,7 @@ def api_item_use(db, uid, now, data, g):
 
 
 def api_item_equip(db, uid, now, data, g):
-    game.equip(db, uid, now, int(g[0]))
+    game.equip(db, uid, now, int(g[0]), target(data, "on"))
 
 
 def api_item_sell(db, uid, now, data, g):
@@ -919,6 +932,11 @@ ROUTES = [
     ("POST", r"/api/ha/quest", api_ha_quest, "ha"),
     ("POST", r"/api/ha/complete", api_ha_complete, "ha"),
 ]
+# What would count twice if the page sent it again because the answer got lost (once.py): creating, buying, using up.
+# Not here: what only sets something (twice is the same as once) or refuses the second time by itself.
+ONCE = {api_quest_new, api_quest_many, api_course_create, api_idea_new, api_idea_plan, api_split, api_finish, api_section_new,
+        api_label_new, api_reward_new, api_reward_buy, api_shop_buy, api_item_use, api_item_sell, api_tap, api_encounter,
+        api_festival, api_battle_turn}
 # A safety net for later changes: a "public" address that could change something would be a hole.
 assert all(method == "GET" for method, _, _, who in ROUTES if who == "public"), "public routes may only read"
 

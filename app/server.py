@@ -41,13 +41,14 @@ import changes
 import db as database
 import game
 import legal
+import once
 import outages
 import prefs
 import second_factor
 import sessions
 import snapshots
 
-from api import ROUTES, name_of, this_request
+from api import ONCE, ROUTES, name_of, this_request
 from limits import FAILED_LOGINS, LOGIN_LOCK_SECONDS, LOGIN_MAX_FAILS, client_group, forget_old_fails, log_ip, signup_wait
 from config import COOKIE_SECURE, DATA, HA_TOKEN, HA_TOKEN_MIN, HA_TOKEN_SHORT, HA_USER, KEY, PASSWORD, PORT, SOURCE_URL, TRUST_PROXY
 
@@ -418,7 +419,12 @@ class Handler(BaseHTTPRequestHandler):
                 now = accounts.now(account)                  # with the dev mode's time travel
                 game.settle(DB, account["id"], now)          # settle past days first
                 # A function that only does something returns nothing: then the answer is just {"ok": true}.
-                result = function(DB, account["id"], now, data, match.groups()) or {}
+                sent = once.request_id(self.headers.get(once.HEADER)) if function in ONCE else None
+                result = once.answer(DB, account["id"], sent) if sent else None   # the first answer got lost
+                if result is None:
+                    result = function(DB, account["id"], now, data, match.groups()) or {}
+                    if sent:
+                        once.remember(DB, account["id"], sent, result)
             # Slow work without the database (fetching a course page) comes back as a function and
             # runs here, after the lock: meanwhile everyone else can play on.
             after_lock = result.pop("_after_lock", None)

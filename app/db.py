@@ -385,6 +385,16 @@ CREATE TABLE IF NOT EXISTS queued_taps (
     PRIMARY KEY (user_id, tap)
 );
 
+-- Answers to actions, by the id the page gave its request (once.py): sent again because the answer got lost, it
+-- counts once. Kept for a day, not in backups.
+CREATE TABLE IF NOT EXISTS answers (
+    user_id INTEGER NOT NULL,
+    once    TEXT NOT NULL,     -- the page's id for the request
+    at      INTEGER NOT NULL,  -- Unix time
+    answer  TEXT NOT NULL,     -- JSON
+    PRIMARY KEY (user_id, once)
+);
+
 -- Numbers the server must remember for good. "last_account_id": the highest account id ever
 -- given out. SQLite would give a deleted account's id to the next new one, and a backup file is
 -- signed for an id (backup.py): the new account must never pass as the deleted one.
@@ -810,5 +820,5 @@ def delete_game(db, uid):
     for table in ("completions", "catch_ups", "checklist", "habit_taps", "quest_labels", "wishes", "project_checks"):
         db.execute(f"DELETE FROM {table} WHERE quest_id IN (SELECT id FROM quests WHERE user_id = ?)", (uid,))
     for table in GAINED_USER_ID + REBUILT_WITH_USER_ID + ["discoveries", "achievements", "encounters", "calendar", "phases", "moods",
-                                                         "queued_taps", "labels"]:
+                                                         "queued_taps", "answers", "labels"]:
         db.execute(f"DELETE FROM {table} WHERE user_id = ?", (uid,))

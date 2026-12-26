@@ -60,8 +60,8 @@ class TestBackup(unittest.TestCase):
         """A new table in db.py must go into backup.py too, otherwise a backup silently misses it."""
         tables = {r["name"] for r in self.db.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
         # accounts, counters, site (imprint/privacy), outages (when the server was off) and sessions (logins) belong to the server, not to one player's game.
-        # queued_taps only stops an offline tap from counting twice: an imported game has none waiting.
-        self.assertEqual(tables - {"accounts", "counters", "site", "outages", "sessions", "queued_taps"},
+        # queued_taps only stops an offline tap from counting twice: an imported game has none waiting. answers (once.py) are kept for a day only.
+        self.assertEqual(tables - {"accounts", "counters", "site", "outages", "sessions", "queued_taps", "answers"},
                          set(backup.OWN_TABLES + backup.QUEST_TABLES + backup.IDEA_TABLES))
 
     def test_ideas_come_along_with_everything_they_point_at(self):

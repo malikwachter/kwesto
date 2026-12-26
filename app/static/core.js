@@ -24,18 +24,34 @@ const fromKwesto = (response) => response.headers.has("X-Kwesto")
   || !(response.status >= 502 && response.status <= 504) && (response.headers.get("Content-Type") || "").startsWith("application/json");
 const noServer = (response) => !fromKwesto(response) && (response.ok || response.status === 404 || response.status >= 500);
 
+// Every action carries an id. If no answer comes, nobody knows whether it counted: the same action again gets the same
+// id, and the server gives its first answer again instead of buying or creating twice (once.py).
+const unanswered = new Map();   // the action (address and data) -> its id
+const newId = () => [...crypto.getRandomValues(new Uint8Array(16))].map((n) => n.toString(16).padStart(2, "0")).join("");   // randomUUID needs https
+// A tap on a button may be meant a second time. Once the page shows what really happened, the next one is a new one.
+// What a form sent stays: it is still open, and "save" would create the quest twice.
+const TAPPED = /\/(tap|buy|use|sell|turn)$|^\/api\/(encounters|festival)/;
+const forgetTaps = () => unanswered.forEach((_, action) => { if (TAPPED.test(action.split(" ")[0])) unanswered.delete(action); });
+
 async function api(path, data) {
+  const body = JSON.stringify(data), action = path + " " + body, id = unanswered.get(action) ?? newId();
   const options = data === undefined ? {} : {
-    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data),
+    method: "POST", headers: { "Content-Type": "application/json", "X-Kwesto-Once": id }, body,
+  };
+  // A TypeError, like fetch's own, is the sign for "no answer" (checkQuest in quests.js)
+  const lost = () => {
+    if (data !== undefined && body.length < 1e5) unanswered.set(action, id);   // not a whole backup file
+    return new TypeError(t("error.server_unreachable"));
   };
   const response = await fetch(path, options).catch(() => null);
-  // A TypeError, like fetch's own, is the sign for "no answer" (checkQuest in quests.js)
-  if (!response || noServer(response)) throw new TypeError(t("error.server_unreachable"));
+  if (!response || noServer(response)) throw lost();
   if (data === undefined) storedAt = Number(response.headers.get("X-Kwesto-Stored")) || null;
   const json = await response.json().catch(() => {
-    if (response.ok) throw new TypeError(t("error.server_unreachable"));   // it broke off in the middle
+    if (response.ok) throw lost();   // it broke off in the middle
     return {};
   });
+  unanswered.delete(action);
+  if (!storedAt && (path === "/api/state" || path === "/api/battle")) forgetTaps();
   if (response.status === 401 && fromKwesto(response) && !path.startsWith("/api/login")) {
     forgetStored();
     showLogin();

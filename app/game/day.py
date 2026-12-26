@@ -169,14 +169,15 @@ def tap_late(db, uid, now, quest_id, day, tap):
     Like every offline tick a matter of trust: the app could also just not send a bad tap."""
     if not isinstance(tap, str) or not 0 < len(tap) <= 64 or not isinstance(day, str):
         raise GameError("error.invalid_input")
+    # Before the day is looked at: a tap that counted, but whose answer got lost, may come again days later. It is not "too late".
+    if db.execute("SELECT 1 FROM queued_taps WHERE user_id = ? AND tap = ?", (uid, tap)).fetchone():
+        return []   # sent twice: nothing more
     today = today_of(db, uid, now).isoformat()
     if day > today:
         raise GameError("error.invalid_input")   # the app never queues a tap for a later day
     if day < today:
         date.fromisoformat(day)   # a broken date is refused here
         refuse_too_late(db, uid, day, today)
-    if db.execute("SELECT 1 FROM queued_taps WHERE user_id = ? AND tap = ?", (uid, tap)).fetchone():
-        return []   # sent twice: nothing more
     q = own_quest(db, uid, quest_id, kind="habit")
     if day == today:
         messages = tap_habit(db, uid, now, q["id"])   # today as usual (also its errors)

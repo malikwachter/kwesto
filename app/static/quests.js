@@ -338,10 +338,10 @@ const waitingSync = new Map();
 // to the app instead of failing. Taking a tick back needs network: it shows the normal error.
 async function checkQuest(id, box) {
   const q = byId(S.quests, id);
-  if (q.done || APP?.offline_queue !== true) return run(`/api/quests/${id}/check`, {}, q.done ? null : box);
+  if (q.done || APP?.offline_queue !== true) return run(`/api/quests/${id}/check`, { done: !q.done }, q.done ? null : box);
   if (waitingSync.has(q.id)) return;
   try {
-    const r = await api(`/api/quests/${id}/check`, {});
+    const r = await api(`/api/quests/${id}/check`, { done: true });
     const popped = tickPop(box);
     showMessages(r.messages || []);
     await load(popped);
