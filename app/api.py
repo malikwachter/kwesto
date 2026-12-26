@@ -19,8 +19,9 @@ import qr
 import rhythm
 import second_factor
 import sessions
+import snapshots
 
-from config import HA_TOKEN, HA_USER, KEY
+from config import DATA, HA_TOKEN, HA_USER, KEY
 
 log = logging.getLogger("kwesto")   # the same log as server.py
 
@@ -42,8 +43,10 @@ def name_of(db, uid):
 
 
 def api_state(db, uid, now, data, g):
+    """The admin's also holds how the server is: {"copy", "failed", "damaged"}, see snapshots.report."""
     account = accounts.get(db, uid)
-    return game.state(db, uid, now) | {"account": accounts.view(account) | {"ha_linked": ha_linked(db, account)}}
+    server = {"server": snapshots.report(DATA / "kwesto.db")} if account["role"] == "admin" else {}
+    return game.state(db, uid, now) | server | {"account": accounts.view(account) | {"ha_linked": ha_linked(db, account)}}
 
 
 def ha_linked(db, account):

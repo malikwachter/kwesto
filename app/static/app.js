@@ -15,6 +15,7 @@ function showLogin() {
   stageDrop();
   luckyDrop();
   outageDrop();
+  serverDrop();
   document.querySelectorAll("dialog[open]").forEach((box) => box.close());
   $("#app").hidden = true;
   $("#battle").hidden = true;
@@ -542,6 +543,8 @@ document.addEventListener("click", async (e) => {
     case "feed": await feedPet(); break;
     case "hatch": tapEgg(); break;
     case "lucky": tapLucky(el); break;
+    case "server-banner": openTab("settings"); openSettingsGroup("server"); break;
+    case "copy-scene": endCopyScene(); break;
     case "outage-day": pickOutageDay(el); break;
     case "outage-mark": await markOutageDays(); break;
     case "boss-story": openBossStory(id); break;

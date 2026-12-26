@@ -1,6 +1,6 @@
 // Kwesto – the interface: outage days, on which the server was off or nobody could reach it (game/outage.py). A window
 // tells the player once (S.outage_news), with a small scene: at night the pet finds the plug and pushes it back in.
-// Below it the admin's part in ⚙ "Server": the switch, and marking days afterwards (GET /api/outages).
+// The admin's part, marking days afterwards, is in server.js.
 
 // ------------------------------------------------------------------ The window
 const OUTAGE_ROOM = 300;   // pet, plug and server stand in a box this wide, in the middle of the card
@@ -67,57 +67,7 @@ $("#outage").addEventListener("close", () => {
   openMood();
 });
 
-// Logged out (showLogin): the next account has its own news, and may be no admin.
+// Logged out (showLogin): the next account has its own news.
 function outageDrop() {
   outageShown = "";
-  outageView = null;
-  outagePicked.clear();
-}
-
-// ------------------------------------------------------------------ The admin's part
-let outageView = null;   // the answer of /api/outages and its day: fetched once (load in core.js), again on a new day or after a change
-const outagePicked = new Set();
-
-function drawServer() {
-  const v = outageView;
-  if (!v) return "";
-  return setLine("outage_protect", t("settings.outage_protect"), setSwitch("data-outage-protect", v.protect), t("settings.outage_protect_hint"))
-    + setPage("outage_mark", t("settings.outage_mark"), `<p class="muted">${t("settings.outage_mark_hint")}</p>
-      <div class="outage-tiles">${[...v.days].reverse().map(outageTile).join("")}</div>
-      <button type="button" class="btn" data-action="outage-mark" ${outagePicked.size ? "" : "disabled"}>${outageButton()}</button>`);
-}
-
-// One day: its lamp is green (the server ran), striped (an outage day already) or gold (chosen). A day that can't
-// become one for any account, because everybody played or paused, only shows its state.
-function outageTile(d) {
-  const on = outagePicked.has(d.day), state = on ? "picked" : d.outage ? "out" : "ran";
-  return `<button type="button" class="outage-tile ${state}" data-action="outage-day" data-id="${d.day}" aria-pressed="${on}" ${d.open ? "" : "disabled"}>
-    <b>${esc(weekdayName((new Date(d.day + "T12:00").getDay() + 6) % 7 + 1))}</b>${fmtDate(d.day)}<i></i><small>${t("settings.outage_" + state)}</small></button>`;
-}
-const outageButton = () => !outagePicked.size ? t("confirm.outage_ok") : t(outagePicked.size === 1 ? "settings.outage_add_one" : "settings.outage_add", { n: outagePicked.size });
-
-function pickOutageDay(el) {
-  const day = el.dataset.id;
-  if (!outagePicked.delete(day)) outagePicked.add(day);
-  el.outerHTML = outageTile(outageView.days.find((d) => d.day === day));
-  const button = $('[data-action="outage-mark"]');
-  button.disabled = !outagePicked.size;
-  button.textContent = outageButton();
-  $(`.outage-tile[data-id="${day}"]`).focus();   // the keyboard stays where it was
-}
-
-async function markOutageDays() {
-  const days = [...outagePicked].sort();
-  if (!await ask(t("confirm.outage_mark", { days: days.map(fmtDate).join(", ") }), { title: t("confirm.outage_title"), ok: t("confirm.outage_ok") })) return;
-  outageView = null;   // load() fetches it again
-  const r = await run("/api/outages/mark", { days });
-  if (!r) return;
-  outagePicked.clear();
-  drawSettings();
-  toast(t(r.accounts === 1 ? "settings.outage_done_one" : "settings.outage_done", { n: r.accounts }));
-}
-
-async function protectOutages(on) {
-  outageView = null;
-  if (!await run("/api/outages/protect", { on })) load();   // refused: the old state again
 }

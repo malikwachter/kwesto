@@ -145,6 +145,14 @@
 .outage-tile.out i { background: repeating-linear-gradient(-45deg, var(--muted) 0 2px, var(--night) 2px 4px); }
 .outage-tile.picked { border-color: var(--gold); }
 .outage-tile.picked i { background: var(--gold); }
+/* The nightly copy (server.js): a disk and its box, above the line that says when. "i" is the floor */
+.copy-bay { position: relative; height: 84px; overflow: hidden; line-height: 0; cursor: pointer; background: var(--night); border-bottom: 2px solid var(--border); }
+.copy-bay > i { position: absolute; inset: auto 0 0; height: 12px; background: var(--panel-light); }
+.copy-bay > div { position: absolute; inset: 0; width: 240px; margin: auto; }
+.copy-bay span { position: absolute; }
+.copy-bay ~ .set-row { cursor: default; }
+.set-note.bad { color: var(--red); font-weight: 700; }
+.set-note.bad a { color: inherit; }
 /* Centred text in lines of about the same length: no line that breaks off after a word or two */
 .result p, #lucky p, #outage p, .enc-card p, .battle-call, .center .card p { text-wrap: balance; }
 .own-line { display: block; }   /* a sentence that starts on its own line, balanced by itself */

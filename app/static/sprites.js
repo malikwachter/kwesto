@@ -157,6 +157,14 @@ const SPRITES = {
   srv_socket: ["kkkkk", "kwwwk", "kwkwk", "kwwwk", "kwkwk", "kwwwk", "kkkkk"],
   srv_plug: ["....kkkk...", "...kAAAAk..", "nnnkAAAAwww", "nnnkAAAAk..", "...kAAAAwww", "....kkkk..."],
   srv_spark: ["..y..", "y.w.y", ".www.", "y.w.y", "..y.."],
+  // The nightly copy (server.js): the disk, whole and broken in two, and its box in two layers with a lamp (L, colored there)
+  disk: ["kkkkkkkkkk.", "kbaaaAabbbk", "kbaaaAabbbk", "kbaaaaabbbk", "kbbbbbbbbbk", "kbwwwwwwwbk", "kbwAAAAAwbk", "kbwwwwwwwbk", "kbwAAAwwwbk",
+    "kbwwwwwwwbk", "kkkkkkkkkkk"],
+  disk_left: ["kkkkk...", "kbaaaA..", "kbaaa...", "kbaa....", "kbbbb...", "kbwwww..", "kbwAAAA.", "kbwwww..", "kbwAA...", "kbwwww..", "kkkkk..."],
+  disk_right: ["..kkkkk.", "...abbbk", "..Aabbbk", ".aaabbbk", "..bbbbbk", "...wwwbk", "....Awbk", "...wwwbk", "..Awwwbk", "...wwwbk", "..kkkkkk"],
+  disk_box_back: ["kkkkkkkkkkkkkkkkkkk", "kNNNNNNNNNNNNNNNNNk"],
+  disk_box: ["kkkkkkkkkkkkkkkkkkk", "knnnnnnnnnnnnnnnnnk", "knnnnnnnnnnnnnLLnnk", "knnwwwwwwwnnnnLLnnk", "knnwAAAAwwnnnnnnnnk", "knnwwwwwwwnnnnnnnnk",
+    "knnnnnnnnnnnnnnnnnk", "kNNNNNNNNNNNNNNNNNk", "kkkkkkkkkkkkkkkkkkk"],
   jr_tent: ["....1....", "...1o1...", "..1owo1..", ".1owNwo1.", "1owNNNwo1", "111111111"],
   jr_grave: ["..111..", ".1waa1.", ".1w1a1.", ".1waa1.", ".1waa1.", ".1waa1.", "1111111"],
   st_petal: ["r.", "rr"],
@@ -541,6 +549,8 @@ function blanket(width, up) {
 }
 
 SPRITE_COLORS.jr_sign = { n: "#e8bd80", N: "#7a4f28", 1: "#2a1708" };
+SPRITE_COLORS.disk = SPRITE_COLORS.disk_left = SPRITE_COLORS.disk_right = { b: "#3f78c8" };
+SPRITE_COLORS.disk_box = SPRITE_COLORS.disk_box_back = { n: "#8a5a3b", N: "#5a3a24" };
 SPRITE_COLORS.jr_pole = { 1: "#5a3a24", n: "#8a5a3b", b: "#1c0a0e", w: "#e8e8f0" };
 SPRITE_COLORS.jr_tent = { o: "#d6711f", w: "#e8e8f0", N: "#3a1a10", 1: "#2a120a" };
 SPRITE_COLORS.jr_grave = { w: "#cdd3e0", a: "#8e98ad", 1: "#262b38" };

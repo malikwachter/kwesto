@@ -38,7 +38,7 @@ const SETTINGS_TOPICS = {
     state: () => lineNames("admin") },
 };
 const settingsTopics = () => Object.keys(SETTINGS_TOPICS).filter((key) =>
-  key === "app" ? appCaps : key === "server" ? S.account.role === "admin" && outageView
+  key === "app" ? appCaps : key === "server" ? S.server   // only the admin's state has it
     : key === "admin" ? S.account.role !== "user" : true);
 
 const settingsPart = (key) => $(`#page-settings [data-group="${key}"]`);
@@ -197,6 +197,7 @@ function openSettingsGroup(key, line = null) {
   settingsLine = line;
   clearSettingsSearch();
   settingsShow();
+  if (key === "server" && !line) playCopyScene();
   scrollTo({ top: 0 });
   if (line && !PHONE.matches) settingsLineEl(line)?.scrollIntoView({ block: "center" });
 }

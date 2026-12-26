@@ -3,7 +3,9 @@ Login and accounts: test_server_login.py; static files, headers and the log: tes
 Run with:  python3 -m unittest discover tests
 """
 import json
+import sqlite3
 import time
+from unittest import mock
 
 from server_base import ADMIN, ServerCase, courses, server  # sets the path to app/ and the test data folder first
 
@@ -72,6 +74,26 @@ class TestServer(ServerCase):
         self.assertTrue(missed)   # the days before the gap are settled as always
         self.assertEqual(missed & set(state["outage_news"]["days"]), set())
         self.assertGreaterEqual(int(db.execute("SELECT value FROM site WHERE key = 'heartbeat'").fetchone()[0]), now)
+
+    def test_2_health_looks_at_the_database(self):
+        self.assertEqual(self.request("/health")[:2], (200, b"ok"))
+        with mock.patch.dict(server.snapshots.TROUBLE, damaged="page 5 is broken"):
+            self.assertEqual(self.request("/health")[:2], (503, b"not ok"))   # says nothing more to the outside
+        with mock.patch.object(server, "DB_FILE", server.DATA / "gone.db"):
+            self.assertEqual(self.request("/health")[0], 503)
+        with mock.patch.object(server, "HEALTH_WAIT_SECONDS", 0.05), server.LOCK:   # a request hangs
+            self.assertEqual(self.request("/health")[0], 503)
+        self.assertEqual(self.request("/health")[0], 200)
+
+    def test_2_only_the_admin_sees_how_the_server_is(self):
+        self.log_in()
+        self.assertEqual(json.loads(self.request("/api/state")[1])["server"], {"copy": None, "failed": None, "damaged": False})
+        broken = sqlite3.DatabaseError("database disk image is malformed")
+        broken.sqlite_errorcode = sqlite3.SQLITE_CORRUPT
+        with mock.patch.dict(server.snapshots.TROUBLE), mock.patch.object(server.game, "state", side_effect=broken):
+            self.assertEqual(self.request("/api/state")[0], 500)
+            self.assertEqual(server.snapshots.TROUBLE["damaged"], "database disk image is malformed")   # noticed at once
+        self.assertIsNone(server.snapshots.TROUBLE["damaged"])
 
     def test_2_outages_belong_to_the_admin(self):
         self.log_in()

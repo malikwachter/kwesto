@@ -678,6 +678,7 @@ function draw() {
   drawTabIcons();
   drawHeader();
   drawAccountEntry();
+  drawServerBanner();
   drawEncounterBanner();
   drawMoodBanner();
   drawQuests();

@@ -26,6 +26,7 @@ import math
 import mimetypes
 import os
 import re
+import sqlite3
 import sys
 import threading
 import time
@@ -58,11 +59,17 @@ log = logging.getLogger("kwesto")
 STATIC = (Path(__file__).parent / "static").resolve()
 BODY_MAX = 100_000                 # biggest request the app sends (a quest with a long checklist) …
 BODY_MAX_IMPORT = 2 * backup.IMPORT_MAX_BYTES   # … except an imported file (sent as text, its quotes and line breaks get escaped)
+HEALTH_WAIT_SECONDS = 10           # /health: a request that keeps the database for longer than this hangs
 LOGIN_DELAY_SECONDS = 1.5          # wait after every wrong password (login, or asked again)
 
 DB_FILE = DATA / "kwesto.db"
-snapshots.before_upgrade(DB_FILE)   # a new version may change the tables at once: copy them first
-DB = database.connect(DB_FILE)
+try:
+    snapshots.before_upgrade(DB_FILE)   # a new version may change the tables at once: copy them first
+    DB = database.connect(DB_FILE)
+except sqlite3.DatabaseError as e:
+    if not snapshots.corrupt(e):
+        raise
+    raise SystemExit(snapshots.damaged_text(DB_FILE, e)) from None   # one clear message instead of a traceback
 snapshots.remember_version(DB)
 LOCK = threading.Lock()            # only one request at a time touches the database
 # A password check costs about 64 MB for a moment (accounts.SCRYPT) and the login runs it outside LOCK,
@@ -82,6 +89,18 @@ def database_turn():
         except BaseException:
             DB.rollback()
             raise
+
+
+def healthy():
+    """For /health: the server is only well if its database can be reached, read and isn't damaged. Whoever watches it
+    decides what follows: deploy/kwesto.container only marks the container, a restart wouldn't mend the file."""
+    if not LOCK.acquire(timeout=HEALTH_WAIT_SECONDS):
+        log.error("a request has kept the database for more than %d seconds", HEALTH_WAIT_SECONDS)
+        return False
+    LOCK.release()
+    return snapshots.TROUBLE["damaged"] is None and snapshots.readable(DB_FILE)
+
+
 accounts.ensure_first_admin(DB, PASSWORD)   # very first start: account "admin" (does nothing later)
 
 
@@ -302,7 +321,7 @@ class Handler(BaseHTTPRequestHandler):
         path = self.path.split("?")[0]
         try:
             if path == "/health":
-                return self.respond(200, b"ok", "text/plain")
+                return self.respond(200, b"ok", "text/plain") if healthy() else self.respond(503, b"not ok", "text/plain")
             if path.startswith("/api/"):
                 return self.api(method, path)
             if method == "GET":
@@ -316,7 +335,9 @@ class Handler(BaseHTTPRequestHandler):
             # Details into the log, not to the outside (they could show how the server is built).
             log.warning("invalid input on %s %r: %r ip=%s", method, log_path(path), str(e)[:200], self.log_ip())
             self.error(400, "error.invalid_input")
-        except Exception:   # unexpected error = a bug: the whole traceback into the log, nothing to the outside
+        except Exception as e:   # unexpected error = a bug: the whole traceback into the log, nothing to the outside
+            if snapshots.corrupt(e):
+                snapshots.note_damage(str(e))   # or no bug: the admin sees it at once, not only after the next night
             log.exception("internal error on %s %r", method, log_path(path))
             self.error(500, "error.internal")
 
