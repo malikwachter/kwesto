@@ -54,6 +54,22 @@ def look_at_statistics(test, db, uid, now):
     test.assertTrue(any(q["rate"] is not None for q in page["quests"]["dailies"]))
 
 
+def look_at_the_fence(test, db, uid):
+    """The series of the v0.15.0 files: its links point at each other by id, and an import gives new ids."""
+    def one(sql, *values):
+        return db.execute(sql, values).fetchone()
+    fence = one("SELECT * FROM quests WHERE user_id = ? AND title = 'Fence' AND kind = 'project'", uid)
+    second = one("SELECT * FROM quests WHERE user_id = ? AND title = 'Fence 2' AND kind = 'project'", uid)
+    test.assertEqual((second["follows_id"], fence["went_well"], fence["next_time"]), (fence["id"], "Dry weather", "Buy more paint"))
+    works = [one("SELECT * FROM quests WHERE kind = 'daily' AND project_id = ?", q["id"]) for q in (fence, second)]
+    test.assertEqual(works[1]["streak_from"], works[0]["id"])
+    task = one("SELECT s.name, s.project_id FROM quests q JOIN sections s ON s.id = q.section_id WHERE q.project_id = ?", fence["id"])
+    test.assertEqual(tuple(task), ("Front", fence["id"]))
+    test.assertEqual(one("SELECT project_id FROM ideas WHERE user_id = ? AND title = 'A gate'", uid)[0], second["id"])
+    test.assertEqual(one("SELECT i.title FROM quests q JOIN ideas i ON i.id = q.idea_id WHERE q.user_id = ? AND q.title = 'Fix the lamp'", uid)[0], "Fix the lamp")
+    test.assertTrue(one("SELECT working FROM quests WHERE user_id = ? AND title = 'Sow herbs'", uid)[0])
+
+
 class TestOldDatabases(unittest.TestCase):
     """A database of an old version, opened by today's server (connect runs upgrade)."""
 
@@ -117,6 +133,11 @@ class TestOldDatabases(unittest.TestCase):
                 game.add_quest(db, 1, now, "Pack boxes", "todo", project_id=project)
                 game.settle(db, 1, now + timedelta(days=1))
                 db.close()
+
+    def test_a_series_with_section_and_ideas_stays(self):
+        db = database.connect(self.restore(FIXTURES / "db-v0.15.0.sql"))
+        look_at_the_fence(self, db, 1)
+        db.close()
 
     def test_what_was_deleted_before_the_trash_bin(self):
         path = self.restore(FIXTURES / "db-v0.14.0.sql")
@@ -278,6 +299,15 @@ class TestOldBackupFiles(unittest.TestCase):
                 self.assertTrue(game.state(self.db, self.uid, now)["quests"])
                 look_at_statistics(self, self.db, self.uid, now)
                 game.settle(self.db, self.uid, now + timedelta(days=2))
+
+    def test_a_series_with_section_and_ideas_keeps_its_links(self):
+        other = accounts.create(self.db, "Ben", "secret123")   # takes the first ids, so the file's own can't fit by chance
+        game.create_if_new(self.db, other, datetime(2026, 3, 1, 9))
+        for k in range(3):
+            game.add_quest(self.db, other, datetime(2026, 3, 1, 9), f"Task {k}", "todo")
+        text = (FIXTURES / "export-format4-v0.15.0.json").read_text()
+        backup.import_file(self.db, self.uid, datetime(2026, 3, 23, 9), KEY, text, "secret123")
+        look_at_the_fence(self, self.db, self.uid)
 
     def test_the_apps_folder_backup_restores_with_its_settings(self):
         """The file the Android app writes into its folder every day (kind "all"): what a player

@@ -91,6 +91,14 @@ if "garden" in ids:   # projects came with v0.3, labels with v0.13: an older ver
         q |= {"kind": "todo", "project_id": ids["garden"]} | ({"labels": [label]} if label else {})
         ids[key] = call("api_quest_new", now, q).get("id")
     call("api_quest_new", now, {"title": "", "kind": "daily", "rhythm": "* * *", "work_of": ids["garden"]})
+if hasattr(routes, "api_finish"):   # v0.15: a series, sections, ideas, the hammer, the trash bin
+    ids["fence"] = call("api_quest_new", now, {"title": "Fence", "kind": "project", "weight": 2, "due": "2026-03-20"}).get("id")
+    section = call("api_section_new", now, {"project_id": ids["fence"], "name": "Front"}).get("id")
+    ids["paint"] = call("api_quest_new", now, {"title": "Paint the fence", "kind": "todo", "project_id": ids["fence"], "section_id": section}).get("id")
+    call("api_quest_new", now, {"title": "", "kind": "daily", "rhythm": "* * *", "work_of": ids["fence"]})
+    call("api_idea_new", now, {"title": "A gate", "project_id": ids["fence"], "note": "Second hand?", "labels": [label]})
+    ids["pond"] = (call("api_idea_new", now, {"title": "A small pond"}).get("ids") or [None])[0]
+    ids["lamp"] = call("api_quest_new", now, {"title": "Fix the lamp", "kind": "todo"}).get("id")
 call("api_reward_new", now, {"title": "Cinema", "price": 60})
 call("api_pause", now, {"day": "2026-03-14", "on": True})
 call("api_pet_name", now, {"name": "Pip"})
@@ -116,6 +124,16 @@ for day in range(21):
         call("api_delete", now, {}, (ids["gnome"],))
     if day == 12:
         call("api_reward_buy", now, {}, (1,))
+    if "fence" in ids:
+        if day == 4:
+            call("api_working", now, {"on": True}, (ids["herbs"],))
+            call("api_idea_plan", now, {"kind": "todo"}, (ids["pond"],))
+        if day == 7:
+            call("api_to_idea", now, {}, (ids["lamp"],))
+        if day == 10:
+            call("api_check", now, {}, (ids["paint"],))
+            call("api_finish", now, {"went_well": "Dry weather", "next_time": "Buy more paint",
+                                     "follow": {"title": "Fence 2", "due": "2026-04-20", "ideas": True, "shape": True, "work": True}}, (ids["fence"],))
 call("api_state", now)
 
 out.mkdir(parents=True, exist_ok=True)
