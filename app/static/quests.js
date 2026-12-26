@@ -311,7 +311,7 @@ $("#list-menu").addEventListener("click", (e) => { if (e.target === e.currentTar
 $("#list-menu").addEventListener("close", () => (listMenu = null));
 $("#list-menu").addEventListener("change", (e) => {
   const d = e.target.dataset;
-  if (d.view) return changeView(d.view, e.target.value === "true");
+  if (d.view) return changeView(d.view, d.view === "done" ? e.target.value : e.target.value === "true");
   if (d.taskGroup) { savePref("task_group", d.taskGroup); return drawQuests(); }
   const { name } = listMenu, v = listView(name);
   if (d.listStar) {

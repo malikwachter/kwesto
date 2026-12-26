@@ -69,7 +69,7 @@ class TestBackup(unittest.TestCase):
         label = game.add_label(self.db, self.anna, "Bug", 1)
         project = self.quests(self.anna)["project", "Move"]["id"]
         game.add_ideas(self.db, self.anna, self.now, [{"title": "Lamp"}], project_id=project, labels=[label])
-        todo = game.add_quest(self.db, self.anna, self.now, "Paint", "todo", checklist=[{"text": "brush"}])
+        todo = game.add_quest(self.db, self.anna, self.now, "Paint", "todo", due="2026-12-07", checklist=[{"text": "brush"}])
         idea, _ = game.to_idea(self.db, self.anna, self.now, todo)
         game.remove_idea(self.db, self.anna, self.now, idea)
         content = json.loads(self.export())

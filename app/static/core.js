@@ -296,6 +296,11 @@ function dialogAnswer(box) {
   });
 }
 
+// The question before a quest leaves the list, with a word on whether it still counts today (q.counts, worked out on the
+// server: does tonight's battle need it?).
+const withCounts = (key, q) => t(key) + (q?.counts ? " " + t(q.kind === "project" ? "confirm.counts_project" : "confirm.counts") : "");
+const removeQuestion = (what, q) => withCounts(`confirm.${what}${q?.kind === "project" ? "_project" : ""}`, q);   // what = "archive" or "delete"
+
 // Our own popup instead of confirm()/prompt(), so it looks like the rest of the app.
 // level: "info" (a plain question), "warn" (think twice), "danger" (cannot be undone).
 // Returns a Promise: true/false, or, when `value` is given, the typed text (null = cancelled).

@@ -487,12 +487,11 @@ document.addEventListener("click", async (e) => {
       if (ideaId) { await removeIdea(what); break; }
       const ideas = ideasOf(Number(editId)).length;
       if (ideas) {
-        const answer = await askIdeas(what, ideas);
+        const answer = await askIdeas(what, byId(S.quests, editId), ideas);
         if (answer && await run(`/api/quests/${editId}/${what}`, { ideas: answer })) dialog.close();
         break;
       }
-      const question = `confirm.${what}${byId(S.quests, editId)?.kind === "project" ? "_project" : ""}`;
-      if ((!prefs.confirm_delete || await ask(t(question))) && await run(`/api/quests/${editId}/${what}`)) dialog.close();
+      if ((!prefs.confirm_delete || await ask(removeQuestion(what, byId(S.quests, editId)))) && await run(`/api/quests/${editId}/${what}`)) dialog.close();
       break;
     }
     case "close-day": await closeDay(); break;

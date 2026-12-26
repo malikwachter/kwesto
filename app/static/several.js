@@ -103,10 +103,16 @@ document.addEventListener("keydown", (e) => { if (e.key === "Escape" && picking 
 // ------------------------------------------------------------------ The actions
 const sendPicked = (values) => run("/api/quests/several", { ids: [...picking.ids], ...values });
 
+// How many of the chosen ones still count today, as a sentence of its own ("" = none)
+function pickedCounts() {
+  const n = S.quests.filter((q) => picking.ids.has(q.id) && q.counts).length;
+  return n ? " " + t(n === picking.ids.size ? "pick.count_today" : n === 1 ? "pick.count_today_one" : "pick.count_today_some", { n }) : "";
+}
+
 async function pickAction(what) {
   const n = picking.ids.size;
   if (["move", "weight", "label"].includes(what)) return openPickBox(what);
-  if (prefs.confirm_delete && !await ask(t("pick.ask_" + what, { n }))) return;
+  if (prefs.confirm_delete && !await ask(t("pick.ask_" + what, { n }) + pickedCounts())) return;
   if (picking && await sendPicked({ do: what })) endPicking();
 }
 

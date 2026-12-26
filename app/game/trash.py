@@ -8,7 +8,7 @@ from datetime import date
 
 from .knobs import ARCHIVE_SIZE, TRASH_DAYS
 from .core import day_plus, GameError, today_of
-from .chronicle import ARCHIVED, bookmark, erase, gone_entry, OVER, ref_of, summaries, TRASHED
+from .chronicle import ARCHIVED, bookmark, erase, gone_entry, ref_of, still_counting, summaries, TRASHED
 
 
 def trash_days(db, uid):
@@ -46,9 +46,11 @@ def trash(db, uid, now, after=None):
             "next": f"{page[-1]['trashed']},{ref_of(page[-1])}" if len(rows) > ARCHIVE_SIZE else None}
 
 
-def erasable(db, uid, today):
-    """What "empty" erases: everything in the bin except what still counts today."""
-    return db.execute(TRASHED + OVER, {"uid": uid, "today": today}).fetchall()
+def erasable(db, uid, today, where="", **params):
+    """What "empty" erases: everything in the bin except what still counts today. where: only a part of it."""
+    rows = db.execute(TRASHED + where, {"uid": uid, "today": today} | params).fetchall()
+    counting = still_counting(db, uid, today, rows)
+    return [r for r in rows if ref_of(r) not in counting]
 
 
 def mark_of(entries):
@@ -79,7 +81,10 @@ def to_archive(db, uid, now, ref):
 
 def purge_quest(db, uid, now, ref):
     """Erases one entry of the bin for good. Not one that still counts today: tonight's battle needs its name."""
-    erase_entries(db, uid, today_of(db, uid, now).isoformat(), [gone_entry(db, uid, now, ref, TRASHED + OVER)])
+    today, entry = today_of(db, uid, now).isoformat(), gone_entry(db, uid, now, ref, TRASHED)
+    if still_counting(db, uid, today, [entry]):
+        raise GameError("error.quest_not_found")
+    erase_entries(db, uid, today, [entry])
     db.commit()
 
 
@@ -98,5 +103,4 @@ def clean_trash(db, uid, day):
     """The morning of `day`: erases what has been in the bin for the chosen number of days."""
     keep = trash_days(db, uid)
     if keep:
-        rows = db.execute(TRASHED + OVER + " AND trashed <= :last", {"uid": uid, "today": day, "last": day_plus(day, -keep)})
-        erase_entries(db, uid, day, rows.fetchall())
+        erase_entries(db, uid, day, erasable(db, uid, day, " AND trashed <= :last", last=day_plus(day, -keep)))

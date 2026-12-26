@@ -53,7 +53,7 @@ class TestTrash(Basics):
         self.assertEqual(game.opened(self.db, UID, self.now, gnome)["title"], "Gnome")   # the values for a copy
 
     def test_what_still_counts_today_shows_at_once_but_is_not_erased(self):
-        chair, desk = self.add("Chair", due="2026-12-07"), self.add("Desk")
+        chair, desk = self.add("Chair", due="2026-12-07"), self.add("Desk", due="2026-12-06")
         self.delete(chair)
         game.delete_quest(self.db, UID, self.now, desk, archive=True)
         self.assertEqual((self.titles(), self.archived()), (["Chair"], ["Desk"]))   # in neither list before: lost for a day
@@ -68,9 +68,88 @@ class TestTrash(Basics):
             game.purge_quest(self.db, UID, self.now, chair)
         self.later(days=1)   # it attacked with its name
         plan = json.loads(self.db.execute("SELECT plan FROM battles WHERE day = '2026-12-07'").fetchone()["plan"])
-        self.assertEqual([a["title"] for a in plan["attacks"]], ["Chair"])
+        self.assertEqual({a["title"] for a in plan["attacks"]}, {"Chair", "Desk"})
         page = game.trash(self.db, UID, self.now)
         self.assertEqual((page["entries"][0]["counts"], page["over"]), (False, 2))
+
+    def counts(self):
+        """Title -> does it still count today? For what lies in the bin and for what is in the list."""
+        listed = {q["title"]: q["counts"] for q in game.state(self.db, UID, self.now)["quests"]}
+        return {q["title"]: q["counts"] for q in game.trash(self.db, UID, self.now)["entries"]}, listed
+
+    def remove_all(self):
+        """Throws everything away and returns self.counts() of the bin. The list has to say the same before."""
+        before = self.counts()[1]
+        for q in self.db.execute("SELECT * FROM quests WHERE user_id = ? AND project_id IS NULL AND habit_id IS NULL"
+                                 " AND deleted_from IS NULL", (UID,)).fetchall():
+            self.delete(q["id"])
+        after = self.counts()[0]
+        self.assertEqual({title: before[title] for title in after}, after)
+        return after
+
+    def test_what_is_not_due_today_can_be_erased_at_once(self):
+        self.later(days=1)
+        self.add("Starts tomorrow", "daily", start="2026-12-09")
+        self.add("Not today", "daily", rhythm_expr="* * 5")   # today is a Tuesday
+        self.add("No date")
+        self.add("Later", due="2026-12-20")
+        self.add("Not tapped", "habit")
+        project = self.add("No deadline", "project")
+        self.add("Its task", project_id=project)
+        self.assertEqual(set(self.remove_all().values()), {False})
+        page = game.trash(self.db, UID, self.now)
+        self.assertEqual((page["over"], {q["left"] for q in page["entries"]}), (6, {30}))
+        game.purge_quest(self.db, UID, self.now, project)
+        game.empty_trash(self.db, UID, self.now, game.trash(self.db, UID, self.now)["mark"])
+        self.assertEqual(self.titles(), [])
+        for text in ("tomorrow", "No date", "Its task"):
+            self.assertNotIn(text, self.stored())
+        self.later(days=1)
+        self.assertIsNone(self.db.execute("SELECT 1 FROM battles WHERE day = '2026-12-08'").fetchone())
+
+    def test_what_tonights_battle_is_about_waits_until_tomorrow(self):
+        goal = self.add("Weekly goal", "habit")
+        self.db.execute("UPDATE quests SET week_goal = 6 WHERE id = ?", (goal,))   # a new goal waits for next week; this one runs
+        self.later(days=1)
+        self.add("Open daily", "daily")
+        self.add("Overdue", due="2026-12-01")
+        for title, kind in (("Done daily", "daily"), ("Done", "todo")):
+            game.check_quest(self.db, UID, self.now, self.add(title, kind))
+        tapped, planned = self.add("Tapped", "habit"), self.add("Planned", "habit")
+        self.add("", "daily", habit_id=planned)   # its plan is due and lies in the habit's entry
+        game.tap_habit(self.db, UID, self.now, tapped)
+        project = self.add("Task done today", "project")
+        game.check_quest(self.db, UID, self.now, self.add("Dig", project_id=project))
+        self.add("Plant", project_id=project)
+        self.assertEqual({title for title, counts in self.remove_all().items() if not counts}, set())
+        self.assertEqual(game.trash(self.db, UID, self.now)["over"], 0)
+
+    def test_a_project_counts_while_it_is_settled_pro_rata(self):
+        project = self.add("Garden", "project", due="2026-12-17")
+        for k in range(10):
+            self.add(f"Bed {k}", project_id=project)
+        self.assertEqual(self.counts()[1]["Garden"], False)   # the first day: not one task is missing yet
+        self.later(days=5)
+        self.assertEqual(self.remove_all(), {"Garden": True})
+        self.later(days=1)
+        self.assertEqual(self.counts()[0], {"Garden": False})
+        plan = json.loads(self.db.execute("SELECT plan FROM battles WHERE day = '2026-12-12'").fetchone()["plan"])
+        self.assertEqual({a["title"] for a in plan["attacks"]}, {"Garden"})
+
+    def test_a_moved_todo_counts_as_its_original(self):
+        self.later(days=1)
+        project, todo = self.add("Garden", "project"), self.add("Dig", due="2026-12-01")
+        copy, _ = game.move_quest(self.db, UID, self.now, todo, project)
+        self.assertTrue(self.counts()[1]["Dig"])
+        self.delete(copy)
+        self.assertEqual(self.counts()[0], {"Dig": True})   # the overdue original still attacks, with this name
+
+    def test_nothing_counts_on_a_pause_day(self):
+        self.add("Open daily", "daily")
+        game.set_pause(self.db, UID, self.now, "2026-12-08", True)
+        self.later(days=1)
+        self.add("Overdue", due="2026-12-01")
+        self.assertEqual(self.remove_all(), {"Open daily": False, "Overdue": False})
 
     def test_archiving_keeps_every_kind_and_counts_like_deleting(self):
         run, water = self.add("Run", "daily"), self.add("Water", "habit")
@@ -161,9 +240,9 @@ class TestTrash(Basics):
         run = self.add("Run", "daily")
         self.later(days=1)
         self.delete(run, self.add("Chair", checklist=[{"text": "Photo"}]))
-        kept = self.add("Shelf")
+        kept = self.add("Shelf", due="2026-12-09")
         self.later(days=1)
-        self.delete(kept)   # deleted today: not in the bin yet
+        self.delete(kept)   # attacks tonight
         before = json.dumps(game.stats(self.db, UID, self.now)).replace('"Run"', '""')
         game.empty_trash(self.db, UID, self.now, game.trash(self.db, UID, self.now)["mark"])
         self.assertEqual(json.dumps(game.stats(self.db, UID, self.now)), before)
@@ -190,7 +269,7 @@ class TestTrash(Basics):
         self.assertEqual((self.titles(), self.archived()), ([], ["Chair"]))
 
     def test_erasing_one_entry_reaches_only_the_own_bin(self):
-        chair, desk = self.add("Chair"), self.add("Desk")
+        chair, desk = self.add("Chair", due="2026-12-08"), self.add("Desk")
         self.later(days=1)
         self.delete(chair)
         with self.assertRaises(game.GameError):   # still counts today

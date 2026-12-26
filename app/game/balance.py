@@ -5,7 +5,7 @@ import math
 from datetime import date
 
 from .knobs import STREAK_MIN_SHARE, WEEK_GOAL_MAX_ATTACKS
-from .core import counts_on, day_plus, planned as planned_on, week_of, week_start
+from .core import counts_on, day_plus, is_pause, planned as planned_on, player, week_of, week_start
 from .projects import project_attacks
 from .habits import bad_habit_attacks, habit_taps, tapped_days
 from .quests import catch_up_of, is_done, is_work, scheduled_on, with_parent, work_ended
@@ -72,6 +72,27 @@ def day_balance(db, uid, day):
                 attacks.append(q)   # overdue to-dos attack again every day
                 planned += w
     return attacks, hits, planned, done
+
+
+def tonight(db, uid, day, balance=None):
+    """Ids of the quests that `day`'s battle is about: those that attack and those done that day. What is not in here
+    may leave the list without a trace. A quest still in the list is looked at as if it left today, for the question
+    before removing it: only then a project is settled pro rata and a habit's weekly goal at once.
+    Nothing on a pause day and on the first day of a new game: no battle follows. balance = day_balance(), if it is there."""
+    p = player(db, uid)
+    if is_pause(db, uid, day) or p["trial_day"] == day:
+        return set()
+    attacks, hits = (balance or day_balance(db, uid, day))[:2]
+    ids = {q["id"] for q in attacks + hits}
+    # Done today, but no hit of its own: the first task done is the hit of its project's daily
+    ids |= {r["id"] for r in db.execute("SELECT id FROM quests WHERE user_id = ? AND done_day = ?", (uid, day))}
+    if p["settled_until"] < day:
+        for q in db.execute("SELECT * FROM quests WHERE user_id = ? AND deleted_from IS NULL"
+                            " AND (kind = 'project' OR week_goal IS NOT NULL)", (uid,)).fetchall():
+            leaving = dict(q) | {"deleted_from": day_plus(day, 1)}
+            if project_attacks(db, leaving, day) if q["kind"] == "project" else week_goal_attacks(db, leaving, day):
+                ids.add(q["id"])
+    return ids
 
 
 def week_check_day(db, q, day):
