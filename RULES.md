@@ -106,7 +106,7 @@ A project is a long-term goal made of to-dos ("tasks"). In the list it is one ca
 - **An idea is noted, but not promised yet:** title, stars, note, labels and, if you like, a project. It never attacks, never pays and counts nowhere, not even as an open task of its project. At most 500.
 - **Where:** in its project's view next to the tasks; ideas without a project have a card below the quest lists. Both are only there when there are ideas. A project's card shows their number. The search finds them, the week preview doesn't.
 - **Plan** makes a real quest of it, with every rule of a new one: in a project a task at once, otherwise you choose a to-do, a task of a project or a project of its own. Title, stars, note, labels and an old checklist go along.
-- **Back to the ideas:** an open to-do or task can become an idea again. For the game that is **deleting** it: it still counts today, and in a milestone like every deleted task. So it is no way out of tonight's attack.
+- **Back to the ideas:** an open to-do or task can become an idea again. For the game that is **deleting** it: it still counts today, and in a milestone like every deleted task. So it is no way out of tonight's attack. Planned again on the same day, more stars than it had count from tomorrow.
 - **Archive or trash bin** work as for quests, only that an idea never counts today. If its project goes there, you are asked: keep the ideas on the quest page, or let them go along inside the project's entry.
 - A finished project's ideas stay, unless you put them into the archive with it. From the next day on they show without a project, but it keeps them: its follow-up can take them along whenever you make it (see "Series"). Putting such an idea into another project takes it away.
 

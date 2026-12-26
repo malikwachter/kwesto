@@ -39,6 +39,20 @@ class TestNoteLinks(Basics):
         self.db.execute("UPDATE quests SET moved_to = ? WHERE id = ?", (self.task, planned))   # a hand-made circle
         self.assertIsNone(self.target())
 
+    def test_a_daily_without_a_title_of_its_own_leads_to_its_owner(self):
+        project, habit = self.add("Kitchen", "project"), self.add("Read", "habit")
+        work, plan = self.add("", "daily", work_of=project), self.add("", "daily", habit_id=habit)
+        self.db.execute("UPDATE quests SET title = 'New ' || title WHERE id IN (?, ?)", (project, habit))
+        self.assertEqual([(self.target(x)["id"], self.target(x)["title"]) for x in (work, plan)],
+                         [(str(project), "New Kitchen"), (str(habit), "New Read")])
+
+    def test_the_ideas_of_an_archived_project_bring_their_links(self):
+        project = self.add("Kitchen", "project")
+        game.add_ideas(self.db, UID, self.now, [{"title": "Shelf"}], f"after [[#{self.task}]]", project)
+        game.delete_quest(self.db, UID, self.now, project, archive=True, ideas_too=True)
+        full = api.api_archive_entry(self.db, UID, self.now, {}, (str(project),))["quest"]
+        self.assertEqual((full["idea_list"][0]["note"], full["links"][self.task]["title"]), (f"after [[#{self.task}]]", "Buy paint"))
+
     def test_erased_or_foreign_ones_lead_nowhere(self):
         self.db.execute("UPDATE quests SET user_id = 2 WHERE id = ?", (self.task,))
         self.assertIsNone(self.target())

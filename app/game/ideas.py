@@ -5,7 +5,7 @@ Columns of an idea: gone = the day it left the lists (empty = it is there), tras
 along = 1: it went along with its project and shows inside the project's entry instead of on its own.
 """
 import json
-from datetime import date
+from datetime import date, timedelta
 
 from .knobs import CHECKLIST_MAX_ITEMS, CHECKLIST_TEXT_MAX, ID_MAX, IDEAS_MAX, PROJECT_NOTE_MAX, QUICK_ADD_MAX
 from .core import clean_int, clean_text, GameError, own_quest, today_of
@@ -43,19 +43,21 @@ def idea_project(db, uid, today, project_id):
     return open_project(db, uid, today, project_id, finished_ok=True)["id"]
 
 
-def add_ideas(db, uid, now, lines, note=None, project_id=None, labels=None):
-    """One idea per line, [{title, weight}], usually just one. Checked first, so a bad line makes none. Returns the ids."""
+def add_ideas(db, uid, now, lines, note=None, project_id=None, labels=None, checklist=None):
+    """One idea per line, [{title, weight}], usually just one. Checked first, so a bad line makes none. Returns the ids.
+    checklist [{text}]: only a copy from the archive has one, its steps start open."""
     if not isinstance(lines, list) or not 1 <= len(lines) <= QUICK_ADD_MAX or not all(isinstance(x, dict) for x in lines):
         raise GameError("error.invalid_input")
     today = today_of(db, uid, now).isoformat()
     checked = [(clean_title(x.get("title")), clean_weight(x.get("weight", 2))) for x in lines]
     note, project_id = clean_note(note), idea_project(db, uid, today, project_id)
     labels = clean_quest_labels(db, uid, labels or [])
+    items = [i | {"done_day": None} for i in idea_items(json.dumps(checklist))]
     room_for(db, uid, len(checked))
     ids = []
     for title, weight in checked:
-        ids.append(db.execute("INSERT INTO ideas (user_id, project_id, title, weight, note, created_day) VALUES (?, ?, ?, ?, ?, ?)",
-                              (uid, project_id, title, weight, note, today)).lastrowid)
+        ids.append(db.execute("INSERT INTO ideas (user_id, project_id, title, weight, note, checklist, created_day) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                              (uid, project_id, title, weight, note, json.dumps(items) if items else None, today)).lastrowid)
         set_idea_labels(db, ids[-1], labels)
     db.commit()
     return ids
@@ -115,6 +117,8 @@ def to_idea(db, uid, now, quest_id, commit=True):
 def plan_idea(db, uid, now, idea_id, kind="todo", project_id=None):
     """The idea becomes a real quest: a to-do, a task (project_id) or a project of its own. It is a new quest by
     all the rules of add_quest. A project has no checklist, its steps are its tasks: the items go below its note.
+    Was it a to-do with fewer stars until today? Then the new to-do has those today and the idea's from tomorrow on, as
+    if they had been changed in its form: the way over an idea must not make them count earlier.
     Returns the new quest's id."""
     idea = own_idea(db, uid, idea_id)
     if kind not in ("todo", "project") or (kind == "project" and project_id is not None):
@@ -123,7 +127,14 @@ def plan_idea(db, uid, now, idea_id, kind="todo", project_id=None):
     if kind == "project" and items:
         lines = "\n".join(f"- [{'x' if i['done_day'] else ' '}] {i['text']}" for i in items)
         note = f"{note or ''}\n\n{lines}".strip()[:PROJECT_NOTE_MAX]
-    new_id = add_quest(db, uid, now, idea["title"], kind, idea["weight"], project_id=project_id, note=note, commit=False)
+    today = today_of(db, uid, now)
+    was = db.execute("SELECT weight FROM quests WHERE idea_id = ? AND deleted_from > ?", (idea["id"], today.isoformat())).fetchone()
+    later = kind == "todo" and was is not None and was["weight"] < idea["weight"]
+    new_id = add_quest(db, uid, now, idea["title"], kind, was["weight"] if later else idea["weight"], project_id=project_id,
+                       note=note, commit=False)
+    if later:
+        db.execute("UPDATE quests SET pending = ? WHERE id = ?",
+                   (json.dumps({"weight": idea["weight"], "from": (today + timedelta(days=1)).isoformat()}), new_id))
     if kind == "todo":
         db.executemany("INSERT INTO checklist (quest_id, text, position, done_day) VALUES (?, ?, ?, ?)",
                        [(new_id, i["text"], n, i["done_day"]) for n, i in enumerate(items)])

@@ -24,13 +24,14 @@ def link_targets(db, uid, *notes):
     targets = {}
     for number in {int(n) for note in notes for n in NOTE_LINK.findall(note or "")}:
         q = where_now(db, uid, number)
-        if q and q["title"]:   # a "keep working on" daily has none
+        if q:
             targets[number] = q
     return targets
 
 
 def where_now(db, uid, number):
-    """The quest behind a number. A moved one got a new number, one that went back to an idea is that idea."""
+    """The quest behind a number. A moved one got a new number, one that went back to an idea is that idea. A habit's
+    plan and a project's "keep working on" daily have no title of their own: they lead to their habit or project."""
     seen = set()   # a circle in a hand-made backup file can't run forever
     while number not in seen:
         seen.add(number)
@@ -40,9 +41,10 @@ def where_now(db, uid, number):
         if q["idea_id"]:
             i = db.execute("SELECT id, title FROM ideas WHERE id = ? AND user_id = ?", (q["idea_id"], uid)).fetchone()
             return i and {"id": f"i{i['id']}", "title": i["title"], "done": False}
-        if not q["moved_to"]:
+        owner = q["habit_id"] or (q["kind"] == "daily" and q["project_id"])
+        if not q["moved_to"] and not owner:
             return {"id": str(q["id"]), "title": q["title"], "done": q["kind"] in ("todo", "project") and bool(q["done_day"])}
-        number = q["moved_to"]
+        number = q["moved_to"] or owner
     return None
 
 

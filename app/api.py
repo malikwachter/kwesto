@@ -94,7 +94,7 @@ def api_archive_entry(db, uid, now, data, g):
     quest = game.opened(db, uid, now, g[0])
     if g[0].isdecimal():   # an idea ("i12") has no follow-up
         quest["can_follow"] = int(g[0]) not in game.series_links(db, uid)[2]
-    quest["links"] = game.link_targets(db, uid, quest.get("note"))
+    quest["links"] = game.link_targets(db, uid, quest.get("note"), *(i["note"] for i in quest.get("idea_list", [])))
     return {"quest": quest}
 
 
@@ -221,7 +221,7 @@ def api_quest_many(db, uid, now, data, g):
 def api_idea_new(db, uid, now, data, g):
     """One idea, or one per line like api_quest_many ({lines: [{title, weight}], …})."""
     lines = data["lines"] if "lines" in data else [{"title": data.get("title"), "weight": data.get("weight", 2)}]
-    return {"ids": game.add_ideas(db, uid, now, lines, data.get("note"), data.get("project_id"), data.get("labels"))}
+    return {"ids": game.add_ideas(db, uid, now, lines, data.get("note"), data.get("project_id"), data.get("labels"), data.get("checklist"))}
 
 
 def api_idea_edit(db, uid, now, data, g):

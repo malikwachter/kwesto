@@ -180,6 +180,7 @@ function openQuestForm(q, habit = null, project = null, work = null) {
   planOf = habit ? habit.id : null;
   workOf = work ? work.id : null;
   ideaId = itemOf = null;
+  ideaSteps = [];
   $("#idea-plan").hidden = true;
   const working = !!work || !!(q && isWork(q));
   planMode = !!habit || !!(q && q.habit_id) || working;

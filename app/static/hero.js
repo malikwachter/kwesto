@@ -343,7 +343,8 @@ async function openEntry(entry, from) {
     ${full.note ? `<div class="note-text">${markdown(full.note, full.links)}</div>` : ""}
     ${full.task_list?.length ? `<h3>${t("archive.tasks")}</h3>${full.task_list.map((q) => entry.done_day ? archiveRow(q, false) : taskRow(q)).join("")}` : ""}
     ${full.idea_list?.length ? `<h3>${t("idea.title")}</h3>${full.idea_list.map((i) =>
-      `<div class="shop-row"><span class="title">${icon("bulb")} ${esc(i.title)}</span><span>${icon("star").repeat(i.weight)}</span></div>`).join("")}` : ""}`;   // markdown() escapes every piece
+      `<div class="shop-row"><span class="title">${icon("bulb")} ${esc(i.title)}</span><span>${icon("star").repeat(i.weight)}</span></div>${
+        i.note ? `<details class="look"><summary>${esc(t("quest.note"))}</summary><div class="note-text">${markdown(i.note, full.links)}</div></details>` : ""}`).join("")}` : ""}`;   // markdown() escapes every piece
   $("#archive-copy").hidden = project;
   $("#archive-text").hidden = !full.task_list?.length;
   $("#archive-trash").hidden = from === "trash";

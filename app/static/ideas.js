@@ -3,6 +3,7 @@
 
 const PLAN_LIGHT_MS = 600;   // as long as .idea.light in style.css
 let ideaId = null;           // the idea open in the quest form (editId in app.js is only for quests)
+let ideaSteps = [];          // a copy from the archive: the checklist it brings along (the form doesn't show it)
 
 const isIdeaForm = () => questForm.kind.value === "idea";
 const ideasOf = (projectId) => S.ideas.filter((i) => i.project_id === projectId);
@@ -37,6 +38,7 @@ function openIdeaForm(idea, projectId = null, values = idea) {
   const f = questForm;
   openQuestForm(null);
   ideaId = idea ? idea.id : null;
+  if (!idea) ideaSteps = values?.checklist || [];
   f.kind.value = "idea";
   $("#kind-choice").hidden = true;
   $("#multi-field").hidden = !!idea;
@@ -59,6 +61,7 @@ async function saveIdea() {
   const f = questForm;
   const values = { title: f.title.value, weight: Number(f.weight.value), note: f.note.disabled ? null : f.note.value,
                    project_id: Number(f.move.value) || null, labels: pickedLabels() };
+  if (ideaSteps.length && !multiOn()) values.checklist = ideaSteps;
   if (multiOn()) {
     values.lines = multiLines().slice(0, quickMax()).map(({ title, weight }) => ({ title, weight }));
     values.note = null;

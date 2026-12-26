@@ -201,7 +201,8 @@ def opened(db, uid, now, ref):
         i = db.execute("SELECT * FROM ideas WHERE id = ?", (entry["id"],)).fetchone()
         labels = db.execute("SELECT label_id FROM idea_labels WHERE idea_id = ? ORDER BY position", (i["id"],))
         return {k: i[k] for k in ("title", "weight", "note")} | {
-            "id": ref_of(entry), "kind": "idea", "checklist": [], "labels": [r[0] for r in labels]}
+            "id": ref_of(entry), "kind": "idea", "checklist": [{"text": c["text"]} for c in json.loads(i["checklist"] or "[]")],
+            "labels": [r[0] for r in labels]}
     q = db.execute("SELECT * FROM quests WHERE id = ?", (entry["id"],)).fetchone()
     if q["kind"] != "project":
         return copy_values(db, q)
@@ -209,7 +210,7 @@ def opened(db, uid, now, ref):
     return {"id": q["id"], "note": q["note"] or "", "went_well": q["went_well"], "next_time": q["next_time"],
             "sections": sections_view(db, uid).get(q["id"], []),
             "task_list": [todo_summary(t) | {"section_id": t["section_id"], "labels": quest_label_ids(db, t["id"])} for t in tasks],
-            "idea_list": [{"title": i["title"], "weight": i["weight"]} for i in ideas_along(db, q)]}
+            "idea_list": [{k: i[k] for k in ("title", "weight", "note")} for i in ideas_along(db, q)]}
 
 
 def copy_values(db, q):
@@ -228,7 +229,8 @@ def erase(db, uid, day, quest_ids, idea_ids=()):
     An idea has no days to keep: its row goes. What belongs to them goes along, because it carries the same text: a project's tasks and "keep working
     on" daily, a habit's plan, the originals of a quest that was moved (moved_to), the ideas that went along with a
     project and the to-do an idea once was (idea_id). Not a task removed on its own: it has its
-    own entry, which may lie in the archive while its project is erased.
+    own entry, which may lie in the archive while its project is erased. Nor one that is an idea now: it goes with
+    the idea, which may live on.
     Their titles also go from old battles and the chronicle, all in one pass (erase_titles).
     `purged` (the day) marks them: never in the archive or trash bin again, never editable (own_quest)."""
     if not quest_ids and not idea_ids:
@@ -239,7 +241,7 @@ def erase(db, uid, day, quest_ids, idea_ids=()):
     for r in db.execute("SELECT id, idea_id FROM quests WHERE user_id = ? AND idea_id IS NOT NULL", (uid,)):
         belongs.setdefault(-r["idea_id"], []).append(r["id"])
     for r in db.execute("SELECT q.id, coalesce(q.moved_to, q.habit_id, q.project_id) AS parent FROM quests q"
-                        " LEFT JOIN quests p ON p.id = q.project_id WHERE q.user_id = ? AND parent IS NOT NULL"
+                        " LEFT JOIN quests p ON p.id = q.project_id WHERE q.user_id = ? AND parent IS NOT NULL AND q.idea_id IS NULL"
                         f" AND (q.moved_to IS NOT NULL OR q.project_id IS NULL OR NOT {OWN_ENTRY})", (uid,)):
         belongs.setdefault(r["parent"], []).append(r["id"])
     ids, waiting = set(), [*quest_ids, *(-i for i in idea_ids)]

@@ -3,6 +3,7 @@ import json
 import unittest
 
 from game_base import Basics, UID, game
+import api   # after game_base: it adds app/ to the path
 
 
 class TestIdeas(Basics):
@@ -96,11 +97,33 @@ class TestIdeas(Basics):
         self.assertEqual((self.titles(game.trash), self.titles(game.archive)), ([], []))
         self.assertEqual((self.ideas()["Taxes"]["weight"], self.ideas()["Taxes"]["labels"]), (3, [label]))
         new = game.plan_idea(self.db, UID, self.now, idea)
+        # The new stars wait for tomorrow, as they did before it went back
+        self.assertEqual((self.quest(new)["weight"], json.loads(self.quest(new)["pending"])["weight"]), (1, 3))
         self.assertEqual([(c["text"], c["done_day"]) for c in game.checklist_rows(self.db, new)], [("Sort", "2026-12-07"), ("Send", None)])
         self.assertEqual((self.quest(new)["due"], game.quest_label_ids(self.db, new)), (None, [label]))
         self.later(days=1)
-        self.assertEqual(self.titles(game.trash), [])   # the one left behind is no trash of its own
+        self.assertEqual((self.quest(new)["weight"], self.titles(game.trash)), (3, []))   # the one left behind is no trash of its own
         self.assertNotIn("Taxes", [q["title"] for q in game.day_balance(self.db, UID, "2026-12-09")[0]])
+
+    def test_heavier_stars_only_wait_on_the_day_it_went_back(self):
+        for days, edited, weight in ((0, 3, 1), (1, 3, 3), (0, 1, 1)):   # also when the idea itself got them
+            idea, _ = game.to_idea(self.db, UID, self.now, self.add("Taxes", weight=1))
+            game.edit_idea(self.db, UID, self.now, idea, "Taxes", edited)
+            self.later(days=days)
+            new = self.quest(game.plan_idea(self.db, UID, self.now, idea))
+            self.assertEqual((new["weight"], json.loads(new["pending"] or "{}").get("weight")), (weight, 3 if weight != edited else None))
+
+    def test_a_copy_from_the_archive_keeps_the_checklist(self):
+        todo = self.add("Trip", checklist=[{"text": "Tent"}, {"text": "Map"}])
+        game.check_item(self.db, UID, self.now, game.checklist_rows(self.db, todo)[0]["id"])
+        self.later(days=1)
+        idea, _ = game.to_idea(self.db, UID, self.now, todo)
+        game.remove_idea(self.db, UID, self.now, idea, archive=True)
+        full = api.api_archive_entry(self.db, UID, self.now, {}, (f"i{idea}",))["quest"]
+        self.assertEqual(full["checklist"], [{"text": "Tent"}, {"text": "Map"}])
+        copy, = api.api_idea_new(self.db, UID, self.now, {k: full[k] for k in ("title", "weight", "note", "checklist")}, ())["ids"]
+        new = game.plan_idea(self.db, UID, self.now, copy)
+        self.assertEqual([(c["text"], c["done_day"]) for c in game.checklist_rows(self.db, new)], [("Tent", None), ("Map", None)])
 
     def test_the_checklist_goes_below_a_projects_note(self):
         todo = self.add("Trip", note="sea", checklist=[{"text": "Tent"}, {"text": "Map"}])
@@ -190,7 +213,7 @@ class TestIdeas(Basics):
             self.assertEqual([(i["title"], i["project_id"]) for i in live], [("Gnome", None)])   # the first round's one
         entry = next(e for e in game.trash(self.db, UID, self.now)["entries"] if e["id"] == project)
         self.assertEqual(entry["ideas"], 1)
-        self.assertEqual(game.opened(self.db, UID, self.now, project)["idea_list"], [{"title": "Gnome", "weight": 2}])
+        self.assertEqual(game.opened(self.db, UID, self.now, project)["idea_list"], [{"title": "Gnome", "weight": 2, "note": None}])
         self.assertNotIn("Gnome", self.titles(game.trash))
         self.later(days=1)
         self.db.execute("DELETE FROM ideas WHERE gone IS NULL")   # the one that stayed
@@ -225,6 +248,20 @@ class TestIdeas(Basics):
             new = game.finish_project(self.db, UID, self.now, project, {"follow": {"title": "Next", "ideas": True}})
             self.assertEqual(self.ideas()["Big gnome"]["project_id"], new)
             self.db.execute("DELETE FROM ideas")
+
+    def test_erasing_a_project_spares_a_task_that_is_an_idea_now(self):
+        project = self.add("Garden", "project")
+        task = self.add("Dig", project_id=project)
+        self.add("Rake", project_id=project)
+        idea, _ = game.to_idea(self.db, UID, self.now, task)   # both on the same day
+        game.delete_quest(self.db, UID, self.now, project)
+        self.later(days=1)
+        game.purge_quest(self.db, UID, self.now, project)
+        self.assertEqual(game.link_targets(self.db, UID, f"[[#{task}]]")[task]["id"], f"i{idea}")
+        self.assertNotIn("Rake", self.stored())
+        game.remove_idea(self.db, UID, self.now, idea)
+        game.empty_trash(self.db, UID, self.now)   # with the idea it goes
+        self.assertNotIn("Dig", self.stored())
 
     def test_erasing_a_finished_project_leaves_its_ideas(self):
         project = self.add("Garden", "project")
