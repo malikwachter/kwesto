@@ -278,7 +278,9 @@ class Reminders:
             return None
         day = json.loads(e["params"])["day"]
         b = self.db.execute("SELECT state FROM battles WHERE user_id = ? AND day = ?", (self.uid, day)).fetchone()
-        state = json.loads(b["state"]) if b else {}
+        if not b:   # its day was marked as an outage day since then (give_back.py)
+            return None
+        state = json.loads(b["state"])
         return {"event": e["id"], "day": day, "result": state.get("result"), "report": state.get("report"),
                 "hp": self.player["hp"], "hp_max": HP_MAX}
 

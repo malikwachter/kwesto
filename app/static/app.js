@@ -14,6 +14,7 @@ function showLogin() {
   tourDrop();
   stageDrop();
   luckyDrop();
+  outageDrop();
   document.querySelectorAll("dialog[open]").forEach((box) => box.close());
   $("#app").hidden = true;
   $("#battle").hidden = true;
@@ -279,6 +280,7 @@ document.addEventListener("change", async (e) => {
     tellApp({ type: "app-icon", on: !el.checked });
     return;
   }
+  if ("outageProtect" in el.dataset) return protectOutages(el.checked);
   if ("signup" in el.dataset) {   // open sign-up on/off: asks for the admin's password like account changes
     const confirm = await adminPassword(t(el.checked ? "prompt.signup_on" : "prompt.signup_off"));
     if (!confirm || !(await run("/api/accounts/signup", { open: el.checked, ...confirm }))) draw();
@@ -540,6 +542,8 @@ document.addEventListener("click", async (e) => {
     case "feed": await feedPet(); break;
     case "hatch": tapEgg(); break;
     case "lucky": tapLucky(el); break;
+    case "outage-day": pickOutageDay(el); break;
+    case "outage-mark": await markOutageDays(); break;
     case "boss-story": openBossStory(id); break;
     case "pet-name": {
       const name = await ask(t("prompt.pet_name"), { level: "info", value: petName(S.pet) });

@@ -375,10 +375,38 @@ class TestMarking(OutageBasics):
         self.assertEqual(self.streak(self.daily), 6)
         self.assertEqual(news["days"], ["2026-12-09", "2026-12-10", "2026-12-11"])
         self.assertGreater(news["back"]["gold"], 0)
+        self.assertEqual(news["back"].get("hp", 0), now["hp"] - lost["hp"])   # never more than fits
+        self.assertTrue(news["marked"])   # the window says "out of reach", not "off"
+        self.assertEqual(news["back"].get("levels", 0), self.before["level"] - lost["level"])
+        activity = game.stats(self.db, UID, self.now)["activity"]
+        self.assertEqual((activity["outages"], activity["pauses"]), (news["days"], []))   # not the player's own pauses
         self.assertEqual(sorted(d for d, b in self.battles().items() if b["status"] == "open"), [])
         self.assertLessEqual({"event.outage_back", "event.outage_streak", "event.outage_item"}, set(self.keys()))
         self.assertEqual(self.mark("09", "10", "11"), [])   # each day once
         self.assertEqual(dict(self.p()) | {"outage_news": None}, now | {"outage_news": None})
+
+    def test_a_death_that_came_back_never_counts_again(self):
+        self.on("2026-12-12T09:00")
+        self.db.execute("UPDATE player SET hp = 1")
+        self.visit()
+        self.assertIn("event.died", self.keys())
+        self.assertIsNotNone(self.p()["died_on"])
+        self.mark("09", "10", "11")
+        self.assertNotIn("event.died", self.keys())   # the chronicle still tells it, as one that doesn't count
+        self.assertIn("event.died_back", self.keys())
+        self.assertIsNone(self.p()["died_on"])   # so the old veteran doesn't bring the same gold once more
+        s = game.stats(self.db, UID, self.now)
+        self.assertEqual(s["life"]["deaths"], 0)
+        self.assertEqual([entry for entry in s["journey"]["levels"] if entry[2]], [])   # no grave on the journey
+
+    def test_a_marked_day_has_no_battle_and_no_missed_dates(self):
+        self.on("2026-12-12T09:00")
+        self.visit()
+        before = game.quest_history(self.db, UID, self.now, self.daily)
+        self.mark("09", "10")
+        self.assertEqual(sorted(self.battles()), ["08", "11"])   # like a day the server noticed by itself
+        after = game.quest_history(self.db, UID, self.now, self.daily)
+        self.assertGreater(after["rate"], before["rate"])
 
     def test_a_battle_fought_by_hand_stays(self):
         self.on("2026-12-10T09:00")

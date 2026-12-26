@@ -149,6 +149,14 @@ const SPRITES = {
   st_flag: ["ayyyy.", "ayyyyy", "ayNyyy", "ayyyy.", "ay....", "a.....", "a.....", "a.....", "a....."],
   // What stands on the way in the journey on the statistics page (journey.js); a level's number goes onto the sign
   jr_sign: ["111111111", "1nnnnnnn1", "1nnnnnnn1", "1nnnnnnn1", "1nnnnnnn1", "1nnnnnnn1", "111111111", "...1N1...", "...1N1...", "...1N1..."],
+  jr_pole: ["...1......", ".w.1.w....", "1111111...", "...n.b....", "...n..b...", "...n..b...", "...n...b..", "...n...b..", "...n....b.",
+    "...n....bb", "...n......", "..1n1....."],   // an outage of three days or more: a pole whose wire hangs loose
+  // The window after an outage (outage.js): the server with its three lamps (L, colored there), its socket, the plug, a spark
+  srv: ["kkkkkkkkkkkkkk", "kaaaaaaaaaaaak", "kaAAAAAAAALaak", "kaaaaaaaaaaaak", "kkkkkkkkkkkkkk", "kaaaaaaaaaaaak", "kaAAAAAAAALaak",
+    "kaaaaaaaaaaaak", "kkkkkkkkkkkkkk", "kaaaaaaaaaaaak", "kaAAAAAAAALaak", "kaaaaaaaaaaaak", "kkkkkkkkkkkkkk", ".kk........kk."],
+  srv_socket: ["kkkkk", "kwwwk", "kwkwk", "kwwwk", "kwkwk", "kwwwk", "kkkkk"],
+  srv_plug: ["....kkkk...", "...kAAAAk..", "nnnkAAAAwww", "nnnkAAAAk..", "...kAAAAwww", "....kkkk..."],
+  srv_spark: ["..y..", "y.w.y", ".www.", "y.w.y", "..y.."],
   jr_tent: ["....1....", "...1o1...", "..1owo1..", ".1owNwo1.", "1owNNNwo1", "111111111"],
   jr_grave: ["..111..", ".1waa1.", ".1w1a1.", ".1waa1.", ".1waa1.", ".1waa1.", "1111111"],
   st_petal: ["r.", "rr"],
@@ -533,6 +541,7 @@ function blanket(width, up) {
 }
 
 SPRITE_COLORS.jr_sign = { n: "#e8bd80", N: "#7a4f28", 1: "#2a1708" };
+SPRITE_COLORS.jr_pole = { 1: "#5a3a24", n: "#8a5a3b", b: "#1c0a0e", w: "#e8e8f0" };
 SPRITE_COLORS.jr_tent = { o: "#d6711f", w: "#e8e8f0", N: "#3a1a10", 1: "#2a120a" };
 SPRITE_COLORS.jr_grave = { w: "#cdd3e0", a: "#8e98ad", 1: "#262b38" };
 // Digits of 3 × 5 pixels, for painting onto something small
@@ -737,6 +746,7 @@ const ICONS = {
   link: ["aaaa...", "a..aaaa", "a..a..a", "aaaa..a", "...aaaa"],
   calendar: [".A...A.", "rrrrrrr", "rrrrrrr", "awwwwwa", "awAwAwa", "awwwwwa", "aaaaaaa"],
   note: ["YYYYYY", "YyyyyY", "YYYYyY", "YyyyyY", "YYYyyY", "YyyyY.", "YYYY.."],
+  plug: ["..w.w..", "..w.w..", ".aaaaa.", ".aaaaa.", "..aAa..", "...A...", "...A..."],   // an outage day
   pause: ["BBBBBBB", "BbbbbbB", "BbwbwbB", "BbwbwbB", "BbwbwbB", "BbbbbbB", "BBBBBBB"],
   swords: ["...w...", "..awa..", "..awa..", "..awa..", ".YYYYY.", "...n...", "...Y..."],
   shield: ["BBBBBBB", "BbbybbB", "BbbybbB", "ByyyyyB", "BbbybbB", ".BbybB.", "..BBB.."],

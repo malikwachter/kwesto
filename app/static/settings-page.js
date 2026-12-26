@@ -33,11 +33,13 @@ const SETTINGS_TOPICS = {
   account: { icon: "key", lines: () => drawAccountSettings(),
     state: () => [S.account.name, deviceCount()].filter(Boolean).join(" · ") },
   extras: { icon: "robot", lines: () => drawOwnCss() + drawHaToken(), state: () => lineNames("extras") },
+  server: { icon: "plug", lines: () => drawServer(), state: () => lineNames("server") },
   admin: { icon: "flask", lines: () => drawDev() + (S.account.role === "admin" ? drawAccounts() + drawLegal() : ""),
     state: () => lineNames("admin") },
 };
 const settingsTopics = () => Object.keys(SETTINGS_TOPICS).filter((key) =>
-  key === "app" ? appCaps : key === "admin" ? S.account.role !== "user" : true);
+  key === "app" ? appCaps : key === "server" ? S.account.role === "admin" && outageView
+    : key === "admin" ? S.account.role !== "user" : true);
 
 const settingsPart = (key) => $(`#page-settings [data-group="${key}"]`);
 const settingsLineEl = (id) => $(`#page-settings [data-line="${id}"]`);

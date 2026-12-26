@@ -42,7 +42,7 @@ function shownDays(first, n, year) {
 // ------------------------------------------------------------------ The journey
 // Paints it and returns what the page needs to know about it: at(x) = the days and numbers of a column, ground(x) = the
 // height of the land there, hero = the hero's column, null in a year that is over, and point(x), which marks a column
-// (after a tap). page: the pauses, the bosses' ends and the year to show.
+// (after a tap). page: the pauses, the outage days, the bosses' ends and the year to show.
 function paintJourney(canvas, journey, page) {
   const { rates } = journey, n = rates.length, from = dayNumber(journey.first), W = cellsIn(canvas);
   const { a, b, z } = shownDays(journey.first, n, page.year), today = b === n - 1;
@@ -119,10 +119,12 @@ function paintJourney(canvas, journey, page) {
     }
     level = Math.max(level, now);
   }
-  page.pauses.forEach((day, i, all) => {   // a tent for a pause of three days or more
+  const longOnes = (days, name) => days.forEach((day, i, all) => {   // something stands there from three days in a row on
     const next = (k) => all[i + k] && dayNumber(all[i + k]) === dayNumber(day) + k;
-    if (next(1) && next(2) && !next(-1) && dayNumber(day) >= from && here(day)) place("jr_tent", columnOf(day) - 3, 9);
+    if (next(1) && next(2) && !next(-1) && dayNumber(day) >= from && here(day)) place(name, columnOf(day) - 3, 9);
   });
+  longOnes(page.pauses, "jr_tent");
+  longOnes(page.outages, "jr_pole");
   journey.levels.filter((l) => l[2] && here(l[0])).forEach(([day]) => place("jr_grave", columnOf(day) - 3, 7));
 
   // The strip below: every boss on its day, in the color of its medal

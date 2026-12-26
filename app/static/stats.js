@@ -164,7 +164,7 @@ function activitySum(year) {
 
 // The months a to b (0 = January) of a year. Days still to come and days before the game are only outlines.
 function yearPart(year, a, b, weeks) {
-  const { stars, cuts, pauses, first } = ST.activity, start = dayNumber(first), paused = new Set(pauses);
+  const { stars, cuts, pauses, outages, first } = ST.activity, start = dayNumber(first), paused = new Set(pauses), out = new Set(outages);
   const from = Date.UTC(year, a, 1) / 864e5, to = Date.UTC(year, b + 1, 0) / 864e5;
   const blank = (new Date(from * 864e5).getUTCDay() - weekOrder()[0] % 7 + 7) % 7;   // empty places above its first day
   let cells = `<i class="off"></i>`.repeat(blank), months = "";
@@ -174,7 +174,7 @@ function yearPart(year, a, b, weeks) {
       months += `<span style="grid-column:${week + (place % 7 && day !== from ? 2 : 1)}">${esc(monthName(+iso.slice(5, 7)))}</span>`;
     }
     const known = n !== undefined, level = n > 0 ? 1 + cuts[year].filter((c) => n > c).length : 0;
-    cells += known ? `<i class="l${level}${paused.has(iso) ? " pause" : ""}${day === start + stars.length - 1 ? " today" : ""}" style="--n:${week + (a ? 26 : 0)}" data-day="${iso}" title="${esc(plain(dayText(iso)))}"></i>`
+    cells += known ? `<i class="l${level}${paused.has(iso) ? " pause" : out.has(iso) ? " outage" : ""}${day === start + stars.length - 1 ? " today" : ""}" style="--n:${week + (a ? 26 : 0)}" data-day="${iso}" title="${esc(plain(dayText(iso)))}"></i>`
       : `<i class="ahead"></i>`;
   }
   return `<div class="heat-months" style="--weeks:${weeks}">${months}</div><div class="heat" style="--weeks:${weeks}">${cells}</div>`;
@@ -183,7 +183,8 @@ function yearPart(year, a, b, weeks) {
 function dayText(iso) {
   const n = ST.activity.stars[dayNumber(iso) - dayNumber(ST.activity.first)];
   const date = `${longWeekday((new Date(iso + "T12:00").getDay() + 6) % 7)}, ${fmtDate(iso)}`;
-  return `${date}: ${ST.activity.pauses.includes(iso) && !n ? t("stats.pause_day") : t("stats.stars", { n })}`;
+  const kind = n ? null : ST.activity.pauses.includes(iso) ? "stats.pause_day" : ST.activity.outages.includes(iso) ? "stats.outage_day" : null;
+  return `${date}: ${kind ? t(kind) : t("stats.stars", { n })}`;
 }
 
 // Another year: it fills up from January to December, week by week.
@@ -247,7 +248,7 @@ function dayAxis(first, days, free = 0) {
     return `<span style="--at:${day / (days - 1)}">${esc(days > 120 ? monthName(+iso.slice(5, 7)) + (long ? " " + iso.slice(0, 4) : "") : fmtDate(iso))}</span>`;
   }).join("")}</div>`;
 }
-const journeyPage = () => ({ pauses: ST.activity.pauses, ends: ST.battles.ends, year: pictureYear("journey") });
+const journeyPage = () => ({ pauses: ST.activity.pauses, outages: ST.activity.outages, ends: ST.battles.ends, year: pictureYear("journey") });
 function tapJourney(e) {
   const x = Math.floor((e.clientX - $("#page-stats .journey-picture canvas").getBoundingClientRect().left) / CELL);
   if (!journeyPicture || x < 0 || x >= journeyPicture.end) return;

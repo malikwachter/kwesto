@@ -25,7 +25,8 @@ class TestStats(Basics):
         game.tap_habit(self.db, UID, self.now, bad)   # a bad habit never makes the map greener
         s = game.stats(self.db, UID, self.now)
         stars = 3 + 1 + 2 * game.HABIT_REWARDED_TAPS
-        self.assertEqual(s["activity"], {"first": self.today(), "stars": [stars], "cuts": {"2026": [stars] * 3}, "pauses": []})
+        self.assertEqual(s["activity"], {"first": self.today(), "stars": [stars], "cuts": {"2026": [stars] * 3},
+                                         "pauses": [], "outages": []})
         self.assertEqual(s["totals"], {"created": 4, "done": 1 + 1 + 5, "dailies": 1, "todos": 1, "habit_taps": 5,
                                        "projects": 0})
 

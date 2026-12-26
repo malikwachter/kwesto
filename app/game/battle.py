@@ -437,7 +437,8 @@ def death(db, uid, now, battle_day, plan, messages):
         gone = rng.choice([r for r in items if r["item"] == kind])
         db.execute("DELETE FROM inventory WHERE id = ?", (gone["id"],))
         lost.append(msg("battle.item_lost", item=gone["item"]))
-    event(db, uid, now, "event.died", gold=p["gold"] - gold)   # the gold lost: the old veteran gives some back
+    # The gold lost: the old veteran gives some back. The day: if it was an outage, the death doesn't count (give_back.py)
+    event(db, uid, now, "event.died", gold=p["gold"] - gold, day=battle_day)
     messages.extend({"who": "info", "damage": 0, **m} for m in lost)
 
 

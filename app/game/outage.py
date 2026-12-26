@@ -110,9 +110,13 @@ def tell_outage(db, uid, now, days, back=None):
         event(db, uid, now, "event.outage_days", days=len(days), day=days[0], last_day=days[-1])
     news = outage_news(db, uid) or {"days": []}
     news["days"] = sorted({*news["days"], *days})
+    if back is not None:
+        news["marked"] = True   # by the admin: the server did run then, the window's title says so
     if back and any(back.values()):
-        if any(back.get(k) for k in ("xp", "gold", "hp")):
-            event(db, uid, now, "event.outage_back", **{k: back.get(k, 0) for k in ("xp", "gold", "hp")})
+        if back.get("xp") or back.get("gold"):
+            event(db, uid, now, "event.outage_back", xp=back.get("xp", 0), gold=back.get("gold", 0))
+        if back.get("hp"):
+            event(db, uid, now, "event.outage_hp", hp=back["hp"])
         if back.get("streak"):
             event(db, uid, now, "event.outage_streak", days=back["streak"])
         for item in back.get("items", []):
@@ -122,7 +126,8 @@ def tell_outage(db, uid, now, days, back=None):
 
 
 def outage_news(db, uid):
-    """What the window tells: {"days": [...], "back": {"xp", "gold", "hp", "streak", "items"}}, None once it was seen."""
+    """What the window tells: {"days": [...], "marked": by the admin, "back": {"xp", "levels", "gold", "hp", "streak", "items"}},
+    None once it was seen."""
     news = player(db, uid)["outage_news"]
     return json.loads(news) if news else None
 

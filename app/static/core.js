@@ -152,11 +152,13 @@ async function load(first = null) {
     // Imprint and privacy only change when the admin saves them ("legal-form"): fetched once, not after every click
     // Offline these two have no stored answer (the account list is other people's data, it stays off the
     // device): the page still draws, with the list from the last load, and the texts are fetched next time.
-    const [list, legal] = await Promise.all([api("/api/accounts").catch(() => null),
-      legalTexts ? null : api("/api/legal").catch(() => null)]);
+    const [list, legal, outages] = await Promise.all([api("/api/accounts").catch(() => null),
+      legalTexts ? null : api("/api/legal").catch(() => null),
+      outageView?.today === S.today ? null : api("/api/outages").catch(() => null)]);
     if (visit !== logouts) return;
     S.accounts = list ? list.accounts : before?.accounts;
     S.signup = list ? list.signup : before?.signup;   // open sign-up switched on (only the admin sees it)
+    if (outages) outageView = { ...outages, today: S.today };
     if (legal) {
       legalTexts = legal.texts;
       legalShown = LEGAL_KINDS.filter((kind) => legalTexts[kind]);   // after saving, the links follow right away
@@ -169,6 +171,7 @@ async function load(first = null) {
   showNews();
   showBadgeNews();
   openEgg();
+  openOutage();
   openLucky();
   openMood();
   askFinish();
@@ -309,7 +312,7 @@ const removeQuestion = (what, q) => withCounts(`confirm.${what}${q?.kind === "pr
 // Use it with await: if (await ask(t("confirm.delete"))) { … }
 // maxLength: as long as the server allows for that field (it checks again anyway).
 // secret: the field shows dots (a password), and the answer is not trimmed (spaces may belong to it).
-function ask(text, { level = "warn", value = null, maxLength = 30, extra = null, secret = false } = {}) {
+function ask(text, { level = "warn", value = null, maxLength = 30, extra = null, secret = false, title = null, ok = null } = {}) {
   const box = $("#ask");
   const input = $("#ask-input");
   // extra = { label, onClick }: a third button that does something and leaves the question open.
@@ -319,9 +322,9 @@ function ask(text, { level = "warn", value = null, maxLength = 30, extra = null,
   more.textContent = extra?.label ?? "";
   more.onclick = extra?.onClick ?? null;
   box.className = level;
-  $("#ask-title").innerHTML = esc(t("ask." + level));
+  $("#ask-title").innerHTML = esc(title ?? t("ask." + level));
   $("#ask-text").innerHTML = esc(text);
-  $("#ask-ok").textContent = t(level === "danger" ? "ask.ok_danger" : "ok");
+  $("#ask-ok").textContent = ok ?? t(level === "danger" ? "ask.ok_danger" : "ok");
   $("#ask-ok").className = "btn" + (level === "danger" ? " red" : "");
   input.hidden = value === null;
   input.type = secret ? "password" : "text";

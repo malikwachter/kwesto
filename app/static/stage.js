@@ -80,6 +80,7 @@ const borderAt = (width, share) => Math.round((STAGE_HOME + (width - STAGE_HOME 
 
 function stagePicture(show, W) {
   const { hp, max, image, boss, won } = show, alone = show.care === null, asleep = S.pause_today;   // alone: no pet yet
+  const foeAsleep = asleep || S.outage_today;   // an outage day: it won't attack either, but the pet is awake, because ticking pays
   const lv = alone ? 1 : careLevel(show.care), season = STAGE_SEASONS[S.calendar.season];
   const G = won ? W : show.border ?? borderAt(W, hp / max), N = W - G;
   const land = stageColors({ turf: mixColor(season.turf, "#5a4630", STAGE_TIRED[lv]), soil: mixColor(season.soil, "#3d3020", STAGE_TIRED[lv]),
@@ -126,10 +127,10 @@ function stagePicture(show, W) {
   // On the morning after its last day it still has to fight that day's battle: "last day" until then.
   const daysLeft = won || show.past ? 0 : Math.max(1, Math.round((new Date(S.boss.end_day) - new Date(S.today)) / 864e5) + 1);
   const flees = t("boss.flees_in", { days: daysLeft });
-  const time = asleep ? t("stage.pause") : daysLeft === 1 ? t("stage.last_day") : t("stage.days", { days: daysLeft });
+  const time = asleep ? t("stage.pause") : S.outage_today ? t("stage.outage") : daysLeft === 1 ? t("stage.last_day") : t("stage.days", { days: daysLeft });
   const name = won ? "" : t("boss." + boss), named = (name.length + time.length + 1) * 7 + 20 < N;   // in one line above the boss, if there is room
   const tag = !daysLeft ? "" : `<span class="stage-tag" title="${esc(flees)}"><span class="sr">${esc(flees)}</span>${named ? `<b aria-hidden="true">${esc(name)}</b>` : ""}<em aria-hidden="true">${esc(time)}</em></span>`;
-  const sleepers = asleep ? `${alone ? "" : `<i class="stage-zz" style="left:${petAt + STAGE_PET - 12}px">z Z</i>`}${won ? "" : `<i class="stage-zz" style="right:8px">z Z</i>`}` : "";
+  const sleepers = foeAsleep ? `${alone || !asleep ? "" : `<i class="stage-zz" style="left:${petAt + STAGE_PET - 12}px">z Z</i>`}${won ? "" : `<i class="stage-zz" style="right:8px">z Z</i>`}` : "";
 
   // The numbers. A big boss on little night keeps only what it has left.
   const all = `${hp} / ${max}`, room = all.length * 9 < N - 6;
@@ -277,7 +278,7 @@ document.addEventListener("visibilitychange", petIdle);
 petIdle();
 
 // The boss breathes all the time, here and in battle: two pictures (breathIn in sprites.js), like the pet in its sleep. On a
-// pause day it sleeps and breathes slower. Not while the stage plays something or once it is beaten, and never the wooden dummy.
+// pause or outage day it sleeps and breathes slower. Not while the stage plays something or once it is beaten, and never the wooden dummy.
 const FOE_BREATH_MS = 1100, FOE_SLEEP_MS = 1900;
 let foeTimer = 0, foeBreath = 0;
 function drawBreath(img, name, size, full) {
@@ -294,7 +295,7 @@ function foeIdle() {
     const boss = BattleFx.boss();
     if (boss && !boss.dataset.beaten && !fight.practice) drawBreath(boss, fight.boss.image, BOSS_SIZE, full);
   } else if (foe?.offsetWidth && S?.boss && !stagePlay) drawBreath(foe, S.boss.image, STAGE_SIZE, full);
-  foeTimer = setTimeout(foeIdle, S?.pause_today && !fight ? FOE_SLEEP_MS : FOE_BREATH_MS);
+  foeTimer = setTimeout(foeIdle, (S?.pause_today || S?.outage_today) && !fight ? FOE_SLEEP_MS : FOE_BREATH_MS);
 }
 document.addEventListener("visibilitychange", foeIdle);
 foeIdle();
@@ -520,6 +521,7 @@ function nextStageFrame() {
   if (stagePlay) stageTimer = setTimeout(() => { stagePlay?.shift(); nextStageFrame(); }, stagePlay[0][1]);
   else {
     openEgg();    // hatch.js: the play was still without the new pet
+    openOutage(); // outage.js
     openLucky();  // lucky.js
     openMood();   // mood.js: "How was yesterday?" waits until the play is over
   }

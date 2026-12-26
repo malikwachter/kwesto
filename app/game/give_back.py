@@ -9,9 +9,10 @@ battle won (a boss, XP, a longer streak) stays. A battle fought by hand stays as
 reach the server.
 """
 import json
+from datetime import datetime
 
 from .knobs import HP_MAX, PET_LONELY_DAYS, PROJECT_LATE_PER_DAY
-from .core import add_gold, day_change_hour, day_plus, give_xp, player, read_plan, set_player, today_of
+from .core import add_gold, day_change_hour, day_plus, game_day, give_xp, player, read_plan, set_player, today_of
 from .projects import deadline_day, overdue
 from .habits import habit_taps
 from .quests import missed_since
@@ -60,9 +61,12 @@ def give_day(db, uid, now, day, late):
         return {}
     restore_quests(db, uid, day, today, read_plan(b))
     if b["status"] == "open":   # not one turn of it was fought (can_mark)
-        db.execute("DELETE FROM battles WHERE user_id = ? AND day = ?", (uid, day))
-        return {}
-    return give_battle(db, uid, now, b)
+        back = {}
+    else:
+        back = give_battle(db, uid, now, b)
+    # No battle that day, like on one the server noticed by itself: its attacks are no missed dates in the statistics
+    db.execute("DELETE FROM battles WHERE user_id = ? AND day = ?", (uid, day))
+    return back
 
 
 def battle_of(db, uid, day):
@@ -127,6 +131,8 @@ def give_battle(db, uid, now, b):
     if b["status"] != "done" or not took or st.get("given"):
         return {}
     db.execute("UPDATE battles SET state = ? WHERE user_id = ? AND day = ?", (json.dumps(st | {"given": True}), uid, b["day"]))
+    if st.get("result") == "death":
+        forget_death(db, uid, b["day"])
     p = player(db, uid)
     values = {"hp": min(HP_MAX, p["hp"] + took.get("hp", 0))}
     if took.get("streak"):   # what was built up since then counts on top
@@ -146,8 +152,21 @@ def give_battle(db, uid, now, b):
     # A New Year's resolution this battle broke goes on, while it is still open
     db.execute("UPDATE calendar SET data = json_remove(data, '$.broken') WHERE user_id = ? AND key = 'resolution'"
                " AND json_extract(data, '$.broken') = ? AND json_extract(data, '$.result') IS NULL", (uid, b["day"]))
-    return {k: took[k] for k in ("xp", "gold", "hp", "streak") if took.get(k)} | {
+    # HP and levels as they really came back: never more than full HP (a level that is back heals, too), and lost XP may
+    # end inside the same level
+    hero = player(db, uid)
+    real = {"hp": hero["hp"] - p["hp"], "levels": hero["level"] - p["level"]}
+    return {k: n for k, n in (took | real).items() if k in ("xp", "levels", "gold", "hp", "streak") and n} | {
         "items": [i["item"] for i in took.get("items", [])]}
+
+
+def forget_death(db, uid, battle_day):
+    """The chronicle keeps this death as one that doesn't count: no grave, no new life in the statistics, and the old
+    veteran doesn't bring its gold a second time."""
+    db.execute("UPDATE events SET key = 'event.died_back' WHERE user_id = ? AND key = 'event.died'"
+               " AND json_extract(params, '$.day') = ?", (uid, battle_day))
+    last = db.execute("SELECT max(time) FROM events WHERE user_id = ? AND key = 'event.died'", (uid,)).fetchone()[0]
+    set_player(db, uid, died_on=last and game_day(datetime.fromisoformat(last), day_change_hour(db, uid)).isoformat())
 
 
 def add_up(total, more):
