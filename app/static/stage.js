@@ -41,7 +41,7 @@ const STAGE_SEASONS = {
 };
 
 // The hills, repeated along the horizon ("x" gets the color of the land), and the tiles of what falls:
-// one tile is 128 × 112 screen pixels and moves as a whole (style.css .stage-air).
+// one tile is 128 × 112 screen pixels and moves as a whole (quest-page.css .stage-air).
 const HILL_LINE = [2, 3, 3, 4, 5, 6, 6, 7, 7, 6, 5, 5, 4, 3, 3, 4, 5, 7, 8, 9, 9, 8, 7, 6, 5, 4, 4, 3, 2, 2];
 SPRITES.st_hills = Array.from({ length: 10 }, (_, y) => HILL_LINE.map((h) => (10 - y <= h ? "x" : ".")).join(""));
 function airTile(grid, places) {

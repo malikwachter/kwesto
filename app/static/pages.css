@@ -1,5 +1,5 @@
 /* Kwesto: whole pages (battle, settings, statistics, mood, help) and, at the end, the layouts for tablets, desktops
-   and wide screens. Loaded after style.css (base look, cards, forms, quests, popups) and before themes.css. */
+   and wide screens. Loaded after style.css (base look, cards, forms, quests, popups) and quest-page.css, before themes.css. */
 
 /* ------------------------------------------------------------------ Battle */
 #battle {

@@ -28,7 +28,7 @@ function siegeParts(checks, total) {
   });
 }
 const siegePosts = (checks, total) => siegeParts(checks, total).map(([from, to], k) => from === to && checks[k].result === "missed");
-const SIEGE_POST = 11;      // a post and the gap next to it in pixels, as in style.css
+const SIEGE_POST = 11;      // a post and the gap next to it in pixels, as in quest-page.css
 
 // Where today is on the wall, for CSS: every part is equally wide, whatever its days, only the posts are thin.
 function siegeToday(line, next, posts) {

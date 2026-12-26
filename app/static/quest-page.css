@@ -1,0 +1,230 @@
+/* Kwesto: the quest page's own areas: a project's boss card and wall, the stage with the pet, random encounters,
+   series and sections of a project, choosing several. Loaded after style.css (base look, cards, forms, quests,
+   popups) and before pages.css. */
+
+/* A project's boss card (siege.js): wall or HP bar left, the boss at its end (also fits a phone) */
+.raid { display: flex; align-items: center; gap: .9rem; }
+.raid > .field { flex: 1; min-width: 0; }
+.raid > .foe { flex: none; display: grid; justify-items: center; gap: 4px; font: 700 .7rem var(--font); }
+.raid.hit .foe > .px { animation: flinch .3s step-end; }   /* HP went down: one twitch (calm mode turns it off) */
+.raid.defeated .foe > .px { filter: grayscale(1); opacity: .5; transform: rotate(90deg); }   /* all tasks done */
+@keyframes flinch { 0%, 66% { transform: translateX(3px); } 33% { transform: translateX(-3px); } }
+.raid-top { display: flex; align-items: center; gap: .5rem; }
+.raid-top .title { flex: 1; min-width: 0; font-weight: 700; overflow-wrap: anywhere; }
+.raid-top .tool-btn { flex: none; }
+.quest:not(.raid-small) > .raid-top { border-bottom: 1px solid var(--line); padding-bottom: .35rem; }
+.quest:not(.raid-small) > .raid-top .title { text-align: center; padding-left: 34px; }   /* as wide as the arrow: the title stays in the middle */
+/* The wall: a block per check, a brick per task as high as its stars; what is done leaves the green floor */
+.siege { position: relative; height: 36px; margin-top: 1.3rem; }
+.siege.thin { height: 28px; }
+.siege > .blocks { display: flex; gap: 5px; height: 100%; }
+.siege .blk { flex: 1; min-width: 0; display: flex; align-items: flex-end; gap: 2px; padding: 3px; background: var(--border); border: 0; border-radius: 0; cursor: inherit; }
+.siege button.blk { cursor: pointer; }
+.siege .blk.post { flex: 0 0 6px; padding: 0; background: var(--red); position: relative; }   /* a missed milestone whose tasks are due later now (SIEGE_POST in siege.js) */
+.siege button.post::before { content: ""; position: absolute; inset: 0 -9px; }   /* wide enough for a finger */
+.siege .blk.next { outline: 2px solid var(--siege-next, var(--text)); }
+.siege .blk i { flex: 1; min-width: 0; height: 100%; background: var(--gold); }
+.siege .blk i[data-w="1"]:not(.on) { height: 34%; }
+.siege .blk i[data-w="2"]:not(.on) { height: 67%; }
+.siege .blk i.on { background: linear-gradient(0deg, var(--green) 0 3px, var(--night) 3px); }
+.siege .blk i.miss { background: repeating-linear-gradient(135deg, var(--red) 0 4px, var(--gold) 4px 8px); }
+.siege:is(.joined, .melted) .blk { gap: 0; }
+.siege .arrow { position: absolute; top: -18px; transform: translateX(-50%); color: var(--text); }
+.siege.late .arrow { color: var(--red); }
+.siege-text { display: flex; gap: .4rem; margin-top: 6px; font: .68rem/1.25 var(--font); color: var(--muted); }
+.siege-text b { display: block; color: var(--text); }
+.siege-text .mid { flex: 1; min-width: 0; text-align: center; }
+.siege-text .mid.left { text-align: left; padding-left: .4rem; }
+.siege-text .mid.right { text-align: right; padding-right: .4rem; }
+.siege-text .end { text-align: right; }
+.siege-plan { color: var(--green); }
+.siege-plan.behind { color: var(--red); }
+.raid.hit .blk i.new { animation: knock .3s step-end; }   /* the last brick falls out */
+@keyframes knock {
+  0% { background: var(--text); } 20% { background: var(--gold); transform: translate(2px, 0); }
+  40% { background: var(--gold); transform: translate(-1px, 5px); } 60% { background: var(--gold); transform: translate(1px, 11px); opacity: .6; }
+  80% { opacity: 0; }
+}
+
+/* The stage: pet and boss on the quest page (stage.js). --g: where the border stands, in px from the left; the other
+   variables are the colors of the land (care and season) and of the night (--n-…), all set there. Its measures are in
+   px, not rem: it is a picture, and only its bar of numbers grows with the text size. */
+.stage { padding: 0; overflow: hidden; }
+.stage-view { position: relative; isolation: isolate; height: 106px; overflow: hidden; line-height: 0;
+  background: linear-gradient(var(--sky1) 0 24%, var(--sky2) 24% 46%, var(--sky3) 46% 64%, var(--sky4) 64%); }
+.stage-view > span { position: absolute; bottom: 0; z-index: 2; }
+.stage-dark { position: absolute; inset: 0 0 0 var(--g); background: linear-gradient(var(--n-sky1) 0 34%, var(--n-sky2) 34% 62%, var(--n-sky3) 62%); }
+.stage-star { position: absolute; width: 3px; height: 3px; background: var(--n-star); }
+.stage-view > .stage-sun { z-index: 0; }
+.stage-view > .stage-high { bottom: auto; z-index: 1; }
+.stage-hills { position: absolute; bottom: 0; z-index: 1; background-repeat: repeat-x; background-position: 0 100%; }
+.stage-string { position: absolute; left: 0; top: 6px; width: var(--g); height: 15px; z-index: 2; background-repeat: repeat-x; }
+/* What falls from the sky: one tile, moved down (and a bit aside) in whole blocks */
+.stage-air { position: absolute; inset: 0 auto 0 0; width: var(--g); z-index: 2; pointer-events: none; animation: stage-fall 12s steps(28) infinite; }
+.stage-air.rain { z-index: 1; animation: stage-rain 1.2s steps(14) infinite; }
+@keyframes stage-fall { to { background-position: 128px 112px; } }
+@keyframes stage-rain { to { background-position: 0 112px; } }
+.stage-view > .stage-pet { z-index: 4; }
+.stage-view > .stage-foe { right: 6px; z-index: 3; }
+.stage-mood { position: absolute; left: 0; right: 0; bottom: 100%; margin-bottom: -12px; display: flex; justify-content: center; }   /* above the ears: a cloud or hearts */
+.stage-mood.joy { justify-content: space-between; margin-bottom: -4px; }
+/* The pet's bowl. The label says what a tap does, or grey why it does nothing now. The tap area is larger than the picture. */
+.stage-bowl { position: absolute; bottom: 0; z-index: 5; width: 42px; display: grid; justify-items: center; gap: 3px; padding: 0; border: 0; background: none; line-height: 0; }
+button.stage-bowl { cursor: pointer; }
+button.stage-bowl::after { content: ""; position: absolute; inset: -6px -6px 0; }
+.stage-bowl em { font: 700 10px/13px var(--font); white-space: nowrap; padding: 0 3px; background: var(--green); color: var(--ink); border: 2px solid var(--border); margin-bottom: 3px; }
+.stage-bowl .dim { filter: grayscale(.8); }
+.stage-bowl.no em { background: var(--panel-light); color: var(--text); }
+.stage-zz { position: absolute; top: 34px; z-index: 5; font: 700 14px/16px var(--font); color: #f6e7e2; }
+/* The pet at night (petBed in stage.js): the blanket covers its feet and is one pixel wider on both sides */
+.pet-bed { display: block; position: relative; }
+.pet-bed > .px + .px { position: absolute; left: -3px; bottom: 0; }
+.stage-pet > .stage-zz { left: calc(100% - 14px); top: -6px; white-space: nowrap; }
+.stage-view > .stage-tag { bottom: auto; top: 4px; right: 5px; display: flex; gap: .6em; padding: 1px 5px;
+  font: 700 11px/13px var(--font); background: var(--n-sky1); color: var(--n-name); border: 2px solid var(--n-line); }
+.stage-tag em { font-style: normal; color: var(--n-days); }
+.talking .stage-tag b { display: none; }   /* the bubble needs that place */
+/* The pet's bubble: always light with dark writing, like its hint in battle (.pet-hint) */
+.stage-view > .stage-talk { bottom: auto; top: 24px; z-index: 6; width: max-content; padding: 3px 7px; cursor: pointer;
+  font: 700 12px/14px var(--font); background: #f6e7e2; color: #0e1024; border: var(--pixel) solid var(--border); }
+.stage-talk::after { content: ""; position: absolute; left: -9px; bottom: 6px; border: 6px solid transparent; border-left: 0; border-right-color: #f6e7e2; }
+.stage-talk.back::after { left: auto; right: -9px; border: 6px solid transparent; border-right: 0; border-left-color: #f6e7e2; }
+/* A thought, not said: small blocks lead to the pet instead of the tail. A long quest title ends after two lines */
+.stage-talk.think > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.stage-talk.think::before, .stage-talk.think::after, .stage-talk.think.back::after { content: ""; position: absolute; box-sizing: content-box; left: -13px; right: auto; bottom: -12px; width: 6px; height: 6px; background: #f6e7e2; border: 2px solid var(--border); }
+.stage-talk.think::before { width: 3px; height: 3px; left: -21px; bottom: -20px; }
+.stage-talk.think.back::after { left: auto; right: -13px; }
+.stage-talk.think.back::before { left: auto; right: -21px; }
+.stage-view > .stage-heart { z-index: 7; }
+/* The pet's wish: a paw on the quest, which jumps to the pet once it is done (wishJump in quest-fx.js) */
+.wish-paw { flex: none; line-height: 0; }
+.quest.done.pops { opacity: 1; }   /* ticked off just now: bright until the page is drawn anew (tickPop in quest-fx.js) */
+.quest.pops .check:not(.undo) { animation: box-pop .18s step-end; }
+@keyframes box-pop { 0% { transform: scale(.8); background: var(--gold); } 33% { transform: scale(1.2); background: var(--gold); } 66% { transform: scale(1.1); } }
+.sparks { position: fixed; z-index: 60; pointer-events: none; }
+.sparks > b { position: absolute; width: 4px; height: 4px; background: var(--green); }
+.sparks > b:nth-child(even) { background: var(--gold); }
+.wish-jump { position: fixed; z-index: 60; line-height: 0; pointer-events: none; }
+.stage-turf { position: relative; height: 8px; background: linear-gradient(90deg, var(--soil) 0 var(--g), var(--n-soil) var(--g)); }
+.stage-turf::before { content: ""; position: absolute; inset: 0 0 auto; height: 4px; background: linear-gradient(90deg, var(--turf) 0 var(--g), var(--n-turf) var(--g)); }
+.stage-turf s { position: absolute; top: 0; height: 4px; background: var(--fresh); }   /* the land won from this boss */
+.stage-bars { display: grid; grid-template-columns: var(--g) minmax(0, 1fr); font-size: .8rem; font-weight: 700; color: #fff;
+  text-shadow: 2px 2px 0 #0a0305, 1px 1px 0 #0a0305; }
+.stage-bars > div { min-height: 26px; display: flex; gap: .4em; align-items: center; justify-content: center; border-top: var(--pixel) solid var(--border); overflow: hidden; white-space: nowrap; }
+.stage-bars .all { white-space: normal; text-align: center; text-wrap: balance; }   /* the first day's line is longer */
+.stage-bars b { font-size: 1rem; }
+.stage-bars .mine { background: var(--soil); }
+.stage-bars .mine > span { display: flex; gap: .4em; align-items: center; }
+.stage-bars .his { border-left: var(--pixel) solid var(--border); background: repeating-linear-gradient(90deg, transparent 0 12px, rgba(0, 0, 0, .28) 12px 14px)
+  var(--boss, color-mix(in srgb, var(--purple), #14081a 45%)); }   /* darker: white numbers stand on it, and some schemes have a pale purple */
+
+/* Random encounters (encounters.js). The banner under the header on every page: a gold edge on the left,
+   and until the card was opened a blinking "!" and a picture that hops (two steps, no smooth motion). */
+.enc-banner {
+  display: flex; gap: .6rem; align-items: center; width: 100%; padding: .35rem 1rem .35rem 1.2rem; font: inherit; font-size: .85rem;
+  background: var(--panel); color: var(--text); border: 0; border-bottom: var(--pixel) solid var(--border);
+  box-shadow: inset 5px 0 0 var(--gold); cursor: pointer; text-align: left;
+}
+.enc-banner .pic, .enc-banner .bang { line-height: 0; }
+.enc-banner.fresh .pic { animation: hop 1.2s steps(1) infinite; }
+.enc-banner .bang { animation: blink 1.2s steps(1) infinite; }
+.enc-banner .go { margin-left: auto; color: var(--green); font-weight: 700; white-space: nowrap; }
+@keyframes hop { 0%, 60% { transform: translateY(0); } 70%, 90% { transform: translateY(-3px); } }
+@keyframes blink { 0%, 50% { opacity: 1; } 51%, 100% { opacity: .25; } }
+/* The card: picture on top, a speech bubble, the offer, how long they stay. */
+.enc-card { text-align: center; box-shadow: inset 0 3px 0 var(--gold), var(--shadow); }
+#encounter-body { display: grid; gap: .6rem; justify-items: center; margin-bottom: .6rem; }
+.enc-meal { display: flex; gap: 10px; align-items: end; justify-content: center; }   /* the animal friend, the bowl, your pet */
+#encounter-body h2 { margin: 0; color: var(--gold); }
+#encounter-body .row { flex-wrap: wrap; justify-content: center; width: 100%; }
+#encounter-fight { width: 100%; }
+#encounter-fight:empty { display: none; }
+#encounter-fight .btn { width: 100%; }
+.bubble {
+  position: relative; margin-top: 6px; padding: .45rem .7rem; font-size: .85rem; text-align: left;
+  background: var(--light); color: var(--ink); border: var(--pixel) solid var(--border);
+}
+.bubble::before {   /* the tip points up at the one speaking */
+  content: ""; position: absolute; top: -9px; left: 50%; margin-left: -6px;
+  border: 6px solid transparent; border-bottom-color: var(--border); border-top: 0;
+}
+/* Running effects on the quest page: a small card each, the map with its days. */
+.enc-effects { display: grid; gap: .4rem; margin-bottom: 1rem; }
+.enc-effect {
+  display: flex; gap: .6rem; align-items: center; padding: .4rem .6rem; font-size: .8rem;
+  background: var(--panel); border: 2px solid var(--border); box-shadow: inset 3px 0 0 var(--gold);
+}
+.enc-steps { display: flex; gap: 2px; margin-top: .3rem; max-width: 8rem; }
+.enc-steps i { flex: 1; height: 6px; background: var(--border); }
+.enc-steps i.on { background: var(--green); }
+.chronicle .chron-pic { display: inline-block; vertical-align: middle; margin-right: .4rem; }
+
+/* A series of projects (series.js): forts with names, a road between them */
+.series { display: flex; align-items: flex-end; gap: 6px; width: 100%; min-height: 44px; margin-bottom: .6rem; padding: 0 0 .5rem; background: none;
+  border: 0; border-bottom: 1px solid var(--line); color: var(--muted); font: 700 .75rem var(--font); cursor: pointer; }
+.series .named { min-width: 0; display: grid; justify-items: center; gap: 3px; }
+.series .named > span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.series .now, .part .running { color: var(--gold); }
+.series .won > .icon, .part .won { color: var(--green); }
+.series .way-bit { flex: 1; min-width: 8px; height: 4px; margin-bottom: 1.4rem; background: repeating-linear-gradient(90deg, var(--green) 0 4px, transparent 4px 8px); }
+.series .more { margin-bottom: 1.1rem; }
+.series.build .now > .icon { animation: fort-build .7s steps(6); }
+@keyframes fort-build { from { clip-path: inset(100% 0 0 0); } to { clip-path: inset(0); } }
+.part .title { flex: 1; }
+.part.now .title { color: var(--gold); }
+.look { margin-bottom: .6rem; font-size: .85rem; }
+.look summary { color: var(--muted); cursor: pointer; }
+.look-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+/* The window "project finished": the reward, then one line each that unfolds */
+.sheet-lines { display: grid; gap: .8rem; }
+.sheet-lines[hidden] { display: none; }
+.sheet-lines > * { margin: 0; min-width: 0; }
+.paid { display: flex; gap: .8rem; align-items: center; }
+.foldline { background: var(--panel-light); border: 2px solid var(--border); padding: .6rem; }
+.foldline[open] { border-color: var(--gold); }
+.foldline > summary, .fold-head { display: flex; align-items: center; gap: .6rem; }
+.foldline > summary { cursor: pointer; }
+.foldline > summary > span { flex: 1; min-width: 0; }
+.foldline > summary::after { content: "▸"; color: var(--gold); }
+.foldline[open] > summary::after { content: "▾"; }
+.foldline > summary::-webkit-details-marker { display: none; }
+.foldline small { color: var(--muted); }
+.foldline > label { margin-top: .6rem; }
+.foldline > .choice { margin-top: .5rem; }
+/* A section of a project's tasks (sections.js): a line with arrow, name, count and bar, a tap folds it */
+.sec { display: flex; align-items: center; gap: .5rem; border-bottom: 2px solid var(--line); margin-bottom: .5rem; }
+.sec-fold { flex: 1; min-width: 0; display: flex; align-items: center; gap: .5rem; min-height: 40px; padding: 0; background: none; border: 0;
+  font: 700 .9rem var(--font); color: var(--text); text-align: left; cursor: pointer; }
+.sec-fold > .icon { flex: none; color: var(--gold); }
+.sec-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sec small { flex: none; color: var(--muted); }
+.sec .mini-bar { flex: none; width: 54px; height: 8px; }
+.sec .mini { flex: none; display: grid; place-items: center; width: 28px; height: 28px; padding: 0; background: none; border: 0; color: var(--muted); cursor: pointer; }
+.sec-body { margin-bottom: .8rem; }
+.sec-body.opening { animation: sec-unfold .3s steps(4); }
+.sec-body.closing { animation: sec-unfold .25s steps(4) .3s reverse forwards; }
+.sec.finished .mini-bar > i { animation: bar-blink .3s step-end; }   /* its last task is done: blinks twice, then the section folds */
+@keyframes sec-unfold { from { clip-path: inset(0 0 100% 0); } to { clip-path: inset(0); } }
+@keyframes bar-blink { 0%, 50% { background: var(--gold); } 25%, 75% { background: var(--green); } }
+
+/* Choosing several (several.js): marks instead of check boxes, the bar climbs up from the bottom edge */
+.pick { flex: none; display: grid; place-items: center; box-sizing: border-box; width: 28px; height: 28px; border: 2px solid var(--border); background: var(--night); color: var(--gold); }
+.pick-row .pick .icon, .pick-row .pick .px { visibility: hidden; }
+.pick-row.picked .pick :is(.icon, .px) { visibility: visible; }
+.quest.pick-row.picked:not(:focus-visible) { outline: 3px solid var(--gold); outline-offset: -1px; }
+.pick-row.stamped .pick { animation: stamp-in .2s step-end; }
+@keyframes stamp-in { 0% { transform: scale(1.5); } 50% { transform: scale(1.2); } }
+.pick.some::before { content: ""; width: 12px; height: 4px; background: var(--gold); }
+.menu-item.pick-label { display: flex; align-items: center; gap: .6rem; }
+#pick-bar { position: sticky; bottom: calc(var(--tabs-h, 4rem) + .5rem); z-index: 4; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .4rem;
+  max-width: 34rem; margin: 1rem auto 0; padding: .5rem; background: var(--panel-light); border: var(--pixel) solid var(--gold); animation: bar-climb .25s step-end; }
+#pick-bar[hidden] { display: none; }
+@keyframes bar-climb { 0% { transform: translateY(75%); } 33% { transform: translateY(50%); } 66% { transform: translateY(20%); } }
+#pick-bar p { grid-column: 1 / -1; display: flex; align-items: center; gap: .4rem; margin: 0; font-size: .85rem; }
+#pick-bar p b { flex: 1; }
+#pick-bar button { min-height: 34px; padding: .35rem .6rem; font: 700 .75rem var(--font); color: var(--text); background: var(--night); border: 2px solid var(--border); cursor: pointer; }
+#pick-bar > button { display: flex; align-items: center; justify-content: center; gap: .4rem; min-height: 40px; padding-inline: .2rem; }
+@media (max-width: 359.98px) { #pick-bar > button { gap: .25rem; font-size: .65rem; } }
+@media (min-width: 1000px) { #pick-bar { bottom: 1rem; } }   /* no tab bar below it here */
+#pick-bar button:disabled { opacity: .45; cursor: default; }
+@media (pointer: coarse) { #page-quests .quest { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; } }   /* a long press chooses it */
