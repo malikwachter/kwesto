@@ -355,10 +355,14 @@ def trial_run(db, uid, now, content, facts, account):
 
 
 def open_everything(db, uid, now):
-    """Works out what the page and the Android app ask for: state, statistics, reminders and widgets."""
+    """Works out what the page and the Android app ask for: state, statistics, archive, trash bin, reminders and widgets."""
     game.state(db, uid, now)
+    game.long_notes(db, uid)
     game.stats(db, uid, now)
-    game.reminders(db, uid, now, prefs.prefs_or_default(accounts.get(db, uid)), home=True, hero=True, boss=True, habits=True)
+    game.archive(db, uid, now)
+    game.trash(db, uid, now)
+    game.reminders(db, uid, now, prefs.prefs_or_default(accounts.get(db, uid)), home=True,
+                   hero=True, boss=True, habits=True, projects=True, streak=True)
 
 
 def replace_game(db, uid, now, content, facts, account):
@@ -406,9 +410,9 @@ def write_tables(db, uid, tables):
     filters of the settings point at them too (apply_prefs).
     Labels keep the game's limits (LABELS_MAX, LABELS_PER_QUEST, one per name) by cutting, not refusing,
     like texts that are too long: a second label of a name becomes the first one, labels and a quest's
-    labels above the limit are left out."""
+    labels above the limit are left out. So are open ideas above IDEAS_MAX."""
     quest_ids = {}   # old id from the file -> new id here
-    idea_ids = {}    # the same for ideas
+    idea_ids, ideas_open, ideas_cut = {}, 0, set()   # the same for ideas; how many are open; old ids left out
     section_ids, sections_in = {}, {}   # the same for sections; new project id -> how many it has
     label_ids = {}   # the same for labels: a quest's labels point at them
     label_names, labels_cut, labels_of = {}, set(), {}   # name -> new id; old ids left out; new quest or idea id -> its label ids
@@ -455,9 +459,16 @@ def write_tables(db, uid, tables):
                     continue   # like labels: what is above the limit is left out, its tasks have none then
                 sections_in[values["project_id"]] = sections_in.get(values["project_id"], 0) + 1
             if table == "ideas":
+                if not values.get("gone"):
+                    if ideas_open >= game.IDEAS_MAX:
+                        ideas_cut.add(old_id)
+                        continue
+                    ideas_open += 1
                 values["project_id"] = quest_ids.get(values.get("project_id"))
                 values["along"] = int(values.get("along") == 1 and values["project_id"] is not None and bool(values.get("gone")))
                 values["checklist"] = json.dumps(game.idea_items(values.get("checklist"))) if values.get("checklist") else None
+            if table in IDEA_TABLES and values["idea_id"] in ideas_cut:
+                continue
             if table in QUEST_TABLES + IDEA_TABLES:
                 owner, new_ids = ("quest_id", quest_ids) if table in QUEST_TABLES else ("idea_id", idea_ids)
                 values[owner] = new_ids[values[owner]]   # KeyError: points at no quest or idea
@@ -504,8 +515,9 @@ def write_tables(db, uid, tables):
                        " WHERE id = ?", (section_ids[row["section_id"]], quest_ids[row["id"]]))
     game.clean_links(db, uid)   # no circles of projects
     for table in ("quests", "ideas"):   # links in notes
-        for row in db.execute(f"SELECT id, note FROM {table} WHERE user_id = ? AND note LIKE ?", (uid, game.LINKED)).fetchall():
-            db.execute(f"UPDATE {table} SET note = ? WHERE id = ?", (game.renumber_links(row["note"], quest_ids), row["id"]))
+        for row in db.execute(f"SELECT * FROM {table} WHERE user_id = ? AND note LIKE ?", (uid, game.LINKED)).fetchall():
+            longest = game.PROJECT_NOTE_MAX if table == "quests" and row["kind"] == "project" else game.NOTE_MAX
+            db.execute(f"UPDATE {table} SET note = ? WHERE id = ?", (game.renumber_links(row["note"], quest_ids, longest), row["id"]))
     for day in plans:   # the boss's attacks remember their quest (quest_id), see game.prepare_day
         row = db.execute("SELECT status, plan, state FROM battles WHERE user_id = ? AND day = ?", (uid, day)).fetchone()
         plan, state = json.loads(row["plan"]), json.loads(row["state"])

@@ -136,6 +136,17 @@ class TestOldDatabases(unittest.TestCase):
             self.assertLessEqual(abs((date.fromisoformat(days[title]) - now.date()).days), 1)
         db.close()
 
+    def test_the_trash_days_of_a_game_that_travelled_ahead(self):
+        path = self.restore(FIXTURES / "db-v0.14.0.sql")
+        raw = sqlite3.connect(path)
+        raw.execute("INSERT INTO quests (title, kind, created_day, deleted_from) VALUES ('Old todo', 'todo', '2025-01-01', '2025-01-03')")
+        raw.execute("UPDATE player SET settled_until = '2099-05-04'")
+        raw.commit()
+        raw.close()
+        db = database.connect(path)
+        self.assertEqual(db.execute("SELECT trashed FROM quests WHERE title = 'Old todo'").fetchone()[0], "2099-05-05")
+        db.close()
+
     def test_a_ghost_that_still_stands_becomes_another_boss(self):
         path = Path(self.folder.name) / "ghost.db"
         db = database.connect(path)

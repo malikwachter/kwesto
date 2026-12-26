@@ -374,6 +374,26 @@ class TestBackup(unittest.TestCase):
             self.import_(json.dumps(content), uid=self.ben, password="secret456")
         self.assertEqual(e.exception.key, "error.import_bad_file")
 
+    def test_too_many_open_ideas_are_cut_not_refused(self):
+        """Gone ideas have no limit in the game either. A label on an idea that is left out goes with it."""
+        content = json.loads(self.export())
+        content["tables"]["labels"] = [{"id": 1, "name": "Bug", "color": 1, "position": 0}]
+        n = game.IDEAS_MAX + 2
+        content["tables"]["ideas"] = [{"id": i, "title": f"Idea {i}", "created_day": "2026-01-01", "gone": "2026-01-02" if i == 1 else None}
+                                      for i in range(1, n + 1)]
+        content["tables"]["idea_labels"] = [{"idea_id": i, "label_id": 1, "position": 0} for i in (1, 2, n)]
+        self.import_(json.dumps(content), uid=self.ben, password="secret456")
+        ideas = self.db.execute("SELECT title, gone FROM ideas WHERE user_id = ? ORDER BY id", (self.ben,)).fetchall()
+        self.assertEqual((len(ideas), ideas[-1]["title"]), (game.IDEAS_MAX + 1, f"Idea {n - 1}"))
+        self.assertEqual(self.db.execute("SELECT count(*) FROM idea_labels").fetchone()[0], 2)
+
+    def test_the_trial_run_opens_every_page_and_widget(self):
+        text = self.export()
+        for page in ("state", "long_notes", "stats", "archive", "trash", "reminders"):
+            with mock.patch.object(game, page, side_effect=ValueError), self.assertRaises(game.GameError) as e:
+                self.import_(text)
+            self.assertEqual(e.exception.key, "error.import_bad_file", page)
+
     def test_labels_travel_and_find_their_quests(self):
         """In another account the labels get new ids, and each quest still has its own."""
         bug = game.add_label(self.db, self.anna, "Bug", 3)

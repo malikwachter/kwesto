@@ -660,9 +660,11 @@ def to_v0_15(db):
     if "trashed" not in columns(db, "quests"):
         add_column(db, "quests", "trashed TEXT")
         # Deleted to-dos, tasks and unfinished projects were shown nowhere: into the trash bin, with the full time
-        # from the update on. Deleted dailies, habits and finished projects were in the archive and stay there.
+        # from the update on: on the game's own day, a test account may have travelled ahead of the real one.
+        # Deleted dailies, habits and finished projects were in the archive and stay there.
         # The same rule for old backup files: backup.write_tables.
-        db.execute("UPDATE quests SET trashed = max(deleted_from, date('now')) WHERE deleted_from IS NOT NULL"
+        db.execute("UPDATE quests SET trashed = max(deleted_from, date('now'), coalesce((SELECT date(p.settled_until, '+1 day')"
+                   " FROM player p WHERE p.user_id = quests.user_id), '')) WHERE deleted_from IS NOT NULL"
                    " AND (kind = 'todo' OR (kind = 'project' AND done_day IS NULL))")
     add_column(db, "quests", "moved_to INTEGER REFERENCES quests(id)")   # NULL: older moves can't be told from deleting
     add_column(db, "quests", "idea_id INTEGER REFERENCES ideas(id)")

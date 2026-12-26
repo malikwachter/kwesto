@@ -62,6 +62,18 @@ def linked_entry(db, uid, now, ref):
     return {"entry": summaries(db, uid, [row], today_of(db, uid, now).isoformat())[0], "trashed": row["trashed"] is not None}
 
 
-def renumber_links(note, ids):
-    """A note from a backup: its quests got new numbers (old -> new). A link to none of them becomes plain text."""
-    return NOTE_LINK.sub(lambda m: f"[[#{ids[int(m[1])]}]]" if int(m[1]) in ids else f"#{m[1]}", note)
+def renumber_links(note, ids, longest):
+    """A note from a backup: its quests got new numbers (old -> new). A link to none of them becomes plain text.
+    The new numbers can be longer. A note above its limit could not be saved any more, so then the last links
+    become plain text too, as many as it takes."""
+    first, *rest = NOTE_LINK.split(note)   # text, number, text, number, … text
+    links = [f"[[#{ids[int(n)]}]]" if int(n) in ids else f"#{n}" for n in rest[::2]]
+    texts = rest[1::2]
+    too_long = len(first) + sum(map(len, links + texts)) - longest
+    for i in reversed(range(len(links))):
+        if too_long <= 0:
+            break
+        plain = links[i].strip("[]")
+        too_long -= len(links[i]) - len(plain)
+        links[i] = plain
+    return (first + "".join(link + text for link, text in zip(links, texts)))[:longest]

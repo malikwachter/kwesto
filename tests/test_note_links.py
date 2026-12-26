@@ -82,6 +82,16 @@ class TestNoteLinks(Basics):
         self.assertEqual(new["Kitchen"]["note"], f"[[#{new['Buy paint']['id']}]] #999 #{self.task}")
         self.assertEqual(self.db.execute("SELECT note FROM ideas WHERE user_id = 2").fetchone()[0], f"[[#{new['Kitchen']['id']}]]")
 
+    def test_longer_numbers_never_push_a_note_over_its_limit(self):
+        ids = {1: 1234, 2: 5678}
+        self.assertEqual(game.renumber_links("a [[#1]] b [[#2]] c", ids, 23), "a [[#1234]] b [[#5678]] c"[:14] + "#5678 c")
+        self.assertEqual(game.renumber_links("a [[#1]] b [[#2]] c", ids, 25), "a [[#1234]] b [[#5678]] c")
+        self.assertEqual(game.renumber_links("[[#1]]" * 3, ids, 14), "#1234#1234#123")   # a last resort: cut
+        note = "[[#1]]" * 333
+        new = game.renumber_links(note, {1: 77}, game.NOTE_MAX)
+        self.assertLessEqual(len(new), game.NOTE_MAX)
+        self.assertTrue(new.startswith("[[#77]][[#77]]") and new.endswith("#77#77"))
+
 
 if __name__ == "__main__":
     unittest.main()
