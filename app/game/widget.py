@@ -415,7 +415,9 @@ def streak_card(db, uid, day, p, balance, paused=False):
     day", it is in already. A win counts even below the share, dying never. On a pause day and on a new
     game's trial day there is no battle, so nothing is added.
     Once the day is closed the battle's plan decides, not the day as it is now: a to-do can still be ticked then, but
-    the streak doesn't see it any more. Closed with nothing due and nothing done: no battle, so no day for it."""
+    the streak doesn't see it any more. closed = that is so and the battle still waits: done/needed can't change any
+    more, so nothing is "missing" that a tick could bring. Only a win still counts the day then.
+    Closed with nothing due and nothing done: no battle, so no day for it."""
     battle = db.execute("SELECT * FROM battles WHERE user_id = ? AND day = ?", (uid, day)).fetchone()
     fought = battle is not None and battle["status"] == "done"
     result = json.loads(battle["state"]).get("result") if fought else None
@@ -426,7 +428,8 @@ def streak_card(db, uid, day, p, balance, paused=False):
     elif not final and p["settled_until"] >= day:
         status, final = streak_status((), ()), True
     return {"days": p["streak"], "done": status["done"], "needed": status["needed"],
-            "met": result == "victory" or (status["met"] and result != "death"), "counted": final}
+            "met": result == "victory" or (status["met"] and result != "death"), "counted": final,
+            "closed": battle is not None and not fought}
 
 
 def day_summary(db, uid, day, p, balance, closed):

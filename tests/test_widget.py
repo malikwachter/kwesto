@@ -380,8 +380,11 @@ class TestReminders(Basics):
         for rev in (False, True):   # without a date it comes last either way
             self.assertEqual([p["title"] for p in shown(sort="urgency", rev=rev)], ["Site", "Attic"])
 
+    def streak_card(self):
+        return game.reminders(self.db, UID, self.now, {}, streak=True)["streak"]
+
     def streak(self):
-        return tuple(game.reminders(self.db, UID, self.now, {}, streak=True)["streak"].values())
+        return tuple(self.streak_card()[key] for key in ("days", "done", "needed", "met", "counted"))
 
     def test_streak_tile(self):
         """The tile "streak": only when asked. days, done, needed, met, counted: the app shows days + 1 if met and not counted."""
@@ -431,11 +434,23 @@ class TestReminders(Basics):
             self.db.execute("DELETE FROM quests")
             self.later(days=1)
 
+    def test_streak_tile_says_when_nothing_can_be_filled_any_more(self):
+        """closed: only between "close day" and the end of the battle. The app showed "1 quest missing" there."""
+        game.add_quest(self.db, UID, self.now, "Sports", "daily", 2)
+        self.assertIs(self.streak_card()["closed"], False)
+        game.close_day(self.db, UID, self.now)
+        self.assertEqual(self.streak_card(), {"days": 0, "done": 0, "needed": 1, "met": False, "counted": False, "closed": True})
+        self.click_through_battle()
+        self.assertIs(self.streak_card()["closed"], False)
+        self.later(days=1)   # a new day, yesterday's battle over
+        self.assertIs(self.streak_card()["closed"], False)
+
     def test_streak_tile_closed_with_nothing_due(self):
         """No battle comes from such a day, so a tick after closing it adds nothing."""
         game.close_day(self.db, UID, self.now)
         game.check_quest(self.db, UID, self.now, game.add_quest(self.db, UID, self.now, "Taxes", "todo", 2))
         self.assertEqual(self.streak(), (0, 0, 0, False, True))
+        self.assertIs(self.streak_card()["closed"], False)   # no battle waits
         done = self.answer()["sticky"]["done"]
         self.assertEqual((done["quests"], done["of"], done["streak"]), (1, 1, 0))
 
