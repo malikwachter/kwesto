@@ -2,7 +2,7 @@
 Creating and editing a habit is in quests.py, like every other quest.
 """
 from .knobs import HABIT_BAD_MAX_ATTACKS, HABIT_REWARDED_TAPS, WEEK_GOAL_BONUS
-from .core import (add_gold, call_next_boss, day_change_hour, GameError, give_xp, msg, own_quest, pay, player,
+from .core import (add_gold, call_next_boss, day_change_hour, GameError, give_xp, is_pause, msg, own_quest, pay, player,
                    refuse_if_paused_today, today_of, week_of, week_start)
 
 
@@ -91,7 +91,9 @@ def bad_habit_attacks(db, q, day, week=None):
     """A bad habit's attacks in the battle of `day`: one per tap, at most HABIT_BAD_MAX_ATTACKS.
     With a weekly limit (`week_goal` of a bad habit) the first taps of the week are free and only
     the taps of `day` above the limit attack: limit 3, taps 2 on Monday and 2 on Tuesday = 1 attack on Tuesday.
-    `week` = week_taps(), if the caller has counted it already."""
+    `week` = week_taps(), if the caller has counted it already. None on a pause day: it has no battle."""
+    if is_pause(db, q["user_id"], day):
+        return 0
     taps = habit_taps(db, q["id"], day)
     if q["week_goal"] and taps:
         week = week_taps(db, q, day) if week is None else week

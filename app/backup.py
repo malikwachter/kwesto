@@ -58,6 +58,7 @@ CLAMPED = {("player", "hp"): (0, game.HP_MAX),
            ("project_checks", "missing"): (0, 10**6),
            ("quests", "milestones"): (1, game.PROJECT_MILESTONES_MAX),
            ("labels", "color"): (1, game.LABEL_COLORS),
+           ("pauses", "outage"): (0, 2),
            ("pet", "alone"): (0, game.PET_LONELY_DAYS),
            ("pet", "met"): (0, 1)}
 
@@ -67,7 +68,7 @@ OWN_TABLES = ["player", "quests", "sections", "ideas", "days", "pauses", "battle
               "rewards", "discoveries", "achievements", "events", "encounters", "calendar", "phases", "moods", "labels"]   # older files lack the newer ones: fine
 # Columns of `player` that never travel. game_id names this game on this server, an import is a new game
 # (game.game_id). trial_day: an import is no first day, and a file must not be able to skip a battle.
-OWN_TO_SERVER = ("game_id", "trial_day")
+OWN_TO_SERVER = ("game_id", "trial_day", "outage_news")
 # Tables that belong to a quest (quest_id) instead of an account.
 QUEST_TABLES = ["completions", "catch_ups", "checklist", "habit_taps", "quest_labels", "wishes", "project_checks"]
 # … or to an idea (idea_id).
@@ -394,6 +395,8 @@ def replace_game(db, uid, now, content, facts, account):
     for table in ("quests", "ideas"):
         db.execute(f"UPDATE {table} SET trashed = max(?, min(trashed, ?)) WHERE user_id = ? AND trashed IS NOT NULL",
                    (today, game.day_plus(today, 1), uid))
+    # No server knows its outages beforehand: such a row would be a day without a battle that still pays.
+    db.execute("DELETE FROM pauses WHERE user_id = ? AND outage > 0 AND day > ?", (uid, today))
     if moved:
         game.drop_from_import_day(db, uid, game.today_of(db, uid, now))
         game.cap_running(db, uid, game.today_of(db, uid, now).isoformat())

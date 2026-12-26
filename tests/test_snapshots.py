@@ -119,6 +119,14 @@ class NightlyTest(SnapshotBase):
         names = sorted(f.name for f in (self.folder / "backups").iterdir())
         self.assertEqual(names, [f"kwesto-2026-12-{day:02d}.db" for day in range(3, 10)])
 
+    def test_a_copy_from_a_clock_that_ran_ahead_takes_no_place(self):
+        """It said it was the newest one for weeks, and a real copy had to go for it."""
+        self.make_db()
+        snapshots.nightly(self.path, datetime(2027, 1, 20, 3, 0))
+        for day in range(1, 10):
+            snapshots.nightly(self.path, datetime(2026, 12, day, 3, 0))
+        names = sorted(f.name for f in (self.folder / "backups").iterdir())
+        self.assertEqual(names, [f"kwesto-2026-12-{day:02d}.db" for day in range(3, 10)] + ["kwesto-2027-01-20.db"])
 
     def test_a_cut_off_copy_goes_with_the_next_prune(self):
         """A .tmp file of a copy that was cut off has another date than the next copy: it stayed for good."""

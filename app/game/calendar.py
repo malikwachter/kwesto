@@ -18,7 +18,7 @@ from datetime import date, datetime, time
 from items import FESTIVALS, ITEMS
 
 from .knobs import CAL_FESTIVAL_BUY, CAL_FESTIVAL_PRICE, CAL_RESOLUTION, CAL_WARMTH, HP_MAX
-from .core import add_item, day_plus, drop, event, GameError, give_food, is_pause, msg, pet, player, running_boost, set_player, today_of
+from .core import add_item, day_plus, drop, event, GameError, give_food, is_day_off, msg, pet, player, running_boost, set_player, today_of
 
 # The good of each season: {"spring": "spring_herbs", …}
 SEASON_GOODS = {v["season"]: k for k, v in ITEMS.items() if v.get("season")}
@@ -174,7 +174,7 @@ def answer_festival(db, uid, now, action):
     """Today's festival: "gift" takes the gift (once), "buy" one of the season's goods at half price."""
     today = today_of(db, uid, now).isoformat()
     key = festival_on(today)
-    if not key or is_pause(db, uid, today):
+    if not key or is_day_off(db, uid, today):
         raise GameError("error.no_festival")
     row = row_on(db, uid, key, today)
     if not row:
@@ -217,7 +217,7 @@ def calendar_view(db, uid, today):
     """What the calendar says about `today`. moon and events only name what changes the game,
     so the app can show them as they come and never has to decide itself."""
     events = []
-    paused = is_pause(db, uid, today)
+    paused = is_day_off(db, uid, today)
     fest = festival_on(today)
     festival = None
     if fest and not paused:

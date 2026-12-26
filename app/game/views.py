@@ -13,7 +13,7 @@ from .knobs import (BATTLE_DEADLINE_HOURS, BOSS_DAYS, DAY_CHANGE_HOURS, FEED_CAR
                     NOTE_MAX, PREVIEW_DAYS, PROJECT_MILESTONES_MAX, PROJECT_NOTE_MAX, QUICK_ADD_MAX, REMIND_BEFORE_HOURS, SECTION_NAME_MAX, SECTIONS_MAX, SEVERAL_MAX,
                     STATS_WEEKDAY_MIN_DAYS, STICKY_AHEAD_HOURS)
 from .core import (day_change_hour, day_plus, difficulty_on, equipped_joker, GameError,
-                   is_pause, pet, pet_xp_needed, planned, player, protection_percent, read_plan, today_of, attack_value,
+                   is_day_off, is_outage, is_pause, pet, pet_xp_needed, planned, player, protection_percent, read_plan, today_of, attack_value,
                    week_start_view, xp_needed)
 from .projects import (check_days, crit_factor, days_until, deadline_day, deadline_factor,
                        milestone_goal, milestones_of, next_check, overdue, project_tasks, raid_hp, timeline,
@@ -32,6 +32,7 @@ from .balance import day_balance, streak_quests, streak_status, week_check_day, 
 from .shop import goal_view, rewards_view, sell_price
 from .battle import active_boss, boss_now, boss_view, fatigue, lucky_news, make_hint, max_damage, open_battle
 from .pets import care_percent, feed_state, food_left, full_bite, grows_to, pet_mood, pet_today, talent_view, zone_width
+from .outage import outage_news
 from .day import pause_quota
 from .phases import phase_status
 from .mood import mood_view
@@ -282,10 +283,12 @@ def state(db, uid, now):
         "items": items_view(),
         "shop": [{"key": k, **v} for k, v in ITEMS.items() if "price" in v],
         **dict(zip(("rewards", "savings"), rewards_view(db, uid, today))),
-        "pauses": [r["day"] for r in db.execute("SELECT day FROM pauses WHERE user_id = ? AND day > ? ORDER BY day",
+        "pauses": [r["day"] for r in db.execute("SELECT day FROM pauses WHERE user_id = ? AND outage = 0 AND day > ? ORDER BY day",
                                                  (uid, today))],
         "pause_quota": pause_quota(db, uid, today),
-        "pause_today": is_pause(db, uid, today),
+        "pause_today": is_day_off(db, uid, today),
+        "outage_today": is_outage(db, uid, today),   # no battle tonight, but everything can be ticked and pays
+        "outage_news": outage_news(db, uid),
         "trial_today": p["trial_day"] == today,   # first day of a new game: no battle tonight
         "quick_max": QUICK_ADD_MAX,   # until v0.13 for a page still cached from v0.11: it is in limits now
         "ideas": ideas_view(db, uid, quests),
@@ -388,7 +391,8 @@ def ha_status(db, uid, now):
         "day_closed": p["settled_until"] >= today,
         "battle_open": open_battle(db, uid) is not None,
         "died_today": p["died_on"] == today,
-        "pause_today": db.execute("SELECT 1 FROM pauses WHERE user_id = ? AND day = ?", (uid, today)).fetchone() is not None,
+        "pause_today": is_day_off(db, uid, today),
+        "outage_today": is_outage(db, uid, today),
         **{name: boss[column] if boss else None   # None: just beaten, the next one isn't there yet
            for name, column in (("boss", "key"), ("boss_hp", "hp"), ("boss_hp_max", "hp_max"))},
         "pet": (pt["name"] or pt["species"]) if pt and pt["met"] else None,   # None: also while its egg is still closed

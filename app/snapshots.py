@@ -57,10 +57,11 @@ def copy_into(source, target):
     os.replace(temp, target)
 
 
-def prune(folder, pattern, keep, order):
+def prune(folder, pattern, keep, order, newest=None):
     """Deletes all but the `keep` newest files matching `pattern`; `order(file)` says how new a file is.
-    Not the file times: a copied or restored folder gets new ones."""
-    files = sorted(folder.glob(pattern), key=order, reverse=True)
+    Not the file times: a copied or restored folder gets new ones. newest: a file that says it is newer than this one
+    comes from a time when the clock ran ahead. It takes no place and stays until its day has come."""
+    files = sorted((f for f in folder.glob(pattern) if newest is None or order(f) <= newest), key=order, reverse=True)
     for old in files[keep:]:
         old.unlink(missing_ok=True)
     # A copy cut off halfway leaves its .tmp (see copy_into). A nightly one has another date than the next
@@ -126,7 +127,7 @@ def nightly(path, now=None):
     if now.hour < NIGHTLY_HOUR or target.exists():
         return None
     copy_into(path, target)
-    prune(target.parent, "kwesto-*.db", NIGHTLY_KEEP, lambda f: f.name)   # the date in the name sorts
+    prune(target.parent, "kwesto-*.db", NIGHTLY_KEEP, lambda f: f.name, newest=target.name)   # the date in the name sorts
     log.info("nightly copy of the database: backups/%s", target.name)
     return target
 

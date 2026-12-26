@@ -40,6 +40,7 @@ import changes
 import db as database
 import game
 import legal
+import outages
 import prefs
 import second_factor
 import sessions
@@ -384,6 +385,7 @@ class Handler(BaseHTTPRequestHandler):
                         log.warning("forbidden: %r (%s) tried %r ip=%s", account["name"], account["role"],
                                     log_path(path), self.log_ip())
                         return self.error(403, f"error.{who}_only")
+                outages.beat(DB)                          # was the server off, or did its clock jump? Before settle()
                 account = prefs.apply_clock(DB, account)  # a waiting day change or time zone, once its day has come
                 now = accounts.now(account)                  # with the dev mode's time travel
                 game.settle(DB, account["id"], now)          # settle past days first
@@ -570,6 +572,7 @@ def main():
     logging.basicConfig(level=logging.INFO, stream=sys.stdout,
                         format="%(asctime)s %(levelname)-7s %(message)s", datefmt="%Y-%m-%d %H:%M:%S")
     with database_turn():
+        outages.beat(DB)   # first of all: the days the server was off are no missed days (outages.py)
         uids = accounts.all_ids(DB)
         for uid in uids:   # catch up on the days the server was off, for every account
             try:
@@ -592,6 +595,7 @@ def main():
     if TRUST_PROXY:
         log.info("KW_TRUST_PROXY=1: client addresses are taken from X-Forwarded-For")
     snapshots.start_nightly(DB_FILE)
+    outages.start_heartbeat(DB, database_turn)
     try:
         # Creating the server takes the port; only then is it really running.
         server = ThreadingHTTPServer(("0.0.0.0", PORT), Handler)

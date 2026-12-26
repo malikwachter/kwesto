@@ -59,9 +59,9 @@ class TestBackup(unittest.TestCase):
     def test_every_game_table_is_exported(self):
         """A new table in db.py must go into backup.py too, otherwise a backup silently misses it."""
         tables = {r["name"] for r in self.db.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
-        # accounts, counters, site (imprint/privacy) and sessions (logins) belong to the server, not to one player's game.
+        # accounts, counters, site (imprint/privacy), outages (when the server was off) and sessions (logins) belong to the server, not to one player's game.
         # queued_taps only stops an offline tap from counting twice: an imported game has none waiting.
-        self.assertEqual(tables - {"accounts", "counters", "site", "sessions", "queued_taps"},
+        self.assertEqual(tables - {"accounts", "counters", "site", "outages", "sessions", "queued_taps"},
                          set(backup.OWN_TABLES + backup.QUEST_TABLES + backup.IDEA_TABLES))
 
     def test_ideas_come_along_with_everything_they_point_at(self):
@@ -578,6 +578,23 @@ class TestBackup(unittest.TestCase):
                                           (self.anna,)).fetchone())       # made-up days from the import day on
         self.assertIsNone(self.db.execute("SELECT 1 FROM bosses WHERE user_id = ? AND start_day >= '2026-12-08'",
                                           (self.anna,)).fetchone())
+
+    def test_outage_days_come_along_but_never_from_the_future(self):
+        """A day without a battle that still pays: a file must not be able to bring one along (game/outage.py)."""
+        self.db.executemany("INSERT INTO pauses (user_id, day, outage) VALUES (?, ?, ?)",
+                            [(self.anna, "2026-12-05", 1), (self.anna, "2026-12-08", 1), (self.anna, "2026-12-10", 2), (self.anna, "2026-12-11", 0)])
+        self.db.execute("UPDATE player SET outage_news = '{}' WHERE user_id = ?", (self.anna,))
+        text = self.export()
+
+        def days():
+            return [(r["day"][8:], r["outage"]) for r in self.db.execute("SELECT * FROM pauses WHERE user_id = ? ORDER BY day", (self.anna,))]
+        self.import_(text)   # this server's own file: today may well be an outage day
+        self.assertEqual(days(), [("05", 1), ("08", 1), ("11", 0)])
+        self.assertIsNone(game.player(self.db, self.anna)["outage_news"])   # told on the server it happened on
+        content = json.loads(text)
+        content["tables"]["days"][0]["gold"] = 1   # changed by hand: nothing from the import day on
+        self.import_(json.dumps(content))
+        self.assertEqual(days(), [("05", 1), ("11", 0)])
 
     def test_a_boss_of_an_older_version_comes_along(self):
         """The Grumble Ghost is gone from the game: a beaten one still counts, one that still stands becomes another boss."""

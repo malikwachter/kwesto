@@ -3,6 +3,7 @@ Login and accounts: test_server_login.py; static files, headers and the log: tes
 Run with:  python3 -m unittest discover tests
 """
 import json
+import time
 
 from server_base import ADMIN, ServerCase, courses, server  # sets the path to app/ and the test data folder first
 
@@ -46,6 +47,31 @@ class TestServer(ServerCase):
         self.assertEqual(battle["turns_left"], 1)
         status, body, _ = self.request("/api/battle/turn", {"action": "attack", "quality": 1})
         self.assertTrue(json.loads(body)["over"], body)
+
+    def test_9_a_gap_is_known_before_the_days_are_settled(self):
+        """The server's very first request after it was off for five days: outage days, not five missed days."""
+        self.log_in()
+        self.assertEqual(self.request("/api/quests", {"title": "Water the plants", "kind": "daily", "weight": 2})[0], 200)
+        db, now = server.DB, int(time.time())
+
+        def clean():   # the other tests closed today and go on with this account
+            for table in ("battles", "days", "pauses"):
+                db.execute(f"DELETE FROM {table} WHERE user_id = 1")
+            db.execute("DELETE FROM outages")
+            db.execute("UPDATE player SET outage_news = NULL WHERE user_id = 1")
+            db.commit()
+        clean()
+        self.addCleanup(clean)
+        db.execute("UPDATE player SET trial_day = NULL, settled_until = date('now', '-7 days') WHERE user_id = 1")
+        db.execute("UPDATE quests SET created_day = date('now', '-9 days'), start_day = NULL WHERE title = 'Water the plants'")
+        db.execute("UPDATE site SET value = ? WHERE key = 'heartbeat'", (str(now - 5 * 86400),))
+        db.commit()
+        state = json.loads(self.request("/api/state")[1])
+        self.assertGreaterEqual(len(state["outage_news"]["days"]), 4)
+        missed = {r["day"] for r in db.execute("SELECT day FROM battles WHERE user_id = 1")}
+        self.assertTrue(missed)   # the days before the gap are settled as always
+        self.assertEqual(missed & set(state["outage_news"]["days"]), set())
+        self.assertGreaterEqual(int(db.execute("SELECT value FROM site WHERE key = 'heartbeat'").fetchone()[0]), now)
 
     def test_2_version_and_news(self):
         self.log_in()

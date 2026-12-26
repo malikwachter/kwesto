@@ -1,0 +1,353 @@
+"""Tests for outage days: gaps in the server's heartbeat, clocks that jump, days the admin marks afterwards."""
+import json
+import unittest
+from datetime import datetime, timedelta, timezone
+from unittest import mock
+
+from game_base import Basics, UID, game
+
+import accounts
+import outages
+
+
+class OutageBasics(Basics):
+    """An account of its own on UTC, whose clock is self.now. Monday, 2026-12-07, 8:00."""
+
+    def setUp(self):
+        super().setUp()
+        self.db.execute("INSERT INTO accounts (id, name, password, timezone) VALUES (1, 'Anna', '', 'UTC')")
+        clock = mock.patch.object(accounts, "clock", lambda zone: self.now)
+        clock.start()
+        self.addCleanup(clock.stop)
+        self.daily = game.add_quest(self.db, UID, self.now, "Water", "daily", 2)
+        self.beat()
+
+    def beat(self):
+        outages.beat(self.db, self.now.replace(tzinfo=timezone.utc).timestamp())
+
+    def on(self, text):
+        """The server runs all the time until then."""
+        until = datetime.fromisoformat(text)
+        while self.now < until:
+            self.now = min(until, self.now + timedelta(minutes=10))
+            self.beat()
+
+    def off(self, text):
+        """The server is off until then. The next request comes right after its start."""
+        self.now = datetime.fromisoformat(text)
+        self.beat()
+        game.settle(self.db, UID, self.now)
+
+    def visit(self):
+        self.beat()
+        game.settle(self.db, UID, self.now)
+
+    def outage(self):
+        return [r["day"][8:] for r in self.db.execute("SELECT day FROM pauses WHERE user_id = 1 AND outage > 0 ORDER BY day")]
+
+    def battles(self):
+        return {b["day"][8:]: b for b in self.db.execute("SELECT * FROM battles WHERE user_id = 1 ORDER BY day")}
+
+    def streak(self, quest):
+        return self.db.execute("SELECT streak FROM quests WHERE id = ?", (quest,)).fetchone()["streak"]
+
+    def keys(self):
+        return [r["key"] for r in self.db.execute("SELECT key FROM events WHERE user_id = 1 ORDER BY id")]
+
+
+class TestGaps(OutageBasics):
+    def test_the_days_without_a_server_cost_nothing(self):
+        self.on("2026-12-07T20:00")
+        game.check_quest(self.db, UID, self.now, self.daily)
+        before = dict(self.p())
+        self.off("2026-12-11T09:00")
+        self.assertEqual(self.outage(), ["08", "09", "10"])   # Monday lacked 8 hours, Friday 5
+        self.assertEqual({k: self.p()[k] for k in ("hp", "level", "xp", "gold")}, {k: before[k] for k in ("hp", "level", "xp", "gold")})
+        self.assertEqual(self.streak(self.daily), 1)
+        self.assertEqual(game.outage_news(self.db, UID), {"days": ["2026-12-08", "2026-12-09", "2026-12-10"]})
+        self.assertEqual(self.keys().count("event.outage_days"), 1)
+
+    def test_mondays_battle_can_be_fought_until_the_day_after_the_return(self):
+        self.on("2026-12-07T20:00")
+        self.off("2026-12-11T09:00")
+        battle = self.battles()["07"]
+        self.assertEqual((battle["status"], battle["deadline"]), ("open", "2026-12-12T12:00:00"))
+        self.on("2026-12-12T11:50")
+        self.visit()
+        self.assertEqual(self.battles()["07"]["status"], "open")
+        self.on("2026-12-12T12:00")
+        self.visit()
+        self.assertEqual(self.battles()["07"]["status"], "done")
+
+    def test_a_battle_that_waited_already_gets_the_same_deadline(self):
+        self.on("2026-12-08T05:00")
+        self.visit()
+        self.assertEqual(self.battles()["07"]["deadline"], "2026-12-08T12:00:00")
+        self.off("2026-12-10T10:00")
+        self.assertEqual((self.battles()["07"]["status"], self.battles()["07"]["deadline"]), ("open", "2026-12-11T12:00:00"))
+
+    def test_under_twelve_hours_it_is_a_normal_day(self):
+        self.on("2026-12-08T08:00")
+        self.off("2026-12-08T19:00")
+        self.assertEqual(self.outage(), [])
+        self.on("2026-12-08T20:00")
+        self.off("2026-12-08T21:10")   # with this hour it is 12 in all
+        self.assertEqual(self.outage(), ["08"])
+
+    def test_a_restart_is_no_gap(self):
+        for _ in range(100):
+            self.now += timedelta(minutes=14)
+            self.beat()
+        self.assertEqual(self.db.execute("SELECT count(*) FROM outages").fetchone()[0], 0)
+
+    def test_every_account_by_its_own_day(self):
+        self.db.execute("INSERT INTO accounts (id, name, password, timezone) VALUES (2, 'Ben', '', 'Pacific/Auckland')")   # 13 hours ahead
+        game.settle(self.db, 2, self.now + timedelta(hours=13))
+        self.on("2026-12-08T04:00")
+        self.off("2026-12-08T17:00")
+        self.assertEqual(self.outage(), ["08"])
+        # There it was 17:00 on Tuesday until 6:00 on Wednesday: 11 hours of Tuesday
+        self.assertEqual(self.db.execute("SELECT count(*) FROM pauses WHERE user_id = 2").fetchone()[0], 0)
+
+    def test_a_day_closed_before_stays_played(self):
+        self.on("2026-12-08T09:00")
+        self.visit()
+        game.close_day(self.db, UID, self.now)
+        self.off("2026-12-09T09:00")
+        self.assertEqual(self.outage(), [])
+        self.assertEqual(self.battles()["08"]["deadline"], "2026-12-09T12:00:00")
+
+    def test_switched_off_nothing_is_protected(self):
+        outages.set_protected(self.db, False)
+        self.on("2026-12-07T20:00")
+        self.off("2026-12-10T09:00")
+        self.assertEqual((self.outage(), sorted(self.battles())), ([], ["07", "08", "09"]))
+        outages.set_protected(self.db, True)
+        self.off("2026-12-13T09:00")
+        self.assertEqual(self.outage(), ["10", "11", "12"])
+
+    def test_the_boss_waits(self):
+        self.on("2026-12-08T09:00")
+        self.visit()
+        end = game.active_boss(self.db, UID, "2026-12-08", self.now)["end_day"]
+        self.off("2026-12-20T09:00")
+        boss = game.active_boss(self.db, UID, "2026-12-20", self.now)
+        self.assertEqual(boss["end_day"], game.day_plus(end, len(self.outage())))
+        self.assertEqual(boss["status"], "active")
+
+    def test_a_planned_pause_stays_one_and_todays_comes_back(self):
+        self.on("2026-12-08T06:00")
+        self.visit()
+        game.set_pause(self.db, UID, self.now, "2026-12-08")
+        game.set_pause(self.db, UID, self.now, "2026-12-10")
+        self.assertEqual(game.pause_quota(self.db, UID, "2026-12-08")["left"], 2)
+        self.off("2026-12-12T06:00")
+        self.assertEqual(self.outage(), ["08", "09", "11"])
+        self.assertEqual(game.pause_quota(self.db, UID, "2026-12-12")["left"], 3)
+        self.assertEqual(game.feed_entries(self.db, UID, self.now, projects=False, todos=False), [])
+
+
+class TestPlayingOnAnOutageDay(OutageBasics):
+    def setUp(self):
+        super().setUp()
+        self.habit = game.add_quest(self.db, UID, self.now, "Read", "habit", 2)
+        self.bad = game.add_quest(self.db, UID, self.now, "Smoke", "habit", 2, bad=True)
+        self.on("2026-12-08T04:00")
+        self.visit()
+        self.off("2026-12-08T17:00")   # back in the evening
+        self.assertEqual(self.outage(), ["08"])
+
+    def test_ticks_pay_and_lengthen_the_streak_but_nothing_attacks(self):
+        gold = self.p()["gold"]
+        game.check_quest(self.db, UID, self.now, self.daily)
+        game.tap_habit(self.db, UID, self.now, self.habit)
+        self.assertGreater(self.p()["gold"], gold)
+        self.assertEqual(game.tap_habit(self.db, UID, self.now, self.bad)[0]["params"]["attacks"], 0)
+        state = game.state(self.db, UID, self.now)
+        self.assertEqual((state["outage_today"], state["pause_today"], state["boss_threat"]), (True, False, {"open": 0, "due": 0}))
+        self.on("2026-12-09T05:00")
+        self.visit()
+        self.assertNotIn("08", self.battles())
+        self.assertEqual((self.streak(self.daily), self.streak(self.habit)), (1, 1))
+        day = self.db.execute("SELECT * FROM days WHERE day = '2026-12-08'").fetchone()
+        self.assertEqual((day["pause"], day["planned"], day["done"]), (1, 0, 0))   # neither a perfect day nor a bad one
+
+    def test_what_is_left_open_keeps_its_streak(self):
+        self.db.execute("UPDATE quests SET streak = 4 WHERE id IN (?, ?, ?)", (self.daily, self.habit, self.bad))
+        self.on("2026-12-09T05:00")
+        self.visit()
+        self.assertEqual([self.streak(q) for q in (self.daily, self.habit, self.bad)], [4, 4, 4])
+
+    def test_ticks_and_taps_come_late(self):
+        self.db.execute("UPDATE quests SET streak = 4 WHERE id IN (?, ?)", (self.daily, self.habit))
+        self.on("2026-12-15T09:00")   # 7 days after it, the last day; the daily was missed since
+        self.visit()
+        gold = self.p()["gold"]
+        game.check_late(self.db, UID, self.now, self.daily, "2026-12-08")
+        game.tap_late(self.db, UID, self.now, self.habit, "2026-12-08", "a")
+        self.assertGreater(self.p()["gold"], gold)
+        self.assertEqual(self.streak(self.daily), 0)
+        attack = json.loads(self.battles()["09"]["plan"])["attacks"][0]
+        self.assertEqual((attack["title"], attack["streak"]), ("Water", 5))   # Tuesday lengthened the run that ended on Wednesday
+        self.assertEqual(self.db.execute("SELECT pause, planned FROM days WHERE day = '2026-12-08'").fetchone()[:], (1, 0))
+        self.on("2026-12-16T09:00")
+        self.visit()
+        with self.assertRaises(game.GameError) as e:
+            game.tap_late(self.db, UID, self.now, self.habit, "2026-12-08", "b")
+        self.assertEqual((e.exception.key, e.exception.params), ("error.late_too_old", {"days": 7}))
+
+    def test_a_late_tick_goes_on_top_of_a_streak_that_lives(self):
+        self.db.execute("UPDATE quests SET streak = 4 WHERE id IN (?, ?)", (self.daily, self.habit))
+        self.on("2026-12-09T09:00")
+        self.visit()
+        game.check_quest(self.db, UID, self.now, self.daily)
+        game.tap_habit(self.db, UID, self.now, self.habit)
+        self.on("2026-12-10T09:00")
+        self.visit()
+        game.check_late(self.db, UID, self.now, self.daily, "2026-12-08")
+        game.tap_late(self.db, UID, self.now, self.habit, "2026-12-08", "a")
+        self.assertEqual((self.streak(self.daily), self.streak(self.habit)), (6, 6))
+
+    def test_the_time_without_a_server_makes_no_tick_too_old(self):
+        self.on("2026-12-09T20:00")
+        self.visit()
+        self.off("2026-12-20T09:00")   # the phone holds a tick from the evening of the 9th
+        game.check_late(self.db, UID, self.now, self.daily, "2026-12-09")
+        self.assertEqual(json.loads(self.battles()["09"]["plan"])["attacks"], [])
+        self.on("2026-12-24T09:00")
+        self.visit()
+        with self.assertRaises(game.GameError):
+            game.tap_late(self.db, UID, self.now, self.habit, "2026-12-09", "a")
+
+    def test_a_festival_is_not_lost(self):
+        with mock.patch.object(game.calendar, "festival_on", lambda day: next(iter(game.calendar.FESTIVALS))):
+            self.assertIsNotNone(game.calendar_view(self.db, UID, "2026-12-08")["festival"])
+            game.answer_festival(self.db, UID, self.now, "gift")
+
+
+class TestClock(OutageBasics):
+    def test_a_jump_costs_nothing_and_is_taken_back(self):
+        chair = game.add_quest(self.db, UID, self.now, "Chair", "todo", 2)
+        game.delete_quest(self.db, UID, self.now, chair)
+        self.on("2026-12-09T09:00")
+        self.visit()
+        before = dict(self.p())
+        self.off("2027-01-12T10:00")   # one request with a wrong clock
+        self.assertEqual(self.p()["settled_until"], "2027-01-11")
+        self.assertEqual([self.p()[k] for k in ("level", "gold", "hp")], [before[k] for k in ("level", "gold", "hp")])
+        self.assertEqual(game.trash(self.db, UID, self.now)["entries"][0]["title"], "Chair")   # not erased meanwhile
+        boss = game.active_boss(self.db, UID, "2026-12-09", self.now)["end_day"]
+        self.off("2026-12-09T09:20")
+        self.assertEqual((self.p()["settled_until"], self.outage(), game.outage_news(self.db, UID)), ("2026-12-08", [], None))
+        self.assertLess(game.active_boss(self.db, UID, "2026-12-09", self.now)["end_day"], boss)
+        self.assertNotIn("event.outage_days", self.keys())
+        self.assertEqual(self.db.execute("SELECT max(day) FROM days").fetchone()[0], "2026-12-08")
+        game.check_quest(self.db, UID, self.now, self.daily)   # today is open again
+        self.on("2026-12-10T09:00")
+        self.visit()
+        self.assertEqual((self.streak(self.daily), self.outage()), (1, []))
+
+    def test_a_clock_that_starts_in_the_past(self):
+        self.on("2026-12-09T09:00")
+        self.visit()
+        real = self.now
+        self.off("1970-01-01T00:00")
+        self.assertEqual(self.p()["settled_until"], "2026-12-08")
+        self.on("1970-01-01T03:00")
+        self.now = real + timedelta(minutes=30)
+        self.visit()
+        self.assertEqual((self.outage(), self.p()["settled_until"]), ([], "2026-12-08"))
+        self.now = real + timedelta(days=2)
+        self.visit()
+        self.assertEqual(self.outage(), ["09", "10"])   # and after that a real gap counts as always
+
+    def test_real_outage_days_survive_a_wrong_clock(self):
+        self.on("2026-12-09T09:00")
+        self.off("2026-12-12T09:00")
+        days = self.outage()
+        self.off("2026-12-13T21:00")
+        self.off("2026-12-12T09:10")   # the clock had jumped by a day and a half
+        self.assertEqual(self.outage(), days)
+
+
+class TestMarking(OutageBasics):
+    """The server ran, only nobody could reach it."""
+
+    def setUp(self):
+        super().setUp()
+        self.habit = game.add_quest(self.db, UID, self.now, "Read", "habit", 2)
+        self.todo = game.add_quest(self.db, UID, self.now, "Tax", "todo", 3, due="2026-12-09")
+        self.on("2026-12-08T09:00")
+        self.visit()
+        self.db.execute("DELETE FROM battles")
+        self.db.execute("DELETE FROM inventory")
+        self.db.execute("UPDATE quests SET streak = 5 WHERE id = ?", (self.daily,))
+        self.db.execute("UPDATE player SET level = 4, best_level = 4, xp = 50, gold = 200, hp = 30, streak = 9")
+        game.check_quest(self.db, UID, self.now, self.daily)
+        self.before = dict(self.p())
+
+    def mark(self, *days):
+        return game.mark_days(self.db, UID, self.now, [f"2026-12-{d}" for d in days])
+
+    def test_before_the_visit_nothing_happens_at_all(self):
+        self.on("2026-12-12T09:00")
+        self.assertEqual(self.mark("09", "10", "11"), ["2026-12-09", "2026-12-10", "2026-12-11"])
+        self.visit()
+        self.assertEqual(sorted(self.battles()), ["08"])
+        self.assertEqual(self.battles()["08"]["deadline"], "2026-12-13T12:00:00")
+        self.assertEqual([self.p()[k] for k in ("level", "gold", "hp")], [self.before[k] for k in ("level", "gold", "hp")])
+
+    def test_after_the_visit_everything_comes_back(self):
+        self.db.execute("INSERT INTO inventory (user_id, item, durability) VALUES (1, 'potion', 40)")
+        self.on("2026-12-12T09:00")
+        with mock.patch.object(game.battle, "DEATH_ITEM_LOSS_CHANCE", 1.0):
+            self.visit()   # settled all at once, every battle but the last fought by itself
+        lost = dict(self.p())
+        self.assertLess(lost["gold"], self.before["gold"])
+        self.assertEqual((lost["streak"], self.streak(self.daily)), (0, 0))
+        self.mark("09", "10", "11")
+        now, news = dict(self.p()), game.outage_news(self.db, UID)
+        self.assertEqual([now[k] for k in ("level", "xp", "gold", "best_level")], [self.before[k] for k in ("level", "xp", "gold", "best_level")])
+        self.assertEqual(now["streak"], 10)   # the 8th was a good day, fought by itself: that win stays
+        self.assertEqual(self.db.execute("SELECT item, durability FROM inventory").fetchall()[0][:], ("potion", 40))
+        self.assertEqual(self.streak(self.daily), 6)
+        self.assertEqual(news["days"], ["2026-12-09", "2026-12-10", "2026-12-11"])
+        self.assertGreater(news["back"]["gold"], 0)
+        self.assertEqual(sorted(d for d, b in self.battles().items() if b["status"] == "open"), [])
+        self.assertLessEqual({"event.outage_back", "event.outage_streak", "event.outage_item"}, set(self.keys()))
+        self.assertEqual(self.mark("09", "10", "11"), [])   # each day once
+        self.assertEqual(dict(self.p()) | {"outage_news": None}, now | {"outage_news": None})
+
+    def test_a_battle_fought_by_hand_stays(self):
+        self.on("2026-12-10T09:00")
+        self.visit()
+        self.assertEqual(self.battles()["09"]["status"], "open")
+        self.click_through_battle()
+        hero = dict(self.p())
+        self.assertEqual(self.mark("09"), [])
+        self.assertEqual(dict(self.p()), hero)
+
+    def test_only_seven_days_back_and_never_ahead(self):
+        self.on("2026-12-18T09:00")
+        self.visit()
+        self.assertEqual(self.mark("10", "11", "18", "19"), ["2026-12-11", "2026-12-18"])
+
+    def test_a_battle_from_before_the_update_has_no_note(self):
+        self.on("2026-12-12T09:00")
+        self.visit()
+        self.db.execute("UPDATE battles SET state = json_remove(state, '$.took') WHERE day = '2026-12-09'")
+        self.assertEqual(self.mark("09", "10"), ["2026-12-10"])
+
+    def test_the_app_keeps_a_tick_while_its_day_can_still_be_marked(self):
+        self.on("2026-12-14T09:00")
+        self.visit()
+        for day, again in (("2026-12-09", True), ("2026-12-06", False)):
+            with self.assertRaises(game.GameError) as e:
+                game.check_late(self.db, UID, self.now, self.daily, day)
+            self.assertEqual((e.exception.key, e.exception.params), ("error.late_too_old", {"days": 3} | ({"again": True} if again else {})))
+        self.mark("09")
+        game.check_late(self.db, UID, self.now, self.daily, "2026-12-09")
+
+
+if __name__ == "__main__":
+    unittest.main()

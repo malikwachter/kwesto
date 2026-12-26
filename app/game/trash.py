@@ -18,13 +18,20 @@ def trash_days(db, uid):
     return days if type(days) is int and days in TRASH_DAYS else TRASH_DAYS[0]
 
 
-def days_left(q, keep, today):
+def days_in_bin(db, uid, since, today):
+    """How many days it has been in the bin. Outage days don't count: nobody could look into it on them, and after a jump
+    of the server's clock everything would be gone at once."""
+    off = db.execute("SELECT count(*) FROM pauses WHERE user_id = ? AND outage > 0 AND day >= ? AND day < ?", (uid, since, today)).fetchone()[0]
+    return (date.fromisoformat(today) - date.fromisoformat(since)).days - off
+
+
+def days_left(db, uid, q, keep, today):
     """Days until this entry is erased by itself, None = never. At least 1: the day change does the cleaning,
     so an entry that is over since the setting was made shorter goes tomorrow."""
     if not keep:
         return None
     since = min(q["trashed"], today)   # thrown away today: its days start tomorrow
-    return max(1, keep - (date.fromisoformat(today) - date.fromisoformat(since)).days)
+    return max(1, keep - days_in_bin(db, uid, since, today))
 
 
 def trash_count(db, uid, today):
@@ -41,7 +48,7 @@ def trash(db, uid, now, after=None):
         sql += " AND (trashed, idea, id) > (:day, :idea, :id)"
     rows = db.execute(sql + " ORDER BY trashed, idea, id LIMIT :limit", params).fetchall()
     page, keep, over = rows[:ARCHIVE_SIZE], trash_days(db, uid), erasable(db, uid, today)
-    return {"entries": [entry | {"left": days_left(q, keep, today)} for q, entry in zip(page, summaries(db, uid, page, today))],
+    return {"entries": [entry | {"left": days_left(db, uid, q, keep, today)} for q, entry in zip(page, summaries(db, uid, page, today))],
             "over": len(over), "mark": mark_of(over), "days": keep,   # over: how many "empty" would erase
             "next": f"{page[-1]['trashed']},{ref_of(page[-1])}" if len(rows) > ARCHIVE_SIZE else None}
 
@@ -103,4 +110,5 @@ def clean_trash(db, uid, day):
     """The morning of `day`: erases what has been in the bin for the chosen number of days."""
     keep = trash_days(db, uid)
     if keep:
-        erase_entries(db, uid, day, erasable(db, uid, day, " AND trashed <= :last", last=day_plus(day, -keep)))
+        old = erasable(db, uid, day, " AND trashed <= :last", last=day_plus(day, -keep))
+        erase_entries(db, uid, day, [e for e in old if days_in_bin(db, uid, e["trashed"], day) >= keep])
