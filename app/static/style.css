@@ -227,6 +227,8 @@ a.btn { display: inline-block; text-decoration: none; text-align: center; }   /*
 .siege > .blocks { display: flex; gap: 5px; height: 100%; }
 .siege .blk { flex: 1; min-width: 0; display: flex; align-items: flex-end; gap: 2px; padding: 3px; background: var(--border); border: 0; border-radius: 0; cursor: inherit; }
 .siege button.blk { cursor: pointer; }
+.siege .blk.post { flex: 0 0 6px; padding: 0; background: var(--red); position: relative; }   /* a missed milestone whose tasks are due later now (SIEGE_POST in siege.js) */
+.siege button.post::before { content: ""; position: absolute; inset: 0 -9px; }   /* wide enough for a finger */
 .siege .blk.next { outline: 2px solid var(--siege-next, var(--text)); }
 .siege .blk i { flex: 1; min-width: 0; height: 100%; background: var(--gold); }
 .siege .blk i[data-w="1"]:not(.on) { height: 34%; }

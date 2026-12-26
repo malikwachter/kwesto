@@ -15,23 +15,30 @@ const siegeTasks = (p) => S.quests.filter((q) => q.project_id === p.id && q.kind
   .sort((a, b) => (b.done - a.done) || a.id - b.id);
 
 // How many tasks belong to each check: up to its goal, never fewer than the one before, the last takes the rest.
+// A missed one keeps only what was done by its day once a later check asks for no more than it did (the deadline moved
+// back): what was missing is due there now. With nothing left it is no block but a thin red post.
 function siegeParts(checks, total) {
   let before = 0;
   return checks.map((c, i) => {
-    const upTo = i === checks.length - 1 ? total : Math.min(total, Math.max(before, c.need));
+    const again = c.result === "missed" && checks.slice(i + 1).some((later) => later.need <= c.need);
+    const upTo = i === checks.length - 1 ? total : Math.min(total, Math.max(before, again ? c.need - c.missing : c.need));
     const part = [before, upTo];
     before = upTo;
     return part;
   });
 }
+const siegePosts = (checks, total) => siegeParts(checks, total).map(([from, to], k) => from === to && checks[k].result === "missed");
+const SIEGE_POST = 11;      // a post and the gap next to it in pixels, as in style.css
 
-// Where today is on the wall, in percent: every part is equally wide, whatever its days.
-function siegeToday(line, next) {
-  if (next < 0) return 100;
+// Where today is on the wall, for CSS: every part is equally wide, whatever its days, only the posts are thin.
+function siegeToday(line, next, posts) {
+  if (next < 0) return "100%";
   const from = next ? line.checks[next - 1].day : line.start, to = line.checks[next].day;
   const days = (a, b) => (Date.parse(b) - Date.parse(a)) / 864e5;
   const share = Math.min(1, Math.max(0, days(from, S.today) / Math.max(1, days(from, to))));
-  return (next + share) / line.checks.length * 100;
+  const thin = posts.filter(Boolean).length, passed = posts.slice(0, next).filter(Boolean).length;
+  const at = (next - passed + share) / (posts.length - thin);
+  return `calc(${at * 100}% + ${(passed - at * thin) * SIEGE_POST}px)`;
 }
 
 // The wall. thin: without texts, for the small boss card and the project's card in the list.
@@ -42,6 +49,7 @@ function siegeWall(p, thin) {
   const late = line.plan === "behind";
   const melted = total > BRICKS_MELTED, look = melted ? "melted" : total > BRICKS_JOINED ? "joined" : "";
   const missing = (i) => i >= done && i < line.asked;
+  const posts = siegePosts(line.checks, total);
   const blocks = siegeParts(line.checks, total).map(([from, to], k) => {
     let bricks;
     if (melted) {   // three stretches: cleared, missing, still standing
@@ -54,12 +62,12 @@ function siegeWall(p, thin) {
         return `<i class="${i < done ? "on" : missing(i) ? "miss" : ""}${i === done - 1 ? " new" : ""}" data-w="${q.weight}"></i>`;
       }).join("");
     }
-    const c = line.checks[k], name = `blk${k === next ? " next" : ""}`;
+    const c = line.checks[k], name = `blk${k === next ? " next" : ""}${posts[k] ? " post" : ""}`;
     return thin ? `<div class="${name}">${bricks}</div>`
       : `<button type="button" class="${name}" data-action="siege-check" data-id="${p.id}/${c.day}" aria-label="${esc(plain(`${fmtDate(c.day)}: ${siegeResult(c, done)}`))}">${bricks}</button>`;
   }).join("");
   return `<div class="siege ${look}${thin ? " thin" : ""}${late ? " late" : ""}"${thin ? ` role="img" aria-label="${esc(plain(siegePlan(p) || t("project.tasks", p.tasks)))}"` : ""}>
-    <div class="blocks">${blocks}</div>${p.done ? "" : `<div class="arrow" style="left:${siegeToday(line, next)}%">${icon("down")}</div>`}</div>`;
+    <div class="blocks">${blocks}</div>${p.done ? "" : `<div class="arrow" style="left:${siegeToday(line, next, posts)}">${icon("down")}</div>`}</div>`;
 }
 
 const siegeResult = (c, done) => c.result === "missed" ? t("siege.missing", { n: c.missing })
@@ -71,7 +79,9 @@ function siegeText(p) {
   let k = checks.findIndex((c) => c.day === picked);
   if (k < 0) k = checks.findIndex((c) => c.result === "open");
   const c = !p.done && (k !== last || picked) && checks[k];   // the deadline has its own text already
-  const side = k + 1 <= checks.length / 3 ? "left" : k + 1 > checks.length * 2 / 3 ? "right" : "";
+  const posts = siegePosts(checks, p.tasks.total), blocks = posts.filter((x) => !x).length;
+  const at = k + 1 - posts.slice(0, k).filter(Boolean).length;   // the text stands below its block
+  const side = at <= blocks / 3 ? "left" : at > blocks * 2 / 3 ? "right" : "";
   return `<div class="siege-text"><span>${esc(t("siege.start"))}<b>${fmtDate(start)}</b></span>
     <span class="mid ${side}">${c ? `<b>${fmtDate(c.day)}</b>${esc(siegeResult(c, p.tasks.done))}` : ""}</span>
     <span class="end">${esc(t("siege.deadline"))}<b>${fmtDate(p.deadline)}</b></span></div>`;
