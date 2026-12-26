@@ -16,14 +16,27 @@ let selectedItem = null;
 let selectedBadge = null;   // key of the seal tapped on the hero page
 
 // ------------------------------------------------------------------ Server
+// Did Kwesto itself answer? Every answer of the server carries X-Kwesto (end_headers in server.py). Without it the answer
+// comes from a reverse proxy: while Kwesto restarts, that sends an error page of its own (502, sometimes 404), which
+// means the same as no network. JSON counts too, in case a proxy lets no unknown header through. A proxy's other refusals
+// (413: the file is too big for it) say nothing about Kwesto being gone. Same rule in sw.js.
+const fromKwesto = (response) => response.headers.has("X-Kwesto")
+  || !(response.status >= 502 && response.status <= 504) && (response.headers.get("Content-Type") || "").startsWith("application/json");
+const noServer = (response) => !fromKwesto(response) && (response.ok || response.status === 404 || response.status >= 500);
+
 async function api(path, data) {
   const options = data === undefined ? {} : {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data),
   };
-  const response = await fetch(path, options);
+  const response = await fetch(path, options).catch(() => null);
+  // A TypeError, like fetch's own, is the sign for "no answer" (checkQuest in quests.js)
+  if (!response || noServer(response)) throw new TypeError(t("error.server_unreachable"));
   if (data === undefined) storedAt = Number(response.headers.get("X-Kwesto-Stored")) || null;
-  const json = await response.json().catch(() => ({}));
-  if (response.status === 401 && !path.startsWith("/api/login")) {
+  const json = await response.json().catch(() => {
+    if (response.ok) throw new TypeError(t("error.server_unreachable"));   // it broke off in the middle
+    return {};
+  });
+  if (response.status === 401 && fromKwesto(response) && !path.startsWith("/api/login")) {
     forgetStored();
     showLogin();
     throw new Error(t("error.login_required"));

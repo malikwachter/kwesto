@@ -213,6 +213,13 @@ class Handler(BaseHTTPRequestHandler):
         return origin is not None and urlsplit(origin).netloc != self.headers.get("Host")
 
     # --- Responses ---
+    def end_headers(self):
+        """Every answer says that it is Kwesto's, also the ones http.server gives by itself. Behind a reverse proxy the
+        page (api in core.js, sw.js) and the Android app tell by it whether the server answered or only the proxy,
+        which sends an error page of its own while Kwesto restarts. ("Server" won't do: many proxies write their own.)"""
+        self.send_header("X-Kwesto", "1")
+        super().end_headers()
+
     def respond(self, status, body, content_type="application/json; charset=utf-8", headers=None, packed=None):
         """packed: the body already gzipped (static files keep theirs, see file()), else packed here if needed."""
         if isinstance(body, (dict, list)):
