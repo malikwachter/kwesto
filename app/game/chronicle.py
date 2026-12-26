@@ -162,7 +162,7 @@ def archive(db, uid, now, show="all", before=None, words=None):
     before = "day,id" from the last page's "next": the page goes on after that entry.
     A bookmark instead of a count ("skip 15"): if something lands in the archive meanwhile,
     counting would show an entry twice, the bookmark doesn't.
-    A project's note and tasks come with archived_project, so a page stays a small answer."""
+    A project's note and tasks come with opened(), so a page stays a small answer."""
     if show not in ARCHIVE_SHOWS:
         raise GameError("error.invalid_input")
     # Upper and lower case alike, also for "Ä" (SQLite's LIKE only knows A–Z): compared here in Python.
