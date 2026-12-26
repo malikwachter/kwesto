@@ -96,6 +96,9 @@ button.stage-bowl::after { content: ""; position: absolute; inset: -6px -6px 0; 
 .stage-talk.think.back::after { left: auto; right: -13px; }
 .stage-talk.think.back::before { left: auto; right: -21px; }
 .stage-view > .stage-heart { z-index: 7; }
+.stage-sweat { position: absolute; top: 6px; line-height: 0; }   /* the nervous boss (foeSweats) */
+.stage-view > .stage-visitor { z-index: 8; }
+.stage-back { display: inline-block; transform: scaleX(-1); }   /* looks the other way */
 /* The pet's wish: a paw on the quest, which jumps to the pet once it is done (wishJump in quest-fx.js) */
 .wish-paw { flex: none; line-height: 0; }
 .quest.done.pops { opacity: 1; }   /* ticked off just now: bright until the page is drawn anew (tickPop in quest-fx.js) */

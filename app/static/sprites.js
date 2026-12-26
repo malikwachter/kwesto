@@ -836,6 +836,18 @@ const WEATHER_COLORS = { c: "#c99a98", d: "#7a6264", y: "#ffc53d", b: "#6fb7ff" 
 for (const name of ["moon", "mood_1", "mood_2", "mood_3", "mood_4", "mood_5", "mood_6"]) SPRITE_COLORS["i:" + name] = WEATHER_COLORS;
 SPRITE_COLORS["i:bulb"] = { y: "#ffc53d", w: "#fff6d8", c: "#c99a98" };
 
+// Small guests of the stage (stage.js): the nervous boss's sweat, the butterfly and, in winter, the robin (two pictures each: wings)
+Object.assign(SPRITES, {
+  drop: [".b.", ".b.", "bwb", "bbb", ".b."],
+  butterfly_1: ["yy.yy", "yokoy", ".yky.", "oy.yo"],
+  butterfly_2: [".y.y.", ".oko.", ".yky.", ".o.o."],
+  robin_1: ["nn.nnn...", ".nnnnkn..", ".nnnrrnyy", "..nnrrrn.", "..nnrrrn.", "...wwww..", "........."],
+  robin_2: ["...nnn...", "..nnnkn..", "..nnrrnyy", ".nnnrrrn.", "nnnnrrrn.", "n..wwww..", "....y.y.."],
+});
+SPRITE_COLORS.drop = { b: "#6fb7ff", w: "#e6f3ff" };
+SPRITE_COLORS.butterfly_1 = SPRITE_COLORS.butterfly_2 = { y: "#ffe08a", o: "#ff8c42", k: "#2a1a20" };
+SPRITE_COLORS.robin_1 = SPRITE_COLORS.robin_2 = { n: "#7a5636", k: "#1a1014", r: "#f0502e", y: "#ffc53d", w: "#f3e6d8" };
+
 // An icon as HTML ("" for an unknown name). Decoration only: the text next to it says the same.
 function icon(name, size = 2) {
   const grid = ICONS[name];

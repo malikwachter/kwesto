@@ -139,7 +139,7 @@ function stagePicture(show, W) {
       ${won ? "" : `<div class="stage-dark"></div>`}${stars}<span class="stage-sun" style="left:${Math.min(34, Math.round(G * 0.2))}px;bottom:${sunAt}px">${sprite("st_sun", 4, "", lv <= 1 ? SUN_PALE : null)}</span>
       ${clouds.join("")}${party.sky}${hills(land.hills, 5, `left:0;width:${G}px`)}${won ? "" : hills(night.hills, 4, `left:${G}px;right:0`)}
       ${air}${tag}${plants}${party.land}${mess}${won ? "" : put(G - 4, "st_flag", 4)}${petHere}${bowl}${egg}
-      ${won || !image ? "" : `<span class="stage-foe" title="${esc(name)}">${sprite(image, STAGE_SIZE)}</span>`}${sleepers}${show.row ? stageHearts(show.row, petAt, W) : ""}${stageBubble(petAt, W)}
+      ${won || !image ? "" : `<span class="stage-foe" title="${esc(name)}">${sprite(image, STAGE_SIZE)}</span>`}${sleepers}${show.row ? stageHearts(show.row, petAt, W) : ""}${show.visitor ? stageVisitor(show.visitor) : ""}${stageBubble(petAt, W)}
     </div>
     <div class="stage-turf" style="${vars};--g:${G}px">${G > STAGE_HOME && !won ? `<s style="left:${STAGE_HOME}px;width:${G - STAGE_HOME}px"></s>` : ""}</div>
     <div class="stage-bars" style="${vars};--g:${G}px"><div class="mine${won ? " all" : ""}" title="${alone || won ? "" : esc(t("pet.care", { care: show.care }))}">${mine}</div>${
@@ -151,6 +151,10 @@ function stagePet(show) {
   const { mood } = S.pet, pet = show.age ? { ...S.pet, age: show.age } : S.pet;   // while it grows (growFrames)
   if (S.pause_today) return sprite(petPicture(pet, "_low"), STAGE_SIZE);
   if (petNaps()) return petBed();
+  if (show.face !== undefined) {   // while a visitor is there (visitFrames)
+    const look = sprite(petPicture(pet, show.face), STAGE_SIZE);
+    return (show.heart ? `<i class="stage-mood">${sprite("heart", 3)}</i>` : "") + (show.back ? `<span class="stage-back">${look}</span>` : look);
+  }
   if (show.joy) return (show.eat === 0 || show.age || show.heart ? `<i class="stage-mood">${sprite("heart", 3)}</i>` : "") + sprite(petPicture(pet, "_joy"), STAGE_SIZE, "hop");
   return (mood === "lonely" ? `<i class="stage-mood">${sprite("st_raincloud", 3)}</i>`
     : mood === "overjoyed" ? `<i class="stage-mood joy">${sprite("heart", 2)}${sprite("heart", 2)}</i>` : "") + sprite(...petLook(pet, STAGE_SIZE));
@@ -294,11 +298,95 @@ function foeIdle() {
   if (fight) {
     const boss = BattleFx.boss();
     if (boss && !boss.dataset.beaten && !fight.practice) drawBreath(boss, fight.boss.image, BOSS_SIZE, full);
-  } else if (foe?.offsetWidth && S?.boss && !stagePlay) drawBreath(foe, S.boss.image, STAGE_SIZE, full);
+  } else if (foe?.offsetWidth && S?.boss && !stagePlay && !foe.parentElement.dataset.nervous) drawBreath(foe, S.boss.image, STAGE_SIZE, full);
   foeTimer = setTimeout(foeIdle, (S?.pause_today || S?.outage_today) && !fight ? FOE_SLEEP_MS : FOE_BREATH_MS);
 }
 document.addEventListener("visibilitychange", foeIdle);
 foeIdle();
+
+// ------------------------------------------------------------------ The boss gets nervous
+// Something was just ticked. His HP stay the same until the battle, so it must not look like a hit: sweat drops jump off his
+// head. The more of today is done, the more nervous he is: one drop, from half of it on two, and with the last quest he
+// shivers too. Only a picture, and only while he is in view.
+const SWEAT_MS = 480, SHIVER_MS = 600, SHIVER_STEPS = 10;
+const SWEAT_WAY = [[1, -2], [3, -4], [4, -3], [5, 0], [5, 4]];   // pixels of the picture away from the head: up, then it falls
+let foeSaw = null, foeNervous = 0;   // foeSaw: what was done when the stage was drawn last. foeNervous: how much (1 to 3), still to be played
+
+function foeWatches() {
+  const { open, due } = S.boss_threat, now = { day: S.today, boss: S.boss?.id, open, done: S.quests.filter((q) => q.done).length }, old = foeSaw;
+  foeSaw = now;
+  if (!S.boss || S.closed || S.pause_today || S.outage_today || old?.day !== now.day || old.boss !== now.boss || now.done <= old.done) return;
+  foeNervous = !due ? 1 : !open && old.open ? 3 : open * 2 <= due ? 2 : 1;
+}
+
+function foeSweats() {   // returns whether he does
+  const much = foeNervous, foe = $("#stage .stage-foe"), at = foe?.getBoundingClientRect();
+  foeNervous = 0;
+  if (!much || isCalm() || !at?.width || at.bottom < 60 || at.top > innerHeight) return false;
+  // The head ends where the fourth row of the picture does, whoever it is
+  const row = SPRITES[S.boss.image][3], left = row.search(/[^.]/), right = row.length - [...row].reverse().join("").search(/[^.]/);
+  const drop = (from, way) => {
+    foe.insertAdjacentHTML("beforeend", `<i class="stage-sweat" style="left:${from * STAGE_SIZE}px">${sprite("drop", STAGE_SIZE)}</i>`);
+    const el = foe.lastElementChild;
+    return el.animate([...SWEAT_WAY, SWEAT_WAY.at(-1)].map(([x, y]) => ({ transform: `translate(${x * way * STAGE_SIZE}px, ${y * STAGE_SIZE}px)`, easing: "step-end" })), SWEAT_MS).finished.finally(() => el.remove());
+  };
+  const plays = [drop(left - 3, -1)];
+  if (much > 1) plays.push(drop(right, 1));
+  if (much > 2) plays.push(foe.animate(Array.from({ length: SHIVER_STEPS + 1 }, (_, i) =>
+    ({ transform: `translateX(${i === SHIVER_STEPS ? 0 : i % 2 ? STAGE_SIZE : -STAGE_SIZE}px)`, easing: "step-end" })), SHIVER_MS).finished);
+  foe.dataset.nervous = "1";   // he holds his breath (foeIdle)
+  Promise.allSettled(plays).then(() => delete foe.dataset.nervous);
+  return true;
+}
+
+// ------------------------------------------------------------------ A rare visitor
+// About every two weeks a butterfly comes by, in winter a robin. The pet hops after it, loses it and walks back, and then
+// it lands on the pet's head by itself. Only for a pet that is well, by day, and once a day at most: a surprise, not a habit.
+// The date and the account pick the day, so phone and computer agree. A tap skips it, and whatever you do goes first.
+const VISIT_DAYS = 14, VISIT_CARE = 75;
+let visiting = false;
+
+function visitToday() {
+  let n = 7;   // a small checksum: the same day gives the same answer
+  for (const c of `${S.today} ${S.account.name}`) n = (n * 31 + c.charCodeAt(0)) % 100003;
+  return n % VISIT_DAYS === 0;
+}
+function openVisit() {
+  const p = S.pet, W = stageWidth(), { said } = stageKept || {};
+  if (!W || !said || said.visit === S.today || !visitToday() || isCalm() || stageTalk) return;
+  if (!p || p.care < VISIT_CARE || p.mood === "lonely" || p.sad || S.pause_today || petNaps() || $("dialog[open]") || !$("#battle").hidden) return;
+  said.visit = S.today;
+  keepStage();
+  visiting = true;
+  stagePlay = visitFrames(W);
+  nextStageFrame();
+}
+
+const stageVisitor = ({ x, y, name, back }) => `<span class="stage-visitor${back ? " stage-back" : ""}" style="left:${x}px;bottom:${y}px">${sprite(name, STAGE_SIZE)}</span>`;
+function visitFrames(W) {
+  const now = stageNow(), home = now.won ? petHome(W) : petAtBorder(borderAt(W, now.hp / now.max)), frames = [];
+  const who = S.calendar.season === "winter" ? "robin" : "butterfly", snap = (n) => Math.round(n / STAGE_SIZE) * STAGE_SIZE;
+  const head = [home + STAGE_PET / 2 - 8, SPRITES[petPicture(S.pet)].length * STAGE_SIZE - 6], far = Math.max(8, home - 108);
+  const show = (ms, pet, visitor) => frames.push([{ ...now, petAt: home, face: "", ...pet, visitor }, ms]);
+  let beat = 0;   // the wings, and its way up and down
+  const at = ([x, y], back) => ({ x: snap(x), y: snap(y + [0, 6, 9, 3][beat++ % 4]), name: `${who}_${beat % 2 + 1}`, back: back && who === "robin" });   // a bird looks where it flies
+  const fly = (steps, from, to, pet) => {
+    for (let i = 1; i <= steps; i++) show(80, pet(i), at([0, 1].map((k) => from[k] + (to[k] - from[k]) * i / steps), to[0] < from[0]));
+  };
+  // It comes by, the pet hops after it …
+  fly(9, [-12, 60], [home + 6, 66], (i) => ({ back: i > 4 }));
+  fly(4, [home, 68], [home - 4, 68], (i) => ({ back: true, step: i % 2 === 0, face: "_joy" }));
+  fly(12, [home - 6, 66], [-24, 84], (i) => ({ petAt: Math.max(far, home - i * 9), back: true, step: i % 2 === 1, face: "_joy" }));
+  // … loses it and walks back
+  for (const [ms, face] of [[350, ""], [120, "_blink"], [250, ""]]) show(ms, { petAt: far, back: true, face });
+  for (let x = far + 14, i = 0; x < home; x += 16) show(80, { petAt: x, step: i++ % 2 === 0 });
+  show(200, {});
+  // It lands on its head, rests there and flies on
+  fly(7, [head[0] - 60, 96], head, () => ({}));
+  for (const [i, face] of ["_joy", "_joy", "_blink", "_joy"].entries()) show(190, { face }, { x: snap(head[0]), y: snap(head[1]), name: `${who}_${i % 2 + 1}` });
+  fly(8, head, [W - 30, 110], (i) => ({ face: "_joy", heart: i > 2 }));
+  return frames;
+}
 
 // ------------------------------------------------------------------ What is new since the last look
 // This browser remembers what the stage showed last. When the page opens after a battle, the border moves from
@@ -313,6 +401,9 @@ const STAGE_ALMOST = 0.15;          // "almost got it": this share of the boss's
 let stagePlay = null;               // the pictures still to come, or null
 let stageKept = null;               // the same memory for a browser that stores nothing: until the page is loaded again
 
+function keepStage() {
+  try { localStorage.setItem(STAGE_STORAGE, JSON.stringify(stageKept)); } catch { /* blocked: see stageKept */ }
+}
 function stageMemory() {
   try { return JSON.parse(localStorage.getItem(STAGE_STORAGE)) ?? stageKept; } catch { return stageKept; }
 }
@@ -481,6 +572,8 @@ function openStage() {
   if (!$("#battle").hidden || document.hidden) return drawStage();   // the same behind the battle (closing it loads anew)
   const old = { said: {}, ...stageMemory() }, b = S.boss, p = S.pet, said = { ...old.said };
   const news = stageNews(old).filter(([what]) => !stageTalk || ["hit", "won", "next", "meal", "hearts"].includes(what));   // the rest waits until the bubble is gone
+  foeWatches();
+  if (visiting && (news.length || foeNervous)) stagePlay = null;   // something real happened: the visitor makes room
   if (!stagePlay && !isCalm() && old.boss !== undefined) stagePlay = [...stageFrames(old, W), ...({ meal: mealFrames, hearts: heartFrames }[news[0]?.[0]]?.() || [])];
   if (p?.grows && !stageGrows && !S.pause_today && p.mood !== "lonely") {
     if (!isCalm()) stagePlay = [...(stagePlay || []), ...growFrames()];
@@ -495,7 +588,7 @@ function openStage() {
   }
   stageKept = { care: p ? p.care : null, said,
     ...(b ? { boss: b.id, hp: b.hp, max: b.hp_max, key: b.key, image: b.image } : { boss: null }) };
-  try { localStorage.setItem(STAGE_STORAGE, JSON.stringify(stageKept)); } catch { /* blocked: see stageKept */ }
+  keepStage();
   const [what, , line] = news[0] || [];
   // About a win it speaks when it is in the middle of its land (also if the page is drawn again before that), and not with its mouth full
   if (["won", "meal", "hearts"].includes(what) && stagePlay?.length) {
@@ -511,6 +604,7 @@ function nextStageFrame() {
   clearTimeout(stageTimer);
   if (!stagePlay?.length) {
     stagePlay = null;
+    visiting = false;
     if (stageGrows) petGrew();
   }
   drawStage();
@@ -524,6 +618,7 @@ function nextStageFrame() {
     openOutage(); // outage.js
     openLucky();  // lucky.js
     openMood();   // mood.js: "How was yesterday?" waits until the play is over
+    if (!foeSweats()) openVisit();   // last: only when nothing else wants to be seen
   }
 }
 
@@ -531,7 +626,8 @@ function nextStageFrame() {
 function stageDrop() {
   clearTimeout(stageTimer);
   clearTimeout(stageTalkTimer);
-  stagePlay = stageLast = stageTalk = stageKept = null;
+  stagePlay = stageLast = stageTalk = stageKept = foeSaw = null;
+  foeNervous = 0;
   stageGrows = false;
   stageResize.disconnect();   // the next page starts it again
 }
