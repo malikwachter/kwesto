@@ -138,6 +138,24 @@ class TestSeries(Basics):
                 streaks = [self.work_of(x)["streak"] for x in (first, second) if not self.row(x)["deleted_from"]]
                 self.assertEqual(streaks, [6] if removed else [6, 0])
 
+    def test_a_removed_daily_that_was_done_keeps_the_streak(self):
+        """Something removed today still counts today. Making and removing follow-ups paid the streak bonus each time."""
+        for ticked_back in (False, True):
+            with self.subTest(ticked_back=ticked_back):
+                p = self.finished(work=True)
+                self.db.execute("UPDATE quests SET streak = 5 WHERE id = ?", (self.work,))
+                self.next_day()
+                first = self.follow(p, work=True)
+                self.task = self.add("Task", project_id=first)
+                self.add("Still open", project_id=first)
+                self.tick()
+                if ticked_back:   # nothing was paid in the end: free again
+                    self.tick(False)
+                game.delete_quest(self.db, UID, self.now, first)
+                offer = game.follow_offer(self.db, UID, self.now, p)["follow"]["work"]["streak"]
+                self.assertEqual(offer, 6 if ticked_back else None)
+                self.assertEqual(self.work_of(self.follow(p, work=True))["streak"], 6 if ticked_back else 0)
+
     def test_the_streak_is_not_free_again_further_down_the_series(self):
         p = self.finished(work=True)
         self.db.execute("UPDATE quests SET streak = 5 WHERE id = ?", (self.work,))

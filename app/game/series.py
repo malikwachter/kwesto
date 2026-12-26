@@ -181,10 +181,12 @@ def keeps_streak(p, today):
 def streak_taken(db, work_id):
     """Has a follow-up's daily taken over this one's streak (streak_from), or one that took it over from that one?
     Only one of them may live, else unlinking a follow-up and making another would multiply the streak. A removed
-    one gives it back: a follow-up made by mistake must not cost it."""
+    one gives it back: a follow-up made by mistake must not cost it. Not once it was done: something removed today
+    still counts today, so making and removing follow-ups would pay the streak bonus again and again."""
     return db.execute("WITH RECURSIVE heirs (id) AS (SELECT id FROM quests WHERE streak_from = ? UNION"
                       " SELECT q.id FROM quests q JOIN heirs h ON q.streak_from = h.id)"
-                      " SELECT 1 FROM quests WHERE id IN heirs AND deleted_from IS NULL", (work_id,)).fetchone() is not None
+                      " SELECT 1 FROM quests WHERE id IN heirs AND (deleted_from IS NULL"
+                      " OR EXISTS (SELECT 1 FROM completions WHERE quest_id = quests.id))", (work_id,)).fetchone() is not None
 
 
 def open_ideas(db, project_id):
