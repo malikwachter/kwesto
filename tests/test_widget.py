@@ -418,7 +418,7 @@ class TestReminders(Basics):
         for before, met in ((False, False), (True, True)):
             todo = game.add_quest(self.db, UID, self.now, "Taxes", "todo", 2)
             game.add_quest(self.db, UID, self.now, "Sports", "daily", 2)
-            game.set_player(self.db, UID, streak=3)
+            game.set_player(self.db, UID, streak=3, hp=game.HP_MAX)   # neither a win nor a death decides
             game.check_quest(self.db, UID, self.now, todo, before)
             game.close_day(self.db, UID, self.now)
             card = self.streak()
