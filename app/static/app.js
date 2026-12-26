@@ -152,6 +152,7 @@ async function jump(j) {
     // shared text counts as unsaved: closing the form asks before it is lost.
     questForm.title.value = j.title.replace(/\s+/g, " ").trim().slice(0, 100);
     questForm.note.value = j.note.trim().slice(0, S.limits.note_max);
+    updateForm();
     offerMulti(j.title, j.note);   // a shared list: "one quest per line?" (nothing made yet)
   }
 }
@@ -445,7 +446,11 @@ document.addEventListener("click", async (e) => {
       setListView(listMenu.name, { ...v, sort: el.dataset.sort, rev: el.dataset.sort === v.sort && !v.rev });
       break;
     }
-    case "time-clear": questForm.remind_time.value = ""; updateForm(); break;
+    case "form-line": tapFormLine(id); break;
+    case "form-step": stepField(questForm[id], Number(el.dataset.by)); break;
+    case "field-clear": questForm[id].value = ""; updateForm(); break;
+    case "multi-switch": switchMulti(); break;
+    case "md-more": drawMdMore(true); break;
     case "list-reset": setListView(listMenu.name, { ...listView(listMenu.name), stars: [1, 2, 3], today: false, only: [], labels: [] }); break;
     case "course-load": await loadCourse(); break;
     case "course-paste": pasteCourse(); break;

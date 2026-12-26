@@ -824,6 +824,11 @@ const ICONS = {
   edit: [".....x.", "....xxx", "...xxx.", "..xxx..", ".xxx...", "xx.....", "x.xxxxx"],
   quote: ["xx.xx", "xx.xx", ".x..x", "x..x."],
   collapse: ["...x", "..xx", ".xxx", "xxxx", ".xxx", "..xx", "...x"],
+  // The quest form's lines (form-lines.js): folded, unfolded, a notification, several quests at once
+  unfold: ["x..", "xx.", "xxx", "xx.", "x.."],
+  fold: ["xxxxx", ".xxx.", "..x.."],
+  bell: ["...x...", "..xxx..", ".xxxxx.", ".xxxxx.", ".xxxxx.", "xxxxxxx", "...x..."],
+  several: ["xxxxxxx", ".......", "xxxxxxx", "....x..", "xx..x..", "..xxxxx", "....x..", "....x.."],
 };
 for (const [name, grid] of Object.entries(ICONS)) SPRITES["i:" + name] = grid;
 // The weather of the mood logbook in the drafts' own tones: a warm grey cloud, a dark storm cloud, gold sun, blue rain.

@@ -660,8 +660,10 @@ dialog .card { display: grid; gap: .8rem; margin: 0; }
 .quest.leaving { animation: item-leaves .5s steps(6) forwards; }
 @keyframes item-leaves { to { transform: translateX(110%); } }
 #plan-into select { margin-bottom: .6rem; }
-.quest-more { flex-wrap: wrap; }
-.quest-more > .btn { flex: 1 1 40%; }   /* two next to each other, a third one below */
+/* The edit form's actions: as many next to each other as fit */
+.quest-more { display: grid; grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr)); gap: .5rem; }
+.quest-more .btn { margin: 0; padding-inline: .3rem; }
+#quest-remove { display: contents; }
 .quest-more:not(:has(> :not([hidden]))) { display: none; }
 .shop-row { display: flex; align-items: center; gap: .8rem; padding: .5rem 0; border-bottom: 2px dashed var(--panel-light); }
 .shop-row .title { flex: 1; }

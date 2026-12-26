@@ -131,6 +131,7 @@ let sectionsFrom = null;   // the project whose sections the field holds
 function fillSections(chosen = null) {   // when the form opens
   sectionsFrom = null;
   drawSectionField(chosen);
+  drawFormLines();
 }
 function drawSectionField(chosen = null) {
   const f = questForm, moving = !$("#move-field").hidden;

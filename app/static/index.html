@@ -356,7 +356,7 @@
 
   <!-- New quest -->
   <dialog id="new-quest" class="sheet">
-    <form id="quest-form" method="dialog" class="card">
+    <form id="quest-form" method="dialog" class="card" novalidate>
       <!-- The id only when editing and Home Assistant can play this game: HA checks off by id (quest-form.js). -->
       <div class="form-head">
         <h2 id="quest-form-title" data-i18n="new.title"></h2>
@@ -374,19 +374,17 @@
           <button type="button" class="btn grey" data-action="multi-skip" data-i18n="multi.one"></button>
         </div>
       </div>
-      <input name="title" data-i18n-placeholder="new.what" required maxlength="100">
-      <!-- New quests only: "several at once", one quest per line, *–*** at the end for its stars. Everything
-           else in the form counts for all of them (game.add_quests). -->
-      <label class="check-line" id="multi-field"><input type="checkbox" name="multi"> <span data-i18n="multi.switch"></span></label>
-      <textarea name="lines" rows="5" data-i18n-placeholder="multi.placeholder" spellcheck="true" hidden></textarea>
-      <!-- The account's labels to tick, at most 3 (labels.js, drawLabelPick). -->
-      <div id="label-fields">
-        <h3 data-i18n="new.labels"></h3>
-        <div class="label-pick" id="label-pick"></div>
+      <!-- New quests only: the button turns the field into one for several at once, one quest per line, *–*** at the end
+           for its stars. Everything else in the form counts for all of them (game.add_quests). -->
+      <div class="title-line">
+        <input name="title" data-i18n-placeholder="new.what" required maxlength="100">
+        <textarea name="lines" rows="5" data-i18n-placeholder="multi.placeholder" spellcheck="true" hidden></textarea>
+        <input type="checkbox" name="multi" hidden>
+        <button type="button" id="multi-field" data-action="multi-switch" data-i18n-title="multi.switch"><i data-icon="several"></i><span class="sr" data-i18n="multi.switch"></span></button>
       </div>
       <div id="multi-preview" hidden></div>
       <!-- Hidden when editing (and for a habit's plan): the kind cannot change there. -->
-      <div class="choice" id="kind-choice">
+      <div class="choice joined" id="kind-choice">
         <label><input type="radio" name="kind" value="daily" checked><span data-i18n="kind.daily"></span></label>
         <label><input type="radio" name="kind" value="todo"><span data-i18n="kind.todo"></span></label>
         <label><input type="radio" name="kind" value="habit"><span data-i18n="kind.habit"></span></label>
@@ -394,29 +392,23 @@
         <label><input type="radio" name="kind" value="idea"><span data-i18n="kind.idea"></span></label>
       </div>
       <!-- Habits only: good ones pay when tapped, bad ones attack in the evening battle. -->
-      <div class="choice" id="habit-fields" hidden>
+      <div class="choice joined" id="habit-fields" hidden>
         <label><input type="radio" name="bad" value="0" checked><span data-i18n="habit.good"></span></label>
         <label><input type="radio" name="bad" value="1"><span data-i18n="habit.bad"></span></label>
       </div>
       <!-- Hidden for a habit's plan: its weight is the habit's. -->
-      <div class="choice" id="weight-choice">
+      <div class="choice joined" id="weight-choice">
         <label><input type="radio" name="weight" value="1"><span data-i18n="weight.1"></span></label>
         <label><input type="radio" name="weight" value="2" checked><span data-i18n="weight.2"></span></label>
         <label><input type="radio" name="weight" value="3"><span data-i18n="weight.3"></span></label>
       </div>
-      <!-- Good habits: on how many days a week it should be tapped. Bad habits: how many taps a week are free.
-           Both count from the next week on. -->
-      <label id="goal-field" hidden><span data-i18n="new.week_goal" id="goal-good"></span>
-        <span data-i18n="new.week_limit" id="goal-bad" hidden></span>
-        <input type="number" name="week_goal" min="0" max="6" value="0"></label>
       <div id="daily-fields">
-        <h3 data-i18n="new.rhythm"></h3>
-        <div class="choice" id="rhythm-mode">
+        <div class="choice joined" id="rhythm-mode">
           <label><input type="radio" name="rmode" value="daily" checked><span data-i18n="mode.daily"></span></label>
           <label><input type="radio" name="rmode" value="week"><span data-i18n="mode.week"></span></label>
           <label><input type="radio" name="rmode" value="month"><span data-i18n="mode.month"></span></label>
           <label><input type="radio" name="rmode" value="interval"><span data-i18n="mode.interval"></span></label>
-          <label><input type="radio" name="rmode" value="advanced"><span data-i18n="mode.advanced"></span></label>
+          <label class="gear"><input type="radio" name="rmode" value="advanced"><span data-i18n-title="mode.advanced"><i data-icon="gear"></i></span></label>
         </div>
         <!-- Weekday, day and month buttons are created in quest-form.js (names in the chosen language). -->
         <div class="choice small" id="weekdays" hidden></div>
@@ -428,9 +420,9 @@
         </div>
         <!-- A new daily counts from its start date; an edit chooses the next date (see expressionFromButtons). -->
         <div id="interval" hidden>
-          <label><span data-i18n="new.every"></span>
+          <label class="field-line"><span data-i18n="new.every"></span>
             <input type="number" name="every" min="2" max="365" value="2" inputmode="numeric"></label>
-          <label id="next-field"><span data-i18n="new.next_date"></span>
+          <label class="field-line" id="next-field"><span data-i18n="new.next_date"></span>
             <input type="date" name="next"></label>
         </div>
         <div id="advanced" hidden>
@@ -438,107 +430,118 @@
           <p class="muted" data-i18n-html="new.cron_help"></p>
         </div>
         <p class="muted" id="rhythm-preview"></p>
-        <!-- Missed, it comes back every day until it is done (game.catch_up_of). Greyed out for a rhythm without a free day. -->
+        <!-- Missed, it comes back every day until it is done (game.catch_up_of). Hidden for a rhythm without a free day. -->
         <label class="check-line" id="catch-up-field"><input type="checkbox" name="catch_up"> <span data-i18n="new.catch_up"></span></label>
+      </div>
+      <!-- Everything a quest may have on top, one line each. form-lines.js adds the line's head (name and value) and
+           shows an unused one as a "+" button below. data-line = its key there. -->
+      <div id="form-lines">
+        <!-- Good habits: on how many days a week it should be tapped. Bad habits: how many taps a week are free.
+             Both count from the next week on. -->
+        <div id="goal-field" data-line="goal" hidden><div class="line-body steps">
+          <button type="button" data-action="form-step" data-id="week_goal" data-by="-1" data-i18n-title="line.fewer">−</button>
+          <output id="goal-text"></output>
+          <button type="button" data-action="form-step" data-id="week_goal" data-by="1" data-i18n-title="line.more">＋</button>
+          <input type="hidden" name="week_goal" min="0" max="6" value="0"></div></div>
+        <!-- The account's labels to tick, at most 3 (labels.js, drawLabelPick). -->
+        <div id="label-fields" data-line="labels"><div class="line-body"><div class="label-pick big" id="label-pick"></div></div></div>
         <!-- A daily's own time of day, and on top of it a notification from the Android app (game.clean_reminder).
              A time before the day change is the same game day's night. -->
-        <label class="field-line"><span data-i18n="new.remind_time"></span> <span class="time-field">
-          <button type="button" class="x" data-action="time-clear"></button>
-          <input type="time" name="remind_time"></span></label>
-        <label class="check-line"><input type="checkbox" name="remind_on"> <span data-i18n="new.remind_on"></span></label>
-        <div id="start-fields">
-        <h3 data-i18n="new.starts"></h3>
-        <div class="choice" id="start-choice">
-          <label><input type="radio" name="startmode" value="today" checked><span data-i18n="start.today"></span></label>
-          <label><input type="radio" name="startmode" value="tomorrow"><span data-i18n="start.tomorrow"></span></label>
-          <label><input type="radio" name="startmode" value="date"><span data-i18n="start.date"></span></label>
+        <div id="time-field" data-line="time"><div class="line-body field-row">
+          <input type="time" name="remind_time" data-i18n-title="new.remind_time">
+          <label class="bell" data-i18n-title="new.remind_on"><input type="checkbox" class="sr" name="remind_on"><i data-icon="bell"></i><span class="sr" data-i18n="new.remind_on"></span><span id="bell-text" aria-hidden="true"></span></label>
+          <button type="button" class="x" data-action="field-clear" data-id="remind_time" data-i18n-title="remind.clear_time"><i data-icon="cross"></i></button></div></div>
+        <div id="start-fields" data-line="start"><div class="line-body">
+          <div class="choice small joined" id="start-choice">
+            <label><input type="radio" name="startmode" value="today" checked><span data-i18n="start.today"></span></label>
+            <label><input type="radio" name="startmode" value="tomorrow"><span data-i18n="start.tomorrow"></span></label>
+            <label><input type="radio" name="startmode" value="date"><span data-i18n="start.date"></span></label>
+          </div>
+          <input type="date" name="start" data-i18n-title="new.starts" hidden></div></div>
+        <div id="due-field" data-line="due" hidden><div class="line-body">
+          <div class="field-row"><input type="date" name="due" data-i18n-title="new.due">
+            <button type="button" class="x" data-action="field-clear" data-id="due" data-i18n-title="new.clear_date"><i data-icon="cross"></i></button></div>
+          <!-- Projects only: moving the deadline later costs (game.set_deadline), so say it before it happens. -->
+          <p class="muted" id="deadline-hint" data-i18n="project.deadline_hint" hidden></p>
+          <!-- Only with an hourglass in the inventory and a deadline to move (game.use_hourglass). -->
+          <label class="check-line" id="hourglass-field" hidden><input type="checkbox" name="hourglass">
+            <span data-i18n="project.hourglass"></span></label></div></div>
+        <!-- To-dos and projects with a date: how long before the evening hour of that day the Android app reminds. -->
+        <div id="remind-before-field" data-line="remind" hidden><div class="line-body"><select name="remind_before" data-i18n-title="new.remind_before"></select></div></div>
+        <!-- Editing an open to-do or task: move it into a project, to another one or out (game.move_quest). An idea: its project. -->
+        <div id="move-field" data-line="project" hidden><div class="line-body"><select name="move" data-i18n-title="new.project"></select></div></div>
+        <div id="section-field" data-line="section" hidden><div class="line-body"><select name="section" data-i18n-title="section.one"></select></div></div>
+        <div id="milestones-field" data-line="milestones" hidden><div class="line-body steps">
+          <button type="button" data-action="form-step" data-id="milestones" data-by="-1" data-i18n-title="line.fewer">−</button>
+          <output id="milestones-text"></output>
+          <button type="button" data-action="form-step" data-id="milestones" data-by="1" data-i18n-title="line.more">＋</button>
+          <input type="hidden" name="milestones" min="1" max="12" value="1"></div></div>
+        <div id="follows-field" data-line="follows" hidden><div class="line-body"><select name="follows" data-i18n-title="series.continues"></select></div></div>
+        <!-- Every quest may carry a note in Markdown (markdown.js). It changes right away and does nothing in the game.
+             The buttons write the Markdown into the field (mdTool); the labels show what they do, the tooltips say it.
+             The rare ones wait behind the "＋". -->
+        <div id="note-fields" data-line="note"><div class="line-body">
+          <div class="md-bar" id="md-bar">
+            <button type="button" data-action="md" data-md="bold" data-i18n-title="md.bold"><b>B</b></button>
+            <button type="button" data-action="md" data-md="italic" data-i18n-title="md.italic"><i>I</i></button>
+            <button class="rare" type="button" data-action="md" data-md="strike" data-i18n-title="md.strike"><s>S</s></button>
+            <button type="button" data-action="md" data-md="h1" data-i18n-title="md.h1">H1</button>
+            <button class="rare" type="button" data-action="md" data-md="h2" data-i18n-title="md.h2">H2</button>
+            <button class="rare" type="button" data-action="md" data-md="h3" data-i18n-title="md.h3">H3</button>
+            <button type="button" data-action="md" data-md="list" data-i18n-title="md.list">•</button>
+            <button class="rare" type="button" data-action="md" data-md="numbered" data-i18n-title="md.numbered">1.</button>
+            <button type="button" data-action="md" data-md="task" data-i18n-title="md.task"><i data-icon="checkbox"></i></button>
+            <button type="button" data-action="md" data-md="link" data-i18n-title="md.link"><i data-icon="link"></i></button>
+            <button type="button" data-action="note-link-pick" data-i18n-title="note.pick">#</button>
+            <button class="rare" type="button" data-action="md" data-md="quote" data-i18n-title="md.quote"><i data-icon="quote"></i></button>
+            <button class="rare" type="button" data-action="md" data-md="code" data-i18n-title="md.code">&lt;/&gt;</button>
+            <button class="rare" type="button" data-action="md" data-md="table" data-i18n-title="md.table">▦</button>
+            <button class="rare" type="button" data-action="md" data-md="rule" data-i18n-title="md.rule">―</button>
+            <button type="button" id="md-more" data-action="md-more"></button>
+          </div>
+          <textarea name="note" rows="4" maxlength="2000" spellcheck="true" data-i18n-title="line.note"></textarea></div></div>
+        <div id="checklist-fields" data-line="checklist"><div class="line-body">
+          <!-- The items are drawn by quest-form.js (drawChecklistEdit). -->
+          <div id="checklist-edit"></div>
+          <div class="row">
+            <input id="checklist-new" data-i18n-placeholder="new.checklist_add" maxlength="80" style="flex:1;width:auto">
+            <button type="button" class="btn small add" data-action="checklist-add" data-i18n-title="new.checklist_add">＋</button>
+          </div></div></div>
+        <!-- New projects only: one task per lesson of an online course (courses.py). The lessons are drawn by
+             quest-form.js (drawCourse); when the page shows none, a list can be pasted instead. -->
+        <div id="course-fields" data-line="course" hidden><div class="line-body">
+          <p class="muted" data-i18n="course.hint"></p>
+          <div class="row">
+            <input name="course_url" type="url" inputmode="url" autocomplete="off" spellcheck="false"
+                   data-i18n-placeholder="course.url" style="flex:1;width:auto">
+            <button type="button" class="btn small" data-action="course-load" data-i18n="course.load"></button>
+          </div>
+          <p class="muted" id="course-status" role="status"></p>
+          <div id="course-lessons"></div>
+          <div id="course-paste" hidden>
+            <p class="muted" data-i18n="course.paste_hint"></p>
+            <textarea name="course_text" rows="5" spellcheck="false"></textarea>
+            <button type="button" class="btn small" data-action="course-paste" data-i18n="course.paste_ok"></button>
+          </div></div></div>
+      </div>
+      <div id="form-plus"></div>
+      <!-- Only when editing. Duplicate turns the form into a new quest with the same values (startCopy in quest-form.js).
+           A good habit without a plan: this form as a new daily for it. An open to-do or task: mark it "in progress"
+           (game.set_working), split it (split.js), back to an idea (game.to_idea). An idea: plan it. A missed daily that
+           came back: let it go (also on its card, but the compact view has no room for it there). Archive and trash bin
+           count the same in the game: the archive keeps it, the trash bin erases it after a while. -->
+      <div class="quest-more">
+        <button type="button" class="btn small gold" id="idea-plan" data-action="idea-plan" data-i18n="idea.plan_it" hidden></button>
+        <button type="button" class="btn small grey" id="quest-plan" data-action="plan-habit" data-i18n="habit.plan" hidden></button>
+        <button type="button" class="btn small grey" id="quest-duplicate" data-action="duplicate-quest" data-i18n="quest.duplicate" hidden></button>
+        <button type="button" class="btn small grey" id="quest-working" data-action="form-working" data-i18n="quest.working_mark" hidden></button>
+        <button type="button" class="btn small grey" id="quest-split" data-action="split" data-i18n="split.open" hidden></button>
+        <button type="button" class="btn small grey" id="quest-to-idea" data-action="to-idea" data-i18n="quest.to_idea" hidden></button>
+        <button type="button" class="btn small grey" id="quest-let-go" data-action="let-go" data-i18n="quest.let_go" hidden></button>
+        <div id="quest-remove" hidden>
+          <button type="button" class="btn small grey" data-action="archive-quest" data-i18n="quest.to_archive"></button>
+          <button type="button" class="btn small red" data-action="delete-quest" data-i18n="quest.to_trash"></button>
         </div>
-        <input type="date" name="start" hidden>
-        <p class="muted" data-i18n="new.starts_hint"></p>
-        </div>
-      </div>
-      <!-- Editing an open to-do or task: move it into a project, to another one or out (game.move_quest). An idea: its project. -->
-      <label id="move-field" hidden><span data-i18n="new.project"></span> <select name="move"></select></label>
-      <label id="section-field" hidden><span data-i18n="section.one"></span> <select name="section"></select></label>
-      <label id="due-field" hidden><span data-i18n="new.due"></span> <input type="date" name="due"></label>
-      <!-- To-dos and projects with a date: how long before the evening hour of that day the Android app reminds. -->
-      <label class="field-line" id="remind-before-field" hidden><span data-i18n="new.remind_before"></span>
-        <select name="remind_before"></select></label>
-      <label id="milestones-field" hidden><span data-i18n="new.milestones"></span>
-        <input type="number" name="milestones" min="1" max="12" value="1"></label>
-      <label id="follows-field" hidden><span data-i18n="series.continues"></span> <select name="follows"></select></label>
-      <!-- New projects only: one task per lesson of an online course (courses.py). The lessons are drawn by
-           quest-form.js (drawCourse); when the page shows none, a list can be pasted instead. -->
-      <div id="course-fields" hidden>
-        <h3 data-i18n="course.title"></h3>
-        <p class="muted" data-i18n="course.hint"></p>
-        <div class="row">
-          <input name="course_url" type="url" inputmode="url" autocomplete="off" spellcheck="false"
-                 data-i18n-placeholder="course.url" style="flex:1;width:auto">
-          <button type="button" class="btn small" data-action="course-load" data-i18n="course.load"></button>
-        </div>
-        <p class="muted" id="course-status" role="status"></p>
-        <div id="course-lessons"></div>
-        <div id="course-paste" hidden>
-          <p class="muted" data-i18n="course.paste_hint"></p>
-          <textarea name="course_text" rows="5" spellcheck="false"></textarea>
-          <button type="button" class="btn small" data-action="course-paste" data-i18n="course.paste_ok"></button>
-        </div>
-      </div>
-      <!-- Projects only: moving the deadline later costs (game.set_deadline), so say it before it happens. -->
-      <p class="muted" id="deadline-hint" data-i18n="project.deadline_hint" hidden></p>
-      <!-- Only with an hourglass in the inventory and a deadline to move (game.use_hourglass). -->
-      <label class="check-line" id="hourglass-field" hidden><input type="checkbox" name="hourglass">
-        <span data-i18n="project.hourglass"></span></label>
-      <!-- Every quest may carry a note in Markdown (markdown.js). It changes right away and does nothing in the game.
-           The buttons write the Markdown into the field (mdTool); the labels show what they do, the tooltips say it. -->
-      <div id="note-fields">
-      <h3 data-i18n="new.note"></h3>
-      <div class="md-bar">
-        <button type="button" data-action="md" data-md="bold" data-i18n-title="md.bold"><b>B</b></button>
-        <button type="button" data-action="md" data-md="italic" data-i18n-title="md.italic"><i>I</i></button>
-        <button type="button" data-action="md" data-md="strike" data-i18n-title="md.strike"><s>S</s></button>
-        <button type="button" data-action="md" data-md="h1" data-i18n-title="md.h1">H1</button>
-        <button type="button" data-action="md" data-md="h2" data-i18n-title="md.h2">H2</button>
-        <button type="button" data-action="md" data-md="h3" data-i18n-title="md.h3">H3</button>
-        <button type="button" data-action="md" data-md="link" data-i18n-title="md.link"><i data-icon="link"></i></button>
-        <button type="button" data-action="note-link-pick" data-i18n-title="note.pick">#</button>
-        <button type="button" data-action="md" data-md="list" data-i18n-title="md.list">•</button>
-        <button type="button" data-action="md" data-md="numbered" data-i18n-title="md.numbered">1.</button>
-        <button type="button" data-action="md" data-md="task" data-i18n-title="md.task"><i data-icon="checkbox"></i></button>
-        <button type="button" data-action="md" data-md="quote" data-i18n-title="md.quote"><i data-icon="quote"></i></button>
-        <button type="button" data-action="md" data-md="code" data-i18n-title="md.code">&lt;/&gt;</button>
-        <button type="button" data-action="md" data-md="table" data-i18n-title="md.table">▦</button>
-        <button type="button" data-action="md" data-md="rule" data-i18n-title="md.rule">―</button>
-      </div>
-      <textarea name="note" rows="4" maxlength="2000" spellcheck="true"></textarea>
-      </div>
-      <div id="checklist-fields">
-        <h3 data-i18n="new.checklist"></h3>
-        <!-- The items are drawn by quest-form.js (drawChecklistEdit). -->
-        <div id="checklist-edit"></div>
-        <div class="row">
-          <input id="checklist-new" data-i18n-placeholder="new.checklist_add" maxlength="80" style="flex:1;width:auto">
-          <button type="button" class="btn small add" data-action="checklist-add" data-i18n-title="new.checklist_add">＋</button>
-        </div>
-      </div>
-      <!-- Only when editing a good habit without a plan: opens this form as a new daily for it. -->
-      <button type="button" class="btn" id="quest-plan" data-action="plan-habit" data-i18n="habit.plan" hidden></button>
-      <!-- Only when editing: turns the form into a new quest with the same values (see startCopy in quest-form.js). -->
-      <!-- Next to it, only for an open to-do or task: mark it "in progress" (game.set_working), split it (split.js), back to an idea (game.to_idea). Only for an idea: plan it. -->
-      <div class="row quest-more">
-        <button type="button" class="btn grey" id="quest-duplicate" data-action="duplicate-quest" data-i18n="quest.duplicate" hidden></button>
-        <button type="button" class="btn grey" id="quest-working" data-action="form-working" data-i18n="quest.working_mark" hidden></button>
-        <button type="button" class="btn grey" id="quest-split" data-action="split" data-i18n="split.open" hidden></button>
-        <button type="button" class="btn grey" id="quest-to-idea" data-action="to-idea" data-i18n="quest.to_idea" hidden></button>
-        <button type="button" class="btn gold" id="idea-plan" data-action="idea-plan" data-i18n="idea.plan_it" hidden></button>
-      </div>
-      <!-- Only for a missed daily that came back: also on its card, but the compact view has no room for it there. -->
-      <button type="button" class="btn grey" id="quest-let-go" data-action="let-go" data-i18n="quest.let_go" hidden></button>
-      <!-- Out of the list: both count the same in the game, the archive keeps it, the trash bin erases it after a while. -->
-      <div class="row" id="quest-remove" hidden>
-        <button type="button" class="btn grey" data-action="archive-quest" data-i18n="quest.to_archive"></button>
-        <button type="button" class="btn red" data-action="delete-quest" data-i18n="quest.to_trash"></button>
       </div>
       <!-- Always in view at the bottom edge, however long the form is: a name alone is often enough. -->
       <div class="row form-ok">
@@ -698,6 +701,7 @@
   <script src="/quest-fx.js"></script>
   <script src="/party.js"></script>
   <script src="/quest-form.js"></script>
+  <script src="/form-lines.js"></script>
   <script src="/ideas.js"></script>
   <script src="/split.js"></script>
   <script src="/sections.js"></script>

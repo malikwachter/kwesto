@@ -111,6 +111,8 @@ the sidebar appears on the left.
 | `.archive-row`, `#archive-dialog`, `.note-text` | an entry in the archive (a button), its popup (note, a project's tasks, copy and erase) and the note inside it |
 | `.archive-search`, `.archive-more` | the archive's search field and its "Load more" button |
 | `.form-ok` | the fixed bar at the bottom edge of the quest form with "Cancel" and "Create" |
+| `#form-lines`, `.line-head`, `.line-name`, `.line-value`, `.line-body` | the quest form's lines: the frame, a line to tap, its name, its value, the fields below it (`.open` = the unfolded line) |
+| `#form-plus`, `.title-line`, `.joined` | in the quest form: the "+" buttons of what isn't used, the title with its button, a choice as one joined bar |
 | `.later` | a new daily that is not due today: its card for a moment, with "Saved for tomorrow" |
 | `.trap-hole` | the hole a missed daily falls into after "Let go"; `--edge` is the color of its rim |
 | `.found-still` | with "Reduce animations": the still edge around what a search led to (otherwise it blinks) |

@@ -228,3 +228,68 @@ button.stage-bowl::after { content: ""; position: absolute; inset: -6px -6px 0; 
 @media (min-width: 1000px) { #pick-bar { bottom: 1rem; } }   /* no tab bar below it here */
 #pick-bar button:disabled { opacity: .45; cursor: default; }
 @media (pointer: coarse) { #page-quests .quest { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; } }   /* a long press chooses it */
+
+/* --- The quest form (form-lines.js) ---
+   The name with the button for several at once inside the same frame */
+#quest-form, #form-lines, .line-body, #daily-fields { grid-template-columns: minmax(0, 1fr); }
+#quest-form :is(h2, p, .check-line, .quest-more) { margin: 0; }
+.title-line { display: flex; }
+.title-line :is(input, textarea) { flex: 1; min-width: 0; }
+.title-line button { flex: none; width: 2.9rem; margin-left: calc(-1 * var(--pixel)); padding: 0; display: grid; place-items: center;
+  border: var(--pixel) solid var(--border); background: var(--night); color: var(--muted); cursor: pointer; }
+.title-line button.on { background: var(--green); color: var(--ink); }
+
+/* Choices as one joined bar. It never wraps: on narrow phones the words move closer together. */
+.choice.joined { flex-wrap: nowrap; gap: 0; }
+.choice.joined label { flex: 1 1 auto; }
+.choice.joined label > span { height: 100%; box-sizing: border-box; }
+.choice.joined label + label > span { border-left-width: 0; }
+.choice.joined .gear > span { display: grid; place-items: center; }
+@media (max-width: 400px) { .choice.joined label > span { padding-inline: .15rem; font-size: .76rem; } }
+@media (max-width: 340px) { .choice.joined label > span { padding-inline: .05rem; font-size: .69rem; } }
+
+/* The lines in one frame: name left, value right, the open one's fields below it */
+#form-lines { display: grid; gap: 2px; border: 2px solid var(--border); background: var(--border); }
+#form-lines > div { background: var(--panel); }   /* seen below a line that is just rolling open */
+#form-lines > .waiting, #form-lines > :not(.open) > .line-body { display: none; }
+.line-head { display: flex; align-items: center; gap: .7rem; width: 100%; min-height: 46px; box-sizing: border-box; padding: .35rem .7rem;
+  border: 0; background: var(--panel); color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.line-name { flex: none; color: var(--muted); font-size: .85rem; }
+.line-value { flex: 1; min-width: 0; text-align: right; font-size: .9rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.line-value.set { color: var(--text); }
+.line-value .label { margin: 0 0 0 .25rem; }
+.line-head > .icon { flex: none; color: var(--gold); }
+.open > .line-head { background: var(--panel-light); }
+.open > .line-head .line-name { color: var(--text); }
+.line-body { display: grid; gap: .6rem; padding: .7rem; background: var(--panel); }
+.line-body > :is(p, .row, .choice, .md-bar, .label-pick) { margin: 0; }
+#form-lines > .unfolds > .line-body { animation: sec-unfold .28s steps(4); }
+.line-value.new { animation: line-new .4s step-end; }   /* another value than before: blinks twice */
+@keyframes line-new { 0%, 50% { color: var(--gold); } 25%, 75% { color: var(--panel); } }
+
+/* A field with its buttons in one row: time, bell, remove */
+.field-row { display: flex; align-items: stretch; gap: .5rem; }
+.field-row > input { flex: 1; width: auto; min-width: 0; height: 2.5rem; padding: .35rem .5rem; border-width: 2px; }
+.field-row > .x { flex: none; width: 2.5rem; padding: 0; display: grid; place-items: center; border: 2px solid var(--border); background: var(--night); }
+.bell { position: relative; flex: none; display: flex; align-items: center; gap: .45rem; padding: 0 .6rem; font-size: .8rem;
+  border: 2px solid var(--border); background: var(--night); color: var(--muted); cursor: pointer; }
+.bell:has(:checked) { background: var(--green); color: var(--ink); font-weight: 700; }
+.bell:has(:focus-visible) { outline: 2px solid var(--gold); }
+.line-body.steps { display: flex; align-items: center; justify-content: center; gap: .4rem; }
+.steps button { width: 2.5rem; height: 2.5rem; font: 700 1rem var(--font); background: var(--panel-light); color: var(--text); border: 2px solid var(--border); cursor: pointer; }
+.steps button:disabled { opacity: .35; cursor: default; }
+.steps output { min-width: 6.5rem; text-align: center; }
+.md-bar:not(.all) .rare { display: none; }
+
+/* Labels in the open line: big enough for a thumb, their color as a stripe, a chosen one filled. Three chosen: the others fade. */
+.label-pick.big { gap: .5rem; }
+.label-pick.big :is(.label, .label-add) { font-size: .8rem; padding: .4rem .6rem; }
+.label-pick.big .label { margin: 0; box-shadow: 2px 2px 0 var(--border); }
+.label-pick.big .label-choice { opacity: 1; }
+.label-pick.big .label-choice.on:not(:has(:focus-visible)) .label { outline: 0; }
+.label-pick.big .label-choice:not(.on) .label { background: var(--night); color: var(--text); box-shadow: inset 4px 0 0 var(--l); padding-left: .8rem; }
+.label-pick.big.full .label-choice:not(.on) { opacity: .35; }
+
+/* What isn't used yet */
+#form-plus { display: flex; flex-wrap: wrap; gap: .5rem; }
+#form-plus button { font: 700 .82rem/1.4 var(--font); padding: .4rem .7rem; background: none; color: var(--muted); border: 2px dashed var(--muted); cursor: pointer; }
