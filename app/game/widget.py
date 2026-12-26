@@ -2,6 +2,7 @@
 "right now" display, the day's summary and the hero card of the widget.
 """
 import json
+import unicodedata
 from datetime import date, datetime, time, timedelta
 from functools import cached_property
 
@@ -471,6 +472,12 @@ def hero_card(db, uid, now, pt, wish):
                      "birthday": years_on(hatch_day(db, uid), today) > 0, "wish": wish} if pt and pt["met"] else None)}
 
 
+def sort_name(title):
+    """A title for sorting by name like the page does (localeCompare with sensitivity "base"): "Äpfel" comes with
+    the A, not after the Z. NFKD takes a letter and its dots apart, then the dots are left out."""
+    return "".join(c for c in unicodedata.normalize("NFKD", title.casefold()) if not unicodedata.combining(c))
+
+
 def project_items(quests, today, view):
     """The open projects for the app's widget "project", in the order the quest page shows them (view = the
     list's saved order; its filter doesn't count: the player picks the project when placing the widget).
@@ -478,7 +485,7 @@ def project_items(quests, today, view):
     items = [q for q in quests if q["kind"] == "project" and not q["done"]]
     # The page's rules (sortValue and viewList in static/quests.js): a project without the value comes last,
     # equal ones by weight, then age
-    value = {"created": lambda q: q["id"], "title": lambda q: q["title"].casefold(),
+    value = {"created": lambda q: q["id"], "title": lambda q: sort_name(q["title"]),
              "urgency": lambda q: (q["milestone"] or {}).get("day") or q["deadline"],
              "progress": lambda q: q["tasks"]["done"] / q["tasks"]["total"] if q["tasks"]["total"] else None,
              }.get(view.get("sort"), lambda q: q["weight"])

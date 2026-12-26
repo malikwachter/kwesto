@@ -136,6 +136,36 @@ class TestOldDatabases(unittest.TestCase):
             self.assertLessEqual(abs((date.fromisoformat(days[title]) - now.date()).days), 1)
         db.close()
 
+    def test_what_was_deleted_long_before_the_trash_bin(self):
+        """Up to v0.2 the quests' table is built anew on the way, with every newer column at once."""
+        for name in ("db-v0.1.0.sql", "db-v0.2.0.sql"):
+            with self.subTest(name):
+                path = self.restore(FIXTURES / name)
+                raw = sqlite3.connect(path)
+                raw.execute("INSERT INTO quests (title, kind, created_day, deleted_from) VALUES ('Old todo', 'todo', '2025-01-01', '2025-01-03')")
+                raw.commit()
+                raw.close()
+                for _ in range(2):   # the second start changes nothing
+                    db = database.connect(path)
+                    day = db.execute("SELECT trashed FROM quests WHERE title = 'Old todo'").fetchone()[0]
+                    self.assertLessEqual(abs((date.fromisoformat(day) - datetime.now().date()).days), 1)
+                    db.execute("UPDATE quests SET trashed = date('now') WHERE title = 'Old todo'")
+                    db.commit()
+                    db.close()
+
+    def test_which_tasks_went_along_with_a_project_deleted_earlier(self):
+        path = self.restore(FIXTURES / "db-v0.14.0.sql")
+        raw = sqlite3.connect(path)
+        project = raw.execute("INSERT INTO quests (title, kind, created_day, deleted_from) VALUES ('Old project', 'project', '2025-01-01', '2025-01-03')").lastrowid
+        for title, day in (("With it", "2025-01-03"), ("Before", "2025-01-02")):
+            raw.execute("INSERT INTO quests (title, kind, project_id, created_day, deleted_from) VALUES (?, 'todo', ?, '2025-01-01', ?)", (title, project, day))
+        raw.commit()
+        raw.close()
+        db = database.connect(path)
+        along = {r["title"]: r["along"] for r in db.execute("SELECT title, along FROM quests WHERE project_id = ?", (project,))}
+        self.assertEqual(along, {"With it": 1, "Before": 0})
+        db.close()
+
     def test_the_trash_days_of_a_game_that_travelled_ahead(self):
         path = self.restore(FIXTURES / "db-v0.14.0.sql")
         raw = sqlite3.connect(path)
@@ -145,6 +175,17 @@ class TestOldDatabases(unittest.TestCase):
         raw.close()
         db = database.connect(path)
         self.assertEqual(db.execute("SELECT trashed FROM quests WHERE title = 'Old todo'").fetchone()[0], "2099-05-05")
+        db.close()
+
+    def test_the_trash_days_of_a_game_that_is_behind_its_own_clock(self):
+        path = self.restore(FIXTURES / "db-v0.14.0.sql")
+        raw = sqlite3.connect(path)
+        raw.execute("INSERT INTO quests (title, kind, created_day, deleted_from) VALUES ('Old todo', 'todo', '2025-01-01', '2025-01-03')")
+        raw.execute("UPDATE accounts SET time_offset = 60 * 24 * 60")
+        raw.commit()
+        raw.close()
+        db = database.connect(path)
+        self.assertEqual(*db.execute("SELECT trashed, date('now', '60 days') FROM quests WHERE title = 'Old todo'").fetchone())
         db.close()
 
     def test_a_ghost_that_still_stands_becomes_another_boss(self):

@@ -427,7 +427,7 @@ Off by default (⚙ → Game rules → Mood logbook). Switched on, closing the d
   - **Dailies and habits** with rhythm or good/bad, weight, the day they were created, best streak and how often they were done or tapped.
 - **Trash bin** (button below the archive, with the number of entries), the oldest first.
   - **By itself**, an entry is erased for good after 30 days in the bin. ⚙ → Quests & lists: 7, 30, 90 or 365 days, or never. A new choice counts from the next day change.
-  - **Empty it** (after one more question) erases everything in it, an entry's own **Erase for good** only that one.
+  - **Empty it** (after one more question) erases everything in it, as you saw it: when it changed meanwhile on another device, nothing is erased and you look again; an entry's own **Erase for good** only that one.
   - **Erased** means: title, note, look back, checklist and labels are gone, also those of what went along with it. Everything that counts stays: done days, streaks, weight, battles, statistics. So erasing never makes a game look better. The statistics' nemesis, old battles, the chronicle and an old bounty show "(erased)" instead of the title (a title another quest or one of your rewards still carries stays). Backups made afterwards hold the entry without any text; older backups still hold the text and bring it back when imported (an import replaces the whole game).
   - **From before v0.15:** deleted dailies, habits and finished projects stay in the archive, where they were. Deleted to-dos, tasks and unfinished projects, which were shown nowhere, go into the trash bin, and their days start with the update (a to-do you had moved may show up once). After an import the days start anew.
 

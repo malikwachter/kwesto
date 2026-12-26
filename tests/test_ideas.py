@@ -217,7 +217,7 @@ class TestIdeas(Basics):
         self.assertNotIn("Gnome", self.titles(game.trash))
         self.later(days=1)
         self.db.execute("DELETE FROM ideas WHERE gone IS NULL")   # the one that stayed
-        game.empty_trash(self.db, UID, self.now)
+        game.empty_trash(self.db, UID, self.now, game.trash(self.db, UID, self.now)["mark"])
         self.assertNotIn("Gnome", self.stored())
         self.assertEqual(self.titles(game.archive), ["Pond", "Pond"])
 
@@ -260,7 +260,7 @@ class TestIdeas(Basics):
         self.assertEqual(game.link_targets(self.db, UID, f"[[#{task}]]")[task]["id"], f"i{idea}")
         self.assertNotIn("Rake", self.stored())
         game.remove_idea(self.db, UID, self.now, idea)
-        game.empty_trash(self.db, UID, self.now)   # with the idea it goes
+        game.empty_trash(self.db, UID, self.now, game.trash(self.db, UID, self.now)["mark"])   # with the idea it goes
         self.assertNotIn("Dig", self.stored())
 
     def test_erasing_a_finished_project_leaves_its_ideas(self):

@@ -191,7 +191,9 @@ class TestServer(ServerCase):
         self.assertEqual(post(f"/api/trash/{quest}/purge"), 400)   # only in the trash bin
         self.assertEqual(post(f"/api/archive/{quest}/trash"), 200)
         self.assertEqual(post(f"/api/trash/{quest}/purge"), 200)
-        self.assertEqual(post("/api/trash/empty"), 200)
+        self.assertEqual(post("/api/trash/empty"), 400)   # without saying what was seen
+        mark = json.loads(self.request("/api/trash")[1])["mark"]
+        self.assertEqual(self.request("/api/trash/empty", {"mark": mark})[0], 200)
         self.assertEqual(titles("trash"), [])
 
     def test_3_errors_are_keys(self):

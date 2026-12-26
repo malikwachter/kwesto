@@ -130,7 +130,8 @@ const EncounterFight = {
   },
 };
 // Escape and the phone's back button close the card, too: without this the pointer and its sound would go on.
-$("#encounter-dialog").addEventListener("close", () => EncounterFight.stop());
+// The event comes a moment later: a card opened again meanwhile keeps its fight.
+$("#encounter-dialog").addEventListener("close", (e) => { if (!e.target.open) EncounterFight.stop(); });
 
 // Effects that run today, as small cards on the quest page: the map with its days, the others until when.
 // `before`: the calendar's cards (calendar.js), in the same list.

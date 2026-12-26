@@ -553,7 +553,8 @@ def delete_quest(db, uid, now, quest_id, archive=False, ideas_too=False, commit=
             db.execute("UPDATE ideas SET project_id = NULL WHERE project_id = ? AND gone IS NULL", (quest_id,))
     # A habit takes its plan along: a plan without its habit could never be done.
     # A project takes its tasks and its "keep working on" daily.
-    db.execute("UPDATE quests SET deleted_from = ? WHERE (habit_id = ? OR project_id = ?) AND user_id = ?"
+    # along: these tasks lie in the project's entry. One removed on its own keeps its own, also on the same day.
+    db.execute("UPDATE quests SET deleted_from = ?, along = kind = 'todo' WHERE (habit_id = ? OR project_id = ?) AND user_id = ?"
                " AND deleted_from IS NULL", (tomorrow, quest_id, quest_id, uid))
     messages = []
     if task:   # deleting the last open task: everything that is left is done
@@ -691,7 +692,7 @@ def split_quest(db, uid, now, quest_id, titles, big=0, items=()):
     would still pay all of them today. Date and labels are the same for both, the note stays with the first.
     Returns the second half's id."""
     q = check_split(db, uid, now, quest_id)
-    if not isinstance(titles, list) or len(titles) != 2 or big not in (0, 1) or not isinstance(items, (list, tuple)):
+    if not isinstance(titles, list) or len(titles) != 2 or type(big) is not int or big not in (0, 1) or not isinstance(items, (list, tuple)):
         raise GameError("error.invalid_input")
     first, second = (clean_title(title) for title in titles)
     rows = checklist_rows(db, q["id"])

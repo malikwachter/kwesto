@@ -212,13 +212,14 @@ let AR = { show: "all", words: "", entries: null, next: null, trash: 0 };   // e
 
 // more = true: the next page is added below; otherwise the list starts again (new filter or search).
 async function loadArchive(more = false) {
-  const { show, words } = AR;
+  const { show, words, next } = AR;
   const query = new URLSearchParams({ show });
   if (words) query.set("q", words);
   if (more && AR.next) query.set("before", AR.next);
   try {
     const page = await api("/api/archive?" + query);
     if (AR.show !== show || AR.words !== words) return;   // a newer filter or search was asked meanwhile
+    if (more && AR.next !== next) return;   // "Load more" tapped twice: this page is there already
     AR.entries = more ? [...AR.entries, ...page.entries] : page.entries;
     AR.next = page.next;
     AR.trash = page.trash || 0;
@@ -386,6 +387,7 @@ async function purgeArchived() {
   try {
     await api(`/api/trash/${archived.entry.id}/purge`, {});
   } catch (e) { toast(e.message, "error"); return; }
+  await forgetErased();
   toast(t("archive.purged"));
   archivedGone();
 }

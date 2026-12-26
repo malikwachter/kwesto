@@ -6,7 +6,7 @@
 // answer carries the header X-Kwesto-Stored (when it was stored, ms since 1970), so the page knows it
 // is not live. Everything else under /api/ (settings, sessions, admin, Home Assistant, all POSTs)
 // always goes to the network. The page empties API_CACHE on log out and log in; this file on a 401.
-const VERSION = "kw-326";
+const VERSION = "kw-327";
 const API_CACHE = "kw-api";
 const STORED_API = /^\/api\/(logged-in|state|stats|week|notes|widget|help|archive(\/i?\d+)?)$/;
 const FILES = ["/", "/index.html", "/style.css", "/pages.css", "/themes.css", "/theme.js", "/i18n.js", "/i18n-en.js", "/i18n-de.js", "/core.js", "/siege.js", "/quests.js", "/stage.js", "/hatch.js", "/lucky.js", "/quest-fx.js", "/party.js", "/quest-form.js", "/ideas.js", "/split.js", "/sections.js", "/series.js", "/copy-text.js", "/several.js", "/note-links.js", "/labels.js", "/hero.js", "/trash.js", "/encounters.js", "/mood.js", "/calendar.js", "/journey.js", "/stats.js", "/find.js", "/help.js", "/settings.js", "/settings-page.js", "/about.js", "/list-order.js", "/smart-view.js", "/account.js", "/tour.js", "/app.js", "/battle-fx.js", "/battle.js", "/sprites.js", "/creatures.js", "/markdown.js",
@@ -46,7 +46,7 @@ async function apiFetch(request) {
     headers.set("X-Kwesto-Stored", String(Date.now()));
     const copy = new Response(await response.clone().blob(), { status: response.status, statusText: response.statusText, headers });
     await (await caches.open(API_CACHE)).put(request, copy);
-  }
+  } else if (response.status === 400) await (await caches.open(API_CACHE)).delete(request);   // e.g. an entry erased for good
   return response;
 }
 

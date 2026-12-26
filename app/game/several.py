@@ -35,7 +35,11 @@ def change_several(db, uid, now, ids, do, data):
     elif do == "label":
         label_id = own_label(db, uid, clean_int(data.get("label_id"), 1, ID_MAX, "error.label_not_found"))["id"]
         for q in quests:
-            labels = [i for i in quest_label_ids(db, q["id"]) if i != label_id] + ([label_id] if data.get("on") is True else [])
+            labels = quest_label_ids(db, q["id"])   # one it has already keeps its place
+            if data.get("on") is not True:
+                labels = [i for i in labels if i != label_id]
+            elif label_id not in labels:
+                labels.append(label_id)
             set_labels_of(db, uid, [q["id"]], clean_quest_labels(db, uid, labels), commit=False)
     elif do == "idea":
         for q in quests:

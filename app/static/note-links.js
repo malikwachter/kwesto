@@ -5,7 +5,7 @@ const NOTE_LINK_TITLE = 40;   // a longer title is cut, the whole one is the too
 
 // n = the number, links = its possible targets from the server. One that leads nowhere stays plain text.
 function noteLink(n, links) {
-  const to = links[n];
+  const to = links[n.replace(/^0+(?=\d)/, "")];   // "012" is quest 12, like for the server
   if (!to) return `#${n}`;
   const title = to.title.length > NOTE_LINK_TITLE ? to.title.slice(0, NOTE_LINK_TITLE).trimEnd() + "…" : to.title;
   return `<button type="button" class="note-link${to.done ? " done" : ""}" data-action="note-link" data-id="${to.id}" title="${esc(to.title)}">${icon("right")}${esc(title)}</button>`;

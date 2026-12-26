@@ -57,6 +57,27 @@ function forgetStored() {
   return globalThis.caches?.delete("kw-api").catch(() => {});
 }
 
+// What was erased for good must not stay readable offline: of the stored answers, those with the texts of the archive,
+// the trash bin and long notes go. After erasing here, and once a day: at the day change the bin erases by itself,
+// and another device may have emptied it.
+const ERASED_DAY = "kw-erased-day";   // key in localStorage: the game day this device did it last
+async function forgetErased() {
+  longNotes = {};   // fetched again with the next load
+  try {
+    const stored = await caches.open("kw-api");
+    for (const request of await stored.keys()) {
+      if (/^\/api\/(archive|notes)/.test(new URL(request.url).pathname)) await stored.delete(request);
+    }
+  } catch { /* no caches on plain http: nothing stored either */ }
+}
+async function forgetErasedDaily() {
+  try {
+    if (localStorage.getItem(ERASED_DAY) === S.today) return;
+    localStorage.setItem(ERASED_DAY, S.today);
+  } catch { return; }   // blocked: the next start of a new version clears everything
+  await forgetErased();
+}
+
 // What an item is (type, rarity, effect, picture, sell price): the state sends it once in "items",
 // the inventory only names the key.
 const itemDef = (key) => S.items[key];
@@ -106,16 +127,19 @@ function restart(el, name) {
 }
 
 // first: what is still playing on the page and has to end before it is drawn anew (tickPop in quest-fx.js)
+let loadsAsked = 0, loadShown = 0;   // two loads can overlap (a tick, then "undo" at once): the older answer must not win
 async function load(first = null) {
-  const before = S, visit = logouts;
+  const before = S, visit = logouts, turn = ++loadsAsked;
   const [state] = await Promise.all([api("/api/state"), first]);
-  if (visit !== logouts) return;   // logged out meanwhile: don't draw the old account over the login page
+  if (visit !== logouts || turn < loadShown) return;   // logged out meanwhile: don't draw the old account over the login page
+  loadShown = turn;
   // When the server's clock (state.now) was read: now, or when the service worker stored the answer
   state.now_at = storedAt || Date.now();
   // Hatched, but its egg isn't opened yet: until then the whole page goes on without a pet (hatch.js).
   if (state.pet?.met === 0) [state.egg, state.pet] = [state.pet, null];
   S = state;
   showOffline(storedAt);
+  if (!storedAt) await forgetErasedDaily();
   await fillNotes(state);
   if (visit !== logouts) return;
   // The language saved in the account wins over the browser's, so it follows you to every device.

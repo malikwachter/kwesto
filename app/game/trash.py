@@ -2,11 +2,12 @@
 a while). It shares everything about "gone from the quest list" with the archive (chronicle.py): `trashed` on a
 quest says which of the two it is in. Moving between them only changes where the entry lies, never the game.
 """
+import hashlib
 import json
 from datetime import date
 
 from .knobs import ARCHIVE_SIZE, TRASH_DAYS
-from .core import day_plus, today_of
+from .core import day_plus, GameError, today_of
 from .chronicle import ARCHIVED, bookmark, erase, gone_entry, OVER, ref_of, summaries, TRASHED
 
 
@@ -26,8 +27,8 @@ def days_left(q, keep, today):
     return max(1, keep - (date.fromisoformat(today) - date.fromisoformat(since)).days)
 
 
-def trash_count(db, uid, today, only=""):
-    return db.execute(f"SELECT count(*) FROM ({TRASHED}{only})", {"uid": uid, "today": today}).fetchone()[0]
+def trash_count(db, uid, today):
+    return db.execute(f"SELECT count(*) FROM ({TRASHED})", {"uid": uid, "today": today}).fetchone()[0]
 
 
 def trash(db, uid, now, after=None):
@@ -39,10 +40,20 @@ def trash(db, uid, now, after=None):
         params |= bookmark(after)
         sql += " AND (trashed, idea, id) > (:day, :idea, :id)"
     rows = db.execute(sql + " ORDER BY trashed, idea, id LIMIT :limit", params).fetchall()
-    page, keep = rows[:ARCHIVE_SIZE], trash_days(db, uid)
+    page, keep, over = rows[:ARCHIVE_SIZE], trash_days(db, uid), erasable(db, uid, today)
     return {"entries": [entry | {"left": days_left(q, keep, today)} for q, entry in zip(page, summaries(db, uid, page, today))],
-            "over": trash_count(db, uid, today, OVER), "days": keep,   # over: how many "empty" would erase
+            "over": len(over), "mark": mark_of(over), "days": keep,   # over: how many "empty" would erase
             "next": f"{page[-1]['trashed']},{ref_of(page[-1])}" if len(rows) > ARCHIVE_SIZE else None}
+
+
+def erasable(db, uid, today):
+    """What "empty" erases: everything in the bin except what still counts today."""
+    return db.execute(TRASHED + OVER, {"uid": uid, "today": today}).fetchall()
+
+
+def mark_of(entries):
+    """A short mark for exactly these entries: the page sends it back with "empty" (empty_trash)."""
+    return hashlib.sha256(" ".join(sorted(ref_of(e) for e in entries)).encode()).hexdigest()[:16]
 
 
 def lay(db, entry, trashed):
@@ -72,10 +83,14 @@ def purge_quest(db, uid, now, ref):
     db.commit()
 
 
-def empty_trash(db, uid, now):
-    """Erases everything in the bin for good, except what still counts today."""
+def empty_trash(db, uid, now, mark):
+    """Erases everything in the bin for good, except what still counts today. mark = from the page of the bin the
+    player confirmed: something thrown away on another device since then, or by the day change, was not asked about."""
     today = today_of(db, uid, now).isoformat()
-    erase_entries(db, uid, today, db.execute(TRASHED + OVER, {"uid": uid, "today": today}).fetchall())
+    entries = erasable(db, uid, today)
+    if mark != mark_of(entries):
+        raise GameError("error.trash_changed")
+    erase_entries(db, uid, today, entries)
     db.commit()
 
 

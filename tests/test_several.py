@@ -58,6 +58,10 @@ class TestSeveral(Basics):
         self.change("label", label_id=wet, on=True)
         self.change("label", label_id=wet, on=True)   # the one that has it keeps it once
         self.assertEqual([game.quest_label_ids(self.db, i) for i in self.tasks], [[others[0], wet], [wet], []])
+        game.set_quest_labels(self.db, UID, self.tasks[1], [wet, others[0]])
+        self.change("label", label_id=wet, on=True)   # and its place in the row
+        self.assertEqual(game.quest_label_ids(self.db, self.tasks[1]), [wet, others[0]])
+        game.set_quest_labels(self.db, UID, self.tasks[1], [wet])
         self.change("label", label_id=wet, on=False)
         self.assertEqual([game.quest_label_ids(self.db, i) for i in self.tasks], [[others[0]], [], []])
         game.set_quest_labels(self.db, UID, self.tasks[1], others)

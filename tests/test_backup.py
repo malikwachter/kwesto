@@ -188,12 +188,42 @@ class TestBackup(unittest.TestCase):
             game.delete_quest(self.db, self.anna, self.now, game.add_quest(self.db, self.anna, self.now, title, kind))
         content = json.loads(self.export())
         for q in content["tables"]["quests"]:
-            del q["trashed"], q["moved_to"]   # as written before v0.15
+            del q["trashed"], q["moved_to"], q["along"]   # as written before v0.15
         self.import_(json.dumps(content))
         self.now += timedelta(days=1)
         game.settle(self.db, self.anna, self.now)
         self.assertEqual([q["title"] for q in game.trash(self.db, self.anna, self.now)["entries"]], ["Chair"])
         self.assertIn("Run", [q["title"] for q in game.archive(self.db, self.anna, self.now)["entries"]])
+
+    def test_a_day_in_the_future_does_not_keep_an_entry_longer_than_the_bin_says(self):
+        game.delete_quest(self.db, self.anna, self.now, game.add_quest(self.db, self.anna, self.now, "Chair", "todo"))
+        content = json.loads(self.export())
+        next(q for q in content["tables"]["quests"] if q["title"] == "Chair")["trashed"] = "2099-01-01"
+        self.import_(json.dumps(content))
+        self.assertEqual(game.trash(self.db, self.anna, self.now)["entries"][0]["left"], 30)
+        self.assertEqual(self.db.execute("SELECT trashed FROM quests WHERE title = 'Chair'").fetchone()[0],
+                         game.day_plus(game.today_of(self.db, self.anna, self.now).isoformat(), 1))   # thrown away today
+
+    def test_which_tasks_went_along_with_their_project(self):
+        project = game.add_quest(self.db, self.anna, self.now, "Garden", "project")
+        gnome, _ = [game.add_quest(self.db, self.anna, self.now, title, "todo", project_id=project) for title in ("Gnome", "Dig")]
+        game.delete_quest(self.db, self.anna, self.now, gnome, archive=True)
+        game.delete_quest(self.db, self.anna, self.now, project)
+        content = json.loads(self.export())
+        titles = lambda place: [q["title"] for q in getattr(game, place)(self.db, self.anna, self.now)["entries"]
+                                if q["title"] in ("Garden", "Gnome", "Dig")]
+        self.import_(json.dumps(content))
+        self.assertEqual((titles("archive"), titles("trash")), (["Gnome"], ["Garden"]))
+        for q in content["tables"]["quests"]:   # an older file can only tell by the day: both are inside the project
+            del q["along"]
+        self.import_(json.dumps(content))
+        self.assertEqual((titles("archive"), titles("trash")), ([], ["Garden"]))
+        for q in content["tables"]["quests"]:   # edited by hand: along, but the project is still there
+            q["along"] = 7
+            if q["title"] == "Garden":
+                q["deleted_from"] = q["trashed"] = None
+        self.import_(json.dumps(content))
+        self.assertEqual(sorted(titles("archive") + titles("trash")), ["Dig", "Gnome"])
 
     def test_encounters_travel_and_the_bounty_keeps_its_todo(self):
         old_boxes = self.quests(self.anna)["todo", "Boxes"]["id"]
@@ -334,16 +364,17 @@ class TestBackup(unittest.TestCase):
         saved = prefs.prefs(accounts.get(self.db, self.anna))["lists"]["todo"]
         self.assertEqual(saved["labels"], [0, label["id"]])
 
-    def test_what_the_calendar_link_shows_comes_with_the_game(self):
-        """A server that stops between the game and its settings must not hand out the new game's titles."""
-        prefs.set_prefs(self.db, self.anna, {"cal_names": False, "cal_pauses": True, "font": "large"})
+    def test_what_the_calendar_link_shows_and_the_trash_days_come_with_the_game(self):
+        """A server that stops between the game and its settings must not hand out the new game's titles, nor
+        erase what the file keeps for ever."""
+        prefs.set_prefs(self.db, self.anna, {"cal_names": False, "cal_pauses": True, "font": "large", "trash_days": 0})
         text = self.export(settings=True)
-        prefs.set_prefs(self.db, self.anna, {"cal_names": True, "cal_pauses": False, "font": "normal"})
+        prefs.set_prefs(self.db, self.anna, {"cal_names": True, "cal_pauses": False, "font": "normal", "trash_days": 7})
         with mock.patch("backup.apply_settings", side_effect=KeyboardInterrupt), self.assertRaises(KeyboardInterrupt):
             self.import_(text)
         self.db.rollback()
         saved = prefs.prefs(accounts.get(self.db, self.anna))
-        self.assertEqual((saved["cal_names"], saved["cal_pauses"], saved["font"]), (False, True, "normal"))
+        self.assertEqual((saved["cal_names"], saved["cal_pauses"], saved["font"], saved["trash_days"]), (False, True, "normal", 0))
 
     def test_a_file_without_settings_empties_the_label_filters(self):
         """The old game's labels are gone: a filter left alone would point at nothing, or later at a

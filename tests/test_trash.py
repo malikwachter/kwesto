@@ -63,7 +63,7 @@ class TestTrash(Basics):
         game.to_trash(self.db, UID, self.now, desk)   # moving is fine
         game.to_archive(self.db, UID, self.now, chair)
         game.to_trash(self.db, UID, self.now, chair)
-        game.empty_trash(self.db, UID, self.now)
+        game.empty_trash(self.db, UID, self.now, game.trash(self.db, UID, self.now)["mark"])
         with self.assertRaises(game.GameError):
             game.purge_quest(self.db, UID, self.now, chair)
         self.later(days=1)   # it attacked with its name
@@ -111,10 +111,23 @@ class TestTrash(Basics):
         self.later(days=1)
         self.delete(project)
         self.later(days=1)
-        game.empty_trash(self.db, UID, self.now)
+        game.empty_trash(self.db, UID, self.now, game.trash(self.db, UID, self.now)["mark"])
         self.assertEqual(self.archived(), ["Gnome"])
         for text in ("Garden", "Secret"):
             self.assertNotIn(text, self.stored())
+
+    def test_an_archived_task_stays_also_when_its_project_goes_on_the_same_day(self):
+        project = self.add("Garden", "project")
+        task = self.add("Gnome", project_id=project)
+        self.add("Secret", project_id=project)
+        game.delete_quest(self.db, UID, self.now, task, archive=True)
+        self.delete(project)
+        self.assertEqual((self.archived(), self.titles()), (["Gnome"], ["Garden"]))
+        self.assertEqual([t["title"] for t in game.opened(self.db, UID, self.now, project)["task_list"]], ["Secret"])
+        self.later(days=1)
+        game.purge_quest(self.db, UID, self.now, project)
+        self.assertEqual(self.archived(), ["Gnome"])
+        self.assertNotIn("Secret", self.stored())
 
     def test_an_open_task_thrown_away_with_a_finished_project_is_an_entry_of_its_own(self):
         project = self.add("Move", "project")
@@ -141,7 +154,7 @@ class TestTrash(Basics):
         self.assertEqual(self.titles(), [])
         self.delete(moved)
         self.later(days=1)
-        game.empty_trash(self.db, UID, self.now)
+        game.empty_trash(self.db, UID, self.now, game.trash(self.db, UID, self.now)["mark"])
         self.assertNotIn("Secret", self.stored())   # the original held the same text
 
     def test_emptying_erases_the_texts_and_changes_no_number(self):
@@ -152,12 +165,29 @@ class TestTrash(Basics):
         self.later(days=1)
         self.delete(kept)   # deleted today: not in the bin yet
         before = json.dumps(game.stats(self.db, UID, self.now)).replace('"Run"', '""')
-        game.empty_trash(self.db, UID, self.now)
+        game.empty_trash(self.db, UID, self.now, game.trash(self.db, UID, self.now)["mark"])
         self.assertEqual(json.dumps(game.stats(self.db, UID, self.now)), before)
         for text in ("Run", "Chair", "Photo"):
             self.assertNotIn(text, self.stored())
         self.assertIn("Shelf", self.stored())
         self.assertEqual(game.trash(self.db, UID, self.now)["over"], 0)
+
+    def test_emptying_erases_only_what_the_player_was_asked_about(self):
+        self.delete(self.add("Chair"))
+        desk = self.add("Desk")
+        self.later(days=1)
+        seen = game.trash(self.db, UID, self.now)
+        game.to_archive(self.db, UID, self.now, self.db.execute("SELECT id FROM quests WHERE title = 'Chair'").fetchone()[0])
+        self.delete(desk)
+        self.later(days=1)   # another device: one out, one in, so the number is the same
+        self.assertEqual(game.trash(self.db, UID, self.now)["over"], seen["over"])
+        for mark in (seen["mark"], None):
+            with self.assertRaises(game.GameError) as refused:
+                game.empty_trash(self.db, UID, self.now, mark)
+            self.assertEqual(refused.exception.key, "error.trash_changed")
+        self.assertEqual(self.titles(), ["Desk"])
+        game.empty_trash(self.db, UID, self.now, game.trash(self.db, UID, self.now)["mark"])
+        self.assertEqual((self.titles(), self.archived()), ([], ["Chair"]))
 
     def test_erasing_one_entry_reaches_only_the_own_bin(self):
         chair, desk = self.add("Chair"), self.add("Desk")
@@ -171,7 +201,7 @@ class TestTrash(Basics):
             for call in (game.purge_quest, game.opened, game.to_trash, game.to_archive):
                 with self.assertRaises(game.GameError):
                     call(self.db, uid, self.now, quest_id)
-        game.empty_trash(self.db, 2, self.now)
+        game.empty_trash(self.db, 2, self.now, game.trash(self.db, 2, self.now)["mark"])
         self.assertEqual(self.titles(), ["Chair"])
         game.purge_quest(self.db, UID, self.now, chair)
         self.assertEqual(self.titles(), [])

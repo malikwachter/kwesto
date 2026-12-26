@@ -376,6 +376,9 @@ class TestReminders(Basics):
         self.assertEqual([(p["asked"], p["done"], p["plan"]) for p in shown()], [(0, 0, None), (2, 1, "behind")])
         self.assertEqual([p["title"] for p in shown(sort="weight", rev=True)], ["Site", "Attic"])
         self.assertEqual([p["title"] for p in shown(sort="title", rev=False)], ["Attic", "Site"])
+        self.db.execute("UPDATE quests SET title = 'Ätna' WHERE id = ?", (attic,))   # sorted like an A, as on the page
+        self.assertEqual([p["title"] for p in shown(sort="title", rev=False)], ["Ätna", "Site"])
+        self.db.execute("UPDATE quests SET title = 'Attic' WHERE id = ?", (attic,))
         self.assertEqual([p["title"] for p in shown(sort="created", rev=False)], ["Site", "Attic"])
         for rev in (False, True):   # without a date it comes last either way
             self.assertEqual([p["title"] for p in shown(sort="urgency", rev=rev)], ["Site", "Attic"])

@@ -2,7 +2,7 @@
 // oldest first, because that goes next. An entry opens in the archive's popup (openArchived in hero.js).
 const TRASH_DAYS = [7, 30, 90, 365, 0];   // the setting's choices, 0 = never. Must match TRASH_DAYS in game/knobs.py
 const TRASH_FALL_MS = 700;                // as long as .falling-out in style.css
-let TR = { entries: [], next: null, over: 0 };
+let TR = { entries: [], next: null, over: 0, mark: "" };
 
 async function openTrash() {
   if (await loadTrash()) $("#trash-dialog").showModal();
@@ -10,8 +10,10 @@ async function openTrash() {
 
 // more = true: the next page is added below; otherwise the list starts again. Returns true when it was loaded.
 async function loadTrash(more = false) {
+  const from = TR;
   try {
     const page = await api("/api/trash" + (more && TR.next ? "?" + new URLSearchParams({ after: TR.next }) : ""));
+    if (more && TR !== from) return false;   // tapped twice, or the list started again meanwhile
     TR = { ...page, entries: more ? [...TR.entries, ...page.entries] : page.entries };
   } catch (e) { toast(e.message, "error"); return false; }
   drawTrash();
@@ -37,7 +39,12 @@ function trashRow(q) {
 // Asks once, with the number. Then the rows fall out of the list, one after the other. What still counts today stays.
 async function emptyTrash() {
   if (!(await ask(t(TR.over === 1 ? "trash.empty_ask_one" : "trash.empty_ask", { n: TR.over }), { level: "danger" }))) return;
-  try { await api("/api/trash/empty", {}); } catch (e) { toast(e.message, "error"); return; }
+  try { await api("/api/trash/empty", { mark: TR.mark }); } catch (e) {
+    toast(e.message, "error");
+    if (e.key === "error.trash_changed") await loadTrash();   // it holds something else than you were asked about
+    return;
+  }
+  await forgetErased();
   if (!isCalm()) {
     $("#trash-body").classList.add("falling-out");
     await new Promise((done) => setTimeout(done, TRASH_FALL_MS));

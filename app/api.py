@@ -149,7 +149,7 @@ def api_trash_purge(db, uid, now, data, g):
 
 
 def api_trash_empty(db, uid, now, data, g):
-    game.empty_trash(db, uid, now)
+    game.empty_trash(db, uid, now, data.get("mark"))
     return {}
 
 

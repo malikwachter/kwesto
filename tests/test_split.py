@@ -105,6 +105,7 @@ class TestSplit(Basics):
         self.refused("error.title_missing", self.split, q, titles=("First", " "))
         self.refused("error.invalid_input", self.split, q, titles=("First",))
         self.refused("error.invalid_input", self.split, q, 2)
+        self.refused("error.invalid_input", self.split, q, 1.0)
         self.refused("error.invalid_input", self.split, q, 0, [self.items(other)["z"]["id"]])
         self.refused("error.quest_not_found", self.split, self.add("Tidy", "daily"))
         self.refused("error.quest_not_found", game.split_quest, self.db, 2, self.now, q, ["a", "b"])

@@ -21,15 +21,14 @@ from .sections import sections_view
 # it no longer counts. A finished to-do or project leaves the list by itself that day. What the player archives or
 # trashes leaves the list at once, so it is here at once too, although it still counts today ("gone" is tomorrow):
 # until then it can be moved, but not erased (OVER).
-# - A task removed together with its project is inside the project's entry, one removed on its own is an entry
-#   (OWN_ENTRY). So is an open task removed on the day its project was finished: the project doesn't show it.
+# - A task removed together with its project is inside the project's entry (along), one removed on its own is an
+#   entry (OWN_ENTRY), also when its project goes on the same day.
 # - A habit's plan and a "keep working on" daily went along with their habit or project.
 # - A quest that was moved lives on as its copy (moved_to), one that went back to an idea as that idea (idea_id).
 # - Erased quests (erase) are never in it again.
 # `trashed` says where it lies: empty = archive, a day = in the trash bin since then.
 # ---------------------------------------------------------------------------
-OWN_ENTRY = """(q.kind = 'todo' AND q.deleted_from IS NOT NULL AND NOT (
-    p.deleted_from IS q.deleted_from AND (p.done_day IS NULL OR q.done_day IS NOT NULL)))"""
+OWN_ENTRY = "(q.kind = 'todo' AND q.deleted_from IS NOT NULL AND q.along = 0)"
 GONE = f"""SELECT * FROM (SELECT q.*, p.title AS project_title,
     CASE WHEN q.project_id IS NULL THEN coalesce(date(q.done_day, '+1 day'), q.deleted_from) ELSE q.deleted_from END AS gone
     FROM quests q LEFT JOIN quests p ON p.id = q.project_id
@@ -123,8 +122,8 @@ def summaries(db, uid, rows, today):
 
 def tasks_of(db, p):
     """The tasks that went along with a project removed unfinished."""
-    return db.execute("SELECT * FROM quests WHERE project_id = ? AND kind = 'todo' AND deleted_from = ?"
-                      " AND purged IS NULL AND moved_to IS NULL AND idea_id IS NULL ORDER BY id", (p["id"], p["deleted_from"])).fetchall()
+    return db.execute("SELECT * FROM quests WHERE project_id = ? AND kind = 'todo' AND along = 1"
+                      " AND purged IS NULL AND moved_to IS NULL AND idea_id IS NULL ORDER BY id", (p["id"],)).fetchall()
 
 
 def ideas_along(db, p):
@@ -241,7 +240,7 @@ def erase(db, uid, day, quest_ids, idea_ids=()):
     for r in db.execute("SELECT id, idea_id FROM quests WHERE user_id = ? AND idea_id IS NOT NULL", (uid,)):
         belongs.setdefault(-r["idea_id"], []).append(r["id"])
     for r in db.execute("SELECT q.id, coalesce(q.moved_to, q.habit_id, q.project_id) AS parent FROM quests q"
-                        " LEFT JOIN quests p ON p.id = q.project_id WHERE q.user_id = ? AND parent IS NOT NULL AND q.idea_id IS NULL"
+                        " WHERE q.user_id = ? AND parent IS NOT NULL AND q.idea_id IS NULL"
                         f" AND (q.moved_to IS NOT NULL OR q.project_id IS NULL OR NOT {OWN_ENTRY})", (uid,)):
         belongs.setdefault(r["parent"], []).append(r["id"])
     ids, waiting = set(), [*quest_ids, *(-i for i in idea_ids)]

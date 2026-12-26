@@ -67,18 +67,19 @@ function moveSplitItem(id) {
 }
 
 async function doSplit() {
-  const f = $("#split-form"), box = $("#split-dialog");
+  const f = $("#split-form"), box = $("#split-dialog"), own = split;
+  const still = () => box.open && split === own;   // closed meanwhile, or open for another quest: leave the window alone
   let r;
   try {
     r = await api(`/api/quests/${split.quest.id}/split`,
       { titles: [f.first.value, f.second.value], big: split.big, items: [...split.second] });
   } catch (e) { return toast(e.message, "error"); }
-  if (!isCalm()) {   // the two halves break apart
+  if (!isCalm() && still()) {   // the two halves break apart
     box.classList.add("crack");
     await new Promise((done) => setTimeout(done, CRACK_MS));
     box.classList.remove("crack");
   }
-  box.close();
+  if (still()) box.close();
   await load().catch((e) => toast(e.message, "error"));
   const q = byId(S.quests, r.id);
   if (q && q.project_id === projectOpen) revealQuest(q);

@@ -35,7 +35,8 @@ function pickRow(q) {
 const pickRows = (list) => list.filter(pickList).map(pickRow).join("");
 
 function togglePick(row) {
-  const id = Number(row.dataset.id), on = !picking.ids.has(id);
+  const id = Number(row.dataset.id), on = !picking.ids.has(id), most = S.limits.several_max;
+  if (on && picking.ids.size >= most) return toast(t("pick.max", { n: most }), "error");
   if (on) picking.ids.add(id); else picking.ids.delete(id);
   row.classList.toggle("picked", on);
   row.setAttribute("aria-checked", on);

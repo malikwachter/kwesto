@@ -60,7 +60,7 @@ from files above it. Lint checks each file alone, so a `let` that another file c
 | `app/game/several.py` | several open tasks changed in one go: `POST /api/quests/several` {ids, do: "move" {project_id, section_id}, "weight" {weight}, "label" {label_id, on}, "idea", "archive" or "trash"}, all or nothing | most at once (`SEVERAL_MAX` in `knobs.py`) |
 | `app/game/statistics.py`, `chronicle.py`, `views.py` | statistics, what left the quest list with the archive and erasing for good, the state for the page and Home Assistant | new numbers to show |
 | `app/game/ideas.py` | ideas (tables `ideas`, `idea_labels`): new, edit, plan (`plan_idea`), back from a to-do (`to_idea`), into archive or trash | rules for ideas |
-| `app/game/trash.py` | the trash bin: moving entries in and out, emptying it by hand and by itself | what happens to thrown away quests |
+| `app/game/trash.py` | the trash bin: moving entries in and out, emptying it by hand (only what the page showed: `mark`) and by itself | what happens to thrown away quests |
 | `app/game/history.py` | read only: what the topics of the statistics page tell about the whole game (quests and their dates, battles, the journey, records, gold, the pet and its facts); `statistics.py` puts it together | new numbers or facts on that page |
 | `app/game/widget.py`, `dev.py` | reminders and widgets of the Android app (`GET /api/widget`); dev mode | – |
 | `app/game/feed.py`, `app/ical.py` | the calendar feed: which entries it has (read only, never settles a day), and the calendar file made from them (RFC 5545) with its few words | what is in the calendar |
@@ -127,7 +127,7 @@ from files above it. Lint checks each file alone, so a `let` that another file c
 | `app/static/themes.css` | the other color schemes: one block of colors each (top), then the shapes that belong to one scheme only. Loaded after `style.css`, so a scheme wins over the defaults | new color schemes |
 | `app/static/theme.js` | puts on colors, text size and the own CSS before the page is drawn (no flash); `pxTones()`: the four tones a scheme allows for pictures | – |
 | `app/static/custom-css.*` | guides to the page's CSS: AI prompt (`.md`), page for people (`.html`, `.de.html`) | after renaming classes or variables, in all three (`test_custom_css_doc.py` notices) |
-| `app/static/sw.js` | service worker (offline, installable) | bump `VERSION` after changes |
+| `app/static/sw.js` | service worker (offline, installable). What it stored of the archive and long notes goes again when something is erased for good and once a day (`forgetErased()` in `core.js`) | bump `VERSION` after changes |
 | `tests/` | automated tests, one file per theme (`game_base.py` = what the game tests share; `server_base.py` = what the three `test_server*.py` files share: the server in the background with its own data folder, and a small HTTP client; `fast_hash.py` = a cheap password hash, imported first by every test file that makes accounts; `test_app_contract.py` pins the names in the page that the Android app relies on; `test_i18n.py` checks that every language has every text and is known everywhere; `test_old_files.py` opens the databases and backup files of older releases in `tests/fixtures/`) | new tests for new rules |
 | `tools/icons.py` | creates the app icons | change the icon |
 | `tools/old_files.py` | plays three weeks on an old release (unpacked with `git archive`) and writes its database and backup file into `tests/fixtures/` | after a release with a new step in `db.UPGRADES` or a new backup `FORMAT` |

@@ -25,7 +25,7 @@ import accounts
 import game
 import prefs
 import rhythm
-from db import columns, delete_game, replace_old_boss
+from db import columns, delete_game, guess_along, replace_old_boss
 from items import BOSSES, ENCOUNTERS, ITEMS, OLD_BOSSES, PETS, achievement_step_ok
 
 # ---------------------------------------------------------------------------
@@ -52,6 +52,7 @@ CLAMPED = {("player", "hp"): (0, game.HP_MAX),
            ("quests", "catch_up"): (0, 1),
            ("sections", "folded"): (0, 1),
            ("quests", "checks_kept"): (0, 1),
+           ("quests", "along"): (0, 1),
            ("quests", "finish_seen"): (0, 1),
            ("project_checks", "goal"): (0, 10**6),
            ("project_checks", "missing"): (0, 10**6),
@@ -387,18 +388,21 @@ def replace_game(db, uid, now, content, facts, account):
     travelled = now + timedelta(minutes=offset - account["time_offset"])   # a test file's own clock
     game.drop_odd_phases(db, uid, game.today_of(db, uid, travelled).isoformat())
     game.drop_odd_wishes(db, uid, game.today_of(db, uid, travelled).isoformat())
-    # The trash bin's days start anew: the next day change must not erase what lay in an old file for long
+    # The trash bin's days start anew: the next day change must not erase what lay in an old file for long.
+    # Tomorrow is the latest (thrown away today): a later day would count down later than the bin says.
     today = game.today_of(db, uid, travelled).isoformat()
     for table in ("quests", "ideas"):
-        db.execute(f"UPDATE {table} SET trashed = ? WHERE user_id = ? AND trashed < ?", (today, uid, today))
+        db.execute(f"UPDATE {table} SET trashed = max(?, min(trashed, ?)) WHERE user_id = ? AND trashed IS NOT NULL",
+                   (today, game.day_plus(today, 1), uid))
     if moved:
         game.drop_from_import_day(db, uid, game.today_of(db, uid, now))
         game.cap_running(db, uid, game.today_of(db, uid, now).isoformat())
     game.event(db, uid, now, "event.imported", day=facts["day"], test=test)
-    # What the calendar link may show comes in the same step (set_prefs saves both together): a server that stops
-    # right here must not hand out the new game's titles under the old choice. The other settings: apply_settings.
+    # What the calendar link may show and when the trash bin erases come in the same step (set_prefs saves both
+    # together): a server that stops right here must not hand out the new game's titles under the old choice, nor
+    # erase what the file's "never" keeps. The other settings: apply_settings.
     saved = content["settings"].get("prefs") if facts["settings"] else None
-    shown = {k: v for k, v in saved.items() if k in prefs.CALENDAR and prefs.allowed_pref(k, v)} if isinstance(saved, dict) else {}
+    shown = {k: v for k, v in saved.items() if k in (*prefs.CALENDAR, "trash_days") and prefs.allowed_pref(k, v)} if isinstance(saved, dict) else {}
     if shown:
         prefs.set_prefs(db, uid, shown)
     db.commit()
@@ -513,6 +517,12 @@ def write_tables(db, uid, tables):
         if row.get("section_id") in section_ids and row.get("id") in quest_ids:   # only one of its own project
             db.execute("UPDATE quests SET section_id = (SELECT s.id FROM sections s WHERE s.id = ? AND s.project_id = quests.project_id)"
                        " WHERE id = ?", (section_ids[row["section_id"]], quest_ids[row["id"]]))
+    if any("along" in row for row in tables.get("quests", [])):
+        # Only with a project that left on the same day: edited by hand it would be neither in the project nor on its own
+        db.execute("UPDATE quests SET along = 0 WHERE user_id = ? AND along = 1 AND NOT EXISTS (SELECT 1 FROM quests p"
+                   " WHERE p.id = quests.project_id AND p.deleted_from = quests.deleted_from)", (uid,))
+    else:
+        guess_along(db, uid)   # a file from before v0.15
     game.clean_links(db, uid)   # no circles of projects
     for table in ("quests", "ideas"):   # links in notes
         for row in db.execute(f"SELECT * FROM {table} WHERE user_id = ? AND note LIKE ?", (uid, game.LINKED)).fetchall():
