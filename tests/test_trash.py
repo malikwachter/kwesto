@@ -329,5 +329,101 @@ class TestTrash(Basics):
         self.assertEqual(self.db.execute("SELECT count(*) FROM quests WHERE purged IS NOT NULL").fetchone()[0], 2)
 
 
+
+class TestClosedFirst(Basics):
+    """Closing the day and deleting afterwards: what is only settled on deleting attacks in the next battle instead."""
+
+    def setUp(self):
+        super().setUp()
+        self.db.execute("INSERT INTO accounts (id, name, password) VALUES (1, 'Anna', '')")
+
+    def attacks(self):
+        """day -> how many attacks its battle has"""
+        return {b["day"]: len(json.loads(b["plan"])["attacks"]) for b in self.db.execute("SELECT * FROM battles ORDER BY day")}
+
+    def garden(self):
+        project = game.add_quest(self.db, UID, self.now, "Garden", "project", 2, due="2026-12-17")
+        for k in range(10):
+            game.add_quest(self.db, UID, self.now, f"Bed {k}", "todo", 1, project_id=project)
+        self.later(days=2)   # Wednesday: 2 of 10 days, so 2 beds are missing
+        return project
+
+    def reading(self):
+        habit = game.add_quest(self.db, UID, self.now, "Read", "habit", 2)
+        self.db.execute("UPDATE quests SET week_goal = 5 WHERE id = ?", (habit,))   # a new goal only starts next week
+        self.later(days=2)
+        return habit
+
+    def counts(self):
+        state, bin_ = game.state(self.db, UID, self.now), game.trash(self.db, UID, self.now)
+        return [q["counts"] for q in state["quests"] if q["kind"] in ("project", "habit")], [q["counts"] for q in bin_["entries"]]
+
+    def test_the_same_attacks_come_a_day_later(self):
+        for make, count in ((self.garden, 2), (self.reading, 3)):
+            with self.subTest(make.__name__):
+                self.tearDown(), self.setUp()
+                quest = make()
+                game.delete_quest(self.db, UID, self.now, quest)
+                self.later(days=2)
+                self.assertEqual(self.attacks(), {"2026-12-09": count})
+                self.tearDown(), self.setUp()
+                quest = make()
+                game.close_day(self.db, UID, self.now)
+                self.assertEqual(self.counts(), (["next"], []))
+                game.delete_quest(self.db, UID, self.now, quest)
+                self.assertEqual(self.counts(), ([], ["next"]))
+                self.later(days=3)
+                self.assertEqual(self.attacks(), {"2026-12-10": count})   # once, and not one more for the day waited
+
+    def test_its_name_stays_until_that_battle_is_set_up(self):
+        project = self.garden()
+        game.close_day(self.db, UID, self.now)
+        game.delete_quest(self.db, UID, self.now, project)
+        for counts in ("next", True):
+            self.assertEqual(self.counts()[1], [counts])
+            with self.assertRaises(game.GameError):
+                game.purge_quest(self.db, UID, self.now, project)
+            self.later(days=1)
+        self.assertEqual(self.counts()[1], [False])
+        plan = json.loads(self.db.execute("SELECT plan FROM battles").fetchone()["plan"])
+        self.assertEqual({a["title"] for a in plan["attacks"]}, {"Garden"})
+        game.purge_quest(self.db, UID, self.now, project)
+
+    def test_a_pause_tomorrow_only_delays_them(self):
+        project = self.garden()
+        game.set_pauses(self.db, UID, self.now, "2026-12-10", "2026-12-11")
+        game.close_day(self.db, UID, self.now)
+        game.delete_quest(self.db, UID, self.now, project)
+        self.later(days=1)
+        self.assertEqual(self.counts()[1], ["next"])
+        self.later(days=3)
+        self.assertEqual(self.attacks(), {"2026-12-12": 2})
+
+    def test_a_pause_for_today_is_no_way_out_either(self):
+        project = self.garden()
+        game.set_pause(self.db, UID, self.now, "2026-12-09")
+        game.delete_quest(self.db, UID, self.now, project)
+        self.later(days=2)
+        self.assertEqual(self.attacks(), {"2026-12-10": 2})
+
+    def test_free_where_deleting_was_free_before(self):
+        project = self.garden()   # on a planned pause day nothing is settled, closed or not
+        game.set_pause(self.db, UID, self.now, "2026-12-10")
+        self.later(days=1)
+        game.delete_quest(self.db, UID, self.now, project)
+        self.later(days=2)
+        self.assertEqual(self.attacks(), {})
+
+    def test_what_attacked_in_the_closed_battle_does_not_attack_twice(self):
+        project = self.garden()
+        self.later(days=8)   # the deadline
+        game.close_day(self.db, UID, self.now)
+        self.assertEqual(self.attacks(), {"2026-12-17": 3})
+        self.assertEqual(self.counts()[0], [True])   # tonight's battle, nothing more after it
+        game.delete_quest(self.db, UID, self.now, project)
+        self.later(days=2)
+        self.assertEqual(self.attacks(), {"2026-12-17": 3})
+
+
 if __name__ == "__main__":
     unittest.main()

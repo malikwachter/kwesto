@@ -118,6 +118,7 @@ CREATE TABLE IF NOT EXISTS quests (
     streak_from  INTEGER REFERENCES quests(id),      -- a follow-up's "keep working on" daily: the one whose streak it took over (game/series.py)
     checks_kept  INTEGER NOT NULL DEFAULT 0,         -- projects only: 1 = every past check is in project_checks (0: worked out once, game.keep_checks)
     idea_id      INTEGER REFERENCES ideas(id),       -- to-dos only: the idea it went back to being (game.to_idea)
+    gone_late    INTEGER NOT NULL DEFAULT 0,         -- 1 = deleted after that day was closed: what was missing attacks in the next battle (balance.late_attacks)
     on_time      INTEGER                             -- projects only: 1 = no milestone missed so far, 0 = one was; empty = from before achievements (never counts)
 );
 
@@ -672,6 +673,11 @@ def to_v0_15(db):
         add_column(db, "quests", column)
 
 
+def to_v0_16(db):
+    """v0.16.0: deleted after the day was closed."""
+    add_column(db, "quests", "gone_late INTEGER NOT NULL DEFAULT 0")   # 0: what was deleted before the update stays free
+
+
 def sort_out_deleted(db, before):
     """v0.15: where everything lies that was deleted before there was a trash bin. before = the columns the quests
     had until now, so it runs once. Also after rebuild_quests(), which brings both columns at once."""
@@ -708,7 +714,7 @@ def replace_old_boss(db):
 
 # In the order of the versions. Versions without a change to the tables have no step.
 UPGRADES = [to_v0_1, to_v0_2, to_v0_3, to_v0_4, to_v0_5, to_v0_7, to_v0_8, to_v0_9, to_v0_10, to_v0_11, to_v0_12,
-            to_v0_13, to_v0_14, to_v0_15]
+            to_v0_13, to_v0_14, to_v0_15, to_v0_16]
 
 
 def every_start(db):

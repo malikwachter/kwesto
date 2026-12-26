@@ -5,8 +5,8 @@ import math
 from datetime import date
 
 from .knobs import STREAK_MIN_SHARE, WEEK_GOAL_MAX_ATTACKS
-from .core import counts_on, day_plus, is_pause, planned as planned_on, player, week_of, week_start
-from .projects import project_attacks
+from .core import closed_by_hand, counts_on, day_plus, is_pause, planned as planned_on, player, week_of, week_start
+from .projects import deadline_day, project_attacks
 from .habits import bad_habit_attacks, habit_taps, tapped_days
 from .quests import catch_up_of, is_done, is_work, scheduled_on, with_parent, work_ended
 
@@ -24,6 +24,9 @@ def day_balance(db, uid, day):
     worked = {q["project_id"] for q in rows if is_work(q) and counts_on(q, day) and scheduled_on(q, day)
               and is_done(db, q, day)}
     for q in rows:
+        for _ in range(late_attacks(db, q, day)):
+            attacks.append(q)
+            planned += q["weight"]
         if not counts_on(q, day) or (is_work(q) and work_ended(db, q, day)):
             continue
         w = q["weight"]
@@ -74,6 +77,40 @@ def day_balance(db, uid, day):
     return attacks, hits, planned, done
 
 
+def leaving_attacks(db, q, day):
+    """How many attacks deleting this quest on `day` brings, on top of those it makes that day anyway: a project with a
+    deadline is settled pro rata, a habit's weekly goal counts its missing days."""
+    if q["kind"] not in ("project", "habit"):
+        return 0
+    count = project_attacks if q["kind"] == "project" else week_goal_attacks
+    stays, leaves = (dict(q) | {"deleted_from": gone} for gone in (None, day_plus(day, 1)))
+    return max(0, count(db, leaves, day) - count(db, stays, day))
+
+
+def late_attacks(db, q, day):
+    """Deleted after the day was closed (gone_late): that battle was settled without these attacks, so they come in the
+    next one, exactly as many as before closing. On a pause day there is none, so they wait for the day after it."""
+    if not q["gone_late"] or day < q["deleted_from"] or day != deadline_day(db, q["user_id"], q["deleted_from"]):
+        return 0
+    return leaving_attacks(db, q, day_plus(q["deleted_from"], -1))
+
+
+def next_battle(db, uid, day):
+    """Ids of the quests that attack in the battle after `day`'s although they are gone by then (late_attacks), or
+    would if they left the list now."""
+    ids = {q["id"] for q in db.execute("SELECT * FROM quests WHERE user_id = ? AND gone_late = 1", (uid,)).fetchall()
+           if late_attacks(db, q, max(deadline_day(db, uid, q["deleted_from"]), day_plus(day, 1)))}
+    if closed_by_hand(db, uid, day):
+        ids |= {q["id"] for q in can_leave(db, uid) if leaving_attacks(db, q, day)}
+    return ids
+
+
+def can_leave(db, uid):
+    """The quests in the list that leaving_attacks can be about."""
+    return db.execute("SELECT * FROM quests WHERE user_id = ? AND deleted_from IS NULL"
+                      " AND (kind = 'project' OR week_goal IS NOT NULL)", (uid,)).fetchall()
+
+
 def tonight(db, uid, day, balance=None):
     """Ids of the quests that `day`'s battle is about: those that attack and those done that day. What is not in here
     may leave the list without a trace. A quest still in the list is looked at as if it left today, for the question
@@ -87,11 +124,7 @@ def tonight(db, uid, day, balance=None):
     # Done today, but no hit of its own: the first task done is the hit of its project's daily
     ids |= {r["id"] for r in db.execute("SELECT id FROM quests WHERE user_id = ? AND done_day = ?", (uid, day))}
     if p["settled_until"] < day:
-        for q in db.execute("SELECT * FROM quests WHERE user_id = ? AND deleted_from IS NULL"
-                            " AND (kind = 'project' OR week_goal IS NOT NULL)", (uid,)).fetchall():
-            leaving = dict(q) | {"deleted_from": day_plus(day, 1)}
-            if project_attacks(db, leaving, day) if q["kind"] == "project" else week_goal_attacks(db, leaving, day):
-                ids.add(q["id"])
+        ids |= {q["id"] for q in can_leave(db, uid) if leaving_attacks(db, q, day)}
     return ids
 
 

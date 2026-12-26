@@ -10,7 +10,7 @@ import rhythm
 
 from .knobs import ARCHIVE_SEARCH_MAX, ARCHIVE_SIZE, ID_MAX
 from .core import clean_int, clean_text, day_plus, GameError, today_of
-from .balance import tonight
+from .balance import next_battle, tonight
 from .projects import active_days, crit_factor, days_until, finished_tasks
 from .quests import checklist_rows
 from .labels import quest_label_ids
@@ -74,13 +74,26 @@ def with_belongings(belongs, ids):
 
 
 def still_counting(db, uid, today, rows):
-    """Which of these entries (rows of ENTRIES) still count today, as a set of ref_of: tonight's battle is about them or
-    about something that went along with them, and it needs their names."""
-    rows = [r for r in rows if r["gone"] > today]
+    """Which of these entries (rows of ENTRIES) still count, as ref_of -> True or "next" (see when_counts): a battle that
+    is still to come is about them or about something that went along with them, and it needs their names."""
+    late = {r["id"] for r in db.execute("SELECT id FROM quests WHERE user_id = ? AND gone_late = 1", (uid,))}
+    rows = [r for r in rows if r["gone"] > today or (r["id"] in late and not r["idea"])]
     if not rows:
-        return set()
-    names, belongs = tonight(db, uid, today), belongings(db, uid)
-    return {ref_of(r) for r in rows if with_belongings(belongs, [-r["id"] if r["idea"] else r["id"]]) & names}
+        return {}
+    when = when_counts(db, uid, today)
+    counting = {ref_of(r): when(-r["id"] if r["idea"] else r["id"]) for r in rows}
+    return {ref: counts for ref, counts in counting.items() if counts}
+
+
+def when_counts(db, uid, today, balance=None):
+    """A function that says of a quest (or -id for an idea) with everything that goes along with it: True = tonight's
+    battle is about it, "next" = the one after it (only once today is closed), False = none."""
+    names, later, belongs = tonight(db, uid, today, balance), next_battle(db, uid, today), belongings(db, uid)
+
+    def when(ref):
+        ids = with_belongings(belongs, [ref])
+        return "next" if ids & later else bool(ids & names)
+    return when
 
 
 def project_bonuses(db, uid):
@@ -138,7 +151,7 @@ def rhythm_summary(db, q):
 
 
 def summaries(db, uid, rows, today):
-    """The entries of one page (rows of ENTRIES), mixed kinds. counts = it still counts today (still_counting)."""
+    """The entries of one page (rows of ENTRIES), mixed kinds. counts = it still counts (still_counting)."""
     counting = still_counting(db, uid, today, rows)
     bonus = project_bonuses(db, uid) if any(r["kind"] == "project" for r in rows) else {}
 
@@ -157,7 +170,7 @@ def summaries(db, uid, rows, today):
         if q["kind"] == "todo":
             return todo_summary(q) | {"project": q["project_title"] or None}   # None: a to-do of its own
         return rhythm_summary(db, q)
-    return [summary(q) | {"counts": ref_of(q) in counting} for q in rows]
+    return [summary(q) | {"counts": counting.get(ref_of(q), False)} for q in rows]
 
 
 def tasks_of(db, p):

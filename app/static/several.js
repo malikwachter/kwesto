@@ -105,8 +105,9 @@ const sendPicked = (values) => run("/api/quests/several", { ids: [...picking.ids
 
 // How many of the chosen ones still count today, as a sentence of its own ("" = none)
 function pickedCounts() {
-  const n = S.quests.filter((q) => picking.ids.has(q.id) && q.counts).length;
-  return n ? " " + t(n === picking.ids.size ? "pick.count_today" : n === 1 ? "pick.count_today_one" : "pick.count_today_some", { n }) : "";
+  const picked = S.quests.filter((q) => picking.ids.has(q.id)), n = picked.filter((q) => q.counts === true).length;
+  return (n ? " " + t(n === picking.ids.size ? "pick.count_today" : n === 1 ? "pick.count_today_one" : "pick.count_today_some", { n }) : "")
+    + (picked.some((q) => q.counts === "next") ? " " + t("pick.count_next") : "");
 }
 
 async function pickAction(what) {

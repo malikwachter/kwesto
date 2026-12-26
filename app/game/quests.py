@@ -10,7 +10,7 @@ import rhythm
 from .knobs import (CATCH_UP_PAY, CHECKLIST_MAX_ITEMS, CHECKLIST_TEXT_MAX, ENC_BOUNTY, ID_MAX, NOTE_MAX, PROJECT_NOTE_MAX,
                     QUEST_STREAK_BONUS, QUEST_STREAK_BONUS_MAX, QUICK_ADD_MAX, REMIND_BEFORE_HOURS, RHYTHM_MAX,
                     TITLE_MAX, WEEK_GOAL_MAX, WEEK_LIMIT_MAX)
-from .core import (add_gold, call_next_boss, clean_int, clean_text, counts_on, day_change_hour, day_plus,
+from .core import (add_gold, call_next_boss, clean_int, clean_text, closed_by_hand, counts_on, day_change_hour, day_plus,
                    GameError, give_xp, is_pause, msg, next_week_start, own_quest, pay, pending_changes, planned, player,
                    refuse_if_paused_today, running_encounter, today_of, visible_only)
 from .projects import clean_milestones, milestones_max, open_project, set_deadline, update_project
@@ -549,8 +549,9 @@ def delete_quest(db, uid, now, quest_id, archive=False, ideas_too=False, commit=
     if task and q["deleted_from"] is None:
         # A finished project's bonus was counted from its tasks: they stay until it is open again.
         open_project(db, uid, today.isoformat(), q["project_id"])
-    db.execute("UPDATE quests SET deleted_from = ?, trashed = ?, working = NULL WHERE id = ? AND user_id = ? AND deleted_from IS NULL",
-               (tomorrow, None if archive else tomorrow, quest_id, uid))
+    # Closing the day first is no way around that for what is only settled on deleting: see late_attacks in balance.py.
+    db.execute("UPDATE quests SET deleted_from = ?, trashed = ?, gone_late = ?, working = NULL WHERE id = ? AND user_id = ? AND deleted_from IS NULL",
+               (tomorrow, None if archive else tomorrow, closed_by_hand(db, uid, today.isoformat()), quest_id, uid))
     if q and q["kind"] == "project" and q["deleted_from"] is None:
         if ideas_too:
             db.execute("UPDATE ideas SET gone = ?, along = 1 WHERE project_id = ? AND gone IS NULL", (tomorrow, quest_id))

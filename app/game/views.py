@@ -20,7 +20,7 @@ from .projects import (check_days, crit_factor, days_until, deadline_day, deadli
                        shortfall)
 from .badges import achievement_list, achievement_tier, badge_news, hatch_day
 from .labels import labels_view
-from .chronicle import belongings, with_belongings
+from .chronicle import when_counts
 from .note_links import note_links
 from .sections import sections_view
 from .series import series_links, series_view, wants_window
@@ -28,7 +28,7 @@ from .habits import habit_taps, tapped_days, week_taps
 from .wishes import friendship, hearts, wish_view
 from .quests import (catch_up_of, check_quest, checklist_rows, clean_title, is_done, is_work, item_done, scheduled_on,
                      with_parent, work_ended)
-from .balance import day_balance, streak_quests, streak_status, tonight, week_check_day, week_goal_missing
+from .balance import day_balance, streak_quests, streak_status, week_check_day, week_goal_missing
 from .shop import goal_view, rewards_view, sell_price
 from .battle import active_boss, boss_now, boss_view, fatigue, lucky_news, make_hint, max_damage, open_battle
 from .pets import care_percent, feed_state, food_left, full_bite, grows_to, pet_mood, pet_today, talent_view, zone_width
@@ -252,9 +252,9 @@ def state(db, uid, now):
     balance = day_balance(db, uid, today)
     closed = p["settled_until"] >= today
     quests = visible_quests(db, uid, today)
-    names, belongs = tonight(db, uid, today, balance), belongings(db, uid)
+    when = when_counts(db, uid, today, balance)
     for q in quests:   # would it still count today if it left the list now? For the question before that
-        q["counts"] = not names.isdisjoint(with_belongings(belongs, [q["id"]]))
+        q["counts"] = when(q["id"])
     if pt:
         pt.update(friendship=friendship(hearts(db, uid)), wish=wish_view(db, uid, today, quests, closed))
     phases = phase_status(db, uid, today)   # for "phase" and the mood's suggestion: about six queries, once

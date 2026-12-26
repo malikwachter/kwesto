@@ -146,6 +146,17 @@ def is_pause(db, uid, day):
     return db.execute("SELECT 1 FROM pauses WHERE user_id = ? AND day = ?", (uid, day)).fetchone() is not None
 
 
+def closed_by_hand(db, uid, today):
+    """Is today over because the player ended it: "close day", or a pause for today? Its battle is settled, so it
+    can't see what is deleted from now on. Not on a planned pause day (deleting is free there) nor on a new game's
+    first day: no battle there that somebody could get around."""
+    p = player(db, uid)
+    if p["settled_until"] < today or p["trial_day"] == today:
+        return False
+    pause = db.execute("SELECT spontaneous FROM pauses WHERE user_id = ? AND day = ?", (uid, today)).fetchone()
+    return pause is None or bool(pause["spontaneous"])
+
+
 def refuse_if_paused_today(db, uid, today):
     """A pause for today (spontaneous) closes the day: nothing can be ticked or taken back after it.
     Ticks from before it keep what they paid; a pause day itself pays nothing (see pay)."""

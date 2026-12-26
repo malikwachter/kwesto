@@ -278,7 +278,7 @@ const entrySign = (q) => q.kind === "project" ? icon("finish") + " " : q.kind ==
 // label = false: a project's task in its popup, a plain row without kind (they are all to-dos).
 function archiveRow(q, label = true) {
   const inner = `<span class="title">${entrySign(q)}${esc(q.title)}<br><small class="muted">${archiveDetails(q, true, label)}</small></span>
-      <span>${q.counts ? `<small>${t("archive.counts")}</small>` : fmtDate(q.done_day || q.removed_day)}</span>`;
+      <span>${q.counts ? `<small>${countsLabel(q)}</small>` : fmtDate(q.done_day || q.removed_day)}</span>`;
   return label
     ? `<button type="button" class="shop-row archive-row" data-action="archive-open" data-id="${q.id}">${inner}</button>`
     : `<div class="shop-row">${inner}</div>`;
@@ -336,7 +336,7 @@ async function openEntry(entry, from) {
   let full;
   try { full = (await api(`/api/archive/${entry.id}`)).quest; } catch (e) { toast(e.message, "error"); return; }
   archived = { entry, full, from };
-  const when = entry.counts ? t("archive.counts") : !entry.done_day ? t("archive.removed", { date: fmtDate(entry.removed_day) })
+  const when = entry.counts ? countsLabel(entry) : !entry.done_day ? t("archive.removed", { date: fmtDate(entry.removed_day) })
     : project ? t("archive.done", { date: fmtDate(entry.done_day) }) : "";
   $("#archive-title").innerHTML = entrySign(entry) + esc(entry.title);
   $("#archive-body").innerHTML = `

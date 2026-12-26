@@ -166,6 +166,7 @@ STRINGS.en = {
   "archive.removed": "removed {date}",
   "archive.task_of": "Task from “{project}”",
   "archive.counts": "still counts today",
+  "archive.counts_next": "still counts in the next battle",
   "archive.moved": "Now in the archive.",
   "archive.on_time": "on the deadline day",
   "archive.copy": "⧉ Make a copy",
@@ -724,6 +725,7 @@ STRINGS.en = {
   "confirm.delete_project": "Throw the project into the trash bin, with all its tasks and its daily?",
   "confirm.counts": "It still counts today.",
   "confirm.counts_project": "Today it still counts pro rata.",
+  "confirm.counts_next": "What it still lacks attacks in the next battle.",
   "confirm.close_day": "Close the day now? Everything open counts as missed, then it's off to battle.",
   "confirm.pause_today": "Pause today? This uses one spontaneous day and closes the day: nothing more can be ticked or taken back, and the pause can't be undone.",
 
@@ -1196,6 +1198,7 @@ STRINGS.en = {
   "pick.count_today": "They still count today.",
   "pick.count_today_one": "One of them still counts today.",
   "pick.count_today_some": "{n} of them still count today.",
+  "pick.count_next": "What weekly goals still lack attacks in the next battle.",
   "pick.from_tomorrow": "Counts from tomorrow on.",
   "pick.weight_saved": "Saved. The stars count from tomorrow on.",
   "pick.no_labels": "There are no labels yet. Make one in a quest's form.",

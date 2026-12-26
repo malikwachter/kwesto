@@ -297,8 +297,10 @@ function dialogAnswer(box) {
 }
 
 // The question before a quest leaves the list, with a word on whether it still counts today (q.counts, worked out on the
-// server: does tonight's battle need it?).
-const withCounts = (key, q) => t(key) + (q?.counts ? " " + t(q.kind === "project" ? "confirm.counts_project" : "confirm.counts") : "");
+// server: does tonight's battle need it?). "next" = today is closed, so what is missing attacks in the next battle.
+const withCounts = (key, q) => t(key) + (q?.counts ? " " + t(q.counts === "next" ? "confirm.counts_next"
+  : q.kind === "project" ? "confirm.counts_project" : "confirm.counts") : "");
+const countsLabel = (entry) => t(entry.counts === "next" ? "archive.counts_next" : "archive.counts");   // on an entry of archive or trash bin
 const removeQuestion = (what, q) => withCounts(`confirm.${what}${q?.kind === "project" ? "_project" : ""}`, q);   // what = "archive" or "delete"
 
 // Our own popup instead of confirm()/prompt(), so it looks like the rest of the app.

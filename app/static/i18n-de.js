@@ -166,6 +166,7 @@ STRINGS.de = {
   "archive.removed": "entfernt {date}",
   "archive.task_of": "Aufgabe aus „{project}“",
   "archive.counts": "zählt heute noch",
+  "archive.counts_next": "zählt noch im nächsten Kampf",
   "archive.moved": "Liegt jetzt im Archiv.",
   "archive.on_time": "am Fristtag",
   "archive.copy": "⧉ Kopie erstellen",
@@ -722,6 +723,7 @@ STRINGS.de = {
   "confirm.delete_project": "Projekt mit allen Aufgaben und Weiterarbeiten in den Papierkorb werfen?",
   "confirm.counts": "Heute zählt sie noch.",
   "confirm.counts_project": "Heute zählt es noch anteilig.",
+  "confirm.counts_next": "Was daran noch fehlt, greift im nächsten Kampf an.",
   "confirm.close_day": "Tag jetzt abschließen? Alles Offene gilt als versäumt, dann geht's in den Kampf.",
   "confirm.pause_today": "Heute pausieren? Das kostet einen spontanen Tag und schließt den Tag ab: Danach lässt sich nichts mehr abhaken oder zurücknehmen, und die Pause bleibt.",
 
@@ -1187,6 +1189,7 @@ STRINGS.de = {
   "pick.count_today": "Heute zählen sie noch.",
   "pick.count_today_one": "Eine davon zählt heute noch.",
   "pick.count_today_some": "{n} davon zählen heute noch.",
+  "pick.count_next": "Was an Wochenzielen noch fehlt, greift im nächsten Kampf an.",
   "pick.from_tomorrow": "Zählt ab morgen.",
   "pick.weight_saved": "Gespeichert. Die Sterne zählen ab morgen.",
   "pick.no_labels": "Es gibt noch keine Labels. Lege eins im Formular einer Quest an.",
