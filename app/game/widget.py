@@ -491,7 +491,7 @@ def project_items(quests, today, view):
                        "start": line.get("start") or plan_start(q), "deadline": q["deadline"],
                        "days_left": days_until(today, q["deadline"]) if q["deadline"] else None,
                        "plan": line.get("plan"), "behind_days": line.get("behind_days", 0), "asked": line.get("asked", 0),
-                       "checks": [{k: c[k] for k in ("day", "result", "need")} for c in line.get("checks", [])],
+                       "checks": [{k: c.get(k, 0) for k in ("day", "result", "need", "missing")} for c in line.get("checks", [])],
                        "working": {"id": working["id"], "title": working["title"]} if working else None})
     return result
 

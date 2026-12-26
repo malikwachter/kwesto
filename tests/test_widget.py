@@ -370,8 +370,8 @@ class TestReminders(Basics):
                                  "plan": None, "behind_days": 0, "asked": 0, "checks": [], "working": None})
         self.assertEqual(second, {"id": site, "title": "Site", "done": 1, "total": 4, "start": today, "deadline": due, "days_left": 10,
                                   "plan": "ahead", "behind_days": 0, "asked": 0, "working": {"id": tasks[2], "title": "Page 2"},
-                                  "checks": [{"day": game.day_plus(today, 5), "result": "open", "need": 2},
-                                             {"day": due, "result": "open", "need": 4}]})
+                                  "checks": [{"day": game.day_plus(today, 5), "result": "open", "need": 2, "missing": 0},
+                                             {"day": due, "result": "open", "need": 4, "missing": 0}]})
         self.later(days=8)   # day 8 of 10: the third of four tasks still has until tonight, so two are asked for
         self.assertEqual([(p["asked"], p["done"], p["plan"]) for p in shown()], [(0, 0, None), (2, 1, "behind")])
         self.assertEqual([p["title"] for p in shown(sort="weight", rev=True)], ["Site", "Attic"])
