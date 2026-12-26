@@ -35,6 +35,12 @@ class TestSections(Basics):
         self.db.rollback()   # like the server does after an error
         self.assertEqual(e.exception.key, key)
 
+    def test_the_route_knows_only_own_sections(self):
+        """Without any of its keys it changed nothing, but said "ok" to every number."""
+        self.assertIsNone(api.api_section_edit(self.db, UID, self.now, {}, (str(self.section()),)))
+        self.refused("error.section_not_found", api.api_section_edit, self.db, UID, self.now, {}, ("999",))
+        self.refused("error.section_not_found", api.api_section_edit, self.db, 2, self.now, {}, (str(self.section("Hut")),))
+
     def test_names_order_and_limit(self):
         first, second = self.section("Pond"), self.section("Äste")
         self.refused("error.section_exists", self.section, " äste ")

@@ -354,7 +354,7 @@ def api_section_new(db, uid, now, data, g):
 
 def api_section_edit(db, uid, now, data, g):
     """One of {"name"}, {"up": true or false} (one place) and {"folded": true, false or null}."""
-    section_id = int(g[0])
+    section_id = game.own_section(db, uid, g[0])["id"]   # also with none of the keys: an unknown one is refused
     if "name" in data:
         game.rename_section(db, uid, section_id, data["name"])
     if "up" in data:
