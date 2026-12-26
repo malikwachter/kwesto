@@ -9,6 +9,8 @@ import unittest
 from datetime import datetime, timedelta
 from pathlib import Path
 
+import own_data  # noqa: E402,F401  (before anything from app/, see there)
+
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "app"))
 import fast_hash  # noqa: E402,F401  (cheap password hash, see there)
 

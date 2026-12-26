@@ -8,9 +8,7 @@ unittest runs a class's tests by name (test_1_… before test_2_…), which the 
 import atexit
 import json
 import logging
-import os
 import sys
-import tempfile
 import threading
 import unittest
 import urllib.error
@@ -18,8 +16,8 @@ import urllib.request
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 
-FOLDER = tempfile.mkdtemp()
-os.environ.update(KW_DATA=FOLDER, KW_PASSWORD="test", KW_HA_TOKEN="haTest-0123456789-abcdefghijklmnop", KW_COOKIE_SECURE="0")
+from own_data import FOLDER  # noqa: E402,F401  (before anything from app/, see there)
+
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "app"))
 import fast_hash  # noqa: E402,F401  (cheap password hash, see there)
 
