@@ -126,6 +126,20 @@ class TestGaps(OutageBasics):
         self.off("2026-12-13T09:00")
         self.assertEqual(self.outage(), ["10", "11", "12"])
 
+    def test_a_week_that_ends_without_a_server(self):
+        """Two of three days done by Saturday, Sunday was still to come: nothing is missed."""
+        habit = game.add_quest(self.db, UID, self.now, "Run", "habit", 2)
+        self.db.execute("UPDATE quests SET streak = 4, week_goal = 3 WHERE id = ?", (habit,))
+        for day in ("08", "09"):
+            self.on(f"2026-12-{day}T10:00")
+            self.visit()
+            game.tap_habit(self.db, UID, self.now, habit)
+        self.on("2026-12-13T03:00")
+        self.visit()
+        self.off("2026-12-14T09:00")
+        self.assertEqual((self.outage(), self.streak(habit)), (["13"], 4))
+        self.assertNotIn("Run", [a["title"] for b in self.battles().values() for a in json.loads(b["plan"])["attacks"]])
+
     def test_the_boss_waits(self):
         self.on("2026-12-08T09:00")
         self.visit()
@@ -223,6 +237,54 @@ class TestPlayingOnAnOutageDay(OutageBasics):
         with mock.patch.object(game.calendar, "festival_on", lambda day: next(iter(game.calendar.FESTIVALS))):
             self.assertIsNotNone(game.calendar_view(self.db, UID, "2026-12-08")["festival"])
             game.answer_festival(self.db, UID, self.now, "gift")
+
+
+class TestWidget(OutageBasics):
+    """What the Android app gets on an outage day: everything can be ticked, nothing threatens."""
+    ALL_ON = {f"remind_{kind}": True for kind in ("battle", "result", "evening", "daily", "due", "week_goal", "hp", "overdue", "morning",
+                                                  "review", "sticky")} | {"remind_hour": 21, "remind_morning_hour": 8}
+
+    def setUp(self):
+        super().setUp()
+        self.habit = game.add_quest(self.db, UID, self.now, "Read", "habit", 2)
+        self.on("2026-12-08T04:00")
+        self.visit()
+        self.off("2026-12-08T17:00")
+
+    def answer(self):
+        return game.reminders(self.db, UID, self.now, self.ALL_ON, home=True, boss=True, habits=True, streak=True)
+
+    def test_the_lists_are_full_and_nothing_threatens(self):
+        a = self.answer()
+        self.assertEqual((a["outage"], a["paused"], a["sticky"]["pause"], a["home"]["pause"]), (True, False, False, False))
+        self.assertEqual([i["title"] for i in a["home"]["items"]], ["Water"])
+        self.assertFalse(a["habits"]["closed"])
+        self.assertEqual([a["boss"][k] for k in ("paused", "threatened_hits", "battle_until")], [False, 0, None])
+        self.assertEqual({k: v for k, v in a["streak"].items() if k != "days"},
+                         {"done": 0, "needed": 0, "met": False, "counted": True, "closed": False})
+
+    def test_only_reminders_without_pressure(self):
+        self.db.execute("UPDATE player SET hp = 5")
+        found = {(e["kind"], e["at"][8:13]) for e in self.answer()["reminders"]}
+        self.assertNotIn("evening", {kind for kind, _ in found})
+        # Monday's battle can be fought until Wednesday noon: its reminders and Wednesday's own are planned today
+        self.assertEqual({f for f in found if f[0] in ("battle", "result", "hp")}, {("battle", "09T10"), ("result", "09T12"), ("hp", "09T08")})
+
+    def test_the_result_lasts_as_long_as_the_deadlines_day(self):
+        result = next(e for e in self.answer()["reminders"] if e["kind"] == "result")
+        self.assertEqual(self.now + timedelta(seconds=result["until"]), datetime(2026, 12, 10, 4))
+
+    def test_all_done_adds_no_day_to_the_streak(self):
+        self.db.execute("UPDATE player SET streak = 3")
+        game.check_quest(self.db, UID, self.now, self.daily)
+        self.assertEqual(self.answer()["sticky"]["done"]["streak"], 3)
+
+    def test_a_normal_day_says_so(self):
+        self.on("2026-12-09T08:00")
+        self.visit()
+        a = self.answer()
+        self.assertEqual((a["outage"], a["boss"]["threatened_hits"]), (False, 1))
+        self.assertIn("evening", {e["kind"] for e in a["reminders"]})
 
 
 class TestClock(OutageBasics):
@@ -326,6 +388,22 @@ class TestMarking(OutageBasics):
         hero = dict(self.p())
         self.assertEqual(self.mark("09"), [])
         self.assertEqual(dict(self.p()), hero)
+
+    def test_the_admin_sees_what_can_be_marked_and_marks_it_for_everyone(self):
+        self.db.execute("INSERT INTO accounts (id, name, password, timezone) VALUES (2, 'Ben', '', 'UTC')")
+        game.settle(self.db, 2, self.now)   # Ben starts on the 8th
+        self.on("2026-12-10T09:00")
+        self.visit()
+        game.settle(self.db, 2, self.now)
+        view = outages.overview(self.db, UID, self.now)
+        self.assertTrue(view["protect"])
+        self.assertEqual([(d["day"][8:], d["outage"], d["open"]) for d in view["days"][:4]], [("10", 0, 2), ("09", 0, 2), ("08", 0, 2), ("07", 0, 1)])
+        self.assertEqual(outages.mark(self.db, UID, self.now, ["2026-12-09"]), 2)
+        self.assertEqual(outages.overview(self.db, UID, self.now)["days"][1], {"day": "2026-12-09", "outage": 2, "open": 0})
+        self.assertEqual(outages.mark(self.db, UID, self.now, ["2026-12-09"]), 0)
+        for wrong in ([], "2026-12-09", ["2026-12-11"], ["2026-12-01"], ["x"], [5], None):
+            with self.assertRaises(game.GameError):
+                outages.mark(self.db, UID, self.now, wrong)
 
     def test_only_seven_days_back_and_never_ahead(self):
         self.on("2026-12-18T09:00")

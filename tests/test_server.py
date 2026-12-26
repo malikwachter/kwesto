@@ -73,6 +73,26 @@ class TestServer(ServerCase):
         self.assertEqual(missed & set(state["outage_news"]["days"]), set())
         self.assertGreaterEqual(int(db.execute("SELECT value FROM site WHERE key = 'heartbeat'").fetchone()[0]), now)
 
+    def test_2_outages_belong_to_the_admin(self):
+        self.log_in()
+        view = json.loads(self.request("/api/outages")[1])
+        self.assertEqual((view["protect"], len(view["days"])), (True, 8))
+        self.assertEqual(self.request("/api/outages/protect", {"on": False})[0], 200)
+        self.assertFalse(json.loads(self.request("/api/outages")[1])["protect"])
+        self.assertEqual(self.request("/api/outages/protect", {"on": True})[0], 200)
+        for wrong in ({}, {"on": 1}):
+            self.assertEqual(self.request("/api/outages/protect", wrong)[0], 400)
+        self.assertEqual(self.request("/api/outages/mark", {"days": ["2020-01-01"]})[0], 400)
+        self.assertEqual(self.request("/api/outage/seen", {})[0], 200)
+        self.assertEqual(self.request("/api/accounts", {"name": "Player", "password": "secret123"} | ADMIN)[0], 200)
+        type(self).cookie = None
+        self.assertEqual(self.request("/api/outages")[0], 401)
+        self.log_in("Player", "secret123")
+        for path, data in (("", None), ("/protect", {"on": False}), ("/mark", {"days": [view["days"][0]["day"]]})):
+            self.assertEqual(self.request("/api/outages" + path, data)[0], 403)
+        type(self).cookie = None
+        self.log_in()
+
     def test_2_version_and_news(self):
         self.log_in()
         answer = json.loads(self.request("/api/changes")[1])

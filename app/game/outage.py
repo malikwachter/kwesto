@@ -127,6 +127,11 @@ def outage_news(db, uid):
     return json.loads(news) if news else None
 
 
+def outage_seen(db, uid):
+    set_player(db, uid, outage_news=None)
+    db.commit()
+
+
 # ---------------------------------------------------------------------------
 # Ticks and taps that come late
 # ---------------------------------------------------------------------------
@@ -146,6 +151,8 @@ def can_mark(db, uid, day, today):
     player fought: they did reach the server."""
     if day > today or day < day_plus(today, -OUTAGE_MARK_DAYS) or is_pause(db, uid, day):
         return False
+    if day <= player(db, uid)["settled_until"] and not db.execute("SELECT 1 FROM days WHERE user_id = ? AND day = ?", (uid, day)).fetchone():
+        return False   # before this game began
     b = db.execute("SELECT status, state FROM battles WHERE user_id = ? AND day = ?", (uid, day)).fetchone()
     if not b:
         return True

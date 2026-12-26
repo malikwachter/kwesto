@@ -103,6 +103,41 @@ def for_every_account(db, function):
         db.execute("RELEASE outage")
 
 
+# ---------------------------------------------------------------------------
+# The admin's part
+# ---------------------------------------------------------------------------
+def overview(db, uid, now):
+    """The switch, and the days the admin can mark: today and the OUTAGE_MARK_DAYS before it, the newest first, on the
+    admin's own calendar. outage = for how many accounts it is an outage day, open = for how many it could become one."""
+    today = game.today_of(db, uid, now).isoformat()
+    days = [game.day_plus(today, -n) for n in range(game.OUTAGE_MARK_DAYS + 1)]
+    result = {day: {"day": day, "outage": 0, "open": 0} for day in days}
+    for account in accounts.all_ids(db):
+        own_today = game.today_of(db, account, accounts.now(accounts.get(db, account))).isoformat()
+        for day in days:
+            result[day]["outage"] += game.is_outage(db, account, day)
+            result[day]["open"] += game.can_mark(db, account, day, own_today)
+    return {"protect": protected(db), "days": list(result.values())}
+
+
+def mark(db, uid, now, days):
+    """The server ran, but nobody could reach it: the admin makes these days outage days for all accounts. Returns for how
+    many accounts something changed. An account that can't have a day (fought by hand, paused) is left out for it."""
+    if not isinstance(days, list) or not days or len(days) > game.OUTAGE_MARK_DAYS + 1 or not all(isinstance(d, str) for d in days):
+        raise game.GameError("error.invalid_input")
+    allowed = {d["day"] for d in overview(db, uid, now)["days"]}
+    if not set(days) <= allowed:
+        raise game.GameError("error.invalid_input")
+    changed = []
+
+    def one(db, account, its_now):
+        if game.mark_days(db, account, its_now, days):
+            changed.append(account)
+    for_every_account(db, one)
+    db.commit()
+    return len(changed)
+
+
 def start_heartbeat(db, turn):
     """Background thread. turn = the server's database_turn(): one at a time on the database.
     daemon=True: it never keeps the server from stopping."""

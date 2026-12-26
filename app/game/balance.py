@@ -131,6 +131,7 @@ def tonight(db, uid, day, balance=None):
 def week_check_day(db, q, day):
     """Is `day` the day the habit's week is settled? Normally its last day. If the days up to it
     are pause days (no battle there), the last day before them, so a paused week end is no escape.
+    Outage days are not skipped: nobody knew the day before that the week would end early (day.settle_outage_day).
     And the day the habit is deleted: deleting it counts the missing days, it is no escape either.
     For a bad habit with a weekly limit it is the day its week streak is settled."""
     if not q["week_goal"] or q["goal_week"] == week_start(db, q["user_id"], day):
@@ -139,7 +140,7 @@ def week_check_day(db, q, day):
         return True
     last = week_of(db, q["user_id"], day)[1]
     later = date.fromisoformat(last) - date.fromisoformat(day)
-    paused = db.execute("SELECT count(*) FROM pauses WHERE user_id = ? AND day > ? AND day <= ?",
+    paused = db.execute("SELECT count(*) FROM pauses WHERE user_id = ? AND outage = 0 AND day > ? AND day <= ?",
                         (q["user_id"], day, last)).fetchone()[0]
     return paused == later.days
 

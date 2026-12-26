@@ -13,11 +13,12 @@ from .knobs import (CATCH_UP_PAY, FEED_CARE, HABIT_REWARDED_TAPS, HP_MAX, REMIND
                     REMIND_OVERDUE_DAYS, REMIND_RESULT_AFTER,
                     REMIND_WEEK_GOAL_DAYS, REMIND_WEEK_GOAL_HOUR, STICKY_AHEAD_HOURS,
                     STICKY_HOME_MAX, STICKY_MAX, STICKY_SLOTS, WEEK_GOAL_BONUS, ENC_STAY_DAYS)
-from .core import (battle_deadline_hour, day_change_hour, day_plus, game_day, pay, planned, player, read_plan,
+from .core import (battle_deadline_hour, day_change_hour, day_plus, game_day, is_outage, pay, planned, player, read_plan,
                    today_of, week_of, week_start, xp_needed)
 from .projects import (check_days, days_until, deadline_day, plan_start, project_bonus, project_tasks,
                        remind_before_max, shortfall)
 from .badges import badge_news, hatch_day
+from .series import chain_of, series_links
 from .habits import habit_items, habit_taps, tapped_days
 from .quests import catch_up_of, is_work, scheduled_on, work_ended
 from .balance import day_balance, streak_quests, streak_status, week_goal_missing
@@ -33,6 +34,7 @@ from .wishes import wish_view
 
 
 SORT_DOWN = ("weight", "progress")   # a project list's orders that start with the most, must match static/core.js
+OUTAGE_QUIET = ("evening", "battle", "result", "hp", "overdue", "week_goal")   # an outage day puts nothing at risk
 REMIND_SWITCH = {"milestone": "remind_due"}   # kinds without a switch of their own; the others: "remind_" + kind
 
 
@@ -44,10 +46,11 @@ class Reminders:
         self.db, self.uid, self.now, self.settings = db, uid, now, settings
         self.today = today_of(db, uid, now).isoformat()
         self.tomorrow = day_plus(self.today, 1)
-        paused = {r["day"] for r in db.execute("SELECT day FROM pauses WHERE user_id = ? AND day IN (?, ?)",
+        paused = {r["day"] for r in db.execute("SELECT day FROM pauses WHERE user_id = ? AND outage = 0 AND day IN (?, ?)",
                                                 (uid, self.today, self.tomorrow))}
         self.player = player(db, uid)
         self.closed = self.player["settled_until"] >= self.today
+        self.outage = is_outage(db, uid, self.today)   # everything can be ticked and pays, only the battle is missing
         # The game days the window reaches (36 hours: today and tomorrow). Nothing is due on a pause day.
         self.days = [d for d in (self.today, self.tomorrow) if d not in paused]
         # … and the days that still run: today ends early when the day was closed ("close day").
@@ -82,6 +85,8 @@ class Reminders:
             return
         if not self.now - timedelta(minutes=REMIND_LATE_MINUTES) < at <= self.now + timedelta(hours=REMIND_AHEAD_HOURS):
             return
+        if self.outage and kind in OUTAGE_QUIET and at < self.on(self.tomorrow, self.change):
+            return   # what comes tomorrow is planned today as always
         until = until or self.on(day_plus(day, 1), self.change)
         first = (kind, at) not in self.found
         entry = self.found.setdefault((kind, at), {"kind": kind, "day": day, "at": at.isoformat(), "count": 0,
@@ -111,20 +116,20 @@ class Reminders:
     def battle(self):
         """Battle waiting (before its deadline) and the battle result (just after it). An open battle has
         its deadline stored. Today's doesn't exist before the day is closed, but its deadline is clear
-        already: tomorrow at the account's hour (no battle after a pause day, nor after a new game's
-        trial day: prepare_day makes none)."""
+        already: tomorrow at the account's hour (no battle after a pause day or an outage day, nor after a new
+        game's trial day: prepare_day makes none)."""
         deadlines = []
         b = open_battle(self.db, self.uid)
         if b:
             deadlines.append((b["day"], datetime.fromisoformat(b["deadline"])))
-        if self.today in self.running and self.player["trial_day"] != self.today:
+        if self.today in self.running and not self.outage and self.player["trial_day"] != self.today:
             deadlines.append((self.today, self.on(self.tomorrow, battle_deadline_hour(self.db, self.uid))))
         for day, deadline in deadlines:
             self.add("battle", day, deadline - timedelta(hours=REMIND_BATTLE_BEFORE), until=deadline)
             # The auto battle runs only on a request: the app's own request after the deadline runs it.
-            # It comes on the day after the battle's day, so it lasts until that day ends.
+            # It lasts until the deadline's day ends: normally the day after the battle's, later after an outage.
             self.add("result", day, deadline + timedelta(minutes=REMIND_RESULT_AFTER),
-                     until=self.on(day_plus(day, 2), self.change))
+                     until=self.on(day_plus(deadline.date().isoformat(), 1), self.change))
 
     def evening_and_dailies(self):
         """Close the day? (quests still open today, with the streak if it is at risk) and each daily's own time."""
@@ -258,7 +263,7 @@ class Reminders:
                    and due_of(q) <= day]
             dailies = [q for q in self.quests if q["kind"] == "daily" and (scheduled_on(q, day) or self.catches_up(q))
                        and not (day == self.today and q["done"])]
-            battle = bool(b and b["deadline"] > at.isoformat()) or (day == self.tomorrow and self.today in self.running)
+            battle = bool(b and b["deadline"] > at.isoformat()) or (day == self.tomorrow and self.today in self.running and not self.outage)
             if not (due or dailies or battle):
                 continue   # nothing waits today: an empty overview would only be noise
             self.add("morning", day, at, len(due) + len(dailies),
@@ -414,7 +419,7 @@ def streak_card(db, uid, day, p, balance, paused=False):
     final for this day. So "days, plus 1 if met and not counted" is always right, and the app knows no rule.
     The streak grows at the end of the day's battle (settle_profile_streak): fought early, right after "close
     day", it is in already. A win counts even below the share, dying never. On a pause day and on a new
-    game's trial day there is no battle, so nothing is added.
+    game's trial day there is no battle, so nothing is added. On an outage day neither, and nothing is asked: 0 of 0.
     Once the day is closed the battle's plan decides, not the day as it is now: a to-do can still be ticked then, but
     the streak doesn't see it any more. closed = that is so and the battle still waits: done/needed can't change any
     more, so nothing is "missing" that a tick could bring. Only a win still counts the day then.
@@ -422,8 +427,9 @@ def streak_card(db, uid, day, p, balance, paused=False):
     battle = db.execute("SELECT * FROM battles WHERE user_id = ? AND day = ?", (uid, day)).fetchone()
     fought = battle is not None and battle["status"] == "done"
     result = json.loads(battle["state"]).get("result") if fought else None
-    final = fought or paused or p["trial_day"] == day
-    status = streak_status(*map(streak_quests, balance[:2]))
+    outage = is_outage(db, uid, day)
+    final = fought or paused or outage or p["trial_day"] == day
+    status = streak_status((), ()) if outage else streak_status(*map(streak_quests, balance[:2]))
     if battle:
         status = read_plan(battle)["streak"] or status
     elif not final and p["settled_until"] >= day:
@@ -478,10 +484,12 @@ def sort_name(title):
     return "".join(c for c in unicodedata.normalize("NFKD", title.casefold()) if not unicodedata.combining(c))
 
 
-def project_items(quests, today, view):
+def project_items(quests, today, view, links):
     """The open projects for the app's widget "project", in the order the quest page shows them (view = the
     list's saved order; its filter doesn't count: the player picks the project when placing the widget).
-    The timeline comes from projects.timeline, so the app knows no rule. working = the newest task in progress."""
+    The timeline comes from projects.timeline, so the app knows no rule. working = the newest task in progress.
+    follows = the finished parts of its series before it, the newest first (links = series.series_links): a widget whose
+    project is finished moves on to the part that names it."""
     items = [q for q in quests if q["kind"] == "project" and not q["done"]]
     # The page's rules (sortValue and viewList in static/quests.js): a project without the value comes last,
     # equal ones by weight, then age
@@ -494,7 +502,7 @@ def project_items(quests, today, view):
     known = sorted((q for q in items if value(q) is not None), key=value, reverse=down != bool(view.get("rev")))
     result = []
     for q in known + [q for q in items if value(q) is None]:
-        line = q["timeline"] or {}
+        line, chain = q["timeline"] or {}, chain_of(links, q["id"])
         working = max((t for t in quests if t["kind"] == "todo" and t["project_id"] == q["id"] and t["working"]
                        and not t["done"]), key=lambda t: (t["working"], t["id"]), default=None)
         result.append({"id": q["id"], "title": q["title"], "done": q["tasks"]["done"], "total": q["tasks"]["total"],
@@ -502,6 +510,7 @@ def project_items(quests, today, view):
                        "days_left": days_until(today, q["deadline"]) if q["deadline"] else None,
                        "plan": line.get("plan"), "behind_days": line.get("behind_days", 0), "asked": line.get("asked", 0),
                        "checks": [{k: c.get(k, 0) for k in ("day", "result", "need", "missing")} for c in line.get("checks", [])],
+                       "follows": [i for i in reversed(chain[:chain.index(q["id"])]) if links[0][i]["done_day"]],
                        "working": {"id": working["id"], "title": working["title"]} if working else None})
     return result
 
@@ -528,6 +537,7 @@ def reminders(db, uid, now, settings, home=False, hero=False, boss=False, habits
     app may also notify about it (an older server sends none: the app takes that as on).
     "calendar": always what the calendar says about today (calendar_card).
     "paused": always, whether today is a pause day (planned or paused in the game today).
+    "outage": always, whether today is an outage day (outage.py): no battle, but ticks and taps pay. "paused" is false then.
     "first_day": always, whether this is a new game's trial day: no battle and no boss before tomorrow.
     "phase": {"kind": "rest" | "boost", "until": last day} while Schonzeit/Schwungzeit runs today, else missing
     (an older server never sends it: the app reads missing as none).
@@ -546,6 +556,7 @@ def reminders(db, uid, now, settings, home=False, hero=False, boss=False, habits
     phase = {"phase": {"kind": running["kind"], "until": running["until"]}} if running and running["start"] <= r.today else {}
     return {**phase, "today": {"day": r.today, "until": r.seconds(r.on(r.tomorrow, r.change))},
             "paused": r.today not in r.days,   # always: the app's "paused today" bar and the hero widget's tag
+            "outage": r.outage,
             "first_day": r.player["trial_day"] == r.today,
             "reminders": sorted(r.found.values(), key=lambda e: (e["in"], e["kind"])),
             "last_auto_battle": r.last_auto_battle() if settings.get("remind_result") else None,
@@ -560,7 +571,7 @@ def reminders(db, uid, now, settings, home=False, hero=False, boss=False, habits
             "boss": boss_card(db, uid, r) if boss else None,
             **({"habits": {"closed": player(db, uid)["settled_until"] >= r.today,
                            "items": habit_items(db, uid, r.today)}} if habits else {}),
-            **({"projects": project_items(r.quests, r.today, (settings.get("lists") or {}).get("project") or {})} if projects else {}),
+            **({"projects": project_items(r.quests, r.today, (settings.get("lists") or {}).get("project") or {}, series_links(db, uid))} if projects else {}),
             **({"streak": streak_card(db, uid, r.today, r.player, r.balance, r.today not in r.days)} if streak else {})}
 
 
@@ -568,7 +579,7 @@ def boss_card(db, uid, r):
     """Today's boss for the app's widget "boss & encounter", the same as on the page (boss_now: None after a win,
     until the next one comes, and on a new game's first day, see "first_day" in reminders). threatened_hits = the quests still open today that would attack
     in tonight's battle (day_balance), battle_until = seconds to that battle (the day change). On a pause
-    day, on a new game's trial day (no battle that night) and once today is closed ("close day") nothing
+    or outage day, on a new game's trial day (no battle that night) and once today is closed ("close day") nothing
     threatens: 0 and None, like the page's boss card. paused = today is a pause day, so the widget can say
     so (a closed day looks the same otherwise). days_left = days until it flees, today included; still 1 on the
     morning after its last day, while that day's battle waits."""
@@ -577,7 +588,7 @@ def boss_card(db, uid, r):
     if not b:
         return None
     paused = r.today not in r.days
-    quiet = r.closed or paused or r.player["trial_day"] == r.today
+    quiet = r.closed or paused or r.outage or r.player["trial_day"] == r.today
     return {"key": b["key"], "hp": b["hp"], "hp_max": b["hp_max"], "paused": paused,
             "days_left": max(1, days_until(r.today, b["end_day"]) + 1),
             "threatened_hits": 0 if quiet else len(r.balance[0]),

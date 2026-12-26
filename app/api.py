@@ -13,6 +13,7 @@ import courses
 import game
 import ical
 import legal
+import outages
 import prefs
 import qr
 import rhythm
@@ -546,6 +547,29 @@ def api_signup_setting(db, uid, now, data, g):
     log.info("open sign-up switched %s by %r", "on" if data.get("open") else "off", name_of(db, uid))
 
 
+def api_outages(db, uid, now, data, g):
+    """{"protect": bool, "days": [{"day", "outage", "open"}]}, see outages.overview."""
+    return outages.overview(db, uid, now)
+
+
+def api_outages_protect(db, uid, now, data, g):
+    if type(data.get("on")) is not bool:
+        raise game.GameError("error.invalid_input")
+    outages.set_protected(db, data["on"])
+    log.info("protection of outage days switched %s by %r", "on" if data["on"] else "off", name_of(db, uid))
+
+
+def api_outages_mark(db, uid, now, data, g):
+    """{"days": ["2026-12-24", …]} for all accounts. The page names the days and asks first: there is no way back."""
+    count = outages.mark(db, uid, now, data.get("days"))
+    log.info("outage days marked by %r: %s, accounts changed: %d", name_of(db, uid), ", ".join(sorted(data["days"])), count)
+    return {"accounts": count} | outages.overview(db, uid, now)
+
+
+def api_outage_seen(db, uid, now, data, g):
+    game.outage_seen(db, uid)
+
+
 # An admin's changes to accounts ask for the admin's own password ("admin_password"), like the
 # player's own risky actions do: with a stolen admin cookie alone nobody can make themselves an
 # admin account, reset the admin's password or delete accounts.
@@ -792,6 +816,9 @@ ROUTES = [
     ("GET", r"/api/accounts", api_accounts, "admin"),
     ("POST", r"/api/accounts", api_account_new, "admin"),
     ("POST", r"/api/accounts/signup", api_signup_setting, "admin"),
+    ("GET", r"/api/outages", api_outages, "admin"),
+    ("POST", r"/api/outages/protect", api_outages_protect, "admin"),
+    ("POST", r"/api/outages/mark", api_outages_mark, "admin"),
     ("POST", r"/api/accounts/(\d{1,18})/role", api_account_role, "admin"),
     ("POST", r"/api/accounts/(\d{1,18})/password", api_account_password, "admin"),
     ("POST", r"/api/accounts/(\d{1,18})/delete", api_account_delete, "admin"),
@@ -830,6 +857,7 @@ ROUTES = [
     ("GET", r"/api/widget", api_widget, "app"),
     ("GET", r"/api/changes", api_changes, "app"),
     ("POST", r"/api/news/seen", api_news_seen, "app"),
+    ("POST", r"/api/outage/seen", api_outage_seen, "app"),
     ("GET", r"/api/battle", api_battle, "app"),
     ("POST", r"/api/battle/turn", api_battle_turn, "app"),
     ("GET", r"/api/practice", api_practice, "app"),

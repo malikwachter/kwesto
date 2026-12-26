@@ -367,9 +367,9 @@ class TestReminders(Basics):
             return game.reminders(self.db, UID, self.now, {"lists": {"project": view}} if view else {}, projects=True)["projects"]
         first, second = shown()
         self.assertEqual(first, {"id": attic, "title": "Attic", "done": 0, "total": 0, "start": today, "deadline": None, "days_left": None,
-                                 "plan": None, "behind_days": 0, "asked": 0, "checks": [], "working": None})
+                                 "plan": None, "behind_days": 0, "asked": 0, "checks": [], "follows": [], "working": None})
         self.assertEqual(second, {"id": site, "title": "Site", "done": 1, "total": 4, "start": today, "deadline": due, "days_left": 10,
-                                  "plan": "ahead", "behind_days": 0, "asked": 0, "working": {"id": tasks[2], "title": "Page 2"},
+                                  "plan": "ahead", "behind_days": 0, "asked": 0, "follows": [], "working": {"id": tasks[2], "title": "Page 2"},
                                   "checks": [{"day": game.day_plus(today, 5), "result": "open", "need": 2, "missing": 0},
                                              {"day": due, "result": "open", "need": 4, "missing": 0}]})
         self.later(days=8)   # day 8 of 10: the third of four tasks still has until tonight, so two are asked for
@@ -382,6 +382,17 @@ class TestReminders(Basics):
         self.assertEqual([p["title"] for p in shown(sort="created", rev=False)], ["Site", "Attic"])
         for rev in (False, True):   # without a date it comes last either way
             self.assertEqual([p["title"] for p in shown(sort="urgency", rev=rev)], ["Site", "Attic"])
+
+    def test_a_project_names_the_finished_parts_before_it(self):
+        """The widget's project is finished: the widget moves on to the part whose "follows" names it."""
+        parts = [game.add_quest(self.db, UID, self.now, f"Part {n}", "project", 1) for n in range(4)]
+        for part, before in zip(parts[1:], parts):
+            self.db.execute("UPDATE quests SET follows_id = ? WHERE id = ?", (before, part))
+        self.db.execute("UPDATE quests SET done_day = '2026-12-06', deleted_from = '2026-12-07' WHERE id IN (?, ?)", parts[:2])
+
+        def follows():
+            return {p["id"]: p["follows"] for p in game.reminders(self.db, UID, self.now, {}, projects=True)["projects"]}
+        self.assertEqual(follows(), {parts[2]: [parts[1], parts[0]], parts[3]: [parts[1], parts[0]]})   # part 2 still runs
 
     def streak_card(self):
         return game.reminders(self.db, UID, self.now, {}, streak=True)["streak"]
