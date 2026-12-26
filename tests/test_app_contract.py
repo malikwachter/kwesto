@@ -32,6 +32,7 @@ class TestAppContract(unittest.TestCase):
 
     def test_functions_the_app_calls(self):
         for name in ("kwestoBack",               # Android's back: closes the topmost thing, true if it did something
+                     "kwestoPet",                # species, age and mood of the pet, for pull to refresh
                      "kwestoCanGoBack",          # is there a step back in the settings or the help?
                      "kwestoAppCapabilities",    # the app's answer for ⚙ → App
                      "kwestoQueueDone",          # an offline tick was sent or refused

@@ -100,6 +100,9 @@ const JUMPS = ["new", "today", "battle", "close", "hero", "shop", "encounter", "
 // The Android app asks for this list: a server without it gets no shortcuts there.
 globalThis.kwestoJumps = JUMPS;
 
+// Whose pet the app draws at pull to refresh, with the names of "hero" in /api/widget. Only reads: called at every touch.
+globalThis.kwestoPet = () => S ? { pet: S.pet ? { species: S.pet.species, age: S.pet.age, mood: S.pet.mood, sad: S.pet.sad } : null, egg: !!S.egg } : null;
+
 // Android's back gesture: the app asks the page first. Closes the topmost open thing (a dialog, the ☰ menu,
 // the battle) or goes one step back in the settings, the statistics or the help's search, and returns true; false when nothing was open, then the app goes back itself.
 globalThis.kwestoBack = () => {
