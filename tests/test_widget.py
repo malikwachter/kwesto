@@ -413,6 +413,32 @@ class TestReminders(Basics):
                 game.check_quest(self.db, UID, self.now, q["id"])
             self.assertEqual(self.streak()[3:], (met, True), result)
 
+    def test_streak_tile_after_closing_the_day(self):
+        """What was stored at "close day" decides, a to-do ticked or taken back after it changes nothing."""
+        for before, met in ((False, False), (True, True)):
+            todo = game.add_quest(self.db, UID, self.now, "Taxes", "todo", 2)
+            game.add_quest(self.db, UID, self.now, "Sports", "daily", 2)
+            game.set_player(self.db, UID, streak=3)
+            game.check_quest(self.db, UID, self.now, todo, before)
+            game.close_day(self.db, UID, self.now)
+            card = self.streak()
+            self.assertEqual((card[0], card[3:]), (3, (met, False)))
+            game.check_quest(self.db, UID, self.now, todo, not before)
+            self.assertEqual(self.streak(), card)
+            with patch.object(game.rng, "random", lambda: 0.99):
+                self.assertEqual(self.click_through_battle(quality=0)["result"], "normal")
+            self.assertEqual((self.streak()[0], self.streak()[3:]), (4 if met else 0, (met, True)))
+            self.db.execute("DELETE FROM quests")
+            self.later(days=1)
+
+    def test_streak_tile_closed_with_nothing_due(self):
+        """No battle comes from such a day, so a tick after closing it adds nothing."""
+        game.close_day(self.db, UID, self.now)
+        game.check_quest(self.db, UID, self.now, game.add_quest(self.db, UID, self.now, "Taxes", "todo", 2))
+        self.assertEqual(self.streak(), (0, 0, 0, False, True))
+        done = self.answer()["sticky"]["done"]
+        self.assertEqual((done["quests"], done["of"], done["streak"]), (1, 1, 0))
+
     def test_streak_tile_without_a_battle(self):
         """On the trial day and on a pause day nothing is added to the streak, so the app must not add it either."""
         q = game.add_quest(self.db, UID, self.now, "Sports", "daily", 2)

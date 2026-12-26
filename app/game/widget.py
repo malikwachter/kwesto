@@ -12,7 +12,7 @@ from .knobs import (CATCH_UP_PAY, FEED_CARE, HABIT_REWARDED_TAPS, HP_MAX, REMIND
                     REMIND_OVERDUE_DAYS, REMIND_RESULT_AFTER,
                     REMIND_WEEK_GOAL_DAYS, REMIND_WEEK_GOAL_HOUR, STICKY_AHEAD_HOURS,
                     STICKY_HOME_MAX, STICKY_MAX, STICKY_SLOTS, WEEK_GOAL_BONUS, ENC_STAY_DAYS)
-from .core import (battle_deadline_hour, day_change_hour, day_plus, game_day, pay, planned, player,
+from .core import (battle_deadline_hour, day_change_hour, day_plus, game_day, pay, planned, player, read_plan,
                    today_of, week_of, week_start, xp_needed)
 from .projects import (check_days, days_until, deadline_day, plan_start, project_bonus, project_tasks,
                        remind_before_max, shortfall)
@@ -413,13 +413,20 @@ def streak_card(db, uid, day, p, balance, paused=False):
     final for this day. So "days, plus 1 if met and not counted" is always right, and the app knows no rule.
     The streak grows at the end of the day's battle (settle_profile_streak): fought early, right after "close
     day", it is in already. A win counts even below the share, dying never. On a pause day and on a new
-    game's trial day there is no battle, so nothing is added."""
+    game's trial day there is no battle, so nothing is added.
+    Once the day is closed the battle's plan decides, not the day as it is now: a to-do can still be ticked then, but
+    the streak doesn't see it any more. Closed with nothing due and nothing done: no battle, so no day for it."""
+    battle = db.execute("SELECT * FROM battles WHERE user_id = ? AND day = ?", (uid, day)).fetchone()
+    fought = battle is not None and battle["status"] == "done"
+    result = json.loads(battle["state"]).get("result") if fought else None
+    final = fought or paused or p["trial_day"] == day
     status = streak_status(*map(streak_quests, balance[:2]))
-    battle = db.execute("SELECT state FROM battles WHERE user_id = ? AND day = ? AND status = 'done'", (uid, day)).fetchone()
-    result = json.loads(battle["state"]).get("result") if battle else None
+    if battle:
+        status = read_plan(battle)["streak"] or status
+    elif not final and p["settled_until"] >= day:
+        status, final = streak_status((), ()), True
     return {"days": p["streak"], "done": status["done"], "needed": status["needed"],
-            "met": result == "victory" or (status["met"] and result != "death"),
-            "counted": bool(battle) or paused or p["trial_day"] == day}
+            "met": result == "victory" or (status["met"] and result != "death"), "counted": final}
 
 
 def day_summary(db, uid, day, p, balance, closed):
@@ -435,7 +442,8 @@ def day_summary(db, uid, day, p, balance, closed):
                       " WHERE q.user_id = ? AND q.bad = 0 AND t.day = ?", (uid, day)).fetchone()[0]
     boss = db.execute("SELECT hp, hp_max FROM bosses WHERE user_id = ? AND status = 'active'"
                       " ORDER BY id DESC LIMIT 1", (uid,)).fetchone()
-    return {"quests": counted["done"], "of": len(streak_quests(attacks)) + counted["done"], "xp": xp, "gold": gold,
+    done = len(streak_quests(hits))
+    return {"quests": done, "of": len(streak_quests(attacks)) + done, "xp": xp, "gold": gold,
             "taps": taps, "streak": streak, "perfect": not attacks, "boss": dict(boss) if boss else None,
             "closed": closed}
 
