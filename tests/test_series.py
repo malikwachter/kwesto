@@ -97,7 +97,10 @@ class TestSeries(Basics):
         self.assertEqual((w["streak"], w["start_day"]), (0, game.day_plus(game.today_of(self.db, UID, self.now).isoformat(), 1)))
         self.next_day()
         w = self.row(w["id"])
-        self.assertEqual((w["streak"], w["best_streak"], w["streak_from"]), (6, 9, None))   # with the day of the finish
+        self.assertEqual((w["streak"], w["best_streak"], w["streak_from"]), (6, 9, self.work))   # with the day of the finish
+        self.db.execute("UPDATE quests SET streak = 2 WHERE id = ?", (w["id"],))
+        self.next_day()
+        self.assertEqual(self.row(w["id"])["streak"], 0)   # missed: it gets the old streak only once
 
     def test_opened_again_the_new_daily_goes(self):
         p = self.finished(work=True)
@@ -114,7 +117,39 @@ class TestSeries(Basics):
         self.db.execute("UPDATE quests SET streak = 5 WHERE id = ?", (self.work,))
         game.close_day(self.db, UID, self.now)
         w = self.work_of(self.follow(p, work=True))
-        self.assertEqual((w["streak"], w["streak_from"]), (6, None))
+        self.assertEqual((w["streak"], w["streak_from"]), (6, self.work))
+
+    def test_the_streak_lives_only_once(self):
+        """Follow-up made, then unlinked or removed, then another one: on the day of the finish and the day after."""
+        for days in (0, 1):
+            for removed in (False, True):
+                p = self.finished(work=True)
+                self.db.execute("UPDATE quests SET streak = 5 WHERE id = ?", (self.work,))
+                self.next_day(days)
+                first = self.follow(p, work=True)
+                if removed:
+                    game.delete_quest(self.db, UID, self.now, first)
+                else:
+                    game.set_follows(self.db, UID, first, None)
+                offer = game.follow_offer(self.db, UID, self.now, p)["follow"]["work"]["streak"]
+                self.assertEqual(offer, (5 + days) if removed else None)
+                second = self.follow(p, work=True)
+                self.next_day(1 - days)
+                streaks = [self.work_of(x)["streak"] for x in (first, second) if not self.row(x)["deleted_from"]]
+                self.assertEqual(streaks, [6] if removed else [6, 0])
+
+    def test_the_streak_is_not_free_again_further_down_the_series(self):
+        p = self.finished(work=True)
+        self.db.execute("UPDATE quests SET streak = 5 WHERE id = ?", (self.work,))
+        self.next_day()
+        second = self.follow(p, work=True)
+        self.task = self.add("Task", project_id=second)
+        self.tick()
+        third = self.follow(second, work=True)
+        self.assertEqual(self.work_of(third)["streak_from"], self.work_of(second)["id"])
+        game.delete_quest(self.db, UID, self.now, second)   # the one in between goes, its streak is with the third already
+        game.set_follows(self.db, UID, second, None)
+        self.assertIsNone(game.follow_offer(self.db, UID, self.now, p)["follow"]["work"]["streak"])
 
     def test_the_next_day_it_starts_today_and_later_from_zero(self):
         for days, streak in ((1, 6), (2, 0)):
@@ -140,9 +175,20 @@ class TestSeries(Basics):
         self.assertEqual([i["id"] for i in game.state(self.db, UID, self.now)["ideas"]], [idea])
         self.tick()
         self.assertTrue(self.shown(p)["finish_ask"])
-        self.next_day()   # nobody answered: kept
+        self.next_day()   # nobody answered: kept, and its follow-up can still take it along
         i = self.db.execute("SELECT * FROM ideas").fetchone()
-        self.assertEqual((i["project_id"], i["gone"]), (None, None))
+        self.assertEqual((i["project_id"], i["gone"]), (p, None))
+        self.assertIsNone(game.state(self.db, UID, self.now)["ideas"][0]["project_id"])   # the page doesn't show the project any more
+
+    def test_a_part_says_if_it_still_counts(self):
+        p = self.finished()
+        self.follow(p)
+        game.delete_quest(self.db, UID, self.now, p)
+        for counts in (True, False):
+            part = game.series(self.db, UID, self.now, p)[-1]
+            entry, = game.trash(self.db, UID, self.now)["entries"]
+            self.assertEqual((part["id"], part["counts"], entry["counts"]), (p, counts, counts))
+            self.next_day()
 
     def test_look_back(self):
         p = self.finished()
@@ -184,7 +230,7 @@ class TestSeries(Basics):
         game.to_trash(self.db, UID, self.now, str(b))
         game.finish_project(self.db, UID, self.now, b, {"went_well": "Secret"})
         game.purge_quest(self.db, UID, self.now, b)
-        parts = game.series(self.db, UID, c)
+        parts = game.series(self.db, UID, self.now, c)
         self.assertEqual([(q["title"], q["erased"]) for q in parts], [("C", False), ("", True), ("A", False)])
         self.assertIsNone(self.row(b)["went_well"])
         self.db.execute("UPDATE quests SET done_day = NULL, deleted_from = created_day WHERE id = ?", (b,))   # as if removed unfinished

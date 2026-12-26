@@ -66,8 +66,12 @@ def edit_idea(db, uid, now, idea_id, title, weight, note=None, project_id=None, 
     idea = own_idea(db, uid, idea_id)
     title, weight = clean_title(title), clean_weight(weight)
     note = idea["note"] if note is None else clean_note(note)
-    if project_id != idea["project_id"]:   # its own project may be finished meanwhile: then it can still be edited
-        project_id = idea_project(db, uid, today_of(db, uid, now).isoformat(), project_id)
+    today = today_of(db, uid, now).isoformat()
+    over = db.execute("SELECT 1 FROM quests WHERE id = ? AND done_day < ?", (idea["project_id"], today)).fetchone()
+    if over and project_id in (None, "", 0):   # the page shows it without its finished project (ideas_view): it keeps it
+        project_id = idea["project_id"]
+    elif project_id != idea["project_id"]:   # its own project may be finished meanwhile: then it can still be edited
+        project_id = idea_project(db, uid, today, project_id)
     labels = None if labels is None else clean_quest_labels(db, uid, labels)
     db.execute("UPDATE ideas SET title = ?, weight = ?, note = ?, project_id = ? WHERE id = ?",
                (title, weight, note, project_id, idea["id"]))
@@ -151,10 +155,3 @@ def idea_items(text):
         if words:
             result.append({"text": words, "done_day": day})
     return result
-
-
-def free_ideas(db, uid, day):
-    """The morning of `day`: ideas left in a project that is over (finished by a widget, nobody answered what
-    should happen to them) belong to no project from now on. Nothing is lost without being asked."""
-    db.execute("UPDATE ideas SET project_id = NULL WHERE user_id = ? AND gone IS NULL AND project_id IN"
-               " (SELECT id FROM quests WHERE user_id = ? AND (done_day < ? OR deleted_from <= ?))", (uid, uid, day, day))

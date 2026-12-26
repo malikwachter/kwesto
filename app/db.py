@@ -114,7 +114,7 @@ CREATE TABLE IF NOT EXISTS quests (
     went_well    TEXT,                               -- projects only: the look back when it was finished, both optional
     next_time    TEXT,
     finish_seen  INTEGER NOT NULL DEFAULT 0,         -- projects only: 1 = the window "project finished" was answered
-    streak_from  INTEGER REFERENCES quests(id),      -- a follow-up's "keep working on" daily: gets this one's streak at the day change (game.hand_over)
+    streak_from  INTEGER REFERENCES quests(id),      -- a follow-up's "keep working on" daily: the one whose streak it took over (game/series.py)
     checks_kept  INTEGER NOT NULL DEFAULT 0,         -- projects only: 1 = every past check is in project_checks (0: worked out once, game.keep_checks)
     idea_id      INTEGER REFERENCES ideas(id),       -- to-dos only: the idea it went back to being (game.to_idea)
     on_time      INTEGER                             -- projects only: 1 = no milestone missed so far, 0 = one was; empty = from before achievements (never counts)

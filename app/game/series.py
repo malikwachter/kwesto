@@ -64,8 +64,10 @@ def series_view(links, p):
             if last and (last["went_well"] or last["next_time"]) else None}
 
 
-def series(db, uid, project_id):
-    """The series window: every part, newest first. A finished one with its archive line, so it can be opened there."""
+def series(db, uid, now, project_id):
+    """The series window: every part, newest first. A finished one with its archive line, so it can be opened there
+    (counts = it still counts today, as in the archive's own lines)."""
+    today = today_of(db, uid, now).isoformat()
     links = series_links(db, uid)
     p = own_part(db, uid, project_id)
     bonus = project_bonuses(db, uid)
@@ -74,7 +76,7 @@ def series(db, uid, project_id):
         q = db.execute("SELECT * FROM quests WHERE id = ?", (i,)).fetchone()
         part = project_summary(db, q, bonus) if q["done_day"] else {"id": q["id"], "kind": "project", "title": q["title"],
                                                                     "done_day": None, "due": q["due"]}
-        part |= {"erased": q["purged"] is not None, "trashed": q["trashed"] is not None,
+        part |= {"erased": q["purged"] is not None, "trashed": q["trashed"] is not None, "counts": q["done_day"] == today,
                  "early": days_until(q["done_day"], q["due"]) if q["done_day"] and q["due"] else None}
         if not q["done_day"]:
             done, total = db.execute("SELECT count(done_day), count(*) FROM quests WHERE project_id = ? AND kind = 'todo'"
@@ -176,7 +178,18 @@ def keeps_streak(p, today):
     return today <= day_plus(p["done_day"], 1)
 
 
+def streak_taken(db, work_id):
+    """Has a follow-up's daily taken over this one's streak (streak_from), or one that took it over from that one?
+    Only one of them may live, else unlinking a follow-up and making another would multiply the streak. A removed
+    one gives it back: a follow-up made by mistake must not cost it."""
+    return db.execute("WITH RECURSIVE heirs (id) AS (SELECT id FROM quests WHERE streak_from = ? UNION"
+                      " SELECT q.id FROM quests q JOIN heirs h ON q.streak_from = h.id)"
+                      " SELECT 1 FROM quests WHERE id IN heirs AND deleted_from IS NULL", (work_id,)).fetchone() is not None
+
+
 def open_ideas(db, project_id):
+    """How many ideas still belong to it. On the quest page they show without a project once it is over, but it keeps
+    them, so a follow-up can take them along at any time."""
     return db.execute("SELECT count(*) FROM ideas WHERE project_id = ? AND gone IS NULL", (project_id,)).fetchone()[0]
 
 
@@ -193,7 +206,7 @@ def follow_offer(db, uid, now, project_id):
             "follow": None if p["id"] in links[2] else {
                 "title": next_title(p["title"]), "note": bool(p["note"]),
                 # The tick of today only joins the streak at the day change, so it isn't in this number yet
-                "work": None if not work else {"streak": work["streak"] if keeps_streak(p, today) else None}}}
+                "work": None if not work else {"streak": work["streak"] if keeps_streak(p, today) and not streak_taken(db, work["id"]) else None}}}
 
 
 def wants_window(db, p, view, today):
@@ -205,7 +218,7 @@ def wants_window(db, p, view, today):
 def finish_project(db, uid, now, project_id, data):
     """The answers of that window, and later the look back from the archive. Only the keys that are sent change:
     went_well, next_time: the look back ("" removes it).
-    ideas "along": the ideas left go with the project. Else they stay: the next morning they belong to none (free_ideas).
+    ideas "along": the ideas left go with the project. Else they stay on the quest page.
     follow {title, due, ideas, shape, note, work}: makes the follow-up.
     All or nothing. Returns the follow-up's id or None."""
     p = own_part(db, uid, project_id, finished=True)
@@ -255,30 +268,29 @@ def take_work_along(db, uid, now, p, work, new_id, today):
       day change, only if the old project is still finished then (hand_over). Else a tick taken back would leave two
       dailies with the same streak. Once the day is closed the finish is final: then it gets it at once.
     - Made the day after, it starts today, or a missed day would be skipped.
-    - Made later, it is a new daily with streak 0."""
+    - Made later, or while another follow-up's daily has the streak (streak_taken), it is a new daily with streak 0.
+    streak_from stays for good: it says where the streak went."""
     same_day = p["done_day"] == today
     start = day_plus(today, 1) if same_day else today
     rhythm_expr = pending_changes(work["pending"]).get("rhythm", work["rhythm"]) if work["pending"] else work["rhythm"]
     daily = add_quest(db, uid, now, "", "daily", rhythm_expr=rhythm_expr, start=start, work_of=new_id, commit=False,
                       reminder={"remind_time": work["remind_time"], "remind_on": bool(work["remind_on"])})
-    if not keeps_streak(p, today):
+    if not keeps_streak(p, today) or streak_taken(db, work["id"]):
         return
     # add_quest moves the start to tomorrow when the reminder's time is over: not here, the streak is at stake today
-    db.execute("UPDATE quests SET start_day = ? WHERE id = ?", (start, daily))
-    if same_day and player(db, uid)["settled_until"] < today:
-        db.execute("UPDATE quests SET streak_from = ? WHERE id = ?", (work["id"], daily))
-    else:
+    db.execute("UPDATE quests SET start_day = ?, streak_from = ? WHERE id = ?", (start, work["id"], daily))
+    if not same_day or player(db, uid)["settled_until"] >= today:
         db.execute("UPDATE quests SET streak = ?, best_streak = ? WHERE id = ?", (work["streak"], work["best_streak"], daily))
 
 
 def hand_over(db, uid, day):
-    """Right after `day` was settled: a follow-up's daily takes over the streak (see take_work_along). If the old
-    project was opened again, its own daily goes on and the new one goes."""
-    for q in db.execute("SELECT id, streak_from FROM quests WHERE user_id = ? AND streak_from IS NOT NULL", (uid,)).fetchall():
-        old = db.execute("SELECT w.streak, w.best_streak, p.done_day FROM quests w JOIN quests p ON p.id = w.project_id"
-                         " WHERE w.id = ?", (q["streak_from"],)).fetchone()
-        if old and old["done_day"]:
-            db.execute("UPDATE quests SET streak = ?, best_streak = ?, streak_from = NULL WHERE id = ?",
-                       (old["streak"], old["best_streak"], q["id"]))
+    """Right after `day` was settled: a daily made that day for the follow-up of a project finished that day takes over
+    the streak (see take_work_along). If the old project was opened again, its own daily goes on and the new one goes.
+    One made the day after has the streak already, its old project was finished earlier."""
+    for q in db.execute("SELECT q.id, w.streak, w.best_streak, p.done_day FROM quests q JOIN quests w ON w.id = q.streak_from"
+                        " JOIN quests p ON p.id = w.project_id WHERE q.user_id = :uid AND q.created_day = :day"
+                        " AND q.deleted_from IS NULL AND (p.done_day IS NULL OR p.done_day = :day)", {"uid": uid, "day": day}).fetchall():
+        if q["done_day"]:
+            db.execute("UPDATE quests SET streak = ?, best_streak = ? WHERE id = ?", (q["streak"], q["best_streak"], q["id"]))
         else:
-            db.execute("UPDATE quests SET deleted_from = coalesce(deleted_from, ?), streak_from = NULL WHERE id = ?", (day_plus(day, 1), q["id"]))
+            db.execute("UPDATE quests SET deleted_from = ?, streak_from = NULL WHERE id = ?", (day_plus(day, 1), q["id"]))

@@ -206,6 +206,35 @@ class TestIdeas(Basics):
         self.assertEqual(self.ideas()["Gnome"]["project_id"], project)   # its day isn't over: the tick can be taken back
         self.later(days=1)
         self.assertIsNone(self.ideas()["Gnome"]["project_id"])
+
+    def test_a_follow_up_takes_the_ideas_at_any_time(self):
+        for close, days in ((True, 0), (False, 1), (False, 40)):
+            project = self.add("Garden", "project")
+            task = self.add("Dig", project_id=project)
+            gnome, pond, fence = self.idea("Gnome", project_id=project), self.idea("Pond", project_id=project), self.idea("Fence", project_id=project)
+            other = self.add("House", "project")
+            game.check_quest(self.db, UID, self.now, task)
+            if close:
+                game.close_day(self.db, UID, self.now)
+            self.later(days=days)
+            # Edited meanwhile: the page sends "no project", as it shows it. Only another project takes it away.
+            game.edit_idea(self.db, UID, self.now, gnome, "Big gnome", 1, project_id=project if close else None)
+            game.edit_idea(self.db, UID, self.now, pond, "Pond", 2, project_id=other)
+            game.remove_idea(self.db, UID, self.now, fence)
+            self.assertEqual(game.follow_offer(self.db, UID, self.now, project)["ideas"], 1)
+            new = game.finish_project(self.db, UID, self.now, project, {"follow": {"title": "Next", "ideas": True}})
+            self.assertEqual(self.ideas()["Big gnome"]["project_id"], new)
+            self.db.execute("DELETE FROM ideas")
+
+    def test_erasing_a_finished_project_leaves_its_ideas(self):
+        project = self.add("Garden", "project")
+        task = self.add("Dig", project_id=project)
+        self.idea("Gnome", project_id=project)
+        game.check_quest(self.db, UID, self.now, task)
+        self.later(days=1)
+        game.to_trash(self.db, UID, self.now, project)
+        game.purge_quest(self.db, UID, self.now, project)
+        self.assertEqual(list(self.ideas()), ["Gnome"])
         self.assertIsNone(self.db.execute("SELECT project_id FROM ideas").fetchone()[0])
 
     def test_deleting_the_game_takes_everything(self):

@@ -104,8 +104,8 @@ def long_notes(db, uid):
 
 
 def ideas_view(db, uid, quests):
-    """The ideas in the lists, oldest first. One whose project isn't shown any more (finished, see free_ideas)
-    shows without a project already."""
+    """The ideas in the lists, oldest first. One whose project is finished and gone from the page
+    shows without a project. It still belongs to it: a follow-up can take it along (series.follow_offer)."""
     projects = {q["id"] for q in quests if q["kind"] == "project"}
     labels = {}
     for r in db.execute("SELECT il.idea_id, il.label_id FROM idea_labels il JOIN ideas i ON i.id = il.idea_id"

@@ -49,7 +49,7 @@ async function openSeries(id) {
 function openPart(id) {
   const q = byId(seriesParts, id);
   if (byId(S.quests, id)) return goToProject(id);
-  openEntry({ ...q, counts: false }, q.trashed ? "trash" : "archive");
+  openEntry(q, q.trashed ? "trash" : "archive");
 }
 
 function goToProject(id) {

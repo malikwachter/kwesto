@@ -20,7 +20,6 @@ from .pets import pet_morning, settle_pet, settle_pet_late
 from .wishes import make_wish, wants_wish, wish_ticked
 from .encounters import encounter_morning
 from .calendar import calendar_morning
-from .ideas import free_ideas
 from .series import hand_over
 from .trash import clean_trash
 
@@ -345,7 +344,6 @@ def next_morning(db, uid, day, now):
     calendar_morning(db, uid, day, now)    # hot water bottle, New Year's resolution, anniversary
     pet_morning(db, uid, day, now)         # maybe the pet finds food
     new = day_plus(day, 1)
-    free_ideas(db, uid, new)               # what is left of a finished project's ideas
     clean_trash(db, uid, new)              # what was in the trash bin long enough
     if wants_wish(db, uid, new):           # and maybe it has a wish
         make_wish(db, uid, new, day_balance(db, uid, new)[0])

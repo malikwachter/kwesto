@@ -108,7 +108,7 @@ A project is a long-term goal made of to-dos ("tasks"). In the list it is one ca
 - **Plan** makes a real quest of it, with every rule of a new one: in a project a task at once, otherwise you choose a to-do, a task of a project or a project of its own. Title, stars, note, labels and an old checklist go along.
 - **Back to the ideas:** an open to-do or task can become an idea again. For the game that is **deleting** it: it still counts today, and in a milestone like every deleted task. So it is no way out of tonight's attack.
 - **Archive or trash bin** work as for quests, only that an idea never counts today. If its project goes there, you are asked: keep the ideas on the quest page, or let them go along inside the project's entry.
-- A finished project's ideas stay and lose their project at the day change, unless you put them into the archive with it or take them into the follow-up (see "Series").
+- A finished project's ideas stay, unless you put them into the archive with it. From the next day on they show without a project, but it keeps them: its follow-up can take them along whenever you make it (see "Series"). Putting such an idea into another project takes it away.
 
 ### Rhythm of dailies
 
@@ -143,7 +143,7 @@ Weekday 1 = Monday … 7 = Sunday (0 works too). If day **and** weekday are both
 - **Finishing a project:** when ideas are left or it is part of a series, a window opens with the reward and three lines: follow-up, ideas (keep them or into the archive with the project), look back. Nothing has to be filled in; closing it keeps the ideas. Otherwise the button "Follow-up" on the finished project opens it, later the archive does. If the project is opened again the same day, ideas that went into the archive with it are back.
 - **Follow-up and series** (optional): the next project of a longer story, e.g. "Website v1.2" → "Website v1.3" (a number at the end counts up, else "(2)"). It takes along what you tick: ideas, stars with milestones, labels and empty sections, the note, the "keep working on" daily. Never the tasks, and the deadline is always chosen anew.
   - A series **pays nothing**, each part has its own bonus and critical hit as before. A part has at most one follow-up.
-  - The daily keeps its **streak** only without a gap. Follow-up made on the day of the finish: the new daily starts tomorrow and gets the streak at the day change, if the old project is still finished then; otherwise it goes and the old one stays. Made the day after: it starts today. Later: a new daily with streak 0.
+  - The daily keeps its **streak** only without a gap. Follow-up made on the day of the finish: the new daily starts tomorrow and gets the streak at the day change, if the old project is still finished then; otherwise it goes and the old one stays. Made the day after: it starts today. Later: a new daily with streak 0. Only one daily has the streak: if you unlink the follow-up ("Continues: none") and make another, it stays with the first. If you remove the follow-up, the next one gets it, within the same two days.
   - "Continues" in a project's form, and for finished projects in the archive, links it to an earlier finished project that has no follow-up yet.
   - A part that was removed unfinished is left out of the series, an erased one shows as "(erased)".
 - **Look back** (optional): "What went well?" and "What will you do differently?", at most 500 characters each. It can be written or changed later in the archive. The follow-up shows the one of the part before it.

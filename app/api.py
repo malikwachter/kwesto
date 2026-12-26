@@ -105,7 +105,7 @@ def api_linked(db, uid, now, data, g):
 
 def api_series(db, uid, now, data, g):
     """Every part of a project's series, for the window behind the forts."""
-    return {"parts": game.series(db, uid, int(g[0]))}
+    return {"parts": game.series(db, uid, now, int(g[0]))}
 
 
 def api_earlier(db, uid, now, data, g):
