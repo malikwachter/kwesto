@@ -385,15 +385,15 @@ def is_done(db, quest, day):
                       (quest["id"], day)).fetchone() is not None
 
 
-def kept_since(db, uid, quest, day, today):
-    """Was the daily done on every due day after `day` up to yesterday (pause days left out)? Only then
-    does a streak from before `day` still connect to the one it has now."""
+def missed_since(db, uid, quest, day, today):
+    """The first due day after `day` on which the daily was missed, up to yesterday (pause days left out).
+    None: done on all of them. Only then does a streak from before `day` still connect to the one it has now."""
     x = day_plus(day, 1)
     while x < today:
         if scheduled_on(quest, x) and not is_pause(db, uid, x) and not is_done(db, quest, x):
-            return False
+            return x
         x = day_plus(x, 1)
-    return True
+    return None
 
 
 def check_quest(db, uid, now, quest_id, done=None, day=None):

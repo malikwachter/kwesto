@@ -13,7 +13,7 @@ from .core import (add_gold, battle_deadline_hour, counts_on, create_if_new, day
 from .projects import check_days, note_milestones, project_crits, settle_projects
 from .badges import check_achievements
 from .habits import bad_habit_attacks, habit_taps, tap_habit, tapped_days, week_goal_tap, week_taps
-from .quests import apply_pending, catch_up_of, check_quest, is_done, kept_since, note_missed, scheduled_on, streak_bonus
+from .quests import apply_pending, catch_up_of, check_quest, is_done, missed_since, note_missed, scheduled_on, streak_bonus
 from .balance import day_balance, streak_quests, streak_status, week_check_day, week_goal_missing
 from .battle import auto_battles
 from .pets import pet_morning, settle_pet, settle_pet_late
@@ -99,12 +99,14 @@ def check_late(db, uid, now, quest_id, day):
                    (q["id"], day, bonus_xp, bonus_gold))
         db.execute("UPDATE checklist SET done_day = ? WHERE quest_id = ?", (day, q["id"]))
         # Kept since then (q["streak"]) + that day + the streak it had before, if nothing was missed in between.
-        # After a later miss the streak it has now started there: that day only lengthens the old run.
-        if kept_since(db, uid, q, day, today):
+        # After a later miss the streak it has now started there: that day only lengthens the run that ended there.
+        missed = missed_since(db, uid, q, day, today)
+        if missed is None:
             days = q["streak"] + 1 + old
             db.execute("UPDATE quests SET streak = ?, best_streak = MAX(best_streak, ?) WHERE id = ?", (days, days, q["id"]))
         else:
-            db.execute("UPDATE quests SET best_streak = MAX(best_streak, ?) WHERE id = ?", (old + 1, q["id"]))
+            days = lengthen_old_run(db, uid, missed, q["id"], old + 1)
+            db.execute("UPDATE quests SET best_streak = MAX(best_streak, ?) WHERE id = ?", (days, q["id"]))
     else:
         db.execute("UPDATE quests SET done_day = ?, working = NULL WHERE id = ?", (day, q["id"]))
         db.execute("UPDATE checklist SET done_day = ? WHERE quest_id = ? AND done_day IS NULL", (day, q["id"]))
@@ -126,6 +128,20 @@ def check_late(db, uid, now, quest_id, day):
     event(db, uid, now, f"event.{late}", title=q["title"], day=day)
     db.commit()
     return messages
+
+
+def lengthen_old_run(db, uid, day, quest_id, days):
+    """The daily was missed on `day`, and the run that ended there turned out `days` longer. How long it was stands
+    only in that day's battle (the attack's "streak"). It has to be right there: the tick for `day` may be the next
+    one waiting in the app, and then the run goes on from this number. Returns the run's length."""
+    b = db.execute("SELECT * FROM battles WHERE user_id = ? AND day = ?", (uid, day)).fetchone()
+    plan = read_plan(b) if b else {"attacks": []}
+    attack = next((a for a in plan["attacks"] if a.get("quest_id") == quest_id), None)
+    if not attack:
+        return days
+    attack["streak"] = attack.get("streak", 0) + days
+    db.execute("UPDATE battles SET plan = ? WHERE user_id = ? AND day = ?", (json.dumps(plan), uid, day))
+    return attack["streak"]
 
 
 def caught_up_since(db, q, day):
@@ -269,7 +285,9 @@ def resettle_day(db, uid, day, quest_id=None):
     plan, st = read_plan(b), json.loads(b["state"])
     if st["turn_i"] or st["attack_i"]:
         return False
-    spared = quest_id is not None and any(a.get("quest_id") == quest_id for a in plan["attacks"])
+    # Only if it doesn't attack on this day any more: a daily ticked for Monday still attacks for a missed Tuesday.
+    spared = (quest_id is not None and any(a.get("quest_id") == quest_id for a in plan["attacks"])
+              and all(q["id"] != quest_id for q in attacks))
     if not attacks and not hits:
         if spared:   # nothing left to fight about: as if the day had had no battle
             db.execute("DELETE FROM battles WHERE user_id = ? AND day = ?", (uid, day))
