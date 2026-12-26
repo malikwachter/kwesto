@@ -220,6 +220,16 @@ class Player:
             if not result or result.get("over"):
                 return
 
+    def look_after_pet(self, now):
+        """Two moments of the pet wait for a tap: its egg (the first beaten boss drops it) has to be opened, and
+        when it is old enough it grows up while you watch. Without them the egg would lie there for the whole game."""
+        if now > self.real_now:
+            return
+        pet = game.any_pet(self.db, self.uid)
+        if pet and not pet["met"]:
+            game.meet_pet(self.db, self.uid, "", now)   # without a name: it is called by its species until it gets one
+        self.act(now, game.grow_pet)
+
     def work(self, day, now, share):
         """Checks things off. [share]: how much of the day's chance this round uses (noon some,
         evening the rest). Weekends are a little lazier, the last day lazier still."""
@@ -282,6 +292,7 @@ class Player:
             morning = self.at(day, MORNING)
             self.create(d, day, morning)
             self.fight(morning)
+            self.look_after_pet(morning)
             if day == holiday - timedelta(days=1):   # a pause is planned ahead, never in hindsight
                 for i in range(HOLIDAY[1]):
                     self.act(morning, game.set_pause, (holiday + timedelta(days=i)).isoformat())

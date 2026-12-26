@@ -207,20 +207,22 @@ function drawShop() {
 // fetched while this page is open, one page at a time ("load more" fetches the next one).
 // One list of all kinds, newest first, with a filter and a search (both done by the server, so
 // old entries are found too). Notes and checklists come one at a time, when a project is tapped.
-const ARCHIVE_SHOWS = ["all", "project", "todo", "deleted"];
-let AR = { show: "all", words: "", entries: null, next: null };   // entries null = not loaded yet
+const ARCHIVE_SHOWS = ["all", "project", "todo", "daily", "habit", "idea"];
+let AR = { show: "all", words: "", entries: null, next: null, trash: 0 };   // entries null = not loaded yet, trash = entries in the trash bin
 
 // more = true: the next page is added below; otherwise the list starts again (new filter or search).
 async function loadArchive(more = false) {
-  const { show, words } = AR;
+  const { show, words, next } = AR;
   const query = new URLSearchParams({ show });
   if (words) query.set("q", words);
   if (more && AR.next) query.set("before", AR.next);
   try {
     const page = await api("/api/archive?" + query);
     if (AR.show !== show || AR.words !== words) return;   // a newer filter or search was asked meanwhile
+    if (more && AR.next !== next) return;   // "Load more" tapped twice: this page is there already
     AR.entries = more ? [...AR.entries, ...page.entries] : page.entries;
     AR.next = page.next;
+    AR.trash = page.trash || 0;
     drawChronicle();
   } catch (e) { toast(e.message, "error"); }
 }
@@ -246,6 +248,7 @@ function drawChronicle() {
       <div class="review-pick">${ARCHIVE_SHOWS.map((s) =>
         `<button type="button" class="${s === AR.show ? "active" : ""}" data-action="archive-show" data-id="${s}">${t("archive.show_" + s)}</button>`).join("")}</div>
       ${archiveList()}
+      ${AR.entries ? `<button type="button" class="btn small grey trash-btn" data-action="trash-open">${icon("trash")} ${t("trash.open")}${AR.trash ? ` · ${AR.trash}` : ""}</button>` : ""}
     </div>`;
   const input = $("#archive-q");
   input.value = typed;   // set here, not in the HTML: then no typed text can ever become HTML
@@ -262,28 +265,34 @@ function archiveList() {
 
 // A new filter or search: the list starts again at the newest entry.
 function archiveFilter(show, words) {
-  AR = { show, words, entries: AR.entries, next: null };
+  AR = { show, words, entries: AR.entries, next: null, trash: AR.trash };
   drawChronicle();
   loadArchive();
 }
+
+// A project's flag or an idea's bulb before the title
+const entrySign = (q) => q.kind === "project" ? icon("finish") + " " : q.kind === "idea" ? icon("bulb") + " " : "";
 
 // One entry: title and day, a small line below with everything worth knowing. A button: it opens
 // the entry's popup (note, a project's tasks, "make a copy", "erase for good").
 // label = false: a project's task in its popup, a plain row without kind (they are all to-dos).
 function archiveRow(q, label = true) {
-  const day = q.kind === "project" || q.kind === "todo" ? fmtDate(q.done_day) : icon("trash") + " " + fmtDate(q.deleted_day);
-  const inner = `<span class="title">${q.kind === "project" ? icon("finish") + " " : ""}${esc(q.title)}<br><small class="muted">${archiveDetails(q, true, label)}</small></span>
-      <span>${day}</span>`;
+  const inner = `<span class="title">${entrySign(q)}${esc(q.title)}<br><small class="muted">${archiveDetails(q, true, label)}</small></span>
+      <span>${q.counts ? `<small>${t("archive.counts")}</small>` : fmtDate(q.done_day || q.removed_day)}</span>`;
   return label
     ? `<button type="button" class="shop-row archive-row" data-action="archive-open" data-id="${q.id}">${inner}</button>`
     : `<div class="shop-row">${inner}</div>`;
 }
 
-// The small line. A project: what finishing it brought. A to-do: weight, created, deadline and
-// how many days before (or after) it, as the server counted them. A deleted daily or habit:
+// The small line. A finished project: what finishing it brought. A to-do or unfinished project: weight, created, deadline and
+// how many days before (or after) it, as the server counted them. A daily or habit:
 // its rhythm or good/bad, weight, created, best streak and how often it was done or tapped.
 // count = false: no "tasks: n" (in the project's popup its tasks are listed right below).
 function archiveDetails(q, count = true, label = true) {
+  if (q.kind === "idea") {
+    return [q.project ? t("archive.idea_of", { project: esc(q.project) }) : t("kind.idea"), icon("star").repeat(q.weight),
+      t("archive.created", { date: fmtDate(q.created_day) })].join(" · ");
+  }
   if (q.kind === "daily" || q.kind === "habit") {
     return [
       q.kind === "daily" ? `${t("kind.daily")}: ${rhythmText(q.rhythm_parts)}` : t(q.bad ? "archive.bad_habit" : "kind.habit"),
@@ -293,62 +302,94 @@ function archiveDetails(q, count = true, label = true) {
       t(q.kind === "daily" ? "archive.done_days" : "archive.taps", { n: q.count }),
     ].filter(Boolean).join(" · ");
   }
-  const parts = q.kind === "project" ? [
+  const parts = q.kind === "project" && q.done_day ? [
     q.xp === null ? "" : t("archive.bonus", { xp: q.xp, gold: q.gold }),   // null: no chronicle entry
     q.crit ? `${icon("crit")} ×${q.crit}` : "",
     q.late ? t("archive.late", { percent: q.late }) : "",
     t("archive.active_days", { n: q.active_days }),
     count ? t("archive.task_count", { n: q.tasks }) : "",
+    count && q.ideas ? t("archive.idea_count", { n: q.ideas }) : "",
   ] : [
-    label ? t("kind.todo") : "",
+    label ? q.kind === "project" ? t("kind.project") : q.project ? t("archive.task_of", { project: esc(q.project) }) : t("kind.todo") : "",
     icon("star").repeat(q.weight),
     t("archive.created", { date: fmtDate(q.created_day) }),
     q.due ? t("archive.due", { date: fmtDate(q.due) }) : "",
-    q.early === null ? "" : q.early > 0 ? t("archive.early", { n: q.early })
+    q.kind === "project" && count ? t("archive.task_count", { n: q.tasks }) : "",
+    count && q.ideas ? t("archive.idea_count", { n: q.ideas }) : "",
+    !q.done_day ? t("archive.not_done") : !q.due ? "" : q.early > 0 ? t("archive.early", { n: q.early })
       : q.early < 0 ? t("archive.overdue", { n: -q.early }) : t("archive.on_time"),
   ];
   return parts.filter(Boolean).join(" · ");
 }
 
-// One archive entry in a popup, read only: its note, a finished project also its tasks as plain rows
-// (nothing to tap or tick). Below: "make a copy" (not for projects, see game.archived_copy) and
-// "erase for good". archived = the entry and, for a copy, its full values from the server.
+// One entry in a popup, read only: its note, a project also its tasks as plain rows (nothing to tick).
+// Below: "make a copy" (not for projects, see game.opened), into the trash bin, or for an entry of the trash
+// bin (trash.js) into the archive and "erase for good".
+// archived = the entry, its full values from the server (for a copy) and where it is from.
 let archived = null;
-async function openArchived(id) {
-  const entry = AR.entries.find((q) => q.id === id);
-  if (!entry) return;
+function openArchived(id, from = "archive") {
+  const entry = (from === "trash" ? TR : AR).entries.find((q) => String(q.id) === id);   // "12", an idea "i12"
+  if (entry) return openEntry(entry, from);
+}
+async function openEntry(entry, from) {
   const project = entry.kind === "project";
   let full;
-  try {
-    full = project ? (await api(`/api/archive/${id}`)).project : (await api(`/api/archive/${id}/copy`)).quest;
-  } catch (e) { toast(e.message, "error"); return; }
-  archived = { entry, full };
-  $("#archive-title").innerHTML = esc((project ? mark("finish") + " " : "") + entry.title);
-  const when = project ? t("archive.done", { date: fmtDate(entry.done_day) }) + " · " : "";
+  try { full = (await api(`/api/archive/${entry.id}`)).quest; } catch (e) { toast(e.message, "error"); return; }
+  archived = { entry, full, from };
+  const when = entry.counts ? t("archive.counts") : !entry.done_day ? t("archive.removed", { date: fmtDate(entry.removed_day) })
+    : project ? t("archive.done", { date: fmtDate(entry.done_day) }) : "";
+  $("#archive-title").innerHTML = entrySign(entry) + esc(entry.title);
   $("#archive-body").innerHTML = `
-    <p class="muted">${when}${archiveDetails(entry, !project)}</p>
-    ${full.note ? `<div class="note-text">${markdown(full.note)}</div>` : ""}
-    ${project ? `<h3>${t("archive.tasks")}</h3>${full.task_list.map((q) => archiveRow(q, false)).join("")}` : ""}`;   // markdown() escapes every piece
+    <p class="muted">${when ? when + " · " : ""}${archiveDetails(entry, !project)}</p>
+    ${full.note ? `<div class="note-text">${markdown(full.note, full.links)}</div>` : ""}
+    ${full.task_list?.length ? `<h3>${t("archive.tasks")}</h3>${full.task_list.map((q) => entry.done_day ? archiveRow(q, false) : taskRow(q)).join("")}` : ""}
+    ${full.idea_list?.length ? `<h3>${t("idea.title")}</h3>${full.idea_list.map((i) =>
+      `<div class="shop-row"><span class="title">${icon("bulb")} ${esc(i.title)}</span><span>${icon("star").repeat(i.weight)}</span></div>${
+        i.note ? `<details class="look"><summary>${esc(t("quest.note"))}</summary><div class="note-text">${markdown(i.note, full.links)}</div></details>` : ""}`).join("")}` : ""}`;   // markdown() escapes every piece
   $("#archive-copy").hidden = project;
-  $("#archive-dialog").showModal();
-  $("#archive-body").scrollTop = 0;
+  $("#archive-text").hidden = !full.task_list?.length;
+  $("#archive-trash").hidden = from === "trash";
+  $("#archive-back").hidden = from !== "trash";
+  $("#archive-purge").hidden = from !== "trash" || entry.counts;   // tonight's battle still needs its name
+  drawArchiveSeries(entry, full);
+  if (!$("#archive-dialog").open) $("#archive-dialog").showModal();
+  $("#archive-scroll").scrollTop = 0;
+}
+
+// A task of a project that was not finished: was it done?
+const taskRow = (q) => `<div class="shop-row"><span class="title">${icon(q.done_day ? "checkbox_done" : "checkbox")} ${esc(q.title)}</span><span>${icon("star").repeat(q.weight)}</span></div>`;
+
+// From the archive into the trash bin or back. No question: it can be moved back.
+async function moveArchived(to) {
+  try { await api(`/api/${archived.from}/${archived.entry.id}/${to}`, {}); } catch (e) { toast(e.message, "error"); return; }
+  toast(t(to === "trash" ? "trash.moved" : "archive.moved"));
+  archivedGone();
+}
+
+// The open entry left its list: both lists again from the top.
+function archivedGone() {
+  $("#archive-dialog").close();
+  if (archived.from === "trash") loadTrash();
+  archiveFilter(AR.show, AR.words);
 }
 
 // A copy goes through the edit form like "duplicate" in the quest list: every rule of a new quest holds.
 function copyArchived() {
   $("#archive-dialog").close();
-  startCopy(archived.full);
+  $("#trash-dialog").close();
+  if (archived.entry.kind === "idea") openIdeaForm(null, null, archived.full);
+  else startCopy(archived.full);
 }
 
-// Title, note and checklist are gone for good; the days it was done keep counting (game.purge_quest).
+// Title, note and checklist are gone for good; the days it was done keep counting (game.erase).
 async function purgeArchived() {
   if (!(await ask(t("archive.purge_ask", { title: archived.entry.title }), { level: "danger" }))) return;
   try {
-    await api(`/api/archive/${archived.entry.id}/purge`, {});
+    await api(`/api/trash/${archived.entry.id}/purge`, {});
   } catch (e) { toast(e.message, "error"); return; }
-  $("#archive-dialog").close();
+  await forgetErased();
   toast(t("archive.purged"));
-  archiveFilter(AR.show, AR.words);   // the list again from the top: the entry is gone
+  archivedGone();
 }
 
 // A draft's save (see DRAFTS in core.js) returns true when the server took it: "save all" goes on only then.

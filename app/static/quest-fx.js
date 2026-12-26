@@ -56,6 +56,29 @@ function trapdoor(row) {
   }).finished.finally(() => hole.remove());
 }
 
+// ------------------------------------------------------------------ Ticked off: the box pops up, sparks fly
+// Played when the server said yes, on the row as it stood: the page may only be drawn anew once the box has popped
+// (load() in core.js waits for the promise). The sparks fly over the page, so they go on while it is drawn.
+const POP_MS = 180, SPARK_MS = 280, SPARK_BLOCK = 4, SPARK_FAR = [20, 24, 28, 32];   // px from the middle of the box
+const SPARK_WAYS = [[-1, -1], [0, -1.3], [1, -1], [1.3, 0], [1, 1], [0, 1.3], [-1, 1], [-1.3, 0]];
+function tickPop(box) {
+  if (!box?.offsetWidth || isCalm()) return;   // no width: drawn anew meanwhile, its place is gone
+  const place = box.getBoundingClientRect(), snap = (n) => Math.round(n / SPARK_BLOCK) * SPARK_BLOCK;
+  const habit = box.dataset.action === "tap";   // stays a plus and can be tapped again
+  if (!habit) box.innerHTML = icon("tick");
+  box.closest(".quest")?.classList.add(habit ? "tapped" : "done", "pops");
+  const sparks = document.createElement("i");
+  sparks.className = "sparks";
+  sparks.style.left = `${Math.round(place.left + place.width / 2) - SPARK_BLOCK / 2}px`;
+  sparks.style.top = `${Math.round(place.top + place.height / 2) - SPARK_BLOCK / 2}px`;
+  sparks.innerHTML = "<b></b>".repeat(SPARK_WAYS.length);
+  (box.closest("dialog") || document.body).append(sparks);   // an open window lies above the page, whatever its z-index
+  const flying = SPARK_WAYS.map(([x, y], i) => sparks.children[i].animate([...SPARK_FAR, 0].map((far, step) =>
+    ({ transform: `translate(${snap(x * far)}px, ${snap(y * far)}px)`, opacity: step > 2 ? .5 : 1, easing: "step-end" })), SPARK_MS).finished);
+  Promise.allSettled(flying).then(() => sparks.remove());
+  return new Promise((popped) => setTimeout(popped, POP_MS));
+}
+
 // ------------------------------------------------------------------ The pet's wish came true
 // The paw jumps from the quest to the pet on the stage, in an arc of a few pictures; there it becomes a heart
 // (heartFrames in stage.js). Is the pet out of sight, because the page is scrolled down, it jumps up out of the page.

@@ -42,7 +42,7 @@ class TestAppContract(unittest.TestCase):
         """/#go=…: shortcuts, sharing, the tile, notifications and widgets open a part of the page."""
         self.holds(self.scripts, "globalThis.kwestoJumps = JUMPS;")
         jumps = re.search(r"const JUMPS = \[(.*?)\]", self.scripts)[1]
-        for name in ("new", "today", "battle", "close", "hero", "shop", "encounter"):
+        for name in ("new", "today", "battle", "close", "hero", "shop", "encounter", "idea"):
             self.holds(jumps, f'"{name}"')
         self.holds(self.scripts, 'location.hash.startsWith("#go=")')
         self.has(self.scripts, r'addEventListener\("hashchange", \(\) => jump\(')   # the app sets it in the open page
@@ -56,7 +56,7 @@ class TestAppContract(unittest.TestCase):
         self.holds(self.scripts, 'navigator.userAgent.includes("KwestoAndroid/")')
 
     def test_messages_to_the_app(self):
-        for kind, fields in {"app-news-seen": (), "app-about": (), "app-notifications": (), "capabilities": (),
+        for kind, fields in {"app-news-seen": (), "app-about": (), "app-accounts": (), "app-notifications": (), "capabilities": (),
                              "keep-awake": ("on",), "app-permission": ("which",), "app-widget": ("key",), "app-backup": ("do",),
                              "app-lock": ("on", "after"), "app-icon": ("on",), "queue-check": ("id", "day"),
                              "share-badge": ("key", "step", "tier", "day")}.items():

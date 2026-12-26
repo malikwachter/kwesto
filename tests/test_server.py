@@ -175,6 +175,27 @@ class TestServer(ServerCase):
         self.assertTrue(json.loads(self.request("/api/rhythm", {"expression": "* * 1"})[1])["gaps"])
         self.request(f"/api/quests/{new['id']}/delete", {})
 
+    def test_archive_and_trash_bin_routes(self):
+        self.log_in()
+        post = lambda path: self.request(path, {})[0]
+        titles = lambda place: [q["title"] for q in json.loads(self.request(f"/api/{place}")[1])["entries"]]
+        quest = json.loads(self.request("/api/quests", {"title": "Old chair", "kind": "todo"})[1])["id"]
+        self.assertEqual(post(f"/api/quests/{quest}/archive"), 200)
+        server.DB.execute("UPDATE quests SET deleted_from = '2020-01-01' WHERE id = ?", (quest,))   # long ago
+        server.DB.commit()
+        self.assertIn("Old chair", titles("archive"))
+        self.assertEqual(json.loads(self.request(f"/api/archive/{quest}")[1])["quest"]["title"], "Old chair")
+        self.assertEqual(post(f"/api/archive/{quest}/trash"), 200)
+        self.assertEqual((titles("trash"), json.loads(self.request("/api/archive")[1])["trash"]), (["Old chair"], 1))
+        self.assertEqual(post(f"/api/trash/{quest}/archive"), 200)
+        self.assertEqual(post(f"/api/trash/{quest}/purge"), 400)   # only in the trash bin
+        self.assertEqual(post(f"/api/archive/{quest}/trash"), 200)
+        self.assertEqual(post(f"/api/trash/{quest}/purge"), 200)
+        self.assertEqual(post("/api/trash/empty"), 400)   # without saying what was seen
+        mark = json.loads(self.request("/api/trash")[1])["mark"]
+        self.assertEqual(self.request("/api/trash/empty", {"mark": mark})[0], 200)
+        self.assertEqual(titles("trash"), [])
+
     def test_3_errors_are_keys(self):
         self.log_in()
         status, body, _ = self.request("/api/quests", {"title": "", "kind": "todo"})
@@ -225,6 +246,7 @@ class TestServer(ServerCase):
         self.request("/api/settings", {"prefs": {"remind_sticky": False}})
         self.assertIsInstance(json.loads(self.request("/api/widget?home=1")[1])["home"]["count"], int)
         self.assertIsInstance(json.loads(self.request("/api/widget?habits=1")[1])["habits"]["items"], list)
+        self.assertIsInstance(json.loads(self.request("/api/widget?projects=1")[1])["projects"], list)
         # The game's id comes with every answer, the same one as long as the game is not replaced
         self.assertRegex(answer["game"], "^[0-9a-f]{16}$")
         self.assertEqual(json.loads(self.request("/api/widget?habits=1")[1])["game"], answer["game"])

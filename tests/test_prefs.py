@@ -62,14 +62,14 @@ class TestPrefs(unittest.TestCase):
         prefs.set_prefs(self.db, uid, {"font": "large", "done": "fold"})
         prefs.set_prefs(self.db, uid, {"confirm_delete": False})   # a second change keeps the first
         self.assertEqual(shown() | {"lists": None}, {"lists": None, "start": "quests", "bag": "all", "font": "large", "calm": False, "vibrate": True, "sound": False, "rail": False,
-                                   "done": "fold", "confirm_delete": False, "weight": 2, "milestones": 1,
+                                   "done": "fold", "confirm_delete": False, "trash_days": 30, "weight": 2, "milestones": 1,
                                    "sort": "weight", "theme": "glut", "bars": "standard", "css": True, "date": "auto", "clock": "24",
                                "cal_projects": True, "cal_todos": True, "cal_pauses": False, "cal_names": True,
                                "remind_battle": True, "remind_result": True, "remind_badge": True, "remind_evening": True, "remind_hour": 21,
                                "remind_daily": True, "remind_due": True, "remind_week_goal": True, "remind_hp": True, "remind_lonely": True,
                                "remind_overdue": True, "remind_encounter": True, "remind_goal": True, "remind_morning": False, "remind_morning_hour": 8,
                                "remind_review": False, "remind_sticky": False, "remind_promote": False, "tour": [],
-                               "order": ["daily", "todo", "project", "habit"], "smart": False, "compact": False})
+                               "order": ["daily", "todo", "project", "habit"], "smart": False, "compact": False, "raid_open": False, "task_group": "section"})
         # glut, auto and 24 are the defaults: a color scheme nobody chose yet shows Glut (the new standard)
         prefs.set_prefs(self.db, uid, {"weight": 3, "sort": "title", "theme": "contrast"})
         self.assertEqual((shown()["weight"], shown()["sort"], shown()["theme"]), (3, "title", "contrast"))

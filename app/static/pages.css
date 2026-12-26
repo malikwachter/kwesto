@@ -94,7 +94,7 @@
 .battle-items { display: flex; gap: .5rem; flex-wrap: wrap; }
 .battle-items .btn { display: flex; align-items: center; gap: .4rem; flex: none; }
 /* The result card is alone on the battle screen: across all three grid rows, in their middle */
-.result { text-align: center; grid-row: 1 / -1; align-self: center; }
+.result { text-align: center; grid-row: 1 / -1; align-self: center; align-self: safe center; }   /* safe: a card taller than the screen starts at the top, so its title can be scrolled to */
 .result h1 { font-size: 2rem; }
 .result.with-hero { position: relative; margin-top: 90px; }   /* the hero dances on it for a new level (party.js) */
 .result .top-hero { right: 50%; margin-right: -42px; }
@@ -229,6 +229,13 @@ input[type="checkbox"].switch:disabled { opacity: .45; }
 .widget-preview .tiny-stage { display: grid; grid-template-columns: 1fr auto 1fr; justify-items: center; align-items: end; height: calc(3.6rem - 4px); box-sizing: border-box; margin: -.3rem; padding-bottom: 6px;
   background: linear-gradient(transparent calc(100% - 6px), rgba(0, 0, 0, .35) 0), linear-gradient(90deg, #6fbf5a 50%, #5a2a50 50%) 0 100% / 100% 6px no-repeat,
     linear-gradient(90deg, #d98aa8 50%, #1b0c22 50%); }
+.widget-preview .tiny-streak { display: flex; gap: .4rem; align-items: center; justify-content: center; height: 1.9rem; }
+.widget-preview .tiny-streak b { font-size: 1.2rem; line-height: 1; }
+.widget-preview .tiny-bricks { display: flex; gap: 2px; padding: 2px; justify-self: center; background: var(--border); }
+.widget-preview .tiny-bricks i { width: 10px; height: 8px; background: var(--panel-light); }
+.widget-preview .tiny-bricks i.on { background: var(--green); }
+.widget-preview .siege { height: 1.5rem; margin-top: .3rem; }
+.widget-preview .siege > .blocks { gap: 4px; }
 .widget-preview .bar { height: 7px; border-width: 1px; margin: 0; }
 
 /* ------------------------------------------------------------------ Mood logbook, rest and boost */
@@ -337,6 +344,7 @@ input[type="checkbox"].switch:disabled { opacity: .45; }
     padding: .5rem .8rem .7rem; background: var(--panel); border-top: var(--pixel) solid var(--border);
   }
   .day-bar .btn { margin: 0; }
+  .picking .day-bar { display: none; }   /* the bar of several.js takes its place */
   .day-bar .day-add { flex: 1; }
   .day-bar .day-close { width: 3.4rem; padding-inline: 0; }
   .day-bar :is(.day-view, .day-close) { flex: none; }
@@ -704,6 +712,13 @@ h2 + .quest-stat { border-top: 0; padding-top: 0; }
   .slider { height: 56px; }
 }
 
+/* A project's tasks and ideas next to each other */
+.project-cols { display: grid; gap: 1rem; align-items: start; grid-template-columns: minmax(0, 1fr); }
+.project-cols > .card { margin: 0; }
+@media (min-width: 1000px) {
+  .project-cols:has(> .ideas) { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
+}
+
 /* --- Very wide: quests in three columns (boss on the right) --- */
 @media (min-width: 1400px) {
   #page-quests { grid-template-columns: 1fr 1fr 340px; grid-auto-flow: row dense; }
@@ -733,4 +748,46 @@ h2 + .quest-stat { border-top: 0; padding-top: 0; }
   #page-quests .row { grid-column: 1 / 4; }
   #page-quests .boss-side { grid-column: 4; }
   #page-quests .smart { grid-column: 1 / 4; --smart-columns: 3; }
+}
+
+/* --- A phone held sideways: the fight on the left, your turn on the right, nothing to scroll ---
+   Only while there is an arena: the result card afterwards keeps the whole width. */
+@media (orientation: landscape) and (max-height: 480px) {
+  #battle:has(> * > .arena) {
+    grid-template: minmax(0, 1fr) auto / minmax(0, 1.15fr) minmax(0, 1fr); gap: 0 1rem; place-items: stretch; align-content: stretch;
+    padding: .7rem max(.7rem, env(safe-area-inset-right)) .7rem max(.7rem, env(safe-area-inset-left));   /* the camera's hole is at the side now */
+  }
+  #battle > :has(> .arena) { grid-row: 1 / 3; display: grid; grid-template-rows: auto minmax(0, 1fr); }
+  #battle h2 { margin: 0 0 .4rem; font-size: 1rem; }
+  .arena { min-height: 0; padding: .7rem; }
+  .arena .team, .arena #f-boss > img { zoom: 1; }
+  .battle-log { display: flex; flex-direction: column; justify-content: end; min-height: 0; margin: 0 0 .5rem; overflow: hidden; }   /* the newest line is always there, old ones go at the top */
+  /* The pet's hint lies over the whole width instead of pushing hero and boss out of the picture, and both get a
+     little smaller for it. It grows upwards: if it is too long, the pet's first sentence goes, never the facts. */
+  .arena .pet-hint { position: absolute; z-index: 1; left: 0; bottom: calc(100% + 14px); width: calc(200% + 1rem); max-width: none; box-sizing: border-box;
+    margin: 0; padding: .3rem .5rem; gap: .1rem; font-size: .7rem; }
+  .arena .pet-hint::after { right: 62%; }
+  .arena .pet-hint::before { right: calc(62% - 3px); }
+  .arena:has(.pet-hint) :is(.team > .px:first-child, #f-boss > img) { zoom: .8; }
+  .arena:has(.pet-hint) .team > .px:nth-child(2) { zoom: .66667; }
+  .battle-buttons { gap: .45rem; }
+  .battle-buttons > p.muted { margin: 0; }
+  .battle-buttons .btn.big { padding: .6rem .5rem; }
+  .battle-buttons > div.muted { display: none; }   /* "use an item instead": the buttons say it */
+  .battle-buttons .slider { height: 44px; margin-bottom: .4rem; }
+  .battle-items { flex-wrap: nowrap; overflow-x: auto; }
+  /* An encounter's card: who it is on the left, the rest on the right. While you fight, only what the fight needs. */
+  #encounter-body { grid-template-columns: auto minmax(0, 1fr); column-gap: 1.2rem; }
+  #encounter-body > * { grid-column: 2; }
+  #encounter-body > :first-child { grid-column: 1; grid-row: 1 / span 5; align-self: center; }
+  #encounter-body:has(#encounter-fight > *) > :is(h2, .muted) { display: none; }
+  #encounter-body .bubble { margin-top: 0; }
+  #encounter-body .bubble::before { top: 50%; left: -9px; margin: -6px 0 0; border: 6px solid transparent; border-right-color: var(--border); border-left: 0; }
+}
+@media (orientation: landscape) and (max-height: 480px) and (min-width: 720px) {
+  #encounter-dialog { width: min(600px, 94vw); }   /* narrower ones fill the screen anyway (.sheet) */
+}
+@media (orientation: landscape) and (max-height: 480px) and (max-width: 699.98px) {   /* small phones: as when held upright */
+  .arena .team > .px:first-child, .arena #f-boss > img { zoom: .8; }
+  .arena .team > .px:nth-child(2) { zoom: .66667; }
 }

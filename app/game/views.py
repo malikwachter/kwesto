@@ -2,23 +2,27 @@
 the battle view and what Home Assistant may read and do.
 """
 import json
+import zlib
 from datetime import date
 
 import rhythm
 from items import ACHIEVEMENTS, ITEMS, achievement_step_ok
 
-from .knobs import (BATTLE_DEADLINE_HOURS, BOSS_DAYS, DAY_CHANGE_HOURS, FEED_CARE, HINT_FIRST_QUALITY, HP_MAX,
-                    LABEL_COLORS, LABEL_NAME_MAX, LABELS_MAX, LABELS_PER_QUEST,
-                    PREVIEW_DAYS, PROJECT_MILESTONES_MAX, QUICK_ADD_MAX, REMIND_BEFORE_HOURS,
+from .knobs import (BATTLE_DEADLINE_HOURS, BOSS_DAYS, DAY_CHANGE_HOURS, FEED_CARE, HINT_FIRST_QUALITY, HP_MAX, IDEA_NOTE_SHOWN,
+                    LABEL_COLORS, LABEL_NAME_MAX, LABELS_MAX, LABELS_PER_QUEST, LOOK_BACK_MAX,
+                    NOTE_MAX, PREVIEW_DAYS, PROJECT_MILESTONES_MAX, PROJECT_NOTE_MAX, QUICK_ADD_MAX, REMIND_BEFORE_HOURS, SECTION_NAME_MAX, SECTIONS_MAX, SEVERAL_MAX,
                     STATS_WEEKDAY_MIN_DAYS, STICKY_AHEAD_HOURS)
 from .core import (day_change_hour, day_plus, difficulty_on, equipped_joker, GameError,
                    is_pause, pet, pet_xp_needed, planned, player, protection_percent, read_plan, today_of, attack_value,
                    week_start_view, xp_needed)
 from .projects import (check_days, crit_factor, days_until, deadline_day, deadline_factor,
-                       milestone_goal, milestones_of, next_check, overdue, project_tasks, raid_hp,
+                       milestone_goal, milestones_of, next_check, overdue, project_tasks, raid_hp, timeline,
                        shortfall)
 from .badges import achievement_list, achievement_tier, badge_news, hatch_day
 from .labels import labels_view
+from .note_links import note_links
+from .sections import sections_view
+from .series import series_links, series_view, wants_window
 from .habits import habit_taps, tapped_days, week_taps
 from .wishes import friendship, hearts, wish_view
 from .quests import (catch_up_of, check_quest, checklist_rows, clean_title, is_done, is_work, item_done, scheduled_on,
@@ -83,6 +87,35 @@ def next_date(q, today):
     return dates[0].isoformat() if dates else None
 
 
+def short_note(note, shown=NOTE_MAX):
+    """A note for the state. The state is sent after every tap, so of a long note only the beginning goes along,
+    with a number made from the whole text: the page asks for the rest (long_notes) when that number changes."""
+    if not note or len(note) <= shown:
+        return {"note": note}
+    return {"note": note[:shown], "note_rev": zlib.crc32(note.encode())}
+
+
+def long_notes(db, uid):
+    """Every note the state cuts, whole: quests and ideas, each id -> its text and number."""
+    rows = db.execute("SELECT id, note FROM quests WHERE user_id = ? AND deleted_from IS NULL AND length(note) > ?", (uid, NOTE_MAX))
+    ideas = db.execute("SELECT id, note FROM ideas WHERE user_id = ? AND gone IS NULL AND length(note) > ?", (uid, IDEA_NOTE_SHOWN))
+    return {"quests": {r["id"]: {"rev": short_note(r["note"])["note_rev"], "note": r["note"]} for r in rows},
+            "ideas": {r["id"]: {"rev": short_note(r["note"], IDEA_NOTE_SHOWN)["note_rev"], "note": r["note"]} for r in ideas}}
+
+
+def ideas_view(db, uid, quests):
+    """The ideas in the lists, oldest first. One whose project is finished and gone from the page
+    shows without a project. It still belongs to it: a follow-up can take it along (series.follow_offer)."""
+    projects = {q["id"] for q in quests if q["kind"] == "project"}
+    labels = {}
+    for r in db.execute("SELECT il.idea_id, il.label_id FROM idea_labels il JOIN ideas i ON i.id = il.idea_id"
+                        " WHERE i.user_id = ? ORDER BY il.position", (uid,)):
+        labels.setdefault(r[0], []).append(r[1])
+    return [{k: i[k] for k in ("id", "title", "weight", "created_day")} | short_note(i["note"], IDEA_NOTE_SHOWN) | {
+                "project_id": i["project_id"] if i["project_id"] in projects else None, "labels": labels.get(i["id"], [])}
+            for i in db.execute("SELECT * FROM ideas WHERE user_id = ? AND gone IS NULL ORDER BY id", (uid,))]
+
+
 def visible_quests(db, uid, today):
     result = []
     rows = db.execute("SELECT * FROM quests WHERE user_id = ? AND deleted_from IS NULL"
@@ -93,6 +126,7 @@ def visible_quests(db, uid, today):
     for r in db.execute("SELECT ql.quest_id, ql.label_id FROM quest_labels ql JOIN quests q ON q.id = ql.quest_id"
                         " WHERE q.user_id = ? ORDER BY ql.position", (uid,)):
         labels.setdefault(r[0], []).append(r[1])
+    sections, links = sections_view(db, uid), series_links(db, uid)
     for q in rows:
         if q["kind"] in ("todo", "project") and q["done_day"] and q["done_day"] < today \
                 and q["project_id"] not in shown_projects:
@@ -105,11 +139,15 @@ def visible_quests(db, uid, today):
             tasks = project_tasks(db, q["id"])
             d["tasks"] = {"done": sum(1 for t in tasks if t["done_day"]), "total": len(tasks)}
             d["raid"] = raid_hp(tasks)
+            d["sections"] = sections.get(q["id"], [])
+            d["series"] = series_view(links, q)
+            d["finish_ask"] = wants_window(db, q, d["series"], today)
             d["has_work"] = any(is_work(r) for r in rows if r["project_id"] == q["id"])
             d["deadline"] = deadline_day(db, uid, q["due"]) if q["due"] else None   # moved past pause days
             d["milestones"] = milestones_of(q)   # an older project may hold more than fit
             d["factor"] = round(deadline_factor(db, q, today), 2)   # early boost and delay penalty, as of today
             d["crit"] = crit_factor(db, q) if q["done_day"] else None
+            d["timeline"] = timeline(db, q, today)
             check = next_check(db, q, today) if not q["done_day"] else None
             # The next milestone (not the deadline itself, that one is shown anyway) with its goal as of today.
             d["milestone"] = None if not check or check[2] == check[3] else {
@@ -138,6 +176,7 @@ def visible_quests(db, uid, today):
         d["checklist"] = [{"id": r["id"], "text": r["text"], "done": item_done(q, r["done_day"], today)}
                           for r in checklist_rows(db, q["id"])]
         d["labels"] = labels.get(q["id"], [])
+        d.update(short_note(q["note"]))
         d["pending"] = json.loads(q["pending"]) if q["pending"] else None   # changes from tomorrow on
         if d["pending"] and "rhythm" in d["pending"]:
             d["pending"]["rhythm_parts"] = rhythm.describe(d["pending"]["rhythm"])
@@ -174,10 +213,16 @@ def limits_view():
         "weekday_min_days": STATS_WEEKDAY_MIN_DAYS,       # best weekday: settled days each weekday needs
         "day_change_hours": list(DAY_CHANGE_HOURS),       # hours the day may end at
         "deadline_hours": list(BATTLE_DEADLINE_HOURS),    # hours the battle deadline may be at
+        "note_max": NOTE_MAX,                             # characters of a note …
+        "project_note_max": PROJECT_NOTE_MAX,             # … and of a project's note
         "quick_max": QUICK_ADD_MAX,                       # "several at once": quests in one go
         "label_colors": LABEL_COLORS,                     # labels: colors to choose from, …
         "labels_max": LABELS_MAX,                         # … labels per account, …
         "labels_per_quest": LABELS_PER_QUEST,             # … labels on one quest, …
+        "sections_max": SECTIONS_MAX,                     # sections of one project, …
+        "section_name_max": SECTION_NAME_MAX,             # … and characters of a section's name
+        "several_max": SEVERAL_MAX,                       # tasks changed in one go
+        "look_back_max": LOOK_BACK_MAX,                   # characters per answer of a look back
         "label_name_max": LABEL_NAME_MAX,                 # … and characters of a label's name
         "boss_days": BOSS_DAYS,                           # days a boss stays (the tour, if none is there)
         "feed_care": FEED_CARE,                           # the pet eats from this much care (percent) on
@@ -239,6 +284,8 @@ def state(db, uid, now):
         "pause_today": is_pause(db, uid, today),
         "trial_today": p["trial_day"] == today,   # first day of a new game: no battle tonight
         "quick_max": QUICK_ADD_MAX,   # until v0.13 for a page still cached from v0.11: it is in limits now
+        "ideas": ideas_view(db, uid, quests),
+        "note_links": note_links(db, uid),
         "limits": limits_view(),
         "phase": phases,
         "mood": mood_view(db, uid, now, phases),

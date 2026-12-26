@@ -10,6 +10,8 @@ no import cycles (a module half loaded while another one needs it):
     knobs       every tuning number
     core        errors, messages, game day and week, player, equipment, XP, drops, input basics
     projects    projects, milestones, deadlines
+    series      projects that follow one another, a project's finish and look back
+    sections    a project's tasks in named groups (order only, no game effect)
     badges      achievements and the news of new ones
     labels      the player's own labels on quests (order only, no game effect)
     habits      taps of a habit, weekly goals and limits
@@ -21,7 +23,9 @@ no import cycles (a module half loaded while another one needs it):
     shop        using items, shop, rewards
     history     what the statistics page tells about the whole game: quests, battles, journey, records, gold, pet
     statistics  statistics page
-    chronicle   the archive of the chronicle
+    ideas       ideas: noted but not promised, planning them, a to-do going back to one
+    chronicle   what left the quest list: the archive, erasing for good
+    trash       the trash bin: moving things in and out, emptying it
     battle      boss, the battle
     practice    practice fight against a training dummy
     encounters  random encounters: who comes in the morning, answers, effects that run for days
@@ -52,11 +56,14 @@ The rules in words are in RULES.md.
 from .knobs import *  # noqa: F401,F403
 from .core import *  # noqa: F401,F403
 from .projects import *  # noqa: F401,F403
+from .sections import *  # noqa: F401,F403
 from .badges import *  # noqa: F401,F403
 from .labels import *  # noqa: F401,F403
 from .habits import *  # noqa: F401,F403
 from .wishes import *  # noqa: F401,F403
 from .quests import *  # noqa: F401,F403
+from .ideas import *  # noqa: F401,F403
+from .several import *  # noqa: F401,F403
 from .balance import *  # noqa: F401,F403
 from .calendar import *  # noqa: F401,F403
 from .pets import *  # noqa: F401,F403
@@ -64,6 +71,9 @@ from .shop import *  # noqa: F401,F403
 from .history import *  # noqa: F401,F403
 from .statistics import *  # noqa: F401,F403
 from .chronicle import *  # noqa: F401,F403
+from .series import *  # noqa: F401,F403
+from .trash import *  # noqa: F401,F403
+from .note_links import *  # noqa: F401,F403
 from .battle import *  # noqa: F401,F403
 from .practice import *  # noqa: F401,F403
 from .encounters import *  # noqa: F401,F403

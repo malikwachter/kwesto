@@ -57,16 +57,39 @@ function forgetStored() {
   return globalThis.caches?.delete("kw-api").catch(() => {});
 }
 
+// What was erased for good must not stay readable offline: of the stored answers, those with the texts of the archive,
+// the trash bin and long notes go. After erasing here, and once a day: at the day change the bin erases by itself,
+// and another device may have emptied it.
+const ERASED_DAY = "kw-erased-day";   // key in localStorage: the game day this device did it last
+async function forgetErased() {
+  longNotes = {};   // fetched again with the next load
+  try {
+    const stored = await caches.open("kw-api");
+    for (const request of await stored.keys()) {
+      if (/^\/api\/(archive|notes)/.test(new URL(request.url).pathname)) await stored.delete(request);
+    }
+  } catch { /* no caches on plain http: nothing stored either */ }
+}
+async function forgetErasedDaily() {
+  try {
+    if (localStorage.getItem(ERASED_DAY) === S.today) return;
+    localStorage.setItem(ERASED_DAY, S.today);
+  } catch { return; }   // blocked: the next start of a new version clears everything
+  await forgetErased();
+}
+
 // What an item is (type, rarity, effect, picture, sell price): the state sends it once in "items",
 // the inventory only names the key.
 const itemDef = (key) => S.items[key];
 
 // Runs an action, shows the messages and reloads afterwards.
-async function run(path, data = {}) {
+// box: the check box that was ticked off with it. It pops up as soon as the server said yes (quest-fx.js).
+async function run(path, data = {}, box = null) {
   try {
     const r = await api(path, data);
+    const popped = tickPop(box);
     showMessages(r.messages || []);
-    await load();
+    await load(popped);
     return r;
   } catch (e) { toast(e.message, "error"); }
 }
@@ -103,16 +126,22 @@ function restart(el, name) {
   el.classList.add(name);
 }
 
-async function load() {
-  const before = S, visit = logouts;
-  const state = await api("/api/state");
-  if (visit !== logouts) return;   // logged out meanwhile: don't draw the old account over the login page
+// first: what is still playing on the page and has to end before it is drawn anew (tickPop in quest-fx.js)
+let loadsAsked = 0, loadShown = 0;   // two loads can overlap (a tick, then "undo" at once): the older answer must not win
+async function load(first = null) {
+  const before = S, visit = logouts, turn = ++loadsAsked;
+  const [state] = await Promise.all([api("/api/state"), first]);
+  if (visit !== logouts || turn < loadShown) return;   // logged out meanwhile: don't draw the old account over the login page
+  loadShown = turn;
   // When the server's clock (state.now) was read: now, or when the service worker stored the answer
   state.now_at = storedAt || Date.now();
   // Hatched, but its egg isn't opened yet: until then the whole page goes on without a pet (hatch.js).
   if (state.pet?.met === 0) [state.egg, state.pet] = [state.pet, null];
   S = state;
   showOffline(storedAt);
+  if (!storedAt) await forgetErasedDaily();
+  await fillNotes(state);
+  if (visit !== logouts) return;
   // The language saved in the account wins over the browser's, so it follows you to every device.
   // The weekday buttons follow both the language and the week start (⚙ Settings).
   const language = S.account.language && S.account.language !== LANG;
@@ -142,6 +171,21 @@ async function load() {
   openEgg();
   openLucky();
   openMood();
+  askFinish();
+}
+
+// Long notes come cut in the state (game.short_note), it is sent after every tap. The whole texts are fetched once
+// and again when their number (note_rev) changes. Afterwards every note is complete: search, popup and form need
+// no special case. If that fails, note_rev stays and the form leaves the note alone (openQuestForm).
+let longNotes = {};   // { quests: { id: { rev, note } }, ideas: the same }
+async function fillNotes(state) {
+  const cut = ["quests", "ideas"].flatMap((name) => state[name].filter((q) => q.note_rev !== undefined).map((q) => [name, q]));
+  const known = ([name, q]) => longNotes[name]?.[q.id]?.rev === q.note_rev;
+  if (!cut.every(known)) longNotes = await api("/api/notes").catch(() => null) || longNotes;
+  for (const [name, q] of cut.filter(known)) {
+    q.note = longNotes[name][q.id].note;
+    delete q.note_rev;
+  }
 }
 
 // New badges the player wasn't shown yet (game.badge_news): mostly from the day change, which nobody
@@ -233,6 +277,25 @@ const petLook = (p, size) => p.mood === "lonely" ? [petPicture(p, "_low"), size]
 // Finds a quest, item or account by its id. Number() because ids from data-id arrive as text.
 const byId = (list, id) => list.find((x) => x.id === Number(id));
 
+// Opens a dialog that asks something and waits for the answer: the pressed button's value, "" for Esc or "Cancel".
+// The answer is taken at the tap. The browser's "close" event can come late on a slow page, when the same dialog
+// already asks the next question: reading returnValue only then would mix up the two answers.
+function dialogAnswer(box) {
+  box.settle?.("");   // the question before was closed, but its event is still on the way
+  box.returnValue = "";   // Esc keeps the last answer otherwise
+  box.showModal();
+  const stop = new AbortController(), signal = stop.signal;
+  return new Promise((resolve) => {
+    box.settle = (answer) => { stop.abort(); box.settle = null; resolve(answer); };
+    box.addEventListener("submit", (e) => {
+      e.preventDefault();
+      box.close(e.submitter?.value ?? "");
+      box.settle(box.returnValue);
+    }, { signal });
+    box.addEventListener("close", () => { if (!box.open) box.settle(box.returnValue); }, { signal });
+  });
+}
+
 // Our own popup instead of confirm()/prompt(), so it looks like the rest of the app.
 // level: "info" (a plain question), "warn" (think twice), "danger" (cannot be undone).
 // Returns a Promise: true/false, or, when `value` is given, the typed text (null = cancelled).
@@ -257,16 +320,15 @@ function ask(text, { level = "warn", value = null, maxLength = 30, extra = null,
   input.type = secret ? "password" : "text";
   input.value = value ?? "";
   input.maxLength = maxLength;
-  box.returnValue = "";
-  box.showModal();
+  const answer = dialogAnswer(box);
   // Danger: the cursor starts on "Cancel", so a quick Enter never does the irreversible thing.
   (value !== null ? input : level === "danger" ? $("#ask-cancel") : $("#ask-ok")).focus();
   if (value) input.select();   // a value to copy (e.g. a token) is selected right away
   // With an input: the typed text, "" if OK with an empty field, null if cancelled.
-  return new Promise((resolve) => box.addEventListener("close", () => {
-    const ok = box.returnValue === "ok";   // Esc and "Cancel" leave returnValue empty
-    resolve(value === null ? ok : ok ? (secret ? input.value : input.value.trim()) : null);
-  }, { once: true }));
+  return answer.then((a) => {
+    const ok = a === "ok";
+    return value === null ? ok : ok ? (secret ? input.value : input.value.trim()) : null;
+  });
 }
 
 // An admin's changes to accounts ask for the admin's own password (the server checks it).
@@ -424,13 +486,9 @@ async function leaveDrafts(page) {
 }
 
 // The question itself: "save", "discard" or "" (cancel, also Esc). `names` = where the changes are.
-async function askUnsaved(names) {
-  const box = $("#unsaved");
+function askUnsaved(names) {
   $("#unsaved-text").textContent = t("unsaved.text", { list: names.join(", ") });
-  box.returnValue = "";   // Esc keeps the last answer otherwise
-  box.showModal();
-  await new Promise((resolve) => box.addEventListener("close", resolve, { once: true }));
-  return box.returnValue;
+  return dialogAnswer($("#unsaved"));
 }
 
 // Closing or reloading the page: the browser's own question (it allows no own text or buttons).
@@ -510,7 +568,7 @@ let doneOpen = false;         // the folded done quests stay open while you work
 function loadPrefs() {
   let saved = {};
   try { saved = JSON.parse(localStorage.getItem(PREFS_STORAGE)) || {}; } catch { /* blocked or broken: defaults */ }
-  return { start: "quests", font: "normal", calm: false, vibrate: true, sound: false, rail: false, done: "fold", confirm_delete: true, weight: 2, milestones: 1, sort: "weight", order: ["daily", "todo", "project", "habit"], smart: false, compact: false, theme: "glut", bars: "standard", css: true, date: "auto", clock: "24", cal_projects: true, cal_todos: true, cal_pauses: false, cal_names: true, remind_battle: true, remind_result: true, remind_badge: true, remind_evening: true, remind_hour: 21, remind_daily: true, remind_due: true, remind_week_goal: true, remind_hp: true, remind_lonely: true, remind_overdue: true, remind_encounter: true, remind_goal: true, remind_morning: false, remind_morning_hour: 8, remind_review: false, remind_sticky: false, remind_promote: false, bag: "all", tour: [], ...saved };
+  return { start: "quests", font: "normal", calm: false, vibrate: true, sound: false, rail: false, done: "fold", confirm_delete: true, trash_days: 30, weight: 2, milestones: 1, sort: "weight", order: ["daily", "todo", "project", "habit"], smart: false, compact: false, theme: "glut", bars: "standard", css: true, date: "auto", clock: "24", cal_projects: true, cal_todos: true, cal_pauses: false, cal_names: true, remind_battle: true, remind_result: true, remind_badge: true, remind_evening: true, remind_hour: 21, remind_daily: true, remind_due: true, remind_week_goal: true, remind_hp: true, remind_lonely: true, remind_overdue: true, remind_encounter: true, remind_goal: true, remind_morning: false, remind_morning_hour: 8, remind_review: false, remind_sticky: false, remind_promote: false, bag: "all", tour: [], ...saved };
 }
 
 function cachePrefs() {
@@ -573,6 +631,7 @@ function openTab(page, withTour = true) {
   document.querySelectorAll("dialog.sheet[open]").forEach((d) => d.close());
   const menu = $("#more-menu");   // a tap inside the ☰ menu doesn't close it by itself
   if (menu.matches(":popover-open")) menu.hidePopover();
+  endPicking();
   window.scrollTo(0, 0);
   try { sessionStorage.setItem(TAB_STORAGE, tab.dataset.page); } catch { /* blocked: the start page after a reload */ }
   if (tab.dataset.page === "stats") loadStats(true);

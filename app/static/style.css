@@ -170,6 +170,7 @@ a.btn { display: inline-block; text-decoration: none; text-align: center; }   /*
 #pause-form { align-items: stretch; }   /* the button as tall as the date field beside it */
 #pause-form input { min-width: 0; }      /* may shrink with its card; the button wraps below if needed */
 .row > .btn { flex: 1; }
+.add-row > .btn { flex-basis: calc(50% - .3rem); padding-inline: .3rem; letter-spacing: 0; }   /* below a project's tasks: two per line, none breaks on a phone */
 .row > .btn.wide-btn { flex-basis: 100%; }   /* a line of its own below the fields */
 
 /* Header with stats */
@@ -208,11 +209,49 @@ a.btn { display: inline-block; text-decoration: none; text-align: center; }   /*
    the same strength as ".bar.hp > i", and being later it wins: the pattern stays on every bar. */
 .bar[class] > i { background-image: repeating-linear-gradient(90deg, transparent 0 9px, var(--border) 9px 11px);
   box-shadow: inset 0 2px 0 rgba(255, 255, 255, .35); }
-/* A project's raid boss in its view: picture left, HP bar beside it (also fits a phone) */
-.raid { display: flex; align-items: center; gap: .8rem; }
-.raid > .bar { flex: 1; }
-.raid.hit > .px { animation: shake .4s; }   /* HP went down: one twitch (calm mode turns it off) */
-.raid.defeated > .px { filter: grayscale(1); opacity: .5; transform: rotate(90deg); }   /* all tasks done */
+/* A project's boss card (siege.js): wall or HP bar left, the boss at its end (also fits a phone) */
+.raid { display: flex; align-items: center; gap: .9rem; }
+.raid > .field { flex: 1; min-width: 0; }
+.raid > .foe { flex: none; display: grid; justify-items: center; gap: 4px; font: 700 .7rem var(--font); }
+.raid.hit .foe > .px { animation: flinch .3s step-end; }   /* HP went down: one twitch (calm mode turns it off) */
+.raid.defeated .foe > .px { filter: grayscale(1); opacity: .5; transform: rotate(90deg); }   /* all tasks done */
+@keyframes flinch { 0%, 66% { transform: translateX(3px); } 33% { transform: translateX(-3px); } }
+.raid-top { display: flex; align-items: center; gap: .5rem; }
+.raid-top .title { flex: 1; min-width: 0; font-weight: 700; overflow-wrap: anywhere; }
+.raid-top .tool-btn { flex: none; }
+.quest:not(.raid-small) > .raid-top { border-bottom: 1px solid var(--line); padding-bottom: .35rem; }
+.quest:not(.raid-small) > .raid-top .title { text-align: center; padding-left: 34px; }   /* as wide as the arrow: the title stays in the middle */
+/* The wall: a block per check, a brick per task as high as its stars; what is done leaves the green floor */
+.siege { position: relative; height: 36px; margin-top: 1.3rem; }
+.siege.thin { height: 28px; }
+.siege > .blocks { display: flex; gap: 5px; height: 100%; }
+.siege .blk { flex: 1; min-width: 0; display: flex; align-items: flex-end; gap: 2px; padding: 3px; background: var(--border); border: 0; border-radius: 0; cursor: inherit; }
+.siege button.blk { cursor: pointer; }
+.siege .blk.post { flex: 0 0 6px; padding: 0; background: var(--red); position: relative; }   /* a missed milestone whose tasks are due later now (SIEGE_POST in siege.js) */
+.siege button.post::before { content: ""; position: absolute; inset: 0 -9px; }   /* wide enough for a finger */
+.siege .blk.next { outline: 2px solid var(--siege-next, var(--text)); }
+.siege .blk i { flex: 1; min-width: 0; height: 100%; background: var(--gold); }
+.siege .blk i[data-w="1"]:not(.on) { height: 34%; }
+.siege .blk i[data-w="2"]:not(.on) { height: 67%; }
+.siege .blk i.on { background: linear-gradient(0deg, var(--green) 0 3px, var(--night) 3px); }
+.siege .blk i.miss { background: repeating-linear-gradient(135deg, var(--red) 0 4px, var(--gold) 4px 8px); }
+.siege:is(.joined, .melted) .blk { gap: 0; }
+.siege .arrow { position: absolute; top: -18px; transform: translateX(-50%); color: var(--text); }
+.siege.late .arrow { color: var(--red); }
+.siege-text { display: flex; gap: .4rem; margin-top: 6px; font: .68rem/1.25 var(--font); color: var(--muted); }
+.siege-text b { display: block; color: var(--text); }
+.siege-text .mid { flex: 1; min-width: 0; text-align: center; }
+.siege-text .mid.left { text-align: left; padding-left: .4rem; }
+.siege-text .mid.right { text-align: right; padding-right: .4rem; }
+.siege-text .end { text-align: right; }
+.siege-plan { color: var(--green); }
+.siege-plan.behind { color: var(--red); }
+.raid.hit .blk i.new { animation: knock .3s step-end; }   /* the last brick falls out */
+@keyframes knock {
+  0% { background: var(--text); } 20% { background: var(--gold); transform: translate(2px, 0); }
+  40% { background: var(--gold); transform: translate(-1px, 5px); } 60% { background: var(--gold); transform: translate(1px, 11px); opacity: .6; }
+  80% { opacity: 0; }
+}
 .bar > b { position: absolute; inset: 0; font-size: 10px; line-height: 10px; text-align: center; color: var(--light); text-shadow: 1px 1px 0 var(--border); }
 .stats { display: flex; flex-wrap: wrap; gap: .2rem .9rem; font-size: .85rem; font-weight: 700; }
 .stats > span { white-space: nowrap; }          /* "🪙 222" stays together, only whole stats wrap */
@@ -312,6 +351,12 @@ button.stage-bowl::after { content: ""; position: absolute; inset: -6px -6px 0; 
 .stage-view > .stage-heart { z-index: 7; }
 /* The pet's wish: a paw on the quest, which jumps to the pet once it is done (wishJump in quest-fx.js) */
 .wish-paw { flex: none; line-height: 0; }
+.quest.done.pops { opacity: 1; }   /* ticked off just now: bright until the page is drawn anew (tickPop in quest-fx.js) */
+.quest.pops .check:not(.undo) { animation: box-pop .18s step-end; }
+@keyframes box-pop { 0% { transform: scale(.8); background: var(--gold); } 33% { transform: scale(1.2); background: var(--gold); } 66% { transform: scale(1.1); } }
+.sparks { position: fixed; z-index: 60; pointer-events: none; }
+.sparks > b { position: absolute; width: 4px; height: 4px; background: var(--green); }
+.sparks > b:nth-child(even) { background: var(--gold); }
 .wish-jump { position: fixed; z-index: 60; line-height: 0; pointer-events: none; }
 .stage-turf { position: relative; height: 8px; background: linear-gradient(90deg, var(--soil) 0 var(--g), var(--n-soil) var(--g)); }
 .stage-turf::before { content: ""; position: absolute; inset: 0 0 auto; height: 4px; background: linear-gradient(90deg, var(--turf) 0 var(--g), var(--n-turf) var(--g)); }
@@ -475,6 +520,73 @@ button.stage-bowl::after { content: ""; position: absolute; inset: -6px -6px 0; 
 .row > .btn.add { flex: none; min-width: 2.6rem; }   /* the "＋" stays small, the text field gets the room */
 .checklist-edit-row input { flex: 1; width: auto; padding: .35rem .5rem; }
 #checklist-items .quest { margin-bottom: .35rem; }
+/* In progress (hammer): blue, its stripe in short blocks. Overdue and due today keep their own stripe and frame. */
+.hammer { height: 46px; align-content: center; color: var(--muted); }
+.hammer .icon { opacity: .55; }
+.hammer.on, .quest.compact .mini.hammer.on, #quest-working.on { background: var(--blue); color: var(--ink); }
+.hammer.on .icon { opacity: 1; }
+.quest.compact .mini.hammer { height: 28px; }
+.quest.working:not(.overdue, .due-today) { position: relative; border-color: var(--blue); }
+.quest.working:not(.overdue, .due-today)::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 5px;
+  background: repeating-linear-gradient(0deg, var(--blue) 0 9px, var(--border) 9px 11px); }
+.quest.stacked.working { padding-left: calc(.6rem + 5px); }
+.quest.compact.working { padding-left: calc(.4rem + 5px); }
+.quest.start:not(.overdue, .due-today)::before { animation: climb .3s steps(6); }
+.quest.start .hammer .icon { animation: strike .5s step-end; transform-origin: 20% 90%; }
+@keyframes climb { from { clip-path: inset(100% 0 0 0); } to { clip-path: inset(0); } }
+@keyframes strike { 0%, 40% { transform: rotate(45deg); } 20%, 60% { transform: rotate(-20deg); } 80% { transform: none; } }
+/* The project's card names the task in progress */
+.now-line { display: flex; align-items: center; gap: .4rem; font-size: .85rem; color: var(--blue); border-top: 1px solid var(--line); padding-top: .4rem; }
+.now-line span { color: var(--text); min-width: 0; overflow-wrap: anywhere; }
+.now-line small { color: var(--muted); margin-left: auto; white-space: nowrap; }
+/* A series of projects (series.js): forts with names, a road between them */
+.series { display: flex; align-items: flex-end; gap: 6px; width: 100%; min-height: 44px; margin-bottom: .6rem; padding: 0 0 .5rem; background: none;
+  border: 0; border-bottom: 1px solid var(--line); color: var(--muted); font: 700 .75rem var(--font); cursor: pointer; }
+.series .named { min-width: 0; display: grid; justify-items: center; gap: 3px; }
+.series .named > span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.series .now, .part .running { color: var(--gold); }
+.series .won > .icon, .part .won { color: var(--green); }
+.series .way-bit { flex: 1; min-width: 8px; height: 4px; margin-bottom: 1.4rem; background: repeating-linear-gradient(90deg, var(--green) 0 4px, transparent 4px 8px); }
+.series .more { margin-bottom: 1.1rem; }
+.series.build .now > .icon { animation: fort-build .7s steps(6); }
+@keyframes fort-build { from { clip-path: inset(100% 0 0 0); } to { clip-path: inset(0); } }
+.part { align-items: center; gap: .7rem; }
+.part .title { flex: 1; }
+.part.now .title { color: var(--gold); }
+.look { margin-bottom: .6rem; font-size: .85rem; }
+.look summary { color: var(--muted); cursor: pointer; }
+.look-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+/* The window "project finished": the reward, then one line each that unfolds */
+.sheet-lines { display: grid; gap: .8rem; }
+.sheet-lines[hidden] { display: none; }
+.sheet-lines > * { margin: 0; min-width: 0; }
+.paid { display: flex; gap: .8rem; align-items: center; }
+.foldline { background: var(--panel-light); border: 2px solid var(--border); padding: .6rem; }
+.foldline[open] { border-color: var(--gold); }
+.foldline > summary, .fold-head { display: flex; align-items: center; gap: .6rem; }
+.foldline > summary { cursor: pointer; }
+.foldline > summary > span { flex: 1; min-width: 0; }
+.foldline > summary::after { content: "▸"; color: var(--gold); }
+.foldline[open] > summary::after { content: "▾"; }
+.foldline > summary::-webkit-details-marker { display: none; }
+.foldline small { color: var(--muted); }
+.foldline > label { margin-top: .6rem; }
+.foldline > .choice { margin-top: .5rem; }
+/* A section of a project's tasks (sections.js): a line with arrow, name, count and bar, a tap folds it */
+.sec { display: flex; align-items: center; gap: .5rem; border-bottom: 2px solid var(--line); margin-bottom: .5rem; }
+.sec-fold { flex: 1; min-width: 0; display: flex; align-items: center; gap: .5rem; min-height: 40px; padding: 0; background: none; border: 0;
+  font: 700 .9rem var(--font); color: var(--text); text-align: left; cursor: pointer; }
+.sec-fold > .icon { flex: none; color: var(--gold); }
+.sec-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sec small { flex: none; color: var(--muted); }
+.sec .mini-bar { flex: none; width: 54px; height: 8px; }
+.sec .mini { flex: none; display: grid; place-items: center; width: 28px; height: 28px; padding: 0; background: none; border: 0; color: var(--muted); cursor: pointer; }
+.sec-body { margin-bottom: .8rem; }
+.sec-body.opening { animation: sec-unfold .3s steps(4); }
+.sec-body.closing { animation: sec-unfold .25s steps(4) .3s reverse forwards; }
+.sec.finished .mini-bar > i { animation: bar-blink .3s step-end; }   /* its last task is done: blinks twice, then the section folds */
+@keyframes sec-unfold { from { clip-path: inset(0 0 100% 0); } to { clip-path: inset(0); } }
+@keyframes bar-blink { 0%, 50% { background: var(--gold); } 25%, 75% { background: var(--green); } }
 /* Note button: like the clipboard, the emoji gets the same height as the 2× pixel clipboard */
 .note-icon { font-size: 1.25rem; line-height: 1.6rem; }
 /* .quest.project = a project card, .note-btn = the 📝 button. No rules of their own: the classes are
@@ -487,8 +599,30 @@ button.stage-bowl::after { content: ""; position: absolute; inset: -6px -6px 0; 
 #note-dialog, #archive-dialog { width: min(1100px, 94vw); }
 /* Only the text scrolls: title on top, close button in its own box at the bottom stay put.
    minmax(0, 1fr) lets the middle row shrink below its content, otherwise it would never scroll. */
-#note-dialog .card, #archive-dialog .card, #changes-dialog .card, #legal-dialog .card { grid-template-rows: auto minmax(0, 1fr) auto; overflow: hidden; }
-#archive-body, #changes-body, #legal-body { overflow-y: auto; }
+#note-dialog .card, #archive-dialog .card, #trash-dialog .card, #changes-dialog .card, #legal-dialog .card { grid-template-rows: auto minmax(0, 1fr) auto; overflow: hidden; }
+/* Choosing several (several.js): marks instead of check boxes, the bar climbs up from the bottom edge */
+.pick { flex: none; display: grid; place-items: center; box-sizing: border-box; width: 28px; height: 28px; border: 2px solid var(--border); background: var(--night); color: var(--gold); }
+.pick-row .pick .icon, .pick-row .pick .px { visibility: hidden; }
+.pick-row.picked .pick :is(.icon, .px) { visibility: visible; }
+.quest.pick-row.picked { outline: 3px solid var(--gold); outline-offset: -1px; }
+.pick-row.stamped .pick { animation: stamp-in .2s step-end; }
+@keyframes stamp-in { 0% { transform: scale(1.5); } 50% { transform: scale(1.2); } }
+.pick.some::before { content: ""; width: 12px; height: 4px; background: var(--gold); }
+.menu-item.pick-label { display: flex; align-items: center; gap: .6rem; }
+#pick-bar { position: sticky; bottom: calc(var(--tabs-h, 4rem) + .5rem); z-index: 4; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .4rem;
+  max-width: 34rem; margin: 1rem auto 0; padding: .5rem; background: var(--panel-light); border: var(--pixel) solid var(--gold); animation: bar-climb .25s step-end; }
+#pick-bar[hidden] { display: none; }
+@keyframes bar-climb { 0% { transform: translateY(75%); } 33% { transform: translateY(50%); } 66% { transform: translateY(20%); } }
+#pick-bar p { grid-column: 1 / -1; display: flex; align-items: center; gap: .4rem; margin: 0; font-size: .85rem; }
+#pick-bar p b { flex: 1; }
+#pick-bar button { min-height: 34px; padding: .35rem .6rem; font: 700 .75rem var(--font); color: var(--text); background: var(--night); border: 2px solid var(--border); cursor: pointer; }
+#pick-bar > button { display: flex; align-items: center; justify-content: center; gap: .4rem; min-height: 40px; padding-inline: .2rem; }
+@media (max-width: 359.98px) { #pick-bar > button { gap: .25rem; font-size: .65rem; } }
+@media (min-width: 1000px) { #pick-bar { bottom: 1rem; } }   /* no tab bar below it here */
+#pick-bar button:disabled { opacity: .45; cursor: default; }
+@media (pointer: coarse) { #page-quests .quest { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; } }   /* a long press chooses it */
+#copy-form textarea { font-size: .8rem; resize: vertical; max-width: 100%; }
+#archive-scroll, #trash-body, #changes-body, #legal-body { overflow-y: auto; }
 #changes-dialog, #legal-dialog { width: min(720px, 94vw); }   /* wider than a question, narrower than a note: short lines read better */
 #search-dialog .card { grid-template-rows: auto auto minmax(0, 1fr) auto; overflow: hidden; }
 #search-results { overflow-y: auto; }
@@ -522,7 +656,7 @@ button.stage-bowl::after { content: ""; position: absolute; inset: -6px -6px 0; 
   100% { opacity: 0; transform: translate(-50%, -50%) scale(.6); }
 }
 /* The quest a search hit leads to blinks twice in gold (no blinking with "calm", see above) */
-.quest.found { animation: found .6s 2; }
+.quest.found, .idea.found { animation: found .6s 2; }
 .found-still { outline: var(--pixel) solid var(--gold); outline-offset: 2px; }   /* the same for "calm", see markFound in core.js */
 /* The trapdoor of "let go" (trapdoor in quest-fx.js): the hole lies above the rows below, but under the falling one */
 .trap-hole { position: absolute; z-index: 1; pointer-events: none; --edge: var(--border);
@@ -532,8 +666,8 @@ button.stage-bowl::after { content: ""; position: absolute; inset: -6px -6px 0; 
 .card:has(> .trap-hole) { position: relative; }
 .quest.falling { position: relative; z-index: 2; pointer-events: none; }
 @keyframes found { 50% { box-shadow: 0 0 0 4px var(--gold); } }
-#archive-body > * + * { margin-top: .6rem; }
-#archive-dialog .row { border-top: 1px solid var(--line); padding-top: .8rem; }
+#archive-body > * + *, #archive-series { margin-top: .6rem; }
+#archive-dialog .row, #trash-dialog .row { border-top: 1px solid var(--line); padding-top: .8rem; }
 /* A finished project in the archive is a button (it opens its tasks), but looks like the other list rows */
 .archive-row { width: 100%; background: none; border: 0; border-bottom: 2px dashed var(--panel-light);
   color: inherit; font: inherit; text-align: left; cursor: pointer; }
@@ -541,7 +675,13 @@ button.stage-bowl::after { content: ""; position: absolute; inset: -6px -6px 0; 
 /* The archive's search: the field takes the width, 🔍 beside it. "Load more" below the last entry. */
 .archive-search { display: flex; gap: .4rem; margin-bottom: .5rem; }
 .archive-search input { flex: 1; min-width: 0; }
-.archive-more { display: block; width: 100%; margin-top: .6rem; }
+.archive-more, .trash-btn { display: block; width: 100%; margin-top: .6rem; }
+/* The trash bin: emptied, its rows fall down in steps, not all at the same moment (TRASH_FALL_MS in trash.js) */
+#trash-body.falling-out { overflow: hidden; }
+.falling-out .archive-row[data-counts="false"] { animation: fall-out .5s steps(6) forwards; }
+.falling-out .archive-row:nth-child(3n) { animation-delay: .1s; }
+.falling-out .archive-row:nth-child(3n+1) { animation-delay: .2s; }
+@keyframes fall-out { to { transform: translateY(60px); opacity: 0; } }
 /* Sunk into the card: darker ground, the shadow inside on top and left (light comes from top left) */
 :is(#note-text, .note-text) {
   white-space: pre-wrap; overflow-wrap: anywhere; overflow-y: auto;
@@ -550,6 +690,9 @@ button.stage-bowl::after { content: ""; position: absolute; inset: -6px -6px 0; 
 #note-dialog .row { border-top: 1px solid var(--line); padding-top: .8rem; }
 :is(#note-text, .note-text) a { color: var(--gold); }
 /* Markdown in the note: smaller headings than the page's own, little space between blocks */
+:is(#note-text, .note-text) .note-link { display: inline; padding: 0; font: inherit; text-align: left; white-space: normal; color: var(--gold); background: none; border: 0; text-decoration: underline; cursor: pointer; }
+:is(#note-text, .note-text) .note-link .px { margin-right: .3em; }
+:is(#note-text, .note-text) .note-link.done { color: var(--muted); text-decoration: line-through; }
 :is(#note-text, .note-text) > * { margin: 0 0 .5rem; }
 :is(#note-text, .note-text) > :last-child { margin-bottom: 0; }
 :is(#note-text, .note-text) h1 { font-size: 1.15rem; text-shadow: 2px 2px 0 var(--border); }
@@ -715,6 +858,35 @@ dialog .card { display: grid; gap: .8rem; margin: 0; }
 .sad { color: var(--purple); }
 
 /* Shop */
+/* Ideas (ideas.js): dashed, because nothing is settled yet. Planned: the bulb lights up and the frame closes. */
+.idea { display: flex; align-items: center; gap: .6rem; padding: .5rem .6rem; margin-bottom: .45rem; border: 2px dashed var(--muted); cursor: pointer; }
+.idea .title { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.idea small { color: var(--muted); }
+.idea .btn { flex: none; }
+.idea .mini { flex: none; display: grid; place-items: center; min-width: 28px; height: 28px; padding: 0; background: none; border: 0; cursor: pointer; }
+.idea.light { animation: idea-frame .6s step-end forwards; }
+.idea.light > .icon { animation: idea-bulb .6s step-end; }
+@keyframes idea-frame { 0% { border-style: dashed; } 40%, 100% { border-style: solid; border-color: var(--gold); background: var(--panel-light); } }
+@keyframes idea-bulb { 0%, 40% { opacity: .2; } 20%, 60% { opacity: 1; } }
+/* Splitting a quest (split.js): two halves that break apart. A checklist item that becomes a quest walks out. */
+.half { background: var(--panel-light); border: 2px solid var(--border); padding: .6rem; margin-bottom: .5rem; }
+.half input { width: 100%; }
+.half-line { display: flex; align-items: center; justify-content: space-between; gap: .5rem; min-height: 2.5rem; margin-top: .3rem; }
+.half-line > span { min-width: 0; overflow-wrap: anywhere; }
+.half-line .tool-btn, .quest > .tool-btn { flex: none; }
+.half-item { border-top: 1px solid var(--line); font-size: .85rem; }
+.half-item.done { color: var(--muted); }
+#split-dialog.crack .half { animation: crack-a .4s step-end; }
+#split-dialog.crack .half + .half { animation-name: crack-b; }
+@keyframes crack-a { 0% { transform: translateY(5px); } 25% { transform: translate(-2px, 5px); } 50% { transform: translate(2px, 0) rotate(-1deg); } 75% { transform: translateY(-4px); } }
+@keyframes crack-b { 0% { transform: translateY(-5px); } 25% { transform: translate(2px, -5px); } 50% { transform: translate(-2px, 0) rotate(1deg); } 75% { transform: translateY(4px); } }
+#checklist-items { overflow-x: clip; }
+.quest.leaving { animation: item-leaves .5s steps(6) forwards; }
+@keyframes item-leaves { to { transform: translateX(110%); } }
+#plan-into select { margin-bottom: .6rem; }
+.quest-more { flex-wrap: wrap; }
+.quest-more > .btn { flex: 1 1 40%; }   /* two next to each other, a third one below */
+.quest-more:not(:has(> :not([hidden]))) { display: none; }
 .shop-row { display: flex; align-items: center; gap: .8rem; padding: .5rem 0; border-bottom: 2px dashed var(--panel-light); }
 .shop-row .title { flex: 1; }
 .shop-row .title small { display: block; }                 /* a reward's wait ("≈ 5 days") under its title */

@@ -96,7 +96,7 @@ $("#signup-form").addEventListener("submit", async (e) => {
 // "close" asks "close the day?" (the app's "all done" celebration): nothing happens without a yes.
 // "hero" opens the hero page with the badges (the app's notification "new badge").
 // "shop" opens the shop with the rewards (the app's notification "enough gold for your goal").
-const JUMPS = ["new", "today", "battle", "close", "hero", "shop", "encounter"];
+const JUMPS = ["new", "today", "battle", "close", "hero", "shop", "encounter", "idea"];
 // The Android app asks for this list: a server without it gets no shortcuts there.
 globalThis.kwestoJumps = JUMPS;
 
@@ -139,12 +139,13 @@ async function jump(j) {
   if (j.go === "battle") Battle.open();   // no battle waiting: it says so itself
   if (j.go === "encounter" && S.encounter) openEncounter();   // gone meanwhile: the quest list is enough
   if (j.go === "close" && !S.closed) await closeDay();   // closed already: the list shows it
-  if (j.go === "new") {
+  if (j.go === "new" || j.go === "idea") {
     openQuestForm(null);
+    if (j.go === "idea") { questForm.kind.value = "idea"; updateForm(); }
     // Cut like the server does (TITLE_MAX, NOTE_MAX in game/knobs.py). Set after openQuestForm(), so the
     // shared text counts as unsaved: closing the form asks before it is lost.
     questForm.title.value = j.title.replace(/\s+/g, " ").trim().slice(0, 100);
-    questForm.note.value = j.note.trim().slice(0, 2000);
+    questForm.note.value = j.note.trim().slice(0, S.limits.note_max);
     offerMulti(j.title, j.note);   // a shared list: "one quest per line?" (nothing made yet)
   }
 }
@@ -311,6 +312,19 @@ document.addEventListener("click", async (e) => {
   const id = el.dataset.id;
   switch (el.dataset.action) {
     case "new": openQuestForm(null); break;
+    case "series": await openSeries(id); break;
+    case "series-part": openPart(Number(id)); break;
+    case "series-close": $("#series-dialog").close(); break;
+    case "finish-open": await openFinish(id); break;
+    case "archive-follow": await openFinish(archived.entry.id, "follow"); break;
+    case "archive-look": await openFinish(archived.entry.id, "look"); break;
+    case "section-fold": foldGroup(id); break;
+    case "section-new": openSectionBox(); break;
+    case "section-edit": openSectionBox(Number(id)); break;
+    case "section-up": await moveSection(true); break;
+    case "section-down": await moveSection(false); break;
+    case "section-delete": await deleteSection(); break;
+    case "section-cancel": $("#section-dialog").close(); break;
     case "label-new": openLabelBox(null, !!el.closest("#quest-form")); break;
     case "label-edit": openLabelBox(labelOf(Number(id))); break;
     case "label-cancel": $("#label-dialog").close(); break;
@@ -345,10 +359,10 @@ document.addEventListener("click", async (e) => {
       const q = byId(S.quests, id);
       const done = listDone(q), total = q.checklist.length;
       if (!q.done && done < total && !(await ask(t("confirm.check_all", { done, total }), { level: "info" }))) break;
-      await checkQuest(id);
+      await checkQuest(id, el);
       break;
     }
-    case "tap": await run(`/api/quests/${id}/tap`); break;
+    case "tap": await run(`/api/quests/${id}/tap`, {}, byId(S.quests, id).bad ? null : el); break;
     case "untap": await run(`/api/quests/${id}/tap`, { undo: true }); break;
     case "checklist": checklistId = Number(id); drawChecklist(); showSheet($("#checklist-dialog")); break;
     case "close-checklist": $("#checklist-dialog").close(); break;
@@ -360,18 +374,28 @@ document.addEventListener("click", async (e) => {
     case "encounter-answer": await answerEncounter(id, el.dataset.item ? { item: el.dataset.item } : {}); break;
     case "encounter-fight": EncounterFight.start(); break;
     case "encounter-hit": await EncounterFight.hit(); break;
-    case "close-encounter": EncounterFight.stop(); $("#encounter-dialog").close(); break;
+    case "close-encounter": $("#encounter-dialog").close(); break;
     case "dev-encounter": await run("/api/dev/encounter", { item: $("#dev-encounter").value }); break;
     case "search": openSearch(); break;
+    case "note-link": await openNoteLink(id); break;
+    case "note-link-pick": pickNoteLink(); break;
+    case "note-link-set": setNoteLink(id); break;
     case "search-go": await goToQuest(id); break;
     case "close-search": $("#search-dialog").close(); break;
     case "week": await openWeek(); break;
     case "close-week": $("#week-dialog").close(); break;
-    case "archive-open": await openArchived(Number(id)); break;
+    case "archive-open": await openArchived(id); break;
     case "archive-copy": copyArchived(); break;
     case "archive-purge": await purgeArchived(); break;
     case "archive-show": archiveFilter(id, AR.words); break;
     case "archive-more": await loadArchive(true); break;
+    case "archive-to-trash": await moveArchived("trash"); break;
+    case "trash-to-archive": await moveArchived("archive"); break;
+    case "trash-open": await openTrash(); break;
+    case "trash-entry": await openArchived(id, "trash"); break;
+    case "trash-more": await loadTrash(true); break;
+    case "trash-empty": await emptyTrash(); break;
+    case "close-trash": $("#trash-dialog").close(); break;
     case "close-archive": $("#archive-dialog").close(); break;
     case "changes": openChanges(); break;
     case "signup-show": showSignup(true); break;
@@ -387,13 +411,26 @@ document.addEventListener("click", async (e) => {
     case "help-back": helpBack(); break;
     case "help-go": helpGo(el.dataset.kind); break;   // a jump from the help page
     case "app-permission": tellApp({ type: "app-permission", which: el.dataset.kind }); break;
+    case "app-accounts": tellApp({ type: "app-accounts" }); break;
     case "app-widget": tellApp({ type: "app-widget", key: el.dataset.kind }); break;
     // "folder": the app opens Android's folder picker and backs up at once; "off": it forgets the folder (files stay).
     case "app-backup": tellApp({ type: "app-backup", do: el.dataset.kind }); break;
     case "legal": openLegal(el.dataset.kind); break;
     case "md": mdTool(questForm.note, el.dataset.md); break;
-    case "item-check": await run(`/api/checklist/${id}/check`); drawChecklist(); break;
+    case "item-check": await run(`/api/checklist/${id}/check`, {}, el.closest(".done") ? null : el); drawChecklist(); break;
     case "checklist-add": addFormItem(); break;
+    case "pick-start": $("#list-menu").close(); startPicking(el.dataset.list); break;
+    case "pick": togglePick(el); break;
+    case "pick-all": pickAll(); break;
+    case "pick-end": endPicking(); break;
+    case "pick-do": await pickAction(el.dataset.pick); break;
+    case "pick-label": await pickLabel(el); break;
+    case "pick-close": $("#pick-dialog").close(); break;
+    case "copy-text": $("#list-menu").close(); openCopyText(); break;
+    case "archive-text": copyArchivedText(); break;
+    case "copy-now": await copyText(); break;
+    case "copy-share": shareText(); break;
+    case "copy-close": $("#copy-dialog").close(); break;
     case "list-sort": openListMenu(el, "sort"); break;
     case "list-filter": openListMenu(el, "filter"); break;
     case "list-sort-pick": {   // another order, or the same one again: turned round
@@ -422,16 +459,47 @@ document.addEventListener("click", async (e) => {
       if (q) await letGo(q);
       break;
     }
-    case "delete-quest": {   // the red button in the edit form
+    case "idea-new": openIdeaForm(null, Number(id) || null); break;
+    case "idea-edit": openIdeaForm(byId(S.ideas, id)); break;
+    case "idea-note": openNote(byId(S.ideas, id)); break;
+    case "idea-plan": await planFrom(id); break;
+    case "plan-as": await planAs(id); break;
+    case "to-idea": await questToIdea(); break;
+    case "item-quest": takeItem(id); break;
+    case "raid-open": savePref("raid_open", !prefs.raid_open); drawQuests(); break;
+    case "siege-check": {   // a second tap goes back to the next milestone
+      const [project, day] = id.split("/");
+      siegePick = siegePick?.day === day && siegePick.project === Number(project) ? null : { project: Number(project), day };
+      drawQuests();
+      break;
+    }
+    case "working": await toggleWorking(id); break;
+    case "form-working": await toggleWorking(editId); break;
+    case "split": await openSplit(); break;
+    case "split-close": $("#split-dialog").close(); break;
+    case "split-star": split.big = 1 - split.big; drawSplit(); break;
+    case "split-item": moveSplitItem(Number(id)); break;
+    case "search-idea": await goToIdea(Number(id)); break;
+    case "archive-quest":
+    case "delete-quest": {   // the two buttons in the edit form
       // A project takes its tasks and its daily with it: that deserves its own question.
-      const question = byId(S.quests, editId)?.kind === "project" ? "confirm.delete_project" : "confirm.delete";
-      if ((!prefs.confirm_delete || await ask(t(question))) && await run(`/api/quests/${editId}/delete`)) dialog.close();
+      const what = el.dataset.action === "archive-quest" ? "archive" : "delete";
+      if (ideaId) { await removeIdea(what); break; }
+      const ideas = ideasOf(Number(editId)).length;
+      if (ideas) {
+        const answer = await askIdeas(what, ideas);
+        if (answer && await run(`/api/quests/${editId}/${what}`, { ideas: answer })) dialog.close();
+        break;
+      }
+      const question = `confirm.${what}${byId(S.quests, editId)?.kind === "project" ? "_project" : ""}`;
+      if ((!prefs.confirm_delete || await ask(t(question))) && await run(`/api/quests/${editId}/${what}`)) dialog.close();
       break;
     }
     case "close-day": await closeDay(); break;
     case "close-day-off": toast(el.title); break;
     case "account": openAccount(); break;
     case "account-settings": openAccountSettings(); break;
+    case "switch-account": $("#account-dialog").close(); tellApp({ type: "app-accounts" }); break;
     case "view-menu": openListMenu(el, "view"); break;
     case "view-move": viewMove(el.dataset.list, Number(el.dataset.by)); break;
     case "view-open": await openViewMenu(); break;

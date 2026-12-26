@@ -47,9 +47,10 @@ def edit_label(db, uid, label_id, name, color):
 
 
 def delete_label(db, uid, label_id):
-    """Takes the label off every quest; the quests stay."""
+    """Takes the label off every quest and idea; they stay."""
     own_label(db, uid, label_id)
     db.execute("DELETE FROM quest_labels WHERE label_id = ?", (label_id,))
+    db.execute("DELETE FROM idea_labels WHERE label_id = ?", (label_id,))
     db.execute("DELETE FROM labels WHERE id = ?", (label_id,))
     db.commit()
 
@@ -73,14 +74,15 @@ def set_quest_labels(db, uid, quest_id, label_ids):
     set_labels_of(db, uid, [quest_id], clean_quest_labels(db, uid, label_ids))
 
 
-def set_labels_of(db, uid, quest_ids, ids):
+def set_labels_of(db, uid, quest_ids, ids, commit=True):
     """The same labels (checked already: clean_quest_labels) on several own quests, saved once."""
     for quest_id in quest_ids:
         own_quest(db, uid, quest_id)
         db.execute("DELETE FROM quest_labels WHERE quest_id = ?", (quest_id,))
         db.executemany("INSERT INTO quest_labels (quest_id, label_id, position) VALUES (?, ?, ?)",
                        [(quest_id, label_id, i) for i, label_id in enumerate(ids)])
-    db.commit()
+    if commit:
+        db.commit()
 
 
 def quest_label_ids(db, quest_id):

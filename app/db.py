@@ -101,11 +101,23 @@ CREATE TABLE IF NOT EXISTS quests (
     milestones   INTEGER NOT NULL DEFAULT 1,         -- projects only: checks until the deadline (1 = only the deadline)
     plan_start   TEXT,                               -- projects only: day a later deadline was set (empty = created_day)
     note         TEXT,                               -- free text for the player (links, details), no effect on the game
-    purged       TEXT,                               -- day its texts were erased for good, see game.purge_quest (title is "" then)
+    purged       TEXT,                               -- day its texts were erased for good, see game.erase (title is "" then)
     remind_time  TEXT,                               -- dailies only: reminder time "HH:MM" on the account's clock (empty = none)
     remind_on    INTEGER NOT NULL DEFAULT 0,         -- dailies only: 1 = the Android app reminds at remind_time
     remind_before INTEGER,                           -- to-dos and projects only: reminder hours before the evening hour of the due day (empty = none)
     catch_up     INTEGER NOT NULL DEFAULT 0,         -- dailies only: 1 = missed, it comes back until it is done (catch_ups)
+    along        INTEGER NOT NULL DEFAULT 0,         -- tasks only: 1 = it was removed together with its project, no entry of its own (as on ideas)
+    trashed      TEXT,                               -- in the trash bin since this game day, its days count from here (empty = in the archive, once it left the list: game/chronicle.py)
+    moved_to     INTEGER REFERENCES quests(id),      -- to-dos only: the copy it lives on as after moving (game.move_quest)
+    section_id   INTEGER REFERENCES sections(id),    -- tasks only: the section of its project it is in (empty = none)
+    working      TEXT,                               -- to-dos only: marked "in progress" since this game day (game.set_working), no effect on the game
+    follows_id   INTEGER REFERENCES quests(id),      -- projects only: the project it continues (game/series.py)
+    went_well    TEXT,                               -- projects only: the look back when it was finished, both optional
+    next_time    TEXT,
+    finish_seen  INTEGER NOT NULL DEFAULT 0,         -- projects only: 1 = the window "project finished" was answered
+    streak_from  INTEGER REFERENCES quests(id),      -- a follow-up's "keep working on" daily: the one whose streak it took over (game/series.py)
+    checks_kept  INTEGER NOT NULL DEFAULT 0,         -- projects only: 1 = every past check is in project_checks (0: worked out once, game.keep_checks)
+    idea_id      INTEGER REFERENCES ideas(id),       -- to-dos only: the idea it went back to being (game.to_idea)
     on_time      INTEGER                             -- projects only: 1 = no milestone missed so far, 0 = one was; empty = from before achievements (never counts)
 );
 
@@ -133,6 +145,17 @@ CREATE TABLE IF NOT EXISTS completions (
     bonus_xp   INTEGER NOT NULL DEFAULT 0,   -- streak bonus given, so unchecking takes back exactly that
     bonus_gold INTEGER NOT NULL DEFAULT 0,
     caught_up  INTEGER NOT NULL DEFAULT 0,   -- 1 = made up for a missed date (game.catch_up_of): no date of its own
+    PRIMARY KEY (quest_id, day)
+);
+
+-- How a project's checks (milestones, deadline) ended, one row per check day, written at the day change
+-- (game.note_milestones). Kept, because moving the deadline moves all check days: the timeline must go on
+-- saying what the chronicle says. goal = tasks due by then, missing = how many of them were open (0 = met).
+CREATE TABLE IF NOT EXISTS project_checks (
+    quest_id INTEGER NOT NULL REFERENCES quests(id),
+    day      TEXT NOT NULL,
+    goal     INTEGER NOT NULL,
+    missing  INTEGER NOT NULL,
     PRIMARY KEY (quest_id, day)
 );
 
@@ -310,6 +333,37 @@ CREATE TABLE IF NOT EXISTS labels (
     color    INTEGER NOT NULL,
     position INTEGER NOT NULL DEFAULT 0
 );
+-- A project's tasks in named groups (game/sections.py): order only, no game effect.
+CREATE TABLE IF NOT EXISTS sections (
+    id         INTEGER PRIMARY KEY,
+    user_id    INTEGER NOT NULL,
+    project_id INTEGER NOT NULL REFERENCES quests(id),
+    name       TEXT NOT NULL,
+    position   INTEGER NOT NULL DEFAULT 0,
+    folded     INTEGER                           -- 1/0 = as the player left it, empty = open until all its tasks are done
+);
+-- Noted, but not promised yet: no effect on the game (game/ideas.py).
+-- (Older databases get these two tables from here too: CREATE TABLE IF NOT EXISTS runs on every start.)
+CREATE TABLE IF NOT EXISTS ideas (
+    id          INTEGER PRIMARY KEY,
+    user_id     INTEGER NOT NULL,
+    project_id  INTEGER REFERENCES quests(id),   -- empty = without a project
+    title       TEXT NOT NULL,
+    weight      INTEGER NOT NULL DEFAULT 2 CHECK (weight BETWEEN 1 AND 3),
+    note        TEXT,
+    checklist   TEXT,                            -- of the to-do it once was, as JSON: comes back when it is planned
+    created_day TEXT NOT NULL,
+    gone        TEXT,                            -- game day it left the lists (empty = it is in one)
+    along       INTEGER NOT NULL DEFAULT 0,      -- 1 = it went along with its project, no entry of its own
+    trashed     TEXT                             -- as on quests: in the trash bin since this game day
+);
+CREATE TABLE IF NOT EXISTS idea_labels (
+    idea_id  INTEGER NOT NULL REFERENCES ideas(id),
+    label_id INTEGER NOT NULL REFERENCES labels(id),
+    position INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (idea_id, label_id)
+);
+
 -- Which labels a quest has (at most LABELS_PER_QUEST), in the order chosen.
 CREATE TABLE IF NOT EXISTS quest_labels (
     quest_id INTEGER NOT NULL REFERENCES quests(id),
@@ -602,6 +656,47 @@ def to_v0_14(db):
     add_column(db, "accounts", "calendar_used TEXT")
 
 
+def to_v0_15(db):
+    """v0.15.0: archive and trash bin, ideas (their tables come from SCHEMA)."""
+    before = columns(db, "quests")
+    add_column(db, "quests", "trashed TEXT")
+    add_column(db, "quests", "along INTEGER NOT NULL DEFAULT 0")
+    sort_out_deleted(db, before)
+    add_column(db, "quests", "moved_to INTEGER REFERENCES quests(id)")   # NULL: older moves can't be told from deleting
+    add_column(db, "quests", "idea_id INTEGER REFERENCES ideas(id)")
+    add_column(db, "quests", "working TEXT")
+    add_column(db, "quests", "section_id INTEGER REFERENCES sections(id)")
+    add_column(db, "quests", "checks_kept INTEGER NOT NULL DEFAULT 0")
+    for column in ("follows_id INTEGER REFERENCES quests(id)", "went_well TEXT", "next_time TEXT",
+                   "finish_seen INTEGER NOT NULL DEFAULT 0", "streak_from INTEGER REFERENCES quests(id)"):
+        add_column(db, "quests", column)
+
+
+def sort_out_deleted(db, before):
+    """v0.15: where everything lies that was deleted before there was a trash bin. before = the columns the quests
+    had until now, so it runs once. Also after rebuild_quests(), which brings both columns at once."""
+    if "trashed" not in before:
+        # Deleted to-dos, tasks and unfinished projects were shown nowhere: into the trash bin, with the full time
+        # from the update on: on the game's own day, a test account may have travelled ahead of the real one.
+        # Deleted dailies, habits and finished projects were in the archive and stay there.
+        # The same rule for old backup files: backup.write_tables.
+        db.execute("UPDATE quests SET trashed = max(deleted_from,"
+                   " coalesce((SELECT date('now', a.time_offset || ' minutes') FROM accounts a WHERE a.id = quests.user_id), date('now')),"
+                   " coalesce((SELECT date(p.settled_until, '+1 day') FROM player p WHERE p.user_id = quests.user_id), ''))"
+                   " WHERE deleted_from IS NOT NULL AND (kind = 'todo' OR (kind = 'project' AND done_day IS NULL))")
+    if "along" not in before:
+        guess_along(db)
+
+
+def guess_along(db, uid=None):
+    """Which tasks were removed together with their project, for games from before the column `along`: those that left
+    on the same day. An open task of a finished project did not, the project was only finished without it.
+    uid = only this account's (an imported file, backup.write_tables)."""
+    db.execute("UPDATE quests SET along = EXISTS (SELECT 1 FROM quests p WHERE p.id = quests.project_id"
+               " AND p.deleted_from = quests.deleted_from AND (p.done_day IS NULL OR quests.done_day IS NOT NULL))"
+               " WHERE kind = 'todo' AND project_id IS NOT NULL" + (" AND user_id = ?" if uid else ""), (uid,) if uid else ())
+
+
 def replace_old_boss(db):
     """The Grumble Ghost is no boss any more (OLD_BOSSES in items.py). Where one still stands (a database or a backup
     from before v0.14), the Doomscroll Eye takes its place: as strong as it was, with the same HP and days.
@@ -613,7 +708,7 @@ def replace_old_boss(db):
 
 # In the order of the versions. Versions without a change to the tables have no step.
 UPGRADES = [to_v0_1, to_v0_2, to_v0_3, to_v0_4, to_v0_5, to_v0_7, to_v0_8, to_v0_9, to_v0_10, to_v0_11, to_v0_12,
-            to_v0_13, to_v0_14]
+            to_v0_13, to_v0_14, to_v0_15]
 
 
 def every_start(db):
@@ -674,13 +769,15 @@ def rebuild_quests(db):
     because completions and checklist point at it. Ids stay the same, so they still fit."""
     start = SCHEMA.index("CREATE TABLE IF NOT EXISTS quests")
     create = SCHEMA[start:SCHEMA.index(");", start) + 2].replace("IF NOT EXISTS quests", "quests_new", 1)
-    copy = ", ".join(columns(db, "quests"))   # only the old columns: newer ones ("bad", "habit_id") start empty
+    before = columns(db, "quests")
+    copy = ", ".join(before)   # only the old columns: newer ones ("bad", "habit_id") start empty
     db.commit()   # PRAGMA foreign_keys only works outside a transaction
     db.execute("PRAGMA foreign_keys = OFF")
     db.execute(create)
     db.execute(f"INSERT INTO quests_new ({copy}) SELECT {copy} FROM quests")
     db.execute("DROP TABLE quests")
     db.execute("ALTER TABLE quests_new RENAME TO quests")
+    sort_out_deleted(db, before)   # to_v0_15 finds its columns there already
     db.commit()
     db.execute("PRAGMA foreign_keys = ON")
 
@@ -688,7 +785,12 @@ def rebuild_quests(db):
 def delete_game(db, uid):
     """Deletes one account's whole game (dev mode reset, deleting an account). The account itself stays.
     completions, checklist and habit_taps first: they point at quests, so they must go before the quests do."""
-    for table in ("completions", "catch_ups", "checklist", "habit_taps", "quest_labels", "wishes"):
+    # Quests and ideas point at each other: cut that first, then the ideas can go before the quests
+    db.execute("UPDATE quests SET idea_id = NULL, section_id = NULL WHERE user_id = ?", (uid,))
+    db.execute("DELETE FROM sections WHERE user_id = ?", (uid,))   # the same for a project's sections
+    db.execute("DELETE FROM idea_labels WHERE idea_id IN (SELECT id FROM ideas WHERE user_id = ?)", (uid,))
+    db.execute("DELETE FROM ideas WHERE user_id = ?", (uid,))
+    for table in ("completions", "catch_ups", "checklist", "habit_taps", "quest_labels", "wishes", "project_checks"):
         db.execute(f"DELETE FROM {table} WHERE quest_id IN (SELECT id FROM quests WHERE user_id = ?)", (uid,))
     for table in GAINED_USER_ID + REBUILT_WITH_USER_ID + ["discoveries", "achievements", "encounters", "calendar", "phases", "moods",
                                                          "queued_taps", "labels"]:

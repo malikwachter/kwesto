@@ -488,6 +488,16 @@ SPRITES.bed_up = [...SPRITES.bed.slice(0, 2), "4444ihhhksssttt7777777...........
 SPRITE_COLORS.bed = SPRITE_COLORS.bed_up = { ...HERO_COLORS, 1: "#f1ead8", 2: "#cdbf9f", 3: "#8b7f66", 4: "#322014", 5: "#c2473d",
   6: "#93302f", 7: "#571d20", 8: "#f5c542" };
 
+// A boss that breathes in: the row at its chest is there twice, so head and shoulders go up by one pixel and the feet stay.
+function breathIn(name) {
+  const key = name + ":in", grid = SPRITES[name], chest = Math.round(grid.length * .6);
+  if (!SPRITES[key]) {
+    SPRITES[key] = [...grid.slice(0, chest), grid[chest], ...grid.slice(chest)];
+    SPRITE_COLORS[key] = SPRITE_COLORS[name];
+  }
+  return key;
+}
+
 // The pet's blanket at night (stage.js), in the colors of the one on the hero's bed: `width` pixels wide, each row given
 // as its left edge and what fills it. up: the pet breathes in.
 function blanket(width, up) {
@@ -769,6 +779,10 @@ const ICONS = {
   key: [".YY....", "Y..YYYY", ".YY.Y.Y"],
   unlock: [".aaa.", "a...a", "a....", "YYYYY", "YyyyY", "YyNyY", "YYYYY"],
   gear: ["a.aaa.a", ".aaaaa.", "aaAAAaa", "aaA.Aaa", "aaAAAaa", ".aaaaa.", "a.aaa.a"],
+  bulb: ["..yyy..", ".ywyyy.", ".yyyyy.", ".yyyyy.", "..yyy..", "..ccc..", "...c..."],   // an idea
+  hammer: ["xxxxxx.", "xxxxxxx", "xxxxxx.", "..xx...", "..xx...", "..xx...", "..xx..."],   // in progress
+  fort: ["x.xx.x", "xxxxxx", "x.xx.x", "xxxxxx", "xx..xx", "xx..xx"],   // a part of a series
+  split: ["xxx.xxx", "x.x.x.x", "x.x.x.x", "x.x.x.x", "x.x.x.x", "xxx.xxx"],
   star: ["...Y...", "..YyY..", "YYYyYYY", "YyywyyY", ".YyyyY.", "YyYYYyY", "YY...YY"],
   // Plain signs: "x" is not a color. They are drawn as a mask and take the color of the text
   // around them (CSS currentColor), like the characters they replace.
@@ -795,6 +809,7 @@ for (const [name, grid] of Object.entries(ICONS)) SPRITES["i:" + name] = grid;
 // The weather of the mood logbook in the drafts' own tones: a warm grey cloud, a dark storm cloud, gold sun, blue rain.
 const WEATHER_COLORS = { c: "#c99a98", d: "#7a6264", y: "#ffc53d", b: "#6fb7ff" };
 for (const name of ["moon", "mood_1", "mood_2", "mood_3", "mood_4", "mood_5", "mood_6"]) SPRITE_COLORS["i:" + name] = WEATHER_COLORS;
+SPRITE_COLORS["i:bulb"] = { y: "#ffc53d", w: "#fff6d8", c: "#c99a98" };
 
 // An icon as HTML ("" for an unknown name). Decoration only: the text next to it says the same.
 function icon(name, size = 2) {

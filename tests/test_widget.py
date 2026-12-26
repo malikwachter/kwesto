@@ -1,6 +1,7 @@
 """Tests for the game rules: Reminders and widgets of the Android app (GET /api/widget).
 Run with:  python3 -m unittest discover tests
 """
+import json
 from datetime import timedelta
 from unittest.mock import patch
 
@@ -347,6 +348,125 @@ class TestReminders(Basics):
         home = game.reminders(self.db, UID, self.now, self.ALL_ON | {"remind_sticky": False}, home=True)["home"]
         self.assertEqual((len(home["items"]), home["more"]), (game.STICKY_HOME_MAX, 25 - game.STICKY_HOME_MAX))
         self.assertEqual([e["title"] for e in home["items"][:game.STICKY_MAX]], [t for t, _ in self.sticky_rows()])
+
+    def test_projects_widget(self):
+        """The widget "project": only when asked; open projects in the page's order, each with its timeline."""
+        self.assertNotIn("projects", self.answer())
+        today = game.today_of(self.db, UID, self.now).isoformat()
+        due = game.day_plus(today, 10)
+        site = game.add_quest(self.db, UID, self.now, "Site", "project", 1, due=due, milestones=2)
+        tasks = [game.add_quest(self.db, UID, self.now, f"Page {i}", "todo", 2, project_id=site) for i in range(4)]
+        attic = game.add_quest(self.db, UID, self.now, "Attic", "project", 3)
+        done = game.add_quest(self.db, UID, self.now, "Done", "project", 3)
+        for task in (tasks[0], game.add_quest(self.db, UID, self.now, "All", "todo", 1, project_id=done)):
+            game.check_quest(self.db, UID, self.now, task)
+        for task in tasks[1:3]:
+            game.set_working(self.db, UID, self.now, task, True)
+
+        def shown(**view):
+            return game.reminders(self.db, UID, self.now, {"lists": {"project": view}} if view else {}, projects=True)["projects"]
+        first, second = shown()
+        self.assertEqual(first, {"id": attic, "title": "Attic", "done": 0, "total": 0, "start": today, "deadline": None, "days_left": None,
+                                 "plan": None, "behind_days": 0, "asked": 0, "checks": [], "working": None})
+        self.assertEqual(second, {"id": site, "title": "Site", "done": 1, "total": 4, "start": today, "deadline": due, "days_left": 10,
+                                  "plan": "ahead", "behind_days": 0, "asked": 0, "working": {"id": tasks[2], "title": "Page 2"},
+                                  "checks": [{"day": game.day_plus(today, 5), "result": "open", "need": 2, "missing": 0},
+                                             {"day": due, "result": "open", "need": 4, "missing": 0}]})
+        self.later(days=8)   # day 8 of 10: the third of four tasks still has until tonight, so two are asked for
+        self.assertEqual([(p["asked"], p["done"], p["plan"]) for p in shown()], [(0, 0, None), (2, 1, "behind")])
+        self.assertEqual([p["title"] for p in shown(sort="weight", rev=True)], ["Site", "Attic"])
+        self.assertEqual([p["title"] for p in shown(sort="title", rev=False)], ["Attic", "Site"])
+        self.db.execute("UPDATE quests SET title = 'Ätna' WHERE id = ?", (attic,))   # sorted like an A, as on the page
+        self.assertEqual([p["title"] for p in shown(sort="title", rev=False)], ["Ätna", "Site"])
+        self.db.execute("UPDATE quests SET title = 'Attic' WHERE id = ?", (attic,))
+        self.assertEqual([p["title"] for p in shown(sort="created", rev=False)], ["Site", "Attic"])
+        for rev in (False, True):   # without a date it comes last either way
+            self.assertEqual([p["title"] for p in shown(sort="urgency", rev=rev)], ["Site", "Attic"])
+
+    def streak_card(self):
+        return game.reminders(self.db, UID, self.now, {}, streak=True)["streak"]
+
+    def streak(self):
+        return tuple(self.streak_card()[key] for key in ("days", "done", "needed", "met", "counted"))
+
+    def test_streak_tile(self):
+        """The tile "streak": only when asked. days, done, needed, met, counted: the app shows days + 1 if met and not counted."""
+        self.assertNotIn("streak", self.answer())
+        self.assertEqual(self.streak(), (0, 0, 0, False, False))   # nothing due
+        quests = [game.add_quest(self.db, UID, self.now, f"Daily {i}", "daily", 2) for i in range(4)]
+        game.set_player(self.db, UID, streak=3)
+        game.check_quest(self.db, UID, self.now, quests[0])
+        self.assertEqual(self.streak(), (3, 1, 2, False, False))
+        game.check_quest(self.db, UID, self.now, quests[1])
+        self.assertEqual(self.streak(), (3, 2, 2, True, False))
+        game.close_day(self.db, UID, self.now)
+        self.assertEqual(self.streak(), (3, 2, 2, True, False))   # the battle decides, and it waits
+        with patch.object(game.rng, "random", lambda: 0.99):
+            result = self.click_through_battle()
+        self.assertNotEqual(result["result"], "death")
+        self.assertEqual(self.streak(), (4, 2, 2, True, True))    # fought early: never twice
+        self.later(days=1)
+        self.assertEqual(self.streak(), (4, 0, 2, False, False))
+
+    def test_streak_tile_after_a_win_or_a_death(self):
+        """A win counts below the share, dying doesn't count above it."""
+        for i in range(4):
+            game.add_quest(self.db, UID, self.now, f"Daily {i}", "daily", 2)
+        for result, share, met in (("victory", 0, True), ("survived", 0, False), ("death", 4, False)):
+            self.db.execute("INSERT OR REPLACE INTO battles (user_id, day, status, deadline, plan, state) VALUES (?, '2026-12-07', 'done', '', '{}', ?)",
+                            (UID, json.dumps({"result": result})))
+            for q in game.visible_quests(self.db, UID, "2026-12-07")[:share]:
+                game.check_quest(self.db, UID, self.now, q["id"])
+            self.assertEqual(self.streak()[3:], (met, True), result)
+
+    def test_streak_tile_after_closing_the_day(self):
+        """What was stored at "close day" decides, a to-do ticked or taken back after it changes nothing."""
+        for before, met in ((False, False), (True, True)):
+            todo = game.add_quest(self.db, UID, self.now, "Taxes", "todo", 2)
+            game.add_quest(self.db, UID, self.now, "Sports", "daily", 2)
+            game.set_player(self.db, UID, streak=3, hp=game.HP_MAX)   # neither a win nor a death decides
+            game.check_quest(self.db, UID, self.now, todo, before)
+            game.close_day(self.db, UID, self.now)
+            card = self.streak()
+            self.assertEqual((card[0], card[3:]), (3, (met, False)))
+            game.check_quest(self.db, UID, self.now, todo, not before)
+            self.assertEqual(self.streak(), card)
+            with patch.object(game.rng, "random", lambda: 0.99):
+                self.assertEqual(self.click_through_battle(quality=0)["result"], "normal")
+            self.assertEqual((self.streak()[0], self.streak()[3:]), (4 if met else 0, (met, True)))
+            self.db.execute("DELETE FROM quests")
+            self.later(days=1)
+
+    def test_streak_tile_says_when_nothing_can_be_filled_any_more(self):
+        """closed: only between "close day" and the end of the battle. The app showed "1 quest missing" there."""
+        game.add_quest(self.db, UID, self.now, "Sports", "daily", 2)
+        self.assertIs(self.streak_card()["closed"], False)
+        game.close_day(self.db, UID, self.now)
+        self.assertEqual(self.streak_card(), {"days": 0, "done": 0, "needed": 1, "met": False, "counted": False, "closed": True})
+        self.click_through_battle()
+        self.assertIs(self.streak_card()["closed"], False)
+        self.later(days=1)   # a new day, yesterday's battle over
+        self.assertIs(self.streak_card()["closed"], False)
+
+    def test_streak_tile_closed_with_nothing_due(self):
+        """No battle comes from such a day, so a tick after closing it adds nothing."""
+        game.close_day(self.db, UID, self.now)
+        game.check_quest(self.db, UID, self.now, game.add_quest(self.db, UID, self.now, "Taxes", "todo", 2))
+        self.assertEqual(self.streak(), (0, 0, 0, False, True))
+        self.assertIs(self.streak_card()["closed"], False)   # no battle waits
+        done = self.answer()["sticky"]["done"]
+        self.assertEqual((done["quests"], done["of"], done["streak"]), (1, 1, 0))
+
+    def test_streak_tile_without_a_battle(self):
+        """On the trial day and on a pause day nothing is added to the streak, so the app must not add it either."""
+        q = game.add_quest(self.db, UID, self.now, "Sports", "daily", 2)
+        game.check_quest(self.db, UID, self.now, q)
+        self.db.execute("UPDATE player SET trial_day = '2026-12-07'")
+        self.assertEqual(self.streak(), (0, 1, 1, True, True))
+        self.assertEqual(self.answer()["sticky"]["done"]["streak"], 0)
+        game.set_pause(self.db, UID, self.now, TOMORROW)
+        self.later(days=1)
+        self.assertEqual((self.streak()[0], self.streak()[4]), (0, True))
 
     def test_habits_widget(self):
         """The widget "habits": only when asked; good habits first, then by weight; this week's count."""

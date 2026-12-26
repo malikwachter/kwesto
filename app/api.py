@@ -73,8 +73,9 @@ def api_quest_stats(db, uid, now, data, g):
 def api_archive(db, uid, now, data, g):
     """The archive in the chronicle. Its own address: it grows with every done to-do, so it is only
     read when the page is opened, one page at a time, and without the projects' notes and tasks
-    (see api_archive_project). ?show=all|project|todo|deleted &q=search words &before=bookmark."""
-    return game.archive(db, uid, now, data.get("show", "all"), data.get("before"), data.get("q"))
+    (see api_archive_entry). ?show=all|project|todo|daily|habit|idea &q=search words &before=bookmark."""
+    page = game.archive(db, uid, now, data.get("show", "all"), data.get("before"), data.get("q"))
+    return page | {"trash": game.trash_count(db, uid, game.today_of(db, uid, now).isoformat())}   # for the button below it
 
 
 def api_week(db, uid, now, data, g):
@@ -82,17 +83,73 @@ def api_week(db, uid, now, data, g):
     return game.week_preview(db, uid, now)
 
 
-def api_archive_project(db, uid, now, data, g):
-    return {"project": game.archived_project(db, uid, now, int(g[0]))}
+def api_notes(db, uid, now, data, g):
+    """The notes that are too long for the state (game.short_note)."""
+    return game.long_notes(db, uid)
 
 
-def api_archive_copy(db, uid, now, data, g):
-    """The values for "make a copy" of an archive entry. Creating the copy is the normal /api/quests."""
-    return {"quest": game.archived_copy(db, uid, now, int(g[0]))}
+def api_archive_entry(db, uid, now, data, g):
+    """One entry of the archive or trash bin: a project's note and tasks, otherwise the values for "make a copy"
+    (creating the copy is the normal /api/quests)."""
+    quest = game.opened(db, uid, now, g[0])
+    if g[0].isdecimal():   # an idea ("i12") has no follow-up
+        quest["can_follow"] = int(g[0]) not in game.series_links(db, uid)[2]
+    quest["links"] = game.link_targets(db, uid, quest.get("note"), *(i["note"] for i in quest.get("idea_list", [])))
+    return {"quest": quest}
 
 
-def api_archive_purge(db, uid, now, data, g):
-    game.purge_quest(db, uid, now, int(g[0]))
+def api_linked(db, uid, now, data, g):
+    """A note's link to something that left the quest page: its entry in the archive or trash bin."""
+    return game.linked_entry(db, uid, now, g[0])
+
+
+def api_series(db, uid, now, data, g):
+    """Every part of a project's series, for the window behind the forts."""
+    return {"parts": game.series(db, uid, now, int(g[0]))}
+
+
+def api_earlier(db, uid, now, data, g):
+    """The projects a project can continue. ?for=<id>, without it for a new one."""
+    project_id = int(data["for"]) if str(data.get("for") or "").isdecimal() else None
+    before = game.series_links(db, uid)[1].get(project_id)
+    return {"projects": game.earlier_parts(db, uid, project_id), "before": before}
+
+
+def api_follows(db, uid, now, data, g):
+    game.set_follows(db, uid, int(g[0]), data.get("follows_id"))
+
+
+def api_finish_offer(db, uid, now, data, g):
+    return game.follow_offer(db, uid, now, int(g[0]))
+
+
+def api_finish(db, uid, now, data, g):
+    """The window "project finished": look back, ideas, follow-up (see game.finish_project)."""
+    return {"id": game.finish_project(db, uid, now, int(g[0]), data)}
+
+
+def api_to_trash(db, uid, now, data, g):
+    game.to_trash(db, uid, now, g[0])
+    return {}
+
+
+def api_to_archive(db, uid, now, data, g):
+    game.to_archive(db, uid, now, g[0])
+    return {}
+
+
+def api_trash(db, uid, now, data, g):
+    """The trash bin, one page at a time: ?after=bookmark."""
+    return game.trash(db, uid, now, data.get("after"))
+
+
+def api_trash_purge(db, uid, now, data, g):
+    game.purge_quest(db, uid, now, g[0])
+    return {}
+
+
+def api_trash_empty(db, uid, now, data, g):
+    game.empty_trash(db, uid, now, data.get("mark"))
     return {}
 
 
@@ -133,13 +190,17 @@ def api_lucky_seen(db, uid, now, data, g):
 
 def api_quest_new(db, uid, now, data, g, source="app"):
     labels = game.clean_quest_labels(db, uid, data["labels"]) if "labels" in data else None   # before: all or nothing
+    follows = game.check_follows(db, uid, data["follows_id"]) if data.get("follows_id") and data.get("kind") == "project" else None
     new_id = game.add_quest(db, uid, now, data.get("title"), data.get("kind", "todo"), data.get("weight", 2),
                             data.get("rhythm") or "* * *", data.get("due"), source, data.get("start"),
                             data.get("checklist"), bool(data.get("bad")), data.get("habit_id"),
                             data.get("week_goal"), data.get("project_id"), data.get("milestones"), data.get("work_of"),
-                            data.get("note"), reminder_of(data), catch_up=data.get("catch_up") is True)
+                            data.get("note"), reminder_of(data), catch_up=data.get("catch_up") is True,
+                            from_item=data.get("from_item"), section_id=data.get("section_id"))
     if labels:
         game.set_quest_labels(db, uid, new_id, labels)
+    if follows:
+        game.set_follows(db, uid, new_id, follows)
     return {"id": new_id, "later": game.first_day_later(db, new_id, game.today_of(db, uid, now).isoformat())}
 
 
@@ -150,11 +211,40 @@ def api_quest_many(db, uid, now, data, g):
                           rhythm_expr=data.get("rhythm") or "* * *", due=data.get("due"), start=data.get("start"),
                           bad=bool(data.get("bad")), week_goal=data.get("week_goal"), project_id=data.get("project_id"),
                           habit_id=data.get("habit_id"), work_of=data.get("work_of"), reminder=reminder_of(data),
-                          catch_up=data.get("catch_up") is True)
+                          catch_up=data.get("catch_up") is True, section_id=data.get("section_id"))
     if labels:
         game.set_labels_of(db, uid, ids, labels)
     # All lines share the rhythm and the start, so one day stands for all of them
     return {"ids": ids, "later": game.first_day_later(db, ids[0], game.today_of(db, uid, now).isoformat())}
+
+
+def api_idea_new(db, uid, now, data, g):
+    """One idea, or one per line like api_quest_many ({lines: [{title, weight}], …})."""
+    lines = data["lines"] if "lines" in data else [{"title": data.get("title"), "weight": data.get("weight", 2)}]
+    return {"ids": game.add_ideas(db, uid, now, lines, data.get("note"), data.get("project_id"), data.get("labels"), data.get("checklist"))}
+
+
+def api_idea_edit(db, uid, now, data, g):
+    game.edit_idea(db, uid, now, int(g[0]), data.get("title"), data.get("weight", 2), data.get("note"),
+                   data.get("project_id"), data.get("labels"))
+
+
+def api_idea_plan(db, uid, now, data, g):
+    """{"kind": "todo" or "project", "project_id": for a task}."""
+    return {"id": game.plan_idea(db, uid, now, int(g[0]), data.get("kind", "todo"), data.get("project_id"))}
+
+
+def api_idea_delete(db, uid, now, data, g):
+    game.remove_idea(db, uid, now, int(g[0]))
+
+
+def api_idea_archive(db, uid, now, data, g):
+    game.remove_idea(db, uid, now, int(g[0]), archive=True)
+
+
+def api_to_idea(db, uid, now, data, g):
+    idea_id, messages = game.to_idea(db, uid, now, int(g[0]))
+    return {"id": idea_id, "messages": messages}
 
 
 def reminder_of(data):
@@ -221,7 +311,14 @@ def api_tap(db, uid, now, data, g):
 
 def api_edit(db, uid, now, data, g):
     if "project_id" in data:   # all or nothing: a move that would fail stops the edit too
-        game.check_move(db, uid, now, int(g[0]), data["project_id"])
+        q, project_id = game.check_move(db, uid, now, int(g[0]), data["project_id"])
+    elif "section_id" in data:
+        q = game.own_quest(db, uid, int(g[0]), kind="todo")
+        project_id = q["project_id"]
+    if "follows_id" in data:   # a project's "Continues …", first and not saved yet: refused, nothing else changes either
+        game.set_follows(db, uid, int(g[0]), data["follows_id"], commit=False)
+    if "section_id" in data:   # of the project it is in afterwards
+        game.clean_section(db, uid, data["section_id"], project_id)
     labels = game.clean_quest_labels(db, uid, data["labels"]) if "labels" in data else None   # the same for labels
     game.edit_quest(db, uid, now, int(g[0]), data.get("title"), data.get("weight", 2),
                     data.get("rhythm"), data.get("due"), data.get("checklist"), data.get("week_goal"),
@@ -231,7 +328,43 @@ def api_edit(db, uid, now, data, g):
         game.set_labels_of(db, uid, [int(g[0])], labels)
     if "project_id" in data:   # only to-dos and tasks send it: moving into, between or out of projects
         new_id, messages = game.move_quest(db, uid, now, int(g[0]), data["project_id"])
+        if "section_id" in data:
+            game.set_section(db, uid, new_id, data["section_id"])
         return {"id": new_id, "messages": messages}
+    if "section_id" in data:
+        game.set_section(db, uid, int(g[0]), data["section_id"])
+
+
+def api_split(db, uid, now, data, g):
+    """{"check": true} only asks whether it may be split, before the window opens."""
+    if data.get("check"):
+        game.check_split(db, uid, now, int(g[0]))
+        return {}
+    return {"id": game.split_quest(db, uid, now, int(g[0]), data.get("titles"), data.get("big", 0), data.get("items", []))}
+
+
+def api_several(db, uid, now, data, g):
+    """Several open tasks in one go: {ids, do, …} (game.change_several)."""
+    return {"messages": game.change_several(db, uid, now, data.get("ids"), data.get("do"), data)}
+
+
+def api_section_new(db, uid, now, data, g):
+    return {"id": game.add_section(db, uid, data.get("project_id"), data.get("name"))}
+
+
+def api_section_edit(db, uid, now, data, g):
+    """One of {"name"}, {"up": true or false} (one place) and {"folded": true, false or null}."""
+    section_id = game.own_section(db, uid, g[0])["id"]   # also with none of the keys: an unknown one is refused
+    if "name" in data:
+        game.rename_section(db, uid, section_id, data["name"])
+    if "up" in data:
+        game.move_section(db, uid, section_id, data["up"] is True)
+    if "folded" in data:
+        game.fold_section(db, uid, section_id, data["folded"])
+
+
+def api_section_delete(db, uid, now, data, g):
+    game.delete_section(db, uid, int(g[0]))
 
 
 def api_label_new(db, uid, now, data, g):
@@ -254,8 +387,18 @@ def api_let_go(db, uid, now, data, g):
     game.let_go(db, uid, now, int(g[0]))
 
 
+def api_working(db, uid, now, data, g):
+    game.set_working(db, uid, now, int(g[0]), data.get("on") is True)
+
+
 def api_delete(db, uid, now, data, g):
-    return {"messages": game.delete_quest(db, uid, now, int(g[0]))}
+    """A project with ideas says what happens to them: {"ideas": "along"} takes them with it, otherwise they stay."""
+    return {"messages": game.delete_quest(db, uid, now, int(g[0]), ideas_too=data.get("ideas") == "along")}
+
+
+def api_put_away(db, uid, now, data, g):
+    """Out of the list into the archive: the same as deleting, only kept."""
+    return {"messages": game.delete_quest(db, uid, now, int(g[0]), archive=True, ideas_too=data.get("ideas") == "along")}
 
 
 def api_close_day(db, uid, now, data, g):
@@ -588,25 +731,30 @@ def api_course_create(db, uid, now, data, g):
     labels = game.clean_quest_labels(db, uid, data["labels"]) if "labels" in data else None   # the project's own
     # The course page goes into the project's note, unless the player wrote one
     note = data.get("note") or (data.get("url") if isinstance(data.get("url"), str) else None)
+    follows = game.check_follows(db, uid, data["follows_id"]) if data.get("follows_id") else None
     project_id = game.add_quest(db, uid, now, data.get("title"), "project", data.get("weight", 2),
                                 due=data.get("due"), milestones=data.get("milestones"), note=note)
     for title, weight, url in tasks:
         game.add_quest(db, uid, now, title, "todo", weight, project_id=project_id, note=url)
     if labels:
         game.set_quest_labels(db, uid, project_id, labels)
+    if follows:
+        game.set_follows(db, uid, project_id, follows)
     return {"id": project_id, "tasks": len(tasks)}
 
 
 def api_widget(db, uid, now, data, g):
     """For the Android app: its reminders, with ?home=1 the list for its widget "right now",
     with ?hero=1 the values for its widget "hero", with ?boss=1 the boss for its widget "boss & encounter",
-    with ?habits=1 the habits for its widget "habits".
+    with ?habits=1 the habits for its widget "habits", with ?projects=1 the open projects for its widget "project",
+    with ?streak=1 the profile streak for its tile "streak".
     "game" = the game's id (game.game_id), new after an import or a new game: the app then drops what it
     kept for the old one (the habit widgets' choices, ticks and taps still waiting), since every quest
     has a new id."""
     return game.reminders(db, uid, now, prefs.prefs_or_default(accounts.get(db, uid)),
                           home=data.get("home") == "1", hero=data.get("hero") == "1", boss=data.get("boss") == "1",
-                          habits=data.get("habits") == "1") | {"game": game.game_id(db, uid)}
+                          habits=data.get("habits") == "1", projects=data.get("projects") == "1",
+                          streak=data.get("streak") == "1") | {"game": game.game_id(db, uid)}
 
 
 def api_ha_status(db, uid, now, data, g):
@@ -670,10 +818,15 @@ ROUTES = [
     ("GET", r"/api/stats/quest/(\d{1,18})", api_quest_stats, "app"),
     ("GET", r"/api/help", api_help, "app"),
     ("GET", r"/api/archive", api_archive, "app"),
-    ("GET", r"/api/archive/(\d{1,18})", api_archive_project, "app"),
-    ("GET", r"/api/archive/(\d{1,18})/copy", api_archive_copy, "app"),
-    ("POST", r"/api/archive/(\d{1,18})/purge", api_archive_purge, "app"),
+    ("GET", r"/api/archive/(i?\d{1,18})", api_archive_entry, "app"),
+    ("GET", r"/api/linked/(i?\d{1,18})", api_linked, "app"),
+    ("POST", r"/api/archive/(i?\d{1,18})/trash", api_to_trash, "app"),
+    ("GET", r"/api/trash", api_trash, "app"),
+    ("POST", r"/api/trash/(i?\d{1,18})/archive", api_to_archive, "app"),
+    ("POST", r"/api/trash/(i?\d{1,18})/purge", api_trash_purge, "app"),
+    ("POST", r"/api/trash/empty", api_trash_empty, "app"),
     ("GET", r"/api/week", api_week, "app"),
+    ("GET", r"/api/notes", api_notes, "app"),
     ("GET", r"/api/widget", api_widget, "app"),
     ("GET", r"/api/changes", api_changes, "app"),
     ("POST", r"/api/news/seen", api_news_seen, "app"),
@@ -685,12 +838,27 @@ ROUTES = [
     ("POST", r"/api/lucky/seen", api_lucky_seen, "app"),
     ("POST", r"/api/quests", api_quest_new, "app"),
     ("POST", r"/api/quests/many", api_quest_many, "app"),
+    ("POST", r"/api/quests/several", api_several, "app"),
     ("POST", r"/api/rhythm", api_rhythm, "app"),
     ("POST", r"/api/quests/(\d{1,18})/check", api_check, "app"),
     ("POST", r"/api/quests/(\d{1,18})/tap", api_tap, "app"),
     ("POST", r"/api/quests/(\d{1,18})/edit", api_edit, "app"),
     ("POST", r"/api/quests/(\d{1,18})/let-go", api_let_go, "app"),
+    ("POST", r"/api/quests/(\d{1,18})/working", api_working, "app"),
     ("POST", r"/api/quests/(\d{1,18})/delete", api_delete, "app"),
+    ("POST", r"/api/quests/(\d{1,18})/archive", api_put_away, "app"),
+    ("POST", r"/api/quests/(\d{1,18})/idea", api_to_idea, "app"),
+    ("POST", r"/api/ideas", api_idea_new, "app"),
+    ("POST", r"/api/ideas/(\d{1,18})/edit", api_idea_edit, "app"),
+    ("POST", r"/api/ideas/(\d{1,18})/plan", api_idea_plan, "app"),
+    ("POST", r"/api/ideas/(\d{1,18})/delete", api_idea_delete, "app"),
+    ("POST", r"/api/ideas/(\d{1,18})/archive", api_idea_archive, "app"),
+    ("GET", r"/api/quests/(\d{1,18})/series", api_series, "app"),
+    ("GET", r"/api/quests/(\d{1,18})/finish", api_finish_offer, "app"),
+    ("POST", r"/api/quests/(\d{1,18})/finish", api_finish, "app"),
+    ("GET", r"/api/earlier-projects", api_earlier, "app"),
+    ("POST", r"/api/quests/(\d{1,18})/follows", api_follows, "app"),
+    ("POST", r"/api/quests/(\d{1,18})/split", api_split, "app"),
     ("POST", r"/api/checklist/(\d{1,18})/check", api_check_item, "app"),
     ("POST", r"/api/close-day", api_close_day, "app"),
     ("POST", r"/api/mood", api_mood, "app"),
@@ -700,6 +868,9 @@ ROUTES = [
     ("POST", r"/api/items/(\d{1,18})/equip", api_item_equip, "app"),
     ("POST", r"/api/items/(\w+)/sell", api_item_sell, "app"),   # by item key: one kind, not one piece
     ("POST", r"/api/shop/(\w+)/buy", api_shop_buy, "app"),
+    ("POST", r"/api/sections", api_section_new, "app"),
+    ("POST", r"/api/sections/(\d{1,18})", api_section_edit, "app"),
+    ("POST", r"/api/sections/(\d{1,18})/delete", api_section_delete, "app"),
     ("POST", r"/api/labels", api_label_new, "app"),
     ("POST", r"/api/labels/(\d{1,18})", api_label_edit, "app"),
     ("POST", r"/api/labels/(\d{1,18})/delete", api_label_delete, "app"),

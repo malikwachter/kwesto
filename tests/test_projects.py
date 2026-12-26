@@ -228,7 +228,7 @@ class TestProjects(Basics):
         self.assertEqual(game.archive(self.db, UID, self.now, "project")["entries"], [
             {"id": pid, "kind": "project", "title": "Move", "weight": 2, "created_day": "2026-12-07",
              "done_day": "2026-12-09", "due": None, "note": False, "xp": 30, "gold": 12,
-             "crit": 1.47, "late": 0, "active_days": 3, "tasks": 3}])
+             "crit": 1.47, "late": 0, "active_days": 3, "tasks": 3, "ideas": 0, "counts": False}])
 
     def test_archive_lists_done_todos_from_the_next_day_without_deleted_ones_and_tasks(self):
         early = game.add_quest(self.db, UID, self.now, "Taxes", "todo", 3, due="2026-12-10",
@@ -260,7 +260,7 @@ class TestProjects(Basics):
         self.assertEqual([t["title"] for t in second["entries"]], ["Done 0"])
         self.assertIsNone(second["next"])   # nothing left: no "load more"
 
-    def test_archive_mixes_projects_todos_and_deleted_dailies_and_habits_newest_first(self):
+    def test_archive_mixes_all_kinds_newest_first(self):
         pid, tasks = self.project(tasks=1)
         self.check(tasks[0])
         daily = game.add_quest(self.db, UID, self.now, "Run", "daily", 3)
@@ -273,22 +273,21 @@ class TestProjects(Basics):
         self.later(days=1)
         todo = game.add_quest(self.db, UID, self.now, "Taxes", "todo")
         self.check(todo)
-        game.delete_quest(self.db, UID, self.now, daily)
-        game.delete_quest(self.db, UID, self.now, habit)
-        game.delete_quest(self.db, UID, self.now, water)
-        self.assertEqual([e["title"] for e in game.archive(self.db, UID, self.now)["entries"]], ["Move"])  # deleted today: still counts
+        for quest_id in (daily, habit, water):
+            game.delete_quest(self.db, UID, self.now, quest_id, archive=True)
+        self.assertEqual([e["title"] for e in game.archive(self.db, UID, self.now)["entries"]],
+                         ["Water", "Snack", "Run", "Move"])   # at once; the done to-do is still in the quest list
         self.later(days=1)
         entries = game.archive(self.db, UID, self.now)["entries"]
         # Same day: the newer quest first. The plan is not listed on its own.
         self.assertEqual([(e["kind"], e["title"]) for e in entries],
                          [("todo", "Taxes"), ("habit", "Water"), ("habit", "Snack"), ("daily", "Run"), ("project", "Move")])
         snack, run = entries[2], entries[3]
-        self.assertEqual((snack["deleted_day"], snack["count"], snack["bad"], snack["rhythm_parts"]),
+        self.assertEqual((snack["removed_day"], snack["count"], snack["bad"], snack["rhythm_parts"]),
                          ("2026-12-08", 2, True, None))
-        self.assertEqual((run["created_day"], run["deleted_day"], run["count"], run["weight"]), ("2026-12-07", "2026-12-08", 1, 3))
+        self.assertEqual((run["created_day"], run["removed_day"], run["count"], run["weight"]), ("2026-12-07", "2026-12-08", 1, 3))
         self.assertIsNotNone(run["rhythm_parts"])
         # The filters show one kind each
-        self.assertEqual([e["title"] for e in game.archive(self.db, UID, self.now, "deleted")["entries"]], ["Water", "Snack", "Run"])
         self.assertEqual([e["title"] for e in game.archive(self.db, UID, self.now, "project")["entries"]], ["Move"])
 
     def test_archive_leaves_out_what_went_along_and_unfinished_projects(self):
@@ -298,7 +297,7 @@ class TestProjects(Basics):
         open_pid, _ = self.project(tasks=1)
         game.delete_quest(self.db, UID, self.now, open_pid)   # its tasks and daily go along, it was never finished
         self.later(days=1)
-        game.delete_quest(self.db, UID, self.now, done_pid)
+        game.delete_quest(self.db, UID, self.now, done_pid, archive=True)
         self.later(days=1)
         entries = game.archive(self.db, UID, self.now)["entries"]
         self.assertEqual([(e["kind"], e["id"]) for e in entries], [("project", done_pid)])
@@ -320,7 +319,7 @@ class TestProjects(Basics):
             # "%" and "_" are plain characters, no wildcards
             self.assertEqual([e["title"] for e in game.archive(self.db, UID, self.now, words="50%")["entries"]], ["Shop"])
             self.assertEqual(game.archive(self.db, UID, self.now, words="_")["entries"], [])
-            self.assertEqual(game.archive(self.db, UID, self.now, "deleted", words="äpfel")["entries"], [])
+            self.assertEqual(game.archive(self.db, UID, self.now, "project", words="äpfel")["entries"], [])
 
     def test_archive_refuses_broken_input_and_never_shows_another_account(self):
         self.check(game.add_quest(self.db, UID, self.now, "Mine", "todo", note="secret"))
@@ -338,18 +337,17 @@ class TestProjects(Basics):
         game.edit_quest(self.db, UID, self.now, pid, "Move", 2, note="Boxes from **Bob**")
         self.check(a), self.check(b)
         with self.assertRaises(game.GameError):
-            game.archived_project(self.db, UID, self.now, pid)   # finished today: not in the archive yet
+            game.opened(self.db, UID, self.now, pid)   # finished today: not in the archive yet
         self.later(days=1)
-        detail = game.archived_project(self.db, UID, self.now, pid)
+        detail = game.opened(self.db, UID, self.now, pid)
         self.assertEqual(detail["note"], "Boxes from **Bob**")
         self.assertEqual([t["title"] for t in detail["task_list"]], ["Task 0", "Task 1"])
-        self.assertEqual(detail["tasks"], 2)   # still the number, like in the list
         for quest_id in (a, 10**6, "x"):   # a task is no project
             with self.assertRaises(game.GameError):
-                game.archived_project(self.db, UID, self.now, quest_id)
+                game.opened(self.db, UID, self.now, quest_id)
         with self.assertRaises(game.GameError):   # someone else's archive
             game.settle(self.db, 2, self.now)
-            game.archived_project(self.db, 2, self.now, pid)
+            game.opened(self.db, 2, self.now, pid)
 
     def test_archived_copy_gives_the_form_values_of_todos_dailies_and_habits_but_not_projects(self):
         todo = game.add_quest(self.db, UID, self.now, "Taxes", "todo", 3, due="2026-12-09", note="Form A",
@@ -361,23 +359,24 @@ class TestProjects(Basics):
         for quest_id in (todo, task):
             self.check(quest_id)
         with self.assertRaises(game.GameError):   # not in the archive yet
-            game.archived_copy(self.db, UID, self.now, todo)
+            game.opened(self.db, UID, self.now, todo)
         game.delete_quest(self.db, UID, self.now, daily)
         game.delete_quest(self.db, UID, self.now, habit)
         self.later(days=1)
-        copy = game.archived_copy(self.db, UID, self.now, todo)
+        copy = game.opened(self.db, UID, self.now, todo)
         self.assertEqual((copy["kind"], copy["title"], copy["weight"], copy["due"], copy["note"]),
                          ("todo", "Taxes", 3, "2026-12-09", "Form A"))
         self.assertEqual(copy["checklist"], [{"text": "Receipts"}, {"text": "Sign"}])   # texts only, no ticks
-        self.assertEqual(game.archived_copy(self.db, UID, self.now, daily)["rhythm"], "every 3 2026-12-07")
-        snack = game.archived_copy(self.db, UID, self.now, habit)
+        self.assertEqual(game.opened(self.db, UID, self.now, daily)["rhythm"], "every 3 2026-12-07")
+        snack = game.opened(self.db, UID, self.now, habit)
         self.assertEqual((snack["bad"], snack["week_goal"]), (True, None))   # the limit waits in `pending` until next week
-        for quest_id in (pid, task, 10**6):   # a project, a task (it is in its project's view), nothing
+        self.assertNotIn("title", game.opened(self.db, UID, self.now, pid))   # a project: no values for a copy
+        for quest_id in (task, 10**6):   # a task (it is in its project's view), nothing
             with self.assertRaises(game.GameError):
-                game.archived_copy(self.db, UID, self.now, quest_id)
+                game.opened(self.db, UID, self.now, quest_id)
         game.settle(self.db, 2, self.now)
         with self.assertRaises(game.GameError):   # someone else's archive
-            game.archived_copy(self.db, 2, self.now, todo)
+            game.opened(self.db, 2, self.now, todo)
 
     def test_purge_erases_the_texts_for_good_and_changes_nothing_else(self):
         pid, (a, b) = self.project()
@@ -391,9 +390,10 @@ class TestProjects(Basics):
         todo = game.add_quest(self.db, UID, self.now, "Taxes", "todo")
         self.check(todo)
         with self.assertRaises(game.GameError):   # done today: it may still be taken back
+            game.to_trash(self.db, UID, self.now, todo)
             game.purge_quest(self.db, UID, self.now, todo)
         self.later(days=1)
-        game.delete_quest(self.db, UID, self.now, water)
+        game.delete_quest(self.db, UID, self.now, water, archive=True)
         self.later(days=1)
 
         def counted():
@@ -421,6 +421,7 @@ class TestProjects(Basics):
             "".join(r[0] for r in self.db.execute("SELECT params FROM events"))  # noqa: E731
         events = self.db.execute("SELECT count(*) FROM events").fetchone()[0]
         for quest_id in (pid, water, todo):
+            game.to_trash(self.db, UID, self.now, quest_id)
             game.purge_quest(self.db, UID, self.now, quest_id)
         self.assertEqual(counted(), before)
         self.assertEqual(self.db.execute("SELECT count(*) FROM events").fetchone()[0], events)   # no entry goes
@@ -431,7 +432,7 @@ class TestProjects(Basics):
         self.assertEqual({(r["title"], r["note"], r["purged"]) for r in rows}, {("", None, "2026-12-09")})
         self.assertEqual(self.db.execute("SELECT count(*) FROM checklist").fetchone()[0], 0)
         self.assertEqual(game.archive(self.db, UID, self.now)["entries"], [])   # never in the archive again
-        for call in (game.purge_quest, game.archived_copy, game.archived_project):
+        for call in (game.purge_quest, game.to_trash, game.opened):
             with self.assertRaises(game.GameError):
                 call(self.db, UID, self.now, pid)
         with self.assertRaises(game.GameError):   # not editable: that could bring a text back
@@ -566,6 +567,7 @@ class TestProjects(Basics):
         self.assertIsNone(self.ha_project()["next_check"])   # done today: still shown, nothing to check
         self.later(days=1)
         self.assertIsNone(self.ha_project())   # in the archive now, not in HA
+        game.to_trash(self.db, UID, self.now, pid)
         game.purge_quest(self.db, UID, self.now, pid)
         self.assertIsNone(self.ha_project())
 

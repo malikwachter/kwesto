@@ -276,6 +276,29 @@ function petIdle() {
 document.addEventListener("visibilitychange", petIdle);
 petIdle();
 
+// The boss breathes all the time, here and in battle: two pictures (breathIn in sprites.js), like the pet in its sleep. On a
+// pause day it sleeps and breathes slower. Not while the stage plays something or once it is beaten, and never the wooden dummy.
+const FOE_BREATH_MS = 1100, FOE_SLEEP_MS = 1900;
+let foeTimer = 0, foeBreath = 0;
+function drawBreath(img, name, size, full) {
+  const out = drawSprite(name, size, "", null), now = full ? drawSprite(breathIn(name), size, "", null) : out;
+  img.src = now.src;
+  img.height = now.h;
+  img.style.marginTop = `${out.h - now.h}px`;   // it grows upwards out of its place: nothing below it moves while you aim
+}
+function foeIdle() {
+  clearTimeout(foeTimer);
+  if (document.hidden) return;   // the listener below starts it again
+  const full = foeBreath++ % 2 === 0 && !isCalm(), fight = $("#battle").hidden ? null : Battle.data, foe = $("#stage .stage-foe > .px");
+  if (fight) {
+    const boss = BattleFx.boss();
+    if (boss && !boss.dataset.beaten && !fight.practice) drawBreath(boss, fight.boss.image, BOSS_SIZE, full);
+  } else if (foe?.offsetWidth && S?.boss && !stagePlay) drawBreath(foe, S.boss.image, STAGE_SIZE, full);
+  foeTimer = setTimeout(foeIdle, S?.pause_today && !fight ? FOE_SLEEP_MS : FOE_BREATH_MS);
+}
+document.addEventListener("visibilitychange", foeIdle);
+foeIdle();
+
 // ------------------------------------------------------------------ What is new since the last look
 // This browser remembers what the stage showed last. When the page opens after a battle, the border moves from
 // there to its new place in visible steps, the sun too, and the pet says what happened. Only a picture: without

@@ -49,6 +49,8 @@ function drawQuestSettings() {
   return setGo("view", t("view.title"), `data-action="view-open"`)
     + setLine("done", t("settings.done"), prefSelect("done", DONE_MODES.map((m) => [m, t("settings.done_" + m)])))
     + setLine("confirm_delete", t("settings.confirm_delete"), prefSwitch("confirm_delete"))
+    + setLine("trash_days", t("settings.trash_days"), prefSelect("trash_days",
+      TRASH_DAYS.map((n) => [n, n ? t("settings.trash_after", { n }) : t("settings.trash_never")])))
     + setChoice("weight", t("settings.weight"), "pref-weight", `data-pref="weight"`, [1, 2, 3].map((w) => [w, esc(t("weight." + w))]), prefs.weight)
     + setLine("milestones", t("settings.milestones"), prefSelect("milestones", milestones))
     + setPage("labels", t("settings.labels"), drawLabelSettings())
@@ -245,7 +247,7 @@ function drawReminders() {
 // The topic "App": only inside the Android app, once it told the page what it can (appCaps, about.js).
 // Every permission line opens Android's own page, also when it is on: taking a permission back should be
 // as easy as giving it. A placed widget has no button, since only the home screen itself can remove it.
-const APP_WIDGETS = ["right_now", "hero", "boss", "habits", "habit", "pet", "stage"];   // an unknown key (a newer app) has no name here and is left out
+const APP_WIDGETS = ["right_now", "hero", "boss", "habits", "habit", "pet", "stage", "streak", "project"];   // an unknown key (a newer app) has no name here and is left out
 
 // A tiny picture of each widget, drawn from the page's own parts so it follows the color scheme.
 const APP_WIDGET_PREVIEW = {
@@ -262,6 +264,11 @@ const APP_WIDGET_PREVIEW = {
   pet: () => `<div class="meadow">${sprite(S.pet ? petPicture(S.pet) : "fox", 1)}</div><b>${esc(S.pet ? petName(S.pet) : t("settings.app_widget_pet"))}</b>`,
   // The quest page's stage, tiny: the pet at the flag, the boss in its night
   stage: () => `<div class="tiny-stage"><span>${sprite(S.pet ? petPicture(S.pet) : "fox", 1)}</span>${sprite("st_flag", 2)}<span>${sprite(S.boss?.image || "slime", 1)}</span></div>`,
+  // The flame, the days, and a brick for each quest the day needs
+  streak: () => `<div class="tiny-streak">${sprite("i:fire", 3)}<b>${S.player.streak}</b></div><div class="tiny-bricks"><i class="on"></i><i class="on"></i><i></i></div>`,
+  // The wall of the project's page (siege.js): cleared, the next milestone, later
+  project: () => `<b>${t("settings.app_widget_project")}</b><div class="siege"><div class="blocks">${["11", "10", "00"].map((bricks, k) =>
+    `<div class="blk${k === 1 ? " next" : ""}">${[...bricks].map((b) => `<i class="${b === "1" ? "on" : ""}"></i>`).join("")}</div>`).join("")}</div></div>`,
 };
 
 // Daily backup into a folder the player picked on the phone (the app saves POST /api/export there).
@@ -304,9 +311,16 @@ function drawAppSettings() {
         : w.add ? `<button class="btn small" data-action="app-widget" data-kind="${w.key}">${t("settings.app_widget_add")}</button>`
         : `<span class="muted">${t("settings.app_widget_howto")}</span>`}
     </div>`).join("");
-  return perm("notify", "settings.app_notify_off") + perm("exact", "settings.app_exact_off")
+  return drawAppAccounts() + perm("notify", "settings.app_notify_off") + perm("exact", "settings.app_exact_off")
     + (widgets ? setPage("widgets", t("settings.app_widgets"), `<div class="app-widgets">${widgets}</div>`) : "")
     + drawAppIcon() + drawAppLock() + drawAppBackup();
+}
+
+// Several accounts and servers live in the app (a phone's matter): the row only opens the app's own switcher.
+// An app that can't do it leaves "accounts" out: no row.
+function drawAppAccounts() {
+  const n = appCaps.accounts?.count;
+  return Number.isInteger(n) ? setGo("app_accounts", t("settings.app_accounts"), 'data-action="app-accounts"', `<span class="set-state">${n}</span>`) : "";
 }
 
 // The app's icon on the home screen in the colors chosen in ⚙. Like the lock it belongs to the phone:

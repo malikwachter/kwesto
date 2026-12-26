@@ -62,7 +62,28 @@ class TestBackup(unittest.TestCase):
         # accounts, counters, site (imprint/privacy) and sessions (logins) belong to the server, not to one player's game.
         # queued_taps only stops an offline tap from counting twice: an imported game has none waiting.
         self.assertEqual(tables - {"accounts", "counters", "site", "sessions", "queued_taps"},
-                         set(backup.OWN_TABLES + backup.QUEST_TABLES))
+                         set(backup.OWN_TABLES + backup.QUEST_TABLES + backup.IDEA_TABLES))
+
+    def test_ideas_come_along_with_everything_they_point_at(self):
+        """Labels, the project, the to-do an idea once was: all under their new ids, also in another account."""
+        label = game.add_label(self.db, self.anna, "Bug", 1)
+        project = self.quests(self.anna)["project", "Move"]["id"]
+        game.add_ideas(self.db, self.anna, self.now, [{"title": "Lamp"}], project_id=project, labels=[label])
+        todo = game.add_quest(self.db, self.anna, self.now, "Paint", "todo", checklist=[{"text": "brush"}])
+        idea, _ = game.to_idea(self.db, self.anna, self.now, todo)
+        game.remove_idea(self.db, self.anna, self.now, idea)
+        content = json.loads(self.export())
+        lamp = next(i for i in content["tables"]["ideas"] if i["title"] == "Lamp")
+        lamp |= {"note": "n" * 9000, "checklist": "broken", "along": 1}   # along without having gone: edited by hand
+        self.import_(json.dumps(content), uid=self.ben, password="secret456")
+        shown = game.state(self.db, self.ben, self.now)["ideas"][0]
+        self.assertEqual((shown["title"], shown["project_id"], len(shown["labels"])), ("Lamp", self.quests(self.ben)["project", "Move"]["id"], 1))
+        self.assertNotEqual(shown["project_id"], project)
+        self.assertEqual(len(game.long_notes(self.db, self.ben)["ideas"][shown["id"]]["note"]), game.NOTE_MAX)
+        entry = next(e for e in game.trash(self.db, self.ben, self.now)["entries"] if e["title"] == "Paint")
+        self.assertEqual((entry["kind"], entry["counts"]), ("idea", True))   # still tied to its to-do
+        row = self.db.execute("SELECT * FROM ideas WHERE id = ?", (int(entry["id"][1:]),)).fetchone()
+        self.assertEqual(game.idea_items(row["checklist"]), [{"text": "brush", "done_day": None}])
 
     def test_open_catch_up_quest_comes_along(self):
         """A missed daily that came back is still open in the imported game, under the quest's new id."""
@@ -149,6 +170,60 @@ class TestBackup(unittest.TestCase):
         self.assertFalse(accounts.get(self.db, self.anna)["test_account"])
         last = self.db.execute("SELECT key FROM events WHERE user_id = ? ORDER BY id DESC", (self.anna,)).fetchone()
         self.assertEqual(last["key"], "event.imported")
+
+    def test_the_trash_bin_travels_and_its_days_start_with_the_import(self):
+        project = game.add_quest(self.db, self.anna, self.now, "Garden", "project")
+        original = game.add_quest(self.db, self.anna, self.now, "Dig", "todo")
+        game.move_quest(self.db, self.anna, self.now, original, project)
+        game.delete_quest(self.db, self.anna, self.now, game.add_quest(self.db, self.anna, self.now, "Chair", "todo"))
+        self.now += timedelta(days=25)
+        game.settle(self.db, self.anna, self.now)
+        self.import_(self.export())
+        entries = game.trash(self.db, self.anna, self.now)["entries"]
+        # The moved original still points at its copy (new ids), so it is no trash
+        self.assertEqual([(q["title"], q["left"]) for q in entries], [("Chair", 30)])
+
+    def test_an_old_file_puts_deleted_todos_into_the_trash_bin_and_dailies_into_the_archive(self):
+        for title, kind in (("Chair", "todo"), ("Run", "daily")):
+            game.delete_quest(self.db, self.anna, self.now, game.add_quest(self.db, self.anna, self.now, title, kind))
+        content = json.loads(self.export())
+        for q in content["tables"]["quests"]:
+            del q["trashed"], q["moved_to"], q["along"]   # as written before v0.15
+        self.import_(json.dumps(content))
+        self.now += timedelta(days=1)
+        game.settle(self.db, self.anna, self.now)
+        self.assertEqual([q["title"] for q in game.trash(self.db, self.anna, self.now)["entries"]], ["Chair"])
+        self.assertIn("Run", [q["title"] for q in game.archive(self.db, self.anna, self.now)["entries"]])
+
+    def test_a_day_in_the_future_does_not_keep_an_entry_longer_than_the_bin_says(self):
+        game.delete_quest(self.db, self.anna, self.now, game.add_quest(self.db, self.anna, self.now, "Chair", "todo"))
+        content = json.loads(self.export())
+        next(q for q in content["tables"]["quests"] if q["title"] == "Chair")["trashed"] = "2099-01-01"
+        self.import_(json.dumps(content))
+        self.assertEqual(game.trash(self.db, self.anna, self.now)["entries"][0]["left"], 30)
+        self.assertEqual(self.db.execute("SELECT trashed FROM quests WHERE title = 'Chair'").fetchone()[0],
+                         game.day_plus(game.today_of(self.db, self.anna, self.now).isoformat(), 1))   # thrown away today
+
+    def test_which_tasks_went_along_with_their_project(self):
+        project = game.add_quest(self.db, self.anna, self.now, "Garden", "project")
+        gnome, _ = [game.add_quest(self.db, self.anna, self.now, title, "todo", project_id=project) for title in ("Gnome", "Dig")]
+        game.delete_quest(self.db, self.anna, self.now, gnome, archive=True)
+        game.delete_quest(self.db, self.anna, self.now, project)
+        content = json.loads(self.export())
+        titles = lambda place: [q["title"] for q in getattr(game, place)(self.db, self.anna, self.now)["entries"]
+                                if q["title"] in ("Garden", "Gnome", "Dig")]
+        self.import_(json.dumps(content))
+        self.assertEqual((titles("archive"), titles("trash")), (["Gnome"], ["Garden"]))
+        for q in content["tables"]["quests"]:   # an older file can only tell by the day: both are inside the project
+            del q["along"]
+        self.import_(json.dumps(content))
+        self.assertEqual((titles("archive"), titles("trash")), ([], ["Garden"]))
+        for q in content["tables"]["quests"]:   # edited by hand: along, but the project is still there
+            q["along"] = 7
+            if q["title"] == "Garden":
+                q["deleted_from"] = q["trashed"] = None
+        self.import_(json.dumps(content))
+        self.assertEqual(sorted(titles("archive") + titles("trash")), ["Dig", "Gnome"])
 
     def test_encounters_travel_and_the_bounty_keeps_its_todo(self):
         old_boxes = self.quests(self.anna)["todo", "Boxes"]["id"]
@@ -248,6 +323,7 @@ class TestBackup(unittest.TestCase):
         """Anna's file in Ben's account: the quest ids are Anna's, so Ben's copies get new ones,
         and the battle's attacks point at Ben's quests. The signature is Anna's: no test account for that."""
         game.settle(self.db, self.ben, self.now)
+        self.db.execute("INSERT INTO project_checks VALUES (?, '2026-01-02', 3, 1)", (self.quests(self.anna)["project", "Move"]["id"],))
         messages = self.import_(self.export(), uid=self.ben, password="secret456")
         self.assertIn(game.msg("msg.imported_other_account"), messages)   # the preview couldn't tell
         self.assertFalse(accounts.get(self.db, self.ben)["test_account"])
@@ -256,6 +332,8 @@ class TestBackup(unittest.TestCase):
         self.assertNotEqual(ben["habit", "Read"]["id"], anna["habit", "Read"]["id"])
         self.assertEqual(ben["daily", "Read"]["habit_id"], ben["habit", "Read"]["id"])
         self.assertEqual(ben["todo", "Boxes"]["project_id"], ben["project", "Move"]["id"])   # the task finds its project
+        kept = self.db.execute("SELECT * FROM project_checks WHERE quest_id = ?", (ben["project", "Move"]["id"],)).fetchall()
+        self.assertEqual([tuple(r)[1:] for r in kept], [("2026-01-02", 3, 1)])   # how the project's checks ended
         plan = json.loads(self.db.execute("SELECT plan FROM battles WHERE user_id = ?", (self.ben,)).fetchone()["plan"])
         self.assertEqual([a["quest_id"] for a in plan["attacks"]], [ben["daily", "Walk"]["id"]])
         checklist = self.db.execute("SELECT c.* FROM checklist c JOIN quests q ON q.id = c.quest_id"
@@ -286,16 +364,17 @@ class TestBackup(unittest.TestCase):
         saved = prefs.prefs(accounts.get(self.db, self.anna))["lists"]["todo"]
         self.assertEqual(saved["labels"], [0, label["id"]])
 
-    def test_what_the_calendar_link_shows_comes_with_the_game(self):
-        """A server that stops between the game and its settings must not hand out the new game's titles."""
-        prefs.set_prefs(self.db, self.anna, {"cal_names": False, "cal_pauses": True, "font": "large"})
+    def test_what_the_calendar_link_shows_and_the_trash_days_come_with_the_game(self):
+        """A server that stops between the game and its settings must not hand out the new game's titles, nor
+        erase what the file keeps for ever."""
+        prefs.set_prefs(self.db, self.anna, {"cal_names": False, "cal_pauses": True, "font": "large", "trash_days": 0})
         text = self.export(settings=True)
-        prefs.set_prefs(self.db, self.anna, {"cal_names": True, "cal_pauses": False, "font": "normal"})
+        prefs.set_prefs(self.db, self.anna, {"cal_names": True, "cal_pauses": False, "font": "normal", "trash_days": 7})
         with mock.patch("backup.apply_settings", side_effect=KeyboardInterrupt), self.assertRaises(KeyboardInterrupt):
             self.import_(text)
         self.db.rollback()
         saved = prefs.prefs(accounts.get(self.db, self.anna))
-        self.assertEqual((saved["cal_names"], saved["cal_pauses"], saved["font"]), (False, True, "normal"))
+        self.assertEqual((saved["cal_names"], saved["cal_pauses"], saved["font"], saved["trash_days"]), (False, True, "normal", 0))
 
     def test_a_file_without_settings_empties_the_label_filters(self):
         """The old game's labels are gone: a filter left alone would point at nothing, or later at a
@@ -325,6 +404,26 @@ class TestBackup(unittest.TestCase):
         with self.assertRaises(game.GameError) as e:
             self.import_(json.dumps(content), uid=self.ben, password="secret456")
         self.assertEqual(e.exception.key, "error.import_bad_file")
+
+    def test_too_many_open_ideas_are_cut_not_refused(self):
+        """Gone ideas have no limit in the game either. A label on an idea that is left out goes with it."""
+        content = json.loads(self.export())
+        content["tables"]["labels"] = [{"id": 1, "name": "Bug", "color": 1, "position": 0}]
+        n = game.IDEAS_MAX + 2
+        content["tables"]["ideas"] = [{"id": i, "title": f"Idea {i}", "created_day": "2026-01-01", "gone": "2026-01-02" if i == 1 else None}
+                                      for i in range(1, n + 1)]
+        content["tables"]["idea_labels"] = [{"idea_id": i, "label_id": 1, "position": 0} for i in (1, 2, n)]
+        self.import_(json.dumps(content), uid=self.ben, password="secret456")
+        ideas = self.db.execute("SELECT title, gone FROM ideas WHERE user_id = ? ORDER BY id", (self.ben,)).fetchall()
+        self.assertEqual((len(ideas), ideas[-1]["title"]), (game.IDEAS_MAX + 1, f"Idea {n - 1}"))
+        self.assertEqual(self.db.execute("SELECT count(*) FROM idea_labels").fetchone()[0], 2)
+
+    def test_the_trial_run_opens_every_page_and_widget(self):
+        text = self.export()
+        for page in ("state", "long_notes", "stats", "archive", "trash", "reminders"):
+            with mock.patch.object(game, page, side_effect=ValueError), self.assertRaises(game.GameError) as e:
+                self.import_(text)
+            self.assertEqual(e.exception.key, "error.import_bad_file", page)
 
     def test_labels_travel_and_find_their_quests(self):
         """In another account the labels get new ids, and each quest still has its own."""
@@ -685,17 +784,20 @@ class TestBackup(unittest.TestCase):
         content = json.loads(self.export())
         tax = next(q for q in content["tables"]["quests"] if q["title"] == "Tax")
         tax |= {"title": "Tax‮" + "x" * 300, "note": "Line\t1  \n\n\n\nLine 2" + "y" * 5000}
+        next(q for q in content["tables"]["quests"] if q["title"] == "Move")["note"] = "p" * 20_000
         content["tables"]["checklist"][0]["text"] = "forms\x00" + "z" * 500
         self.import_(json.dumps(content))
         tax = next(q for (kind, title), q in self.quests(self.anna).items() if title.startswith("Tax"))
         self.assertEqual(tax["title"], "Tax" + "x" * (game.TITLE_MAX - 3))   # marker gone, cut to the limit
         self.assertEqual(len(tax["note"]), game.NOTE_MAX)
+        self.assertEqual(len(self.quests(self.anna)["project", "Move"]["note"]), game.PROJECT_NOTE_MAX)
         self.assertTrue(tax["note"].startswith("Line    1\n\nLine 2y"))   # tab → spaces, one empty line
         text = self.db.execute("SELECT text FROM checklist WHERE quest_id = ?", (tax["id"],)).fetchone()["text"]
         self.assertEqual(text, "forms" + "z" * (game.CHECKLIST_TEXT_MAX - 5))
 
     def test_an_erased_quest_travels_without_its_texts_and_stays_erased(self):
         tax = self.quests(self.anna)["todo", "Tax"]
+        game.to_trash(self.db, self.anna, self.now, tax["id"])
         game.purge_quest(self.db, self.anna, self.now, tax["id"])   # done yesterday: in the archive
         text = self.export()
         self.assertNotIn('"Tax"', text)

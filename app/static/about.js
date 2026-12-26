@@ -80,7 +80,8 @@ function licenseNote() {
 // runs: { version: "0.2.0", news: [...], changes: [...] }, each entry { version, text: { en, de } },
 // newest first. "news" are the app's versions this phone hasn't seen yet. An app that sends the
 // notifications adds reminders: true (then ⚙ shows "Advanced", see drawReminders), one that can share a
-// badge as a picture share_badge: true (then the profile shows "Share"). The app listens on
+// badge as a picture share_badge: true (then the profile shows "Share"), one that can share a text share_text: true
+// (then "Copy as text" has "Share" too). The app listens on
 // KwestoApp (only for this server's own page); in a browser both are missing and nothing happens.
 const APP = globalThis.kwestoApp && typeof globalThis.kwestoApp === "object" ? globalThis.kwestoApp : null;
 let appNews = Array.isArray(APP?.news) ? APP.news : [];
@@ -93,7 +94,7 @@ function tellApp(message) {
 // kwestoApp above is set once when the page loads, but these change while it is open (the player allows
 // notifications in Android's settings and comes back). So the page asks ({"type": "capabilities"}) and
 // the app answers by calling kwestoAppCapabilities(), and again each time it comes back to the front:
-// { notify: bool, exact: bool or null (Android below 12 has no such permission), widgets: [{ key, placed, add }] }.
+// { accounts: { count, max } (missing = an app with one account), notify: bool, exact: bool or null (Android below 12 has no such permission), widgets: [{ key, placed, add }] }.
 // null = no answer (a browser, or an app older than 0.3): ⚙ shows no topic "App" (drawAppSettings).
 let appCaps = null;
 globalThis.kwestoAppCapabilities = (info) => {

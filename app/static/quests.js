@@ -47,7 +47,9 @@ function drawQuests() {
       </div>
     </div>
     ${prefs.smart ? smartCards() : listOrder().map((name) => cards[name]).join("")}
+    ${ideasCard()}
     <div class="row wide day-bar">${addButton}${viewButton()}${closeButton}</div>`;
+  drawPickBar();
   watchStage();
   swallowLater();
 }
@@ -56,54 +58,54 @@ function drawQuests() {
 const dueText = (q, date) => q.overdue ? t("quest.overdue_since", { date: fmtDate(date) })
   : q.due_is_today ? t("quest.due_today") : t("quest.due", { date: fmtDate(date) });
 
-// The project's raid boss in its view: HP = stars of the open tasks (the server counts them).
-// Only a picture, it does no damage. It twitches once when its HP went down since the last drawing.
-const raidSeen = {};   // project id → HP last drawn
-function raidBoss(p) {
-  const { hp, hp_max } = p.raid;
-  const state = hp_max && !hp ? "defeated" : hp < (raidSeen[p.id] ?? hp) ? "hit" : "";
-  raidSeen[p.id] = hp;
-  // A project without tasks shows a full boss: nothing is won yet
-  return `<div class="raid ${state}">${sprite("raid_fort", 4, state === "defeated" ? "dim" : "")}
-    ${hp_max ? bar(hp, hp_max, "raid", `HP ${hp}/${hp_max}`) : bar(1, 1, "raid")}</div>`;
-}
-
 // A project as a card with its progress. In the list a tap opens its view, in its view the edit form
-// (there the raid boss takes the place of the progress bar; a server older than the page sends no
-// `raid`, then the plain bar stays).
+// (there with the raid boss, siege.js). With a deadline the wall takes the place of the progress bar.
+// A server older than the page sends no `raid` and no `timeline`, then the plain bar stays.
 function projectCard(p, action) {
+  const boss = action === "edit" && p.raid;
+  if (boss && !prefs.raid_open) return raidSmall(p);
   const parts = [t("project.tasks", p.tasks)];
   parts.push(p.deadline ? dueText(p, p.deadline) : t("project.no_deadline"));
   const m = p.milestone;   // the next milestone before the deadline, with what is still missing for it
   if (m) parts.push(t(m.missing ? "project.milestone" : "project.milestone_met", { ...m, date: fmtDate(m.day) }));
   if (p.factor !== 1) parts.push(t("project.factor", { factor: p.factor }));   // early boost or delay penalty
   if (p.pending) parts.push(t("quest.pending", { changes: pendingText(p.pending) }));
+  const ideas = action === "edit" ? 0 : ideasOf(p.id).length;   // in its view their card says it
+  if (ideas) parts.push(`${mark("bulb")} ${ideas}`);
   const classes = ["quest", "project", "stacked", p.done && "done", p.overdue && "overdue", p.due_is_today && "due-today"].filter(Boolean).join(" ");
   return `<div class="${classes}" data-action="${action}" data-id="${p.id}">
-    <div class="title">${esc(p.title)}</div>${stamp(p)}
-    ${action === "edit" && p.raid ? raidBoss(p) : bar(p.tasks.done, p.tasks.total || 1, "", `${p.tasks.done}/${p.tasks.total}`)}
+    ${boss ? `<div class="raid-top"><div class="title">${esc(p.title)}</div>${raidArrow()}</div>` : `<div class="title">${esc(p.title)}</div>`}${stamp(p)}
+    ${boss ? raidBoss(p) : p.timeline && p.tasks.total ? siegeWall(p, true) : bar(p.tasks.done, p.tasks.total || 1, "", `${p.tasks.done}/${p.tasks.total}`)}
     <div class="note-line">
-      <div class="meta">${stars(p.weight)} ${parts.map((x) => `<span>${esc(x)}</span>`).join(" · ")}${withTags(p)}</div>
+      <div class="meta">${stars(p.weight)} ${parts.map((x) => `<span>${esc(x)}</span>`).join(" · ")}${siegePlanTag(p)}${withTags(p)}</div>
       ${noteButton(p)}
     </div>
+    ${workingLine(p)}
   </div>`;
 }
 
-// The project's own view, in place of the quest list: its card, its tasks, a button for a new task
+// The project's own view, in place of the quest list: its card, its tasks, its ideas (ideas.js), a button for a new task
 // and one for its "keep working on" daily (only one per project, not for a finished one).
 function drawProject(p) {
   const tasks = S.quests.filter((q) => q.project_id === p.id && q.kind === "todo");
   $("#page-quests").innerHTML = `
     <div class="row wide"><button class="btn grey" data-action="close-project">${esc(t("project.back"))}</button></div>
-    <div class="card wide">${projectCard(p, "edit")}</div>
-    <div class="card wide">
+    <div class="card wide">${seriesRow(p)}${projectCard(p, "edit")}</div>
+    <div class="project-cols wide">
+    <div class="card">
       ${listHead("task", t("list.tasks"))}
-      ${questList("task", tasks, t("project.no_tasks"))}
-      <div class="row">
+      ${taskList(p, tasks)}
+      <div class="row add-row">
         <button class="btn gold" data-action="new-task" ${p.done && S.closed ? "disabled" : ""}>${t("project.add_task")}</button>
         ${p.has_work || p.done ? "" : `<button class="btn" data-action="new-work">${esc(t("work.add"))}</button>`}
+        ${finishButton(p)}
+        ${sectionButton(p)}
+        ${ideasOf(p.id).length ? "" : ideaButton(p.id)}
       </div>
+    </div>
+    ${ideasCard(p.id)}
     </div>`;
+  drawPickBar();
 }
 
 // A project's "keep working on" daily (a daily with project_id) shows its project's title.
@@ -117,14 +119,19 @@ function questList(name, all, empty, row = questRow) {
   if (prefs.compact) row = row === questRow ? compactQuest : compactProject;
   const { list, hidden } = viewList(name, all);
   const more = hiddenLine(name, hidden);
-  const open = list.filter((q) => !q.done);
-  const done = list.filter((q) => q.done);
   if (!list.length) return hidden ? more : `<p class="muted list-empty">${empty}</p>`;
+  return groupRows(name, list, row) + more;
+}
+
+// The rows of one list or group, already ordered and filtered.
+function groupRows(name, list, row) {
+  if (picking?.list === name) return pickRows(list);
   row = laterRow(name, row);
-  if (prefs.done === "normal") return list.map(row).join("") + more;
-  if (prefs.done === "end" || !done.length) return [...open, ...done].map(row).join("") + more;
+  const open = list.filter((q) => !q.done), done = list.filter((q) => q.done);
+  if (prefs.done === "normal") return list.map(row).join("");
+  if (prefs.done === "end" || !done.length) return [...open, ...done].map(row).join("");
   return open.map(row).join("") + `<details class="done-fold" ${doneOpen ? "open" : ""}>
-    <summary>${esc(t("quests.done_folded", { count: done.length }))}</summary>${done.map(row).join("")}</details>` + more;
+    <summary>${esc(t("quests.done_folded", { count: done.length }))}</summary>${done.map(row).join("")}</details>`;
 }
 
 // Habits are tapped, never "done" for good: no folding, just order and filter.
@@ -214,9 +221,14 @@ function passesFilter(name, v, q) {
 
 function viewList(name, all) {
   const v = listView(name);
-  const list = all.filter((q) => keepQuest(name, v, q));
+  const list = sortQuests(name, all.filter((q) => keepQuest(name, v, q)));
+  return { list, hidden: all.length - list.length };
+}
+
+function sortQuests(name, list) {   // sorts the list itself and returns it
+  const v = listView(name);
   const turn = (SORT_DOWN.includes(v.sort) ? -1 : 1) * (v.rev ? -1 : 1);
-  list.sort((a, b) => {
+  return list.sort((a, b) => {
     const x = sortValue(name, v.sort, a), y = sortValue(name, v.sort, b);
     if (x === null || y === null) {
       if (x !== y) return x === null ? 1 : -1;
@@ -226,7 +238,6 @@ function viewList(name, all) {
     }
     return b.weight - a.weight || a.id - b.id;   // equal: important first, then older first
   });
-  return { list, hidden: all.length - list.length };
 }
 
 function listHead(name, title) {
@@ -271,7 +282,11 @@ function drawListMenu() {
     ? `<h3>${t("list.sort")}</h3>
       ${LIST_SORTS[name].map((s) => `<button type="button" class="menu-item ${s === v.sort ? "active" : ""}" data-action="list-sort-pick" data-sort="${s}">
         <span>${t("sort." + s)}</span>${s === v.sort ? `<small>${t(`sort.${s}_${v.rev ? 1 : 0}`)} ${icon(v.rev ? "up" : "down")}</small>` : ""}</button>`).join("")}
-      <p class="muted">${t("list.sort_hint")}</p>`
+      <p class="muted">${t("list.sort_hint")}</p>
+      ${name === "task" ? `<h3>${t("section.group")}</h3>
+        <div class="choice small">${["none", "section", "label"].map((g) => `<label><input type="radio" name="task-group" data-task-group="${g}" ${prefs.task_group === g ? "checked" : ""}><span>${t("section.group_" + g)}</span></label>`).join("")}</div>
+        <button type="button" class="menu-item" data-action="copy-text"><span>${icon("note")} ${t("copy.as_text")}</span></button>` : ""}
+      ${PICK_LISTS.includes(name) ? `<button type="button" class="menu-item" data-action="pick-start" data-list="${name}"><span>${icon("checkbox_done")} ${t("pick.start")}</span></button>` : ""}`
     : `<h3>${t("list.filter")}</h3>
       <div class="choice small">${[1, 2, 3].map((w) => `<label><input type="checkbox" data-list-star="${w}" ${v.stars.includes(w) ? "checked" : ""}><span>${icon("star").repeat(w)}</span></label>`).join("")}</div>
       ${name === "daily" ? `<label class="check-line"><input type="checkbox" data-list-today ${v.today ? "checked" : ""}> ${t("list.today")}</label>` : ""}
@@ -297,6 +312,7 @@ $("#list-menu").addEventListener("close", () => (listMenu = null));
 $("#list-menu").addEventListener("change", (e) => {
   const d = e.target.dataset;
   if (d.view) return changeView(d.view, e.target.value === "true");
+  if (d.taskGroup) { savePref("task_group", d.taskGroup); return drawQuests(); }
   const { name } = listMenu, v = listView(name);
   if (d.listStar) {
     const w = Number(d.listStar);
@@ -319,14 +335,15 @@ const waitingSync = new Map();
 
 // Ticking a quest. Inside an app that can queue (kwestoApp.offline_queue) a tick that finds no network goes
 // to the app instead of failing. Taking a tick back needs network: it shows the normal error.
-async function checkQuest(id) {
+async function checkQuest(id, box) {
   const q = byId(S.quests, id);
-  if (q.done || APP?.offline_queue !== true) return run(`/api/quests/${id}/check`);
+  if (q.done || APP?.offline_queue !== true) return run(`/api/quests/${id}/check`, {}, q.done ? null : box);
   if (waitingSync.has(q.id)) return;
   try {
     const r = await api(`/api/quests/${id}/check`, {});
+    const popped = tickPop(box);
     showMessages(r.messages || []);
-    await load();
+    await load(popped);
   } catch (e) {
     // fetch throws a TypeError only when no answer came at all; an answer with an error is a real refusal.
     if (!(e instanceof TypeError)) return toast(e.message, "error");
@@ -355,7 +372,7 @@ globalThis.kwestoQueueWaiting = (list) => {
   if (S) drawQuests();
 };
 
-const questClasses = (q) => ["quest", q.done && "done", !q.due_today && !laterShow.has(q.id) && "not-today", q.overdue && "overdue", q.due_is_today && "due-today"].filter(Boolean).join(" ");
+const questClasses = (q) => ["quest", q.done && "done", !q.due_today && !laterShow.has(q.id) && "not-today", q.overdue && "overdue", q.due_is_today && "due-today", q.working && "working"].filter(Boolean).join(" ");
 const withTags = (q) => q.labels?.length && questLabels(q).length ? ` · <span class="labels">${labelTags(q)}</span>` : "";
 
 // The check box. A "keep working on" daily ticks itself with the project's tasks: its box leads to the project instead.
@@ -374,6 +391,29 @@ const wishPaw = (q) => {
   return `<span class="wish-paw" role="img" aria-label="${text}" title="${text}">${sprite("paw", 2, "", WISH_COLOR)}</span>`;
 };
 
+// In progress: a mark for yourself on open to-dos and tasks, it counts nowhere (server: set_working).
+// The compact view only has room for it where it is on; there the form switches it on.
+const canWork = (q) => q.kind === "todo" && !q.done && !waitingSync.has(q.id);
+const hammerButton = (q, look = "list-btn") => !canWork(q) ? "" :
+  `<button type="button" class="${look} hammer${q.working ? " on" : ""}" data-action="working" data-id="${q.id}" aria-pressed="${!!q.working}" title="${t("quest.working")}">${icon("hammer", look === "mini" ? 2 : 3)}</button>`;
+
+async function toggleWorking(id) {
+  const on = !byId(S.quests, id).working;
+  if (!await run(`/api/quests/${id}/working`, { on })) return;
+  drawFormHammer();
+  const row = on && $(`#page-quests .quest[data-id="${id}"]`);
+  if (row) restart(row, "start");   // the hammer strikes twice
+}
+
+// The project's card names the task in progress, the newest one when there are several.
+function workingLine(p) {
+  const tasks = S.quests.filter((q) => q.project_id === p.id && q.working && canWork(q))
+    .sort((a, b) => a.working < b.working ? 1 : a.working > b.working ? -1 : b.id - a.id);
+  if (!tasks.length) return "";
+  const more = tasks.length > 1 ? ` +${tasks.length - 1}` : "";
+  return `<div class="now-line">${icon("hammer")}<span>${esc(tasks[0].title)}${more}</span><small>${esc(t("quest.working_since", { date: fmtDate(tasks[0].working) }))}</small></div>`;
+}
+
 function questRow(q) {
   const classes = questClasses(q);
   // The info as separate pieces: each one stays together, a line only breaks between them (CSS .meta > span).
@@ -388,6 +428,7 @@ function questRow(q) {
   } else if (!q.project_id) {   // a project's task has no date of its own, the project's deadline counts
     parts.push(q.due ? dueText(q, q.due) : t("quest.no_date"));
   }
+  if (q.working) parts.push(t("quest.working_since", { date: fmtDate(q.working) }));
   if (q.source === "ha") parts.push("HA");
   if (q.habit_id) parts.push(t("quest.plan_of"));   // a habit's plan: checking it taps the habit
   if (isWork(q)) parts.push(t("work.of"));   // ticks itself with the project's tasks
@@ -405,6 +446,7 @@ function questRow(q) {
       ${box}
       <div class="meta">${meta}</div>
       ${wishPaw(q)}
+      ${hammerButton(q)}
       ${noteButton(q)}
       ${q.checklist.length ? checklistButton(q) : ""}
       ${q.catch_up_open && !q.done && !S.closed ? `<button type="button" class="btn small grey" data-action="let-go" data-id="${q.id}">${t("quest.let_go")}</button>` : ""}
@@ -485,7 +527,7 @@ function compactLine(q, classes, box, extra = "", action = "edit") {
 function compactQuest(q) {
   const list = q.checklist.length
     ? `<button type="button" class="mini" data-action="checklist" data-id="${q.id}" title="${t("quest.checklist")}">${listDone(q)}/${q.checklist.length}</button>` : "";
-  return compactLine(q, questClasses(q), questBox(q), wishPaw(q) + list);
+  return compactLine(q, questClasses(q), questBox(q), wishPaw(q) + (q.working ? hammerButton(q, "mini") : "") + list);
 }
 function compactHabit(q) {
   return compactLine(q, habitClasses(q), habitBox(q), q.taps ? `<small class="muted">${t("quest.taps", { n: q.taps })}</small>` : "");
@@ -509,10 +551,10 @@ function checklistButton(q) {
 
 // ------------------------------------------------------------------ Note (Markdown: markdown.js)
 // 📝 next to the clipboard, built the same way. Just for fun its bar shows how much of the
-// allowed length the note uses (the limit is the form's maxlength, the server checks it too).
+// allowed length the note uses (noteMax in quest-form.js, the server checks it too).
 function noteButton(q) {
   if (!q.note) return "";
-  const used = Math.min(1, q.note.length / questForm.note.maxLength);
+  const used = Math.min(1, q.note.length / noteMax(q.kind));
   return `<button class="list-btn note-btn" data-action="note" data-id="${q.id}" title="${t("quest.note")}">
     <span class="note-icon">${icon("note")}</span><small>${q.note.length}</small>
     <span class="mini-bar"><i style="width:${used * 100}%"></i></span></button>`;
@@ -520,7 +562,7 @@ function noteButton(q) {
 
 function openNote(q) {
   $("#note-title").textContent = questTitle(q);
-  $("#note-text").innerHTML = markdown(q.note);   // safe: markdown() escapes every piece
+  $("#note-text").innerHTML = markdown(q.note, S.note_links);   // safe: markdown() escapes every piece
   showSheet($("#note-dialog"));
 }
 
@@ -529,6 +571,7 @@ function openNote(q) {
 // today, habits, projects with their tasks, to-dos done today). What is only in the archive is not found.
 // Lower case on both sides, so "äpfel" finds "Äpfel" too.
 function openSearch() {
+  setKey($("#search-title"), linkPicking ? "note.pick" : "search.title");
   $("#search-input").value = "";
   drawSearch();
   $("#search-dialog").showModal();
@@ -537,13 +580,14 @@ function openSearch() {
 
 function drawSearch() {
   const words = $("#search-input").value.trim().toLocaleLowerCase();
-  if (!words) { $("#search-results").innerHTML = ""; return; }
+  if (!words) { $("#search-results").innerHTML = linkPicking ? nearQuests().map((q) => searchRow(q, "")).join("") : ""; return; }
   // "#bug" finds the quests with a label of that name (the whole name, case ignored)
   const tag = words.startsWith("#") && words.length > 1 ? words.slice(1) : null;
-  const hits = (S.quests.filter((q) => tag
+  const found = (q) => tag
     ? questLabels(q).some((l) => l.name.toLocaleLowerCase() === tag)
-    : questTitle(q).toLocaleLowerCase().includes(words) || (q.note || "").toLocaleLowerCase().includes(words)));
-  $("#search-results").innerHTML = hits.map((q) => searchRow(q, words)).join("")
+    : questTitle(q).toLocaleLowerCase().includes(words) || (q.note || "").toLocaleLowerCase().includes(words);
+  $("#search-results").innerHTML = S.quests.filter((q) => found(q) && (!linkPicking || canLink(q))).map((q) => searchRow(q, words)).join("")
+    + (linkPicking ? [] : S.ideas).filter(found).map((i) => searchRow({ ...i, kind: "idea" }, words)).join("")
     || `<p class="muted">${t("search.nothing")}</p>`;
 }
 
@@ -553,9 +597,9 @@ function searchRow(q, words) {
   const project = q.project_id && byId(S.quests, q.project_id);
   if (project && !isWork(q)) where.push(mark("finish") + " " + project.title);   // a "keep working on" daily names it already
   if (q.done) where.push(mark("tick"));
-  const at = (q.note || "").toLocaleLowerCase().indexOf(words);
+  const at = words ? (q.note || "").toLocaleLowerCase().indexOf(words) : -1;
   const bit = at < 0 ? "" : (at > 20 ? "…" : "") + q.note.slice(Math.max(0, at - 20), at + words.length + 30) + "…";
-  return `<button type="button" class="shop-row archive-row" data-action="search-go" data-id="${q.id}">
+  return `<button type="button" class="shop-row archive-row" data-action="${linkPicking ? "note-link-set" : q.kind === "idea" ? "search-idea" : "search-go"}" data-id="${q.id}">
       <span class="title">${esc(questTitle(q))} ${labelTags(q)}<br><small class="muted">${esc(where.join(" · "))}${bit ? `<br>${icon("note")} ${esc(bit)}` : ""}</small></span>
     </button>`;
 }
@@ -614,17 +658,18 @@ const tickLocked = (q) => !q.due_today || (q.kind === "daily" && S.closed)
 let checklistId = null;   // quest whose checklist popup is open
 
 // Draws the popup from the latest state S, so it is up to date after every tick.
-function drawChecklist() {
-  const q = byId(S.quests, checklistId);
+function drawChecklist(q = byId(S.quests, checklistId)) {
   if (!q || !q.checklist.length) { $("#checklist-dialog").close(); return; }
   const done = listDone(q), total = q.checklist.length;
   // Same locks as the quest's own check box (see questRow)
   const locked = tickLocked(q);
+  const tip = q.project_id ? "item.to_task" : "item.to_todo";   // an open item can become a quest (split.js)
   $("#checklist-title").textContent = q.title;
   $("#checklist-progress").innerHTML = bar(done, total, "", `${done}/${total}`);
-  $("#checklist-items").innerHTML = q.checklist.map((i) => `<div class="quest ${i.done ? "done" : ""}">
+  $("#checklist-items").innerHTML = q.checklist.map((i) => `<div class="quest ${i.done ? "done" : ""}" data-item="${i.id}">
     <button type="button" class="check" data-action="item-check" data-id="${i.id}" ${locked ? "disabled" : ""}>${i.done ? icon("tick") : ""}</button>
-    <div class="title">${esc(i.text)}</div></div>`).join("");
+    <div class="title">${esc(i.text)}</div>${q.kind === "todo" && !q.done && !i.done
+      ? `<button type="button" class="tool-btn" data-action="item-quest" data-id="${i.id}" title="${t(tip)}" aria-label="${t(tip)}">${icon("right")}</button>` : ""}</div>`).join("");
 }
 
 

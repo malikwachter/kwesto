@@ -38,7 +38,7 @@ function setLanguage(lang) {
 // and get translated first: item, boss, encounter, festival, species, rarity, field, result, day (a date), hour (a number).
 function t(key, params = {}) {
   const p = { ...params };
-  // An erased quest (chronicle.py purge_quest) left its old battles and entries with an empty title
+  // An erased quest (chronicle.py erase) left its old battles and entries with an empty title
   for (const k of ["title", "quest", "project"]) if (p[k] === "") p[k] = t("archive.erased");
   if (p.item) p.item = itemName(p.item);
   if (p.boss) p.boss = t("boss." + p.boss);

@@ -1,0 +1,1810 @@
+{
+ "kwesto": 4,
+ "server": "5ac0753bf0a35554",
+ "kind": "all",
+ "exported": "2026-03-22T10:00",
+ "day": "2026-03-22",
+ "account": {
+  "test_account": 0,
+  "time_offset": 0
+ },
+ "tables": {
+  "player": [
+   {
+    "level": 2,
+    "xp": 55,
+    "gold": 99,
+    "hp": 70,
+    "streak": 3,
+    "best_streak": 3,
+    "best_level": 3,
+    "settled_until": "2026-03-21",
+    "died_on": "2026-03-19",
+    "gold_row": 0,
+    "badges_seen": 0,
+    "suggest_after": null
+   }
+  ],
+  "quests": [
+   {
+    "id": 1,
+    "title": "Brush teeth",
+    "kind": "daily",
+    "weight": 1,
+    "rhythm": "* * *",
+    "start_day": "2026-03-02",
+    "due": null,
+    "done_day": null,
+    "created_day": "2026-03-02",
+    "deleted_from": null,
+    "source": "app",
+    "streak": 19,
+    "best_streak": 19,
+    "pending": null,
+    "bad": 0,
+    "habit_id": null,
+    "week_goal": null,
+    "goal_week": null,
+    "project_id": null,
+    "first_due": null,
+    "late": 0,
+    "extended_day": null,
+    "crit_used": 0,
+    "milestones": 1,
+    "plan_start": null,
+    "note": null,
+    "purged": null,
+    "remind_time": null,
+    "remind_on": 0,
+    "remind_before": null,
+    "catch_up": 0,
+    "on_time": null
+   },
+   {
+    "id": 2,
+    "title": "Workout",
+    "kind": "daily",
+    "weight": 3,
+    "rhythm": "* * 1,3,5",
+    "start_day": "2026-03-02",
+    "due": null,
+    "done_day": null,
+    "created_day": "2026-03-02",
+    "deleted_from": null,
+    "source": "app",
+    "streak": 2,
+    "best_streak": 2,
+    "pending": null,
+    "bad": 0,
+    "habit_id": null,
+    "week_goal": null,
+    "goal_week": null,
+    "project_id": null,
+    "first_due": null,
+    "late": 0,
+    "extended_day": null,
+    "crit_used": 0,
+    "milestones": 1,
+    "plan_start": null,
+    "note": null,
+    "purged": null,
+    "remind_time": null,
+    "remind_on": 0,
+    "remind_before": null,
+    "catch_up": 0,
+    "on_time": null
+   },
+   {
+    "id": 3,
+    "title": "Water the plants",
+    "kind": "daily",
+    "weight": 1,
+    "rhythm": "* * 2,4,6",
+    "start_day": "2026-03-02",
+    "due": null,
+    "done_day": null,
+    "created_day": "2026-03-02",
+    "deleted_from": null,
+    "source": "app",
+    "streak": 0,
+    "best_streak": 7,
+    "pending": null,
+    "bad": 0,
+    "habit_id": null,
+    "week_goal": null,
+    "goal_week": null,
+    "project_id": null,
+    "first_due": null,
+    "late": 0,
+    "extended_day": null,
+    "crit_used": 0,
+    "milestones": 1,
+    "plan_start": null,
+    "note": null,
+    "purged": null,
+    "remind_time": null,
+    "remind_on": 0,
+    "remind_before": null,
+    "catch_up": 0,
+    "on_time": null
+   },
+   {
+    "id": 4,
+    "title": "Tax return",
+    "kind": "todo",
+    "weight": 3,
+    "rhythm": "* * *",
+    "start_day": null,
+    "due": "2026-03-10",
+    "done_day": "2026-03-07",
+    "created_day": "2026-03-02",
+    "deleted_from": null,
+    "source": "app",
+    "streak": 0,
+    "best_streak": 0,
+    "pending": null,
+    "bad": 0,
+    "habit_id": null,
+    "week_goal": null,
+    "goal_week": null,
+    "project_id": null,
+    "first_due": null,
+    "late": 0,
+    "extended_day": null,
+    "crit_used": 0,
+    "milestones": 1,
+    "plan_start": null,
+    "note": null,
+    "purged": null,
+    "remind_time": null,
+    "remind_on": 0,
+    "remind_before": null,
+    "catch_up": 0,
+    "on_time": null
+   },
+   {
+    "id": 5,
+    "title": "Build the bookshelf",
+    "kind": "todo",
+    "weight": 2,
+    "rhythm": "* * *",
+    "start_day": null,
+    "due": null,
+    "done_day": null,
+    "created_day": "2026-03-02",
+    "deleted_from": null,
+    "source": "app",
+    "streak": 0,
+    "best_streak": 0,
+    "pending": null,
+    "bad": 0,
+    "habit_id": null,
+    "week_goal": null,
+    "goal_week": null,
+    "project_id": null,
+    "first_due": null,
+    "late": 0,
+    "extended_day": null,
+    "crit_used": 0,
+    "milestones": 1,
+    "plan_start": null,
+    "note": null,
+    "purged": null,
+    "remind_time": null,
+    "remind_on": 0,
+    "remind_before": null,
+    "catch_up": 0,
+    "on_time": null
+   },
+   {
+    "id": 6,
+    "title": "Drink water",
+    "kind": "habit",
+    "weight": 1,
+    "rhythm": "* * *",
+    "start_day": null,
+    "due": null,
+    "done_day": null,
+    "created_day": "2026-03-02",
+    "deleted_from": null,
+    "source": "app",
+    "streak": 1,
+    "best_streak": 4,
+    "pending": null,
+    "bad": 0,
+    "habit_id": null,
+    "week_goal": null,
+    "goal_week": null,
+    "project_id": null,
+    "first_due": null,
+    "late": 0,
+    "extended_day": null,
+    "crit_used": 0,
+    "milestones": 1,
+    "plan_start": null,
+    "note": null,
+    "purged": null,
+    "remind_time": null,
+    "remind_on": 0,
+    "remind_before": null,
+    "catch_up": 0,
+    "on_time": null
+   },
+   {
+    "id": 7,
+    "title": "Late snack",
+    "kind": "habit",
+    "weight": 1,
+    "rhythm": "* * *",
+    "start_day": null,
+    "due": null,
+    "done_day": null,
+    "created_day": "2026-03-02",
+    "deleted_from": null,
+    "source": "app",
+    "streak": 3,
+    "best_streak": 6,
+    "pending": null,
+    "bad": 1,
+    "habit_id": null,
+    "week_goal": null,
+    "goal_week": null,
+    "project_id": null,
+    "first_due": null,
+    "late": 0,
+    "extended_day": null,
+    "crit_used": 0,
+    "milestones": 1,
+    "plan_start": null,
+    "note": null,
+    "purged": null,
+    "remind_time": null,
+    "remind_on": 0,
+    "remind_before": null,
+    "catch_up": 0,
+    "on_time": null
+   },
+   {
+    "id": 8,
+    "title": "Garden",
+    "kind": "project",
+    "weight": 3,
+    "rhythm": "* * *",
+    "start_day": null,
+    "due": "2026-04-30",
+    "done_day": null,
+    "created_day": "2026-03-02",
+    "deleted_from": null,
+    "source": "app",
+    "streak": 0,
+    "best_streak": 0,
+    "pending": null,
+    "bad": 0,
+    "habit_id": null,
+    "week_goal": null,
+    "goal_week": null,
+    "project_id": null,
+    "first_due": "2026-04-30",
+    "late": 0,
+    "extended_day": null,
+    "crit_used": 0,
+    "milestones": 3,
+    "plan_start": null,
+    "note": "**Goal:** herbs by summer",
+    "purged": null,
+    "remind_time": null,
+    "remind_on": 0,
+    "remind_before": null,
+    "catch_up": 0,
+    "on_time": 1
+   },
+   {
+    "id": 9,
+    "title": "Buy soil",
+    "kind": "todo",
+    "weight": 1,
+    "rhythm": "* * *",
+    "start_day": null,
+    "due": null,
+    "done_day": "2026-03-05",
+    "created_day": "2026-03-02",
+    "deleted_from": null,
+    "source": "app",
+    "streak": 0,
+    "best_streak": 0,
+    "pending": null,
+    "bad": 0,
+    "habit_id": null,
+    "week_goal": null,
+    "goal_week": null,
+    "project_id": 8,
+    "first_due": null,
+    "late": 0,
+    "extended_day": null,
+    "crit_used": 0,
+    "milestones": 1,
+    "plan_start": null,
+    "note": null,
+    "purged": null,
+    "remind_time": null,
+    "remind_on": 0,
+    "remind_before": null,
+    "catch_up": 0,
+    "on_time": null
+   },
+   {
+    "id": 10,
+    "title": "Build a raised bed",
+    "kind": "todo",
+    "weight": 3,
+    "rhythm": "* * *",
+    "start_day": null,
+    "due": null,
+    "done_day": null,
+    "created_day": "2026-03-02",
+    "deleted_from": null,
+    "source": "app",
+    "streak": 0,
+    "best_streak": 0,
+    "pending": null,
+    "bad": 0,
+    "habit_id": null,
+    "week_goal": null,
+    "goal_week": null,
+    "project_id": 8,
+    "first_due": null,
+    "late": 0,
+    "extended_day": null,
+    "crit_used": 0,
+    "milestones": 1,
+    "plan_start": null,
+    "note": null,
+    "purged": null,
+    "remind_time": null,
+    "remind_on": 0,
+    "remind_before": null,
+    "catch_up": 0,
+    "on_time": null
+   },
+   {
+    "id": 11,
+    "title": "Sow herbs",
+    "kind": "todo",
+    "weight": 2,
+    "rhythm": "* * *",
+    "start_day": null,
+    "due": null,
+    "done_day": null,
+    "created_day": "2026-03-02",
+    "deleted_from": null,
+    "source": "app",
+    "streak": 0,
+    "best_streak": 0,
+    "pending": null,
+    "bad": 0,
+    "habit_id": null,
+    "week_goal": null,
+    "goal_week": null,
+    "project_id": 8,
+    "first_due": null,
+    "late": 0,
+    "extended_day": null,
+    "crit_used": 0,
+    "milestones": 1,
+    "plan_start": null,
+    "note": "Basil, chives",
+    "purged": null,
+    "remind_time": null,
+    "remind_on": 0,
+    "remind_before": null,
+    "catch_up": 0,
+    "on_time": null
+   },
+   {
+    "id": 12,
+    "title": "Paint the gnome",
+    "kind": "todo",
+    "weight": 1,
+    "rhythm": "* * *",
+    "start_day": null,
+    "due": null,
+    "done_day": null,
+    "created_day": "2026-03-02",
+    "deleted_from": "2026-03-09",
+    "source": "app",
+    "streak": 0,
+    "best_streak": 0,
+    "pending": null,
+    "bad": 0,
+    "habit_id": null,
+    "week_goal": null,
+    "goal_week": null,
+    "project_id": 8,
+    "first_due": null,
+    "late": 0,
+    "extended_day": null,
+    "crit_used": 0,
+    "milestones": 1,
+    "plan_start": null,
+    "note": null,
+    "purged": null,
+    "remind_time": null,
+    "remind_on": 0,
+    "remind_before": null,
+    "catch_up": 0,
+    "on_time": null
+   },
+   {
+    "id": 13,
+    "title": "Garden",
+    "kind": "daily",
+    "weight": 3,
+    "rhythm": "* * *",
+    "start_day": "2026-03-02",
+    "due": null,
+    "done_day": null,
+    "created_day": "2026-03-02",
+    "deleted_from": null,
+    "source": "app",
+    "streak": 0,
+    "best_streak": 1,
+    "pending": null,
+    "bad": 0,
+    "habit_id": null,
+    "week_goal": null,
+    "goal_week": null,
+    "project_id": 8,
+    "first_due": null,
+    "late": 0,
+    "extended_day": null,
+    "crit_used": 0,
+    "milestones": 1,
+    "plan_start": null,
+    "note": null,
+    "purged": null,
+    "remind_time": null,
+    "remind_on": 0,
+    "remind_before": null,
+    "catch_up": 0,
+    "on_time": null
+   }
+  ],
+  "days": [
+   {
+    "day": "2026-03-02",
+    "planned": 8.0,
+    "done": 4.0,
+    "pause": 0,
+    "gold": 16
+   },
+   {
+    "day": "2026-03-03",
+    "planned": 5.0,
+    "done": 2.0,
+    "pause": 0,
+    "gold": 28
+   },
+   {
+    "day": "2026-03-04",
+    "planned": 7.0,
+    "done": 4.0,
+    "pause": 0,
+    "gold": 53
+   },
+   {
+    "day": "2026-03-05",
+    "planned": 5.0,
+    "done": 5.0,
+    "pause": 0,
+    "gold": 66
+   },
+   {
+    "day": "2026-03-06",
+    "planned": 8.0,
+    "done": 1.0,
+    "pause": 0,
+    "gold": 75
+   },
+   {
+    "day": "2026-03-07",
+    "planned": 5.0,
+    "done": 2.0,
+    "pause": 0,
+    "gold": 104
+   },
+   {
+    "day": "2026-03-08",
+    "planned": 4.0,
+    "done": 1.0,
+    "pause": 0,
+    "gold": 109
+   },
+   {
+    "day": "2026-03-09",
+    "planned": 7.0,
+    "done": 4.0,
+    "pause": 0,
+    "gold": 130
+   },
+   {
+    "day": "2026-03-10",
+    "planned": 6.0,
+    "done": 2.0,
+    "pause": 0,
+    "gold": 84
+   },
+   {
+    "day": "2026-03-11",
+    "planned": 7.0,
+    "done": 1.0,
+    "pause": 0,
+    "gold": 90
+   },
+   {
+    "day": "2026-03-12",
+    "planned": 5.0,
+    "done": 2.0,
+    "pause": 0,
+    "gold": 105
+   },
+   {
+    "day": "2026-03-13",
+    "planned": 7.0,
+    "done": 4.0,
+    "pause": 0,
+    "gold": 78
+   },
+   {
+    "day": "2026-03-14",
+    "planned": 0.0,
+    "done": 0.0,
+    "pause": 1,
+    "gold": 18
+   },
+   {
+    "day": "2026-03-15",
+    "planned": 4.0,
+    "done": 1.0,
+    "pause": 0,
+    "gold": 28
+   },
+   {
+    "day": "2026-03-16",
+    "planned": 7.0,
+    "done": 1.0,
+    "pause": 0,
+    "gold": 42
+   },
+   {
+    "day": "2026-03-17",
+    "planned": 5.0,
+    "done": 2.0,
+    "pause": 0,
+    "gold": 53
+   },
+   {
+    "day": "2026-03-18",
+    "planned": 8.0,
+    "done": 4.0,
+    "pause": 0,
+    "gold": 75
+   },
+   {
+    "day": "2026-03-19",
+    "planned": 5.0,
+    "done": 2.0,
+    "pause": 0,
+    "gold": 56
+   },
+   {
+    "day": "2026-03-20",
+    "planned": 7.0,
+    "done": 4.0,
+    "pause": 0,
+    "gold": 75
+   },
+   {
+    "day": "2026-03-21",
+    "planned": 5.0,
+    "done": 1.0,
+    "pause": 0,
+    "gold": 85
+   }
+  ],
+  "pauses": [
+   {
+    "day": "2026-03-14",
+    "spontaneous": 0
+   }
+  ],
+  "battles": [
+   {
+    "day": "2026-03-03",
+    "status": "done",
+    "deadline": "2026-03-04T12:00:00",
+    "plan": "{\"difficulty\": \"normal\", \"phase\": null, \"planned\": 5, \"turns\": 1, \"budget\": 3, \"attacks\": [{\"title\": \"Garden\", \"weight\": 3, \"share\": 0.6, \"quest_id\": 13, \"streak\": 0}], \"done\": [\"Brush teeth\", \"Water the plants\", \"Drink water\"], \"crits\": [], \"streak\": {\"done\": 2, \"needed\": 2, \"met\": true, \"percent\": 35}}",
+    "state": "{\"attack_i\": 1, \"turn_i\": 1, \"shield\": null, \"blocked\": 0, \"was_hit\": true, \"log\": [{\"key\": \"battle.you_hit\", \"params\": {\"damage\": 6}}, {\"key\": \"battle.boss_hits\", \"params\": {\"boss\": \"bin_troll\", \"quest\": \"Garden\", \"damage\": 35}}, {\"key\": \"battle.streak\", \"params\": {\"days\": 1}}], \"result\": \"normal\", \"dealt\": 6, \"taken\": 35, \"bitten\": 0, \"caught\": 0, \"best_hit\": 6, \"crits_done\": true, \"hits\": [0.15], \"catch\": 0, \"hint\": null, \"report\": {\"boss\": \"bin_troll\", \"defeated\": false, \"lucky\": false, \"boss_hp_max\": 214, \"boss_hp\": 208, \"dealt\": 6, \"taken\": 35, \"hp\": 65, \"xp\": 0, \"gold\": 0, \"items\": 0, \"level\": null, \"death\": null}}"
+   },
+   {
+    "day": "2026-03-04",
+    "status": "done",
+    "deadline": "2026-03-05T12:00:00",
+    "plan": "{\"difficulty\": \"normal\", \"phase\": null, \"planned\": 7, \"turns\": 1, \"budget\": 5, \"attacks\": [{\"title\": \"Garden\", \"weight\": 3, \"share\": 0.42857142857142855, \"quest_id\": 13, \"streak\": 0}], \"done\": [\"Brush teeth\", \"Workout\", \"Drink water\"], \"crits\": [], \"streak\": {\"done\": 2, \"needed\": 2, \"met\": true, \"percent\": 35}}",
+    "state": "{\"attack_i\": 1, \"turn_i\": 1, \"shield\": null, \"blocked\": 0, \"was_hit\": true, \"log\": [{\"key\": \"battle.you_hit\", \"params\": {\"damage\": 9}}, {\"key\": \"battle.boss_hits\", \"params\": {\"boss\": \"bin_troll\", \"quest\": \"Garden\", \"damage\": 25}}, {\"key\": \"battle.streak\", \"params\": {\"days\": 2}}], \"result\": \"normal\", \"dealt\": 9, \"taken\": 25, \"bitten\": 0, \"caught\": 0, \"best_hit\": 9, \"crits_done\": true, \"hits\": [0.15], \"catch\": 0, \"hint\": null, \"report\": {\"boss\": \"bin_troll\", \"defeated\": false, \"lucky\": false, \"boss_hp_max\": 214, \"boss_hp\": 199, \"dealt\": 9, \"taken\": 25, \"hp\": 40, \"xp\": 0, \"gold\": 0, \"items\": 0, \"level\": null, \"death\": null}}"
+   },
+   {
+    "day": "2026-03-05",
+    "status": "done",
+    "deadline": "2026-03-06T12:00:00",
+    "plan": "{\"difficulty\": \"normal\", \"phase\": null, \"planned\": 5, \"turns\": 1, \"budget\": 5, \"attacks\": [], \"done\": [\"Brush teeth\", \"Water the plants\", \"Garden\"], \"crits\": [], \"streak\": {\"done\": 3, \"needed\": 2, \"met\": true, \"percent\": 35}}",
+    "state": "{\"attack_i\": 0, \"turn_i\": 1, \"shield\": null, \"blocked\": 0, \"was_hit\": false, \"log\": [{\"key\": \"battle.you_hit\", \"params\": {\"damage\": 8}}, {\"key\": \"battle.streak\", \"params\": {\"days\": 3}}, {\"key\": \"msg.found\", \"params\": {\"item\": \"wooden_sword\", \"rarity\": \"common\"}}, {\"key\": \"battle.good_day\", \"params\": {\"hp\": 10}}], \"result\": \"normal\", \"dealt\": 8, \"taken\": 0, \"bitten\": 0, \"caught\": 0, \"best_hit\": 8, \"crits_done\": true, \"hits\": [0.15], \"hint\": null, \"report\": {\"boss\": \"bin_troll\", \"defeated\": false, \"lucky\": false, \"boss_hp_max\": 214, \"boss_hp\": 191, \"dealt\": 8, \"taken\": 0, \"hp\": 50, \"xp\": 0, \"gold\": 0, \"items\": 1, \"level\": null, \"death\": null}}"
+   },
+   {
+    "day": "2026-03-06",
+    "status": "done",
+    "deadline": "2026-03-07T12:00:00",
+    "plan": "{\"difficulty\": \"normal\", \"phase\": null, \"planned\": 8, \"turns\": 3, \"budget\": 2, \"attacks\": [{\"title\": \"Garden\", \"weight\": 3, \"share\": 0.375, \"quest_id\": 13, \"streak\": 1}, {\"title\": \"Late snack\", \"weight\": 1, \"share\": 0.125, \"quest_id\": 7, \"streak\": 3}, {\"title\": \"Workout\", \"weight\": 3, \"share\": 0.375, \"quest_id\": 2, \"streak\": 2}], \"done\": [\"Brush teeth\", \"Drink water\"], \"crits\": [], \"streak\": {\"done\": 1, \"needed\": 2, \"met\": false, \"percent\": 35}}",
+    "state": "{\"attack_i\": 3, \"turn_i\": 3, \"shield\": null, \"blocked\": 0, \"was_hit\": true, \"log\": [{\"key\": \"battle.you_hit\", \"params\": {\"damage\": 2}}, {\"key\": \"battle.boss_hits\", \"params\": {\"boss\": \"bin_troll\", \"quest\": \"Garden\", \"damage\": 22}}, {\"key\": \"battle.you_hit\", \"params\": {\"damage\": 2}}, {\"key\": \"battle.boss_hits\", \"params\": {\"boss\": \"bin_troll\", \"quest\": \"Late snack\", \"damage\": 7}}, {\"key\": \"battle.you_hit\", \"params\": {\"damage\": 2}}, {\"key\": \"battle.boss_hits\", \"params\": {\"boss\": \"bin_troll\", \"quest\": \"Workout\", \"damage\": 22}}, {\"key\": \"battle.streak_broken\", \"params\": {\"days\": 3}}], \"result\": \"normal\", \"dealt\": 6, \"taken\": 51, \"bitten\": 0, \"caught\": 0, \"best_hit\": 2, \"crits_done\": true, \"hits\": [0.15, 0.15, 0.15], \"catch\": 0, \"hint\": null, \"report\": {\"boss\": \"bin_troll\", \"defeated\": false, \"lucky\": false, \"boss_hp_max\": 214, \"boss_hp\": 185, \"dealt\": 6, \"taken\": 51, \"hp\": 49, \"xp\": 0, \"gold\": 0, \"items\": 0, \"level\": null, \"death\": null}}"
+   },
+   {
+    "day": "2026-03-07",
+    "status": "done",
+    "deadline": "2026-03-08T12:00:00",
+    "plan": "{\"difficulty\": \"normal\", \"phase\": null, \"planned\": 5, \"turns\": 1, \"budget\": 6, \"attacks\": [{\"title\": \"Garden\", \"weight\": 3, \"share\": 0.6, \"quest_id\": 13, \"streak\": 0}], \"done\": [\"Brush teeth\", \"Water the plants\", \"Drink water\", \"Tax return\"], \"crits\": [], \"streak\": {\"done\": 3, \"needed\": 2, \"met\": true, \"percent\": 35}}",
+    "state": "{\"attack_i\": 1, \"turn_i\": 1, \"shield\": null, \"blocked\": 0, \"was_hit\": true, \"log\": [{\"key\": \"battle.you_hit\", \"params\": {\"damage\": 13}}, {\"key\": \"battle.boss_hits\", \"params\": {\"boss\": \"bin_troll\", \"quest\": \"Garden\", \"damage\": 35}}, {\"key\": \"battle.streak\", \"params\": {\"days\": 1}}], \"result\": \"normal\", \"dealt\": 13, \"taken\": 35, \"bitten\": 0, \"caught\": 0, \"best_hit\": 13, \"crits_done\": true, \"hits\": [0.15], \"catch\": 0, \"hint\": null, \"report\": {\"boss\": \"bin_troll\", \"defeated\": false, \"lucky\": false, \"boss_hp_max\": 214, \"boss_hp\": 172, \"dealt\": 13, \"taken\": 35, \"hp\": 14, \"xp\": 0, \"gold\": 0, \"items\": 0, \"level\": null, \"death\": null}}"
+   },
+   {
+    "day": "2026-03-08",
+    "status": "done",
+    "deadline": "2026-03-09T12:00:00",
+    "plan": "{\"difficulty\": \"normal\", \"phase\": null, \"planned\": 4, \"turns\": 1, \"budget\": 1, \"attacks\": [{\"title\": \"Garden\", \"weight\": 3, \"share\": 0.75, \"quest_id\": 13, \"streak\": 0}], \"done\": [\"Brush teeth\"], \"crits\": [], \"streak\": {\"done\": 1, \"needed\": 1, \"met\": true, \"percent\": 35}}",
+    "state": "{\"attack_i\": 1, \"turn_i\": 1, \"shield\": null, \"blocked\": 0, \"was_hit\": true, \"log\": [{\"key\": \"battle.you_hit\", \"params\": {\"damage\": 2}}, {\"key\": \"battle.boss_hits\", \"params\": {\"boss\": \"bin_troll\", \"quest\": \"Garden\", \"damage\": 43}}, {\"key\": \"battle.you_died\", \"params\": {\"level\": 2}}], \"result\": \"death\", \"dealt\": 2, \"taken\": 43, \"bitten\": 0, \"caught\": 0, \"best_hit\": 2, \"crits_done\": true, \"hits\": [0.15], \"catch\": 0, \"report\": {\"boss\": \"bin_troll\", \"defeated\": false, \"lucky\": false, \"boss_hp_max\": 214, \"boss_hp\": 170, \"dealt\": 2, \"taken\": 43, \"hp\": 100, \"xp\": 0, \"gold\": 0, \"items\": 0, \"level\": null, \"death\": {\"level_before\": 3, \"level\": 2, \"gold_lost\": 65}}}"
+   },
+   {
+    "day": "2026-03-09",
+    "status": "done",
+    "deadline": "2026-03-10T12:00:00",
+    "plan": "{\"difficulty\": \"normal\", \"phase\": null, \"planned\": 7, \"turns\": 1, \"budget\": 5, \"attacks\": [{\"title\": \"Garden\", \"weight\": 3, \"share\": 0.42857142857142855, \"quest_id\": 13, \"streak\": 0}], \"done\": [\"Brush teeth\", \"Workout\", \"Drink water\"], \"crits\": [], \"streak\": {\"done\": 2, \"needed\": 2, \"met\": true, \"percent\": 35}}",
+    "state": "{\"attack_i\": 1, \"turn_i\": 1, \"shield\": null, \"blocked\": 0, \"was_hit\": true, \"log\": [{\"key\": \"battle.you_hit\", \"params\": {\"damage\": 10}}, {\"key\": \"battle.boss_hits\", \"params\": {\"boss\": \"bin_troll\", \"quest\": \"Garden\", \"damage\": 25}}, {\"key\": \"battle.broken\", \"params\": {\"item\": \"leather_vest\"}}, {\"key\": \"battle.streak\", \"params\": {\"days\": 1}}], \"result\": \"normal\", \"dealt\": 10, \"taken\": 25, \"bitten\": 0, \"caught\": 0, \"best_hit\": 10, \"crits_done\": true, \"hits\": [0.15], \"catch\": 0, \"hint\": null, \"report\": {\"boss\": \"bin_troll\", \"defeated\": false, \"lucky\": false, \"boss_hp_max\": 214, \"boss_hp\": 160, \"dealt\": 10, \"taken\": 25, \"hp\": 75, \"xp\": 0, \"gold\": 0, \"items\": 0, \"level\": null, \"death\": null}}"
+   },
+   {
+    "day": "2026-03-10",
+    "status": "done",
+    "deadline": "2026-03-11T12:00:00",
+    "plan": "{\"difficulty\": \"normal\", \"phase\": null, \"planned\": 6, \"turns\": 2, \"budget\": 3, \"attacks\": [{\"title\": \"Garden\", \"weight\": 3, \"share\": 0.5, \"quest_id\": 13, \"streak\": 0}, {\"title\": \"Late snack\", \"weight\": 1, \"share\": 0.16666666666666666, \"quest_id\": 7, \"streak\": 3}], \"done\": [\"Brush teeth\", \"Water the plants\", \"Drink water\"], \"crits\": [], \"streak\": {\"done\": 2, \"needed\": 2, \"met\": true, \"percent\": 35}}",
+    "state": "{\"attack_i\": 2, \"turn_i\": 2, \"shield\": null, \"blocked\": 0, \"was_hit\": true, \"log\": [{\"key\": \"battle.you_hit\", \"params\": {\"damage\": 3}}, {\"key\": \"battle.boss_hits\", \"params\": {\"boss\": \"mail_mimic\", \"quest\": \"Garden\", \"damage\": 30}}, {\"key\": \"battle.you_hit\", \"params\": {\"damage\": 3}}, {\"key\": \"battle.boss_hits\", \"params\": {\"boss\": \"mail_mimic\", \"quest\": \"Late snack\", \"damage\": 10}}, {\"key\": \"battle.streak\", \"params\": {\"days\": 2}}], \"result\": \"normal\", \"dealt\": 6, \"taken\": 40, \"bitten\": 0, \"caught\": 0, \"best_hit\": 3, \"crits_done\": true, \"hits\": [0.15, 0.15], \"catch\": 0, \"hint\": null, \"report\": {\"boss\": \"mail_mimic\", \"defeated\": false, \"lucky\": false, \"boss_hp_max\": 223, \"boss_hp\": 217, \"dealt\": 6, \"taken\": 40, \"hp\": 35, \"xp\": 0, \"gold\": 0, \"items\": 0, \"level\": null, \"death\": null}}"
+   },
+   {
+    "day": "2026-03-11",
+    "status": "done",
+    "deadline": "2026-03-12T12:00:00",
+    "plan": "{\"difficulty\": \"normal\", \"phase\": null, \"planned\": 7, \"turns\": 2, \"budget\": 1, \"attacks\": [{\"title\": \"Garden\", \"weight\": 3, \"share\": 0.42857142857142855, \"quest_id\": 13, \"streak\": 0}, {\"title\": \"Workout\", \"weight\": 3, \"share\": 0.42857142857142855, \"quest_id\": 2, \"streak\": 1}], \"done\": [\"Brush teeth\"], \"crits\": [], \"streak\": {\"done\": 1, \"needed\": 2, \"met\": false, \"percent\": 35}}",
+    "state": "{\"attack_i\": 2, \"turn_i\": 2, \"shield\": null, \"blocked\": 0, \"was_hit\": true, \"log\": [{\"key\": \"battle.you_hit\", \"params\": {\"damage\": 1}}, {\"key\": \"battle.boss_hits\", \"params\": {\"boss\": \"mail_mimic\", \"quest\": \"Garden\", \"damage\": 26}}, {\"key\": \"battle.you_hit\", \"params\": {\"damage\": 1}}, {\"key\": \"battle.boss_hits\", \"params\": {\"boss\": \"mail_mimic\", \"quest\": \"Workout\", \"damage\": 26}}, {\"key\": \"battle.you_died\", \"params\": {\"level\": 1}}], \"result\": \"death\", \"dealt\": 2, \"taken\": 52, \"bitten\": 0, \"caught\": 0, \"best_hit\": 1, \"crits_done\": true, \"hits\": [0.15, 0.15], \"catch\": 0, \"hint\": null, \"report\": {\"boss\": \"mail_mimic\", \"defeated\": false, \"lucky\": false, \"boss_hp_max\": 223, \"boss_hp\": 215, \"dealt\": 2, \"taken\": 52, \"hp\": 100, \"xp\": 0, \"gold\": 0, \"items\": 0, \"level\": null, \"death\": {\"level_before\": 2, \"level\": 1, \"gold_lost\": 53}}}"
+   },
+   {
+    "day": "2026-03-12",
+    "status": "done",
+    "deadline": "2026-03-13T12:00:00",
+    "plan": "{\"difficulty\": \"normal\", \"phase\": null, \"planned\": 5, \"turns\": 1, \"budget\": 3, \"attacks\": [{\"title\": \"Garden\", \"weight\": 3, \"share\": 0.6, \"quest_id\": 13, \"streak\": 0}], \"done\": [\"Brush teeth\", \"Water the plants\", \"Drink water\"], \"crits\": [], \"streak\": {\"done\": 2, \"needed\": 2, \"met\": true, \"percent\": 35}}",
+    "state": "{\"attack_i\": 1, \"turn_i\": 1, \"shield\": null, \"blocked\": 0, \"was_hit\": true, \"log\": [{\"key\": \"battle.you_hit\", \"params\": {\"damage\": 5}}, {\"key\": \"battle.boss_hits\", \"params\": {\"boss\": \"mail_mimic\", \"quest\": \"Garden\", \"damage\": 36}}, {\"key\": \"battle.streak\", \"params\": {\"days\": 1}}], \"result\": \"normal\", \"dealt\": 5, \"taken\": 36, \"bitten\": 0, \"caught\": 0, \"best_hit\": 5, \"crits_done\": true, \"hits\": [0.15], \"catch\": 0, \"hint\": null, \"report\": {\"boss\": \"mail_mimic\", \"defeated\": false, \"lucky\": false, \"boss_hp_max\": 223, \"boss_hp\": 210, \"dealt\": 5, \"taken\": 36, \"hp\": 64, \"xp\": 0, \"gold\": 0, \"items\": 0, \"level\": null, \"death\": null}}"
+   },
+   {
+    "day": "2026-03-13",
+    "status": "done",
+    "deadline": "2026-03-14T12:00:00",
+    "plan": "{\"difficulty\": \"normal\", \"phase\": null, \"planned\": 7, \"turns\": 1, \"budget\": 5, \"attacks\": [{\"title\": \"Garden\", \"weight\": 3, \"share\": 0.42857142857142855, \"quest_id\": 13, \"streak\": 0}], \"done\": [\"Brush teeth\", \"Workout\", \"Drink water\"], \"crits\": [], \"streak\": {\"done\": 2, \"needed\": 2, \"met\": true, \"percent\": 35}}",
+    "state": "{\"attack_i\": 1, \"turn_i\": 1, \"shield\": null, \"blocked\": 0, \"was_hit\": true, \"log\": [{\"key\": \"battle.you_hit\", \"params\": {\"damage\": 7}}, {\"key\": \"battle.boss_hits\", \"params\": {\"boss\": \"mail_mimic\", \"quest\": \"Garden\", \"damage\": 26}}, {\"key\": \"battle.streak\", \"params\": {\"days\": 2}}, {\"key\": \"battle.achievement\", \"params\": {\"badge\": \"rewarded\", \"step\": 1}}], \"result\": \"normal\", \"dealt\": 7, \"taken\": 26, \"bitten\": 0, \"caught\": 0, \"best_hit\": 7, \"crits_done\": true, \"hits\": [0.15], \"catch\": 0, \"hint\": null, \"report\": {\"boss\": \"mail_mimic\", \"defeated\": false, \"lucky\": false, \"boss_hp_max\": 223, \"boss_hp\": 203, \"dealt\": 7, \"taken\": 26, \"hp\": 38, \"xp\": 0, \"gold\": 0, \"items\": 0, \"level\": null, \"death\": null}}"
+   },
+   {
+    "day": "2026-03-15",
+    "status": "done",
+    "deadline": "2026-03-16T12:00:00",
+    "plan": "{\"difficulty\": \"normal\", \"phase\": null, \"planned\": 4, \"turns\": 1, \"budget\": 2, \"attacks\": [{\"title\": \"Garden\", \"weight\": 3, \"share\": 0.75, \"quest_id\": 13, \"streak\": 0}], \"done\": [\"Brush teeth\", \"Drink water\"], \"crits\": [], \"streak\": {\"done\": 1, \"needed\": 1, \"met\": true, \"percent\": 35}}",
+    "state": "{\"attack_i\": 1, \"turn_i\": 1, \"shield\": null, \"blocked\": 0, \"was_hit\": true, \"log\": [{\"key\": \"battle.you_hit\", \"params\": {\"damage\": 4}}, {\"key\": \"battle.boss_hits\", \"params\": {\"boss\": \"mail_mimic\", \"quest\": \"Garden\", \"damage\": 45}}, {\"key\": \"battle.streak\", \"params\": {\"days\": 3}}, {\"key\": \"msg.found\", \"params\": {\"item\": \"chainmail\", \"rarity\": \"rare\"}}], \"result\": \"normal\", \"dealt\": 4, \"taken\": 45, \"bitten\": 0, \"caught\": 0, \"best_hit\": 4, \"crits_done\": true, \"hits\": [0.15], \"catch\": 0, \"hint\": null, \"report\": {\"boss\": \"mail_mimic\", \"defeated\": false, \"lucky\": false, \"boss_hp_max\": 223, \"boss_hp\": 199, \"dealt\": 4, \"taken\": 45, \"hp\": 55, \"xp\": 0, \"gold\": 0, \"items\": 1, \"level\": null, \"death\": null}}"
+   },
+   {
+    "day": "2026-03-16",
+    "status": "done",
+    "deadline": "2026-03-17T12:00:00",
+    "plan": "{\"difficulty\": \"normal\", \"phase\": null, \"planned\": 7, \"turns\": 2, \"budget\": 2, \"attacks\": [{\"title\": \"Garden\", \"weight\": 3, \"share\": 0.42857142857142855, \"quest_id\": 13, \"streak\": 0}, {\"title\": \"Workout\", \"weight\": 3, \"share\": 0.42857142857142855, \"quest_id\": 2, \"streak\": 1}], \"done\": [\"Brush teeth\", \"Drink water\"], \"crits\": [], \"streak\": {\"done\": 1, \"needed\": 2, \"met\": false, \"percent\": 35}}",
+    "state": "{\"attack_i\": 2, \"turn_i\": 2, \"shield\": null, \"blocked\": 0, \"was_hit\": true, \"log\": [{\"key\": \"battle.you_hit\", \"params\": {\"damage\": 2}}, {\"key\": \"battle.boss_hits\", \"params\": {\"boss\": \"mail_mimic\", \"quest\": \"Garden\", \"damage\": 26}}, {\"key\": \"battle.you_hit\", \"params\": {\"damage\": 2}}, {\"key\": \"battle.boss_hits\", \"params\": {\"boss\": \"mail_mimic\", \"quest\": \"Workout\", \"damage\": 26}}, {\"key\": \"battle.streak_broken\", \"params\": {\"days\": 3}}, {\"key\": \"battle.achievement\", \"params\": {\"badge\": \"close_call\", \"step\": 1}}], \"result\": \"normal\", \"dealt\": 4, \"taken\": 52, \"bitten\": 0, \"caught\": 0, \"best_hit\": 2, \"crits_done\": true, \"hits\": [0.15, 0.15], \"catch\": 0, \"hint\": null, \"report\": {\"boss\": \"mail_mimic\", \"defeated\": false, \"lucky\": false, \"boss_hp_max\": 223, \"boss_hp\": 195, \"dealt\": 4, \"taken\": 52, \"hp\": 3, \"xp\": 0, \"gold\": 0, \"items\": 0, \"level\": null, \"death\": null}}"
+   },
+   {
+    "day": "2026-03-17",
+    "status": "done",
+    "deadline": "2026-03-18T12:00:00",
+    "plan": "{\"difficulty\": \"normal\", \"phase\": null, \"planned\": 5, \"turns\": 1, \"budget\": 2, \"attacks\": [{\"title\": \"Garden\", \"weight\": 3, \"share\": 0.6, \"quest_id\": 13, \"streak\": 0}], \"done\": [\"Brush teeth\", \"Water the plants\"], \"crits\": [], \"streak\": {\"done\": 2, \"needed\": 2, \"met\": true, \"percent\": 35}}",
+    "state": "{\"attack_i\": 1, \"turn_i\": 1, \"shield\": null, \"blocked\": 0, \"was_hit\": true, \"log\": [{\"key\": \"battle.you_hit\", \"params\": {\"damage\": 3}}, {\"key\": \"battle.boss_hits\", \"params\": {\"boss\": \"doomscroll_eye\", \"quest\": \"Garden\", \"damage\": 41}}, {\"key\": \"battle.you_died\", \"params\": {\"level\": 1}}], \"result\": \"death\", \"dealt\": 3, \"taken\": 41, \"bitten\": 0, \"caught\": 0, \"best_hit\": 3, \"crits_done\": true, \"hits\": [0.15], \"catch\": 0, \"report\": {\"boss\": \"doomscroll_eye\", \"defeated\": false, \"lucky\": false, \"boss_hp_max\": 214, \"boss_hp\": 211, \"dealt\": 3, \"taken\": 41, \"hp\": 100, \"xp\": 0, \"gold\": 0, \"items\": 0, \"level\": null, \"death\": {\"level_before\": 2, \"level\": 1, \"gold_lost\": 38}}}"
+   },
+   {
+    "day": "2026-03-18",
+    "status": "done",
+    "deadline": "2026-03-19T12:00:00",
+    "plan": "{\"difficulty\": \"normal\", \"phase\": null, \"planned\": 8, \"turns\": 2, \"budget\": 5, \"attacks\": [{\"title\": \"Garden\", \"weight\": 3, \"share\": 0.375, \"quest_id\": 13, \"streak\": 0}, {\"title\": \"Late snack\", \"weight\": 1, \"share\": 0.125, \"quest_id\": 7, \"streak\": 6}], \"done\": [\"Brush teeth\", \"Workout\", \"Drink water\"], \"crits\": [], \"streak\": {\"done\": 2, \"needed\": 2, \"met\": true, \"percent\": 35}}",
+    "state": "{\"attack_i\": 2, \"turn_i\": 2, \"shield\": null, \"blocked\": 0, \"was_hit\": true, \"log\": [{\"key\": \"battle.you_hit\", \"params\": {\"damage\": 4}}, {\"key\": \"battle.boss_hits\", \"params\": {\"boss\": \"doomscroll_eye\", \"quest\": \"Garden\", \"damage\": 26}}, {\"key\": \"battle.you_hit\", \"params\": {\"damage\": 4}}, {\"key\": \"battle.boss_hits\", \"params\": {\"boss\": \"doomscroll_eye\", \"quest\": \"Late snack\", \"damage\": 9}}, {\"key\": \"battle.streak\", \"params\": {\"days\": 1}}], \"result\": \"normal\", \"dealt\": 8, \"taken\": 35, \"bitten\": 0, \"caught\": 0, \"best_hit\": 4, \"crits_done\": true, \"hits\": [0.15, 0.15], \"catch\": 0, \"hint\": null, \"report\": {\"boss\": \"doomscroll_eye\", \"defeated\": false, \"lucky\": false, \"boss_hp_max\": 214, \"boss_hp\": 203, \"dealt\": 8, \"taken\": 35, \"hp\": 65, \"xp\": 0, \"gold\": 0, \"items\": 0, \"level\": null, \"death\": null}}"
+   },
+   {
+    "day": "2026-03-19",
+    "status": "done",
+    "deadline": "2026-03-20T12:00:00",
+    "plan": "{\"difficulty\": \"normal\", \"phase\": null, \"planned\": 5, \"turns\": 1, \"budget\": 3, \"attacks\": [{\"title\": \"Garden\", \"weight\": 3, \"share\": 0.6, \"quest_id\": 13, \"streak\": 0}], \"done\": [\"Brush teeth\", \"Water the plants\", \"Drink water\"], \"crits\": [], \"streak\": {\"done\": 2, \"needed\": 2, \"met\": true, \"percent\": 35}}",
+    "state": "{\"attack_i\": 1, \"turn_i\": 1, \"shield\": null, \"blocked\": 0, \"was_hit\": true, \"log\": [{\"key\": \"battle.you_hit\", \"params\": {\"damage\": 4}}, {\"key\": \"battle.boss_hits\", \"params\": {\"boss\": \"doomscroll_eye\", \"quest\": \"Garden\", \"damage\": 41}}, {\"key\": \"battle.streak\", \"params\": {\"days\": 2}}], \"result\": \"normal\", \"dealt\": 4, \"taken\": 41, \"bitten\": 0, \"caught\": 0, \"best_hit\": 4, \"crits_done\": true, \"hits\": [0.15], \"catch\": 0, \"hint\": null, \"report\": {\"boss\": \"doomscroll_eye\", \"defeated\": false, \"lucky\": false, \"boss_hp_max\": 214, \"boss_hp\": 199, \"dealt\": 4, \"taken\": 41, \"hp\": 24, \"xp\": 0, \"gold\": 0, \"items\": 0, \"level\": null, \"death\": null}}"
+   },
+   {
+    "day": "2026-03-20",
+    "status": "done",
+    "deadline": "2026-03-21T12:00:00",
+    "plan": "{\"difficulty\": \"normal\", \"phase\": null, \"planned\": 7, \"turns\": 1, \"budget\": 4, \"attacks\": [{\"title\": \"Garden\", \"weight\": 3, \"share\": 0.42857142857142855, \"quest_id\": 13, \"streak\": 0}], \"done\": [\"Brush teeth\", \"Workout\"], \"crits\": [], \"streak\": {\"done\": 2, \"needed\": 2, \"met\": true, \"percent\": 35}}",
+    "state": "{\"attack_i\": 1, \"turn_i\": 1, \"shield\": null, \"blocked\": 0, \"was_hit\": true, \"log\": [{\"key\": \"battle.you_hit\", \"params\": {\"damage\": 8}}, {\"key\": \"battle.boss_hits\", \"params\": {\"boss\": \"doomscroll_eye\", \"quest\": \"Garden\", \"damage\": 30}}, {\"key\": \"battle.streak\", \"params\": {\"days\": 3}}, {\"key\": \"msg.found\", \"params\": {\"item\": \"leather_vest\", \"rarity\": \"common\"}}], \"result\": \"normal\", \"dealt\": 8, \"taken\": 30, \"bitten\": 0, \"caught\": 0, \"best_hit\": 8, \"crits_done\": true, \"hits\": [0.15], \"catch\": 0, \"hint\": null, \"report\": {\"boss\": \"doomscroll_eye\", \"defeated\": false, \"lucky\": false, \"boss_hp_max\": 214, \"boss_hp\": 191, \"dealt\": 8, \"taken\": 30, \"hp\": 70, \"xp\": 0, \"gold\": 0, \"items\": 1, \"level\": null, \"death\": null}}"
+   },
+   {
+    "day": "2026-03-21",
+    "status": "open",
+    "deadline": "2026-03-22T12:00:00",
+    "plan": "{\"difficulty\": \"normal\", \"phase\": null, \"planned\": 5, \"turns\": 2, \"budget\": 2, \"attacks\": [{\"title\": \"Garden\", \"weight\": 3, \"share\": 0.6, \"quest_id\": 13, \"streak\": 0}, {\"title\": \"Water the plants\", \"weight\": 1, \"share\": 0.2, \"quest_id\": 3, \"streak\": 7}], \"done\": [\"Brush teeth\", \"Drink water\"], \"crits\": [], \"streak\": {\"done\": 1, \"needed\": 2, \"met\": false, \"percent\": 35}}",
+    "state": "{\"attack_i\": 0, \"turn_i\": 0, \"shield\": null, \"blocked\": 0, \"was_hit\": false, \"log\": [], \"result\": null}"
+   }
+  ],
+  "bosses": [
+   {
+    "id": 1,
+    "key": "bin_troll",
+    "strength": 1.0,
+    "hp_max": 214,
+    "hp": 160,
+    "start_day": "2026-03-03",
+    "end_day": "2026-03-09",
+    "status": "fled",
+    "quiet_until": null,
+    "medal": null
+   },
+   {
+    "id": 2,
+    "key": "mail_mimic",
+    "strength": 1.0,
+    "hp_max": 223,
+    "hp": 195,
+    "start_day": "2026-03-10",
+    "end_day": "2026-03-16",
+    "status": "fled",
+    "quiet_until": null,
+    "medal": null
+   },
+   {
+    "id": 3,
+    "key": "doomscroll_eye",
+    "strength": 1.15,
+    "hp_max": 214,
+    "hp": 191,
+    "start_day": "2026-03-17",
+    "end_day": "2026-03-23",
+    "status": "active",
+    "quiet_until": null,
+    "medal": null
+   }
+  ],
+  "pet": [],
+  "inventory": [
+   {
+    "id": 1,
+    "item": "wooden_sword",
+    "durability": 100,
+    "equipped": 1
+   },
+   {
+    "id": 2,
+    "item": "leather_vest",
+    "durability": 0,
+    "equipped": 1
+   },
+   {
+    "id": 3,
+    "item": "healing_potion",
+    "durability": 100,
+    "equipped": 0
+   },
+   {
+    "id": 4,
+    "item": "pixel_crown",
+    "durability": 100,
+    "equipped": 0
+   },
+   {
+    "id": 5,
+    "item": "wooden_sword",
+    "durability": 100,
+    "equipped": 0
+   },
+   {
+    "id": 6,
+    "item": "potted_plant",
+    "durability": 100,
+    "equipped": 0
+   },
+   {
+    "id": 7,
+    "item": "chainmail",
+    "durability": 100,
+    "equipped": 0
+   },
+   {
+    "id": 8,
+    "item": "leather_vest",
+    "durability": 100,
+    "equipped": 0
+   }
+  ],
+  "rewards": [
+   {
+    "id": 1,
+    "title": "Cinema",
+    "price": 60,
+    "goal": 0
+   }
+  ],
+  "discoveries": [
+   {
+    "kind": "item",
+    "key": "wooden_sword",
+    "day": "2026-03-02"
+   },
+   {
+    "kind": "item",
+    "key": "leather_vest",
+    "day": "2026-03-02"
+   },
+   {
+    "kind": "item",
+    "key": "healing_potion",
+    "day": "2026-03-02"
+   },
+   {
+    "kind": "item",
+    "key": "pixel_crown",
+    "day": "2026-03-04"
+   },
+   {
+    "kind": "boss",
+    "key": "bin_troll",
+    "day": "2026-03-03"
+   },
+   {
+    "kind": "item",
+    "key": "potted_plant",
+    "day": "2026-03-07"
+   },
+   {
+    "kind": "boss",
+    "key": "mail_mimic",
+    "day": "2026-03-10"
+   },
+   {
+    "kind": "item",
+    "key": "chainmail",
+    "day": "2026-03-17"
+   },
+   {
+    "kind": "boss",
+    "key": "doomscroll_eye",
+    "day": "2026-03-17"
+   }
+  ],
+  "achievements": [
+   {
+    "key": "rewarded",
+    "step": 1,
+    "day": "2026-03-13"
+   },
+   {
+    "key": "close_call",
+    "step": 1,
+    "day": "2026-03-18"
+   }
+  ],
+  "events": [
+   {
+    "id": 1,
+    "time": "2026-03-02T09:00",
+    "key": "event.welcome",
+    "params": "{}"
+   },
+   {
+    "id": 2,
+    "time": "2026-03-04T10:00",
+    "key": "event.level_up",
+    "params": "{\"level\": 2}"
+   },
+   {
+    "id": 3,
+    "time": "2026-03-04T10:00",
+    "key": "event.found",
+    "params": "{\"item\": \"pixel_crown\"}"
+   },
+   {
+    "id": 4,
+    "time": "2026-03-05T10:00",
+    "key": "event.battle_over",
+    "params": "{\"day\": \"2026-03-03\", \"result\": \"normal\"}"
+   },
+   {
+    "id": 5,
+    "time": "2026-03-05T10:00",
+    "key": "event.auto_battle",
+    "params": "{\"day\": \"2026-03-03\"}"
+   },
+   {
+    "id": 6,
+    "time": "2026-03-06T10:00",
+    "key": "event.battle_over",
+    "params": "{\"day\": \"2026-03-04\", \"result\": \"normal\"}"
+   },
+   {
+    "id": 7,
+    "time": "2026-03-06T10:00",
+    "key": "event.auto_battle",
+    "params": "{\"day\": \"2026-03-04\"}"
+   },
+   {
+    "id": 8,
+    "time": "2026-03-07T10:00",
+    "key": "event.found",
+    "params": "{\"item\": \"wooden_sword\"}"
+   },
+   {
+    "id": 9,
+    "time": "2026-03-07T10:00",
+    "key": "event.battle_over",
+    "params": "{\"day\": \"2026-03-05\", \"result\": \"normal\"}"
+   },
+   {
+    "id": 10,
+    "time": "2026-03-07T10:00",
+    "key": "event.auto_battle",
+    "params": "{\"day\": \"2026-03-05\"}"
+   },
+   {
+    "id": 11,
+    "time": "2026-03-07T10:00",
+    "key": "event.level_up",
+    "params": "{\"level\": 3}"
+   },
+   {
+    "id": 12,
+    "time": "2026-03-07T10:00",
+    "key": "event.found",
+    "params": "{\"item\": \"potted_plant\"}"
+   },
+   {
+    "id": 13,
+    "time": "2026-03-08T10:00",
+    "key": "event.streak_broken",
+    "params": "{\"days\": 3, \"day\": \"2026-03-06\"}"
+   },
+   {
+    "id": 14,
+    "time": "2026-03-08T10:00",
+    "key": "event.battle_over",
+    "params": "{\"day\": \"2026-03-06\", \"result\": \"normal\"}"
+   },
+   {
+    "id": 15,
+    "time": "2026-03-08T10:00",
+    "key": "event.auto_battle",
+    "params": "{\"day\": \"2026-03-06\"}"
+   },
+   {
+    "id": 16,
+    "time": "2026-03-09T10:00",
+    "key": "event.battle_over",
+    "params": "{\"day\": \"2026-03-07\", \"result\": \"normal\"}"
+   },
+   {
+    "id": 17,
+    "time": "2026-03-09T10:00",
+    "key": "event.auto_battle",
+    "params": "{\"day\": \"2026-03-07\"}"
+   },
+   {
+    "id": 18,
+    "time": "2026-03-10T10:00",
+    "key": "event.died",
+    "params": "{\"gold\": 65}"
+   },
+   {
+    "id": 19,
+    "time": "2026-03-10T10:00",
+    "key": "event.battle_over",
+    "params": "{\"day\": \"2026-03-08\", \"result\": \"death\"}"
+   },
+   {
+    "id": 20,
+    "time": "2026-03-10T10:00",
+    "key": "event.auto_battle",
+    "params": "{\"day\": \"2026-03-08\"}"
+   },
+   {
+    "id": 21,
+    "time": "2026-03-11T10:00",
+    "key": "event.broken",
+    "params": "{\"item\": \"leather_vest\"}"
+   },
+   {
+    "id": 22,
+    "time": "2026-03-11T10:00",
+    "key": "event.battle_over",
+    "params": "{\"day\": \"2026-03-09\", \"result\": \"normal\"}"
+   },
+   {
+    "id": 23,
+    "time": "2026-03-11T10:00",
+    "key": "event.auto_battle",
+    "params": "{\"day\": \"2026-03-09\"}"
+   },
+   {
+    "id": 24,
+    "time": "2026-03-12T10:00",
+    "key": "event.boss_fled",
+    "params": "{\"boss\": \"bin_troll\"}"
+   },
+   {
+    "id": 25,
+    "time": "2026-03-12T10:00",
+    "key": "event.battle_over",
+    "params": "{\"day\": \"2026-03-10\", \"result\": \"normal\"}"
+   },
+   {
+    "id": 26,
+    "time": "2026-03-12T10:00",
+    "key": "event.auto_battle",
+    "params": "{\"day\": \"2026-03-10\"}"
+   },
+   {
+    "id": 27,
+    "time": "2026-03-13T10:00",
+    "key": "event.died",
+    "params": "{\"gold\": 53}"
+   },
+   {
+    "id": 28,
+    "time": "2026-03-13T10:00",
+    "key": "event.battle_over",
+    "params": "{\"day\": \"2026-03-11\", \"result\": \"death\"}"
+   },
+   {
+    "id": 29,
+    "time": "2026-03-13T10:00",
+    "key": "event.auto_battle",
+    "params": "{\"day\": \"2026-03-11\"}"
+   },
+   {
+    "id": 30,
+    "time": "2026-03-14T10:00",
+    "key": "event.battle_over",
+    "params": "{\"day\": \"2026-03-12\", \"result\": \"normal\"}"
+   },
+   {
+    "id": 31,
+    "time": "2026-03-14T10:00",
+    "key": "event.auto_battle",
+    "params": "{\"day\": \"2026-03-12\"}"
+   },
+   {
+    "id": 32,
+    "time": "2026-03-14T10:00",
+    "key": "event.reward_bought",
+    "params": "{\"title\": \"Cinema\", \"price\": 60}"
+   },
+   {
+    "id": 33,
+    "time": "2026-03-15T10:00",
+    "key": "event.achievement",
+    "params": "{\"badge\": \"rewarded\", \"step\": 1}"
+   },
+   {
+    "id": 34,
+    "time": "2026-03-15T10:00",
+    "key": "event.battle_over",
+    "params": "{\"day\": \"2026-03-13\", \"result\": \"normal\"}"
+   },
+   {
+    "id": 35,
+    "time": "2026-03-15T10:00",
+    "key": "event.auto_battle",
+    "params": "{\"day\": \"2026-03-13\"}"
+   },
+   {
+    "id": 36,
+    "time": "2026-03-16T10:00",
+    "key": "event.level_up",
+    "params": "{\"level\": 2}"
+   },
+   {
+    "id": 37,
+    "time": "2026-03-17T10:00",
+    "key": "event.found",
+    "params": "{\"item\": \"chainmail\"}"
+   },
+   {
+    "id": 38,
+    "time": "2026-03-17T10:00",
+    "key": "event.battle_over",
+    "params": "{\"day\": \"2026-03-15\", \"result\": \"normal\"}"
+   },
+   {
+    "id": 39,
+    "time": "2026-03-17T10:00",
+    "key": "event.auto_battle",
+    "params": "{\"day\": \"2026-03-15\"}"
+   },
+   {
+    "id": 40,
+    "time": "2026-03-18T10:00",
+    "key": "event.streak_broken",
+    "params": "{\"days\": 3, \"day\": \"2026-03-16\"}"
+   },
+   {
+    "id": 41,
+    "time": "2026-03-18T10:00",
+    "key": "event.achievement",
+    "params": "{\"badge\": \"close_call\", \"step\": 1}"
+   },
+   {
+    "id": 42,
+    "time": "2026-03-18T10:00",
+    "key": "event.battle_over",
+    "params": "{\"day\": \"2026-03-16\", \"result\": \"normal\"}"
+   },
+   {
+    "id": 43,
+    "time": "2026-03-18T10:00",
+    "key": "event.auto_battle",
+    "params": "{\"day\": \"2026-03-16\"}"
+   },
+   {
+    "id": 44,
+    "time": "2026-03-19T10:00",
+    "key": "event.boss_fled",
+    "params": "{\"boss\": \"mail_mimic\"}"
+   },
+   {
+    "id": 45,
+    "time": "2026-03-19T10:00",
+    "key": "event.died",
+    "params": "{\"gold\": 38}"
+   },
+   {
+    "id": 46,
+    "time": "2026-03-19T10:00",
+    "key": "event.battle_over",
+    "params": "{\"day\": \"2026-03-17\", \"result\": \"death\"}"
+   },
+   {
+    "id": 47,
+    "time": "2026-03-19T10:00",
+    "key": "event.auto_battle",
+    "params": "{\"day\": \"2026-03-17\"}"
+   },
+   {
+    "id": 48,
+    "time": "2026-03-20T10:00",
+    "key": "event.battle_over",
+    "params": "{\"day\": \"2026-03-18\", \"result\": \"normal\"}"
+   },
+   {
+    "id": 49,
+    "time": "2026-03-20T10:00",
+    "key": "event.auto_battle",
+    "params": "{\"day\": \"2026-03-18\"}"
+   },
+   {
+    "id": 50,
+    "time": "2026-03-21T10:00",
+    "key": "event.battle_over",
+    "params": "{\"day\": \"2026-03-19\", \"result\": \"normal\"}"
+   },
+   {
+    "id": 51,
+    "time": "2026-03-21T10:00",
+    "key": "event.auto_battle",
+    "params": "{\"day\": \"2026-03-19\"}"
+   },
+   {
+    "id": 52,
+    "time": "2026-03-21T10:00",
+    "key": "event.level_up",
+    "params": "{\"level\": 2}"
+   },
+   {
+    "id": 53,
+    "time": "2026-03-22T10:00",
+    "key": "event.milestone_met",
+    "params": "{\"title\": \"Garden\", \"k\": 1, \"n\": 3}"
+   },
+   {
+    "id": 54,
+    "time": "2026-03-22T10:00",
+    "key": "event.found",
+    "params": "{\"item\": \"leather_vest\"}"
+   },
+   {
+    "id": 55,
+    "time": "2026-03-22T10:00",
+    "key": "event.battle_over",
+    "params": "{\"day\": \"2026-03-20\", \"result\": \"normal\"}"
+   },
+   {
+    "id": 56,
+    "time": "2026-03-22T10:00",
+    "key": "event.auto_battle",
+    "params": "{\"day\": \"2026-03-20\"}"
+   }
+  ],
+  "encounters": [],
+  "calendar": [],
+  "phases": [],
+  "moods": [],
+  "labels": [
+   {
+    "id": 1,
+    "name": "Outside",
+    "color": 3,
+    "position": 1
+   }
+  ],
+  "completions": [
+   {
+    "quest_id": 1,
+    "day": "2026-03-02",
+    "bonus_xp": 0,
+    "bonus_gold": 0,
+    "caught_up": 0
+   },
+   {
+    "quest_id": 2,
+    "day": "2026-03-02",
+    "bonus_xp": 0,
+    "bonus_gold": 0,
+    "caught_up": 0
+   },
+   {
+    "quest_id": 1,
+    "day": "2026-03-03",
+    "bonus_xp": 0,
+    "bonus_gold": 0,
+    "caught_up": 0
+   },
+   {
+    "quest_id": 3,
+    "day": "2026-03-03",
+    "bonus_xp": 0,
+    "bonus_gold": 0,
+    "caught_up": 0
+   },
+   {
+    "quest_id": 1,
+    "day": "2026-03-04",
+    "bonus_xp": 1,
+    "bonus_gold": 0,
+    "caught_up": 0
+   },
+   {
+    "quest_id": 2,
+    "day": "2026-03-04",
+    "bonus_xp": 2,
+    "bonus_gold": 1,
+    "caught_up": 0
+   },
+   {
+    "quest_id": 1,
+    "day": "2026-03-05",
+    "bonus_xp": 2,
+    "bonus_gold": 1,
+    "caught_up": 0
+   },
+   {
+    "quest_id": 3,
+    "day": "2026-03-05",
+    "bonus_xp": 0,
+    "bonus_gold": 0,
+    "caught_up": 0
+   },
+   {
+    "quest_id": 13,
+    "day": "2026-03-05",
+    "bonus_xp": 0,
+    "bonus_gold": 0,
+    "caught_up": 0
+   },
+   {
+    "quest_id": 1,
+    "day": "2026-03-06",
+    "bonus_xp": 2,
+    "bonus_gold": 1,
+    "caught_up": 0
+   },
+   {
+    "quest_id": 1,
+    "day": "2026-03-07",
+    "bonus_xp": 2,
+    "bonus_gold": 1,
+    "caught_up": 0
+   },
+   {
+    "quest_id": 3,
+    "day": "2026-03-07",
+    "bonus_xp": 1,
+    "bonus_gold": 0,
+    "caught_up": 0
+   },
+   {
+    "quest_id": 1,
+    "day": "2026-03-08",
+    "bonus_xp": 3,
+    "bonus_gold": 1,
+    "caught_up": 0
+   },
+   {
+    "quest_id": 1,
+    "day": "2026-03-09",
+    "bonus_xp": 4,
+    "bonus_gold": 1,
+    "caught_up": 0
+   },
+   {
+    "quest_id": 2,
+    "day": "2026-03-09",
+    "bonus_xp": 0,
+    "bonus_gold": 0,
+    "caught_up": 0
+   },
+   {
+    "quest_id": 1,
+    "day": "2026-03-10",
+    "bonus_xp": 4,
+    "bonus_gold": 2,
+    "caught_up": 0
+   },
+   {
+    "quest_id": 3,
+    "day": "2026-03-10",
+    "bonus_xp": 2,
+    "bonus_gold": 1,
+    "caught_up": 0
+   },
+   {
+    "quest_id": 1,
+    "day": "2026-03-11",
+    "bonus_xp": 4,
+    "bonus_gold": 2,
+    "caught_up": 0
+   },
+   {
+    "quest_id": 1,
+    "day": "2026-03-12",
+    "bonus_xp": 5,
+    "bonus_gold": 2,
+    "caught_up": 0
+   },
+   {
+    "quest_id": 3,
+    "day": "2026-03-12",
+    "bonus_xp": 2,
+    "bonus_gold": 1,
+    "caught_up": 0
+   },
+   {
+    "quest_id": 1,
+    "day": "2026-03-13",
+    "bonus_xp": 5,
+    "bonus_gold": 2,
+    "caught_up": 0
+   },
+   {
+    "quest_id": 2,
+    "day": "2026-03-13",
+    "bonus_xp": 0,
+    "bonus_gold": 0,
+    "caught_up": 0
+   },
+   {
+    "quest_id": 1,
+    "day": "2026-03-14",
+    "bonus_xp": 0,
+    "bonus_gold": 0,
+    "caught_up": 0
+   },
+   {
+    "quest_id": 3,
+    "day": "2026-03-14",
+    "bonus_xp": 0,
+    "bonus_gold": 0,
+    "caught_up": 0
+   },
+   {
+    "quest_id": 1,
+    "day": "2026-03-15",
+    "bonus_xp": 5,
+    "bonus_gold": 2,
+    "caught_up": 0
+   },
+   {
+    "quest_id": 1,
+    "day": "2026-03-16",
+    "bonus_xp": 5,
+    "bonus_gold": 2,
+    "caught_up": 0
+   },
+   {
+    "quest_id": 1,
+    "day": "2026-03-17",
+    "bonus_xp": 5,
+    "bonus_gold": 2,
+    "caught_up": 0
+   },
+   {
+    "quest_id": 3,
+    "day": "2026-03-17",
+    "bonus_xp": 2,
+    "bonus_gold": 1,
+    "caught_up": 0
+   },
+   {
+    "quest_id": 1,
+    "day": "2026-03-18",
+    "bonus_xp": 5,
+    "bonus_gold": 2,
+    "caught_up": 0
+   },
+   {
+    "quest_id": 2,
+    "day": "2026-03-18",
+    "bonus_xp": 0,
+    "bonus_gold": 0,
+    "caught_up": 0
+   },
+   {
+    "quest_id": 1,
+    "day": "2026-03-19",
+    "bonus_xp": 5,
+    "bonus_gold": 2,
+    "caught_up": 0
+   },
+   {
+    "quest_id": 3,
+    "day": "2026-03-19",
+    "bonus_xp": 3,
+    "bonus_gold": 1,
+    "caught_up": 0
+   },
+   {
+    "quest_id": 1,
+    "day": "2026-03-20",
+    "bonus_xp": 5,
+    "bonus_gold": 2,
+    "caught_up": 0
+   },
+   {
+    "quest_id": 2,
+    "day": "2026-03-20",
+    "bonus_xp": 2,
+    "bonus_gold": 1,
+    "caught_up": 0
+   },
+   {
+    "quest_id": 1,
+    "day": "2026-03-21",
+    "bonus_xp": 5,
+    "bonus_gold": 2,
+    "caught_up": 0
+   },
+   {
+    "quest_id": 1,
+    "day": "2026-03-22",
+    "bonus_xp": 5,
+    "bonus_gold": 2,
+    "caught_up": 0
+   }
+  ],
+  "catch_ups": [],
+  "checklist": [
+   {
+    "id": 1,
+    "quest_id": 1,
+    "text": "Top",
+    "position": 0,
+    "done_day": "2026-03-22"
+   },
+   {
+    "id": 2,
+    "quest_id": 1,
+    "text": "Bottom",
+    "position": 1,
+    "done_day": "2026-03-22"
+   },
+   {
+    "id": 3,
+    "quest_id": 10,
+    "text": "Boards",
+    "position": 0,
+    "done_day": null
+   },
+   {
+    "id": 4,
+    "quest_id": 10,
+    "text": "Screws",
+    "position": 1,
+    "done_day": null
+   }
+  ],
+  "habit_taps": [
+   {
+    "quest_id": 7,
+    "day": "2026-03-02",
+    "taps": 1
+   },
+   {
+    "quest_id": 6,
+    "day": "2026-03-03",
+    "taps": 1
+   },
+   {
+    "quest_id": 6,
+    "day": "2026-03-04",
+    "taps": 2
+   },
+   {
+    "quest_id": 6,
+    "day": "2026-03-06",
+    "taps": 1
+   },
+   {
+    "quest_id": 7,
+    "day": "2026-03-06",
+    "taps": 1
+   },
+   {
+    "quest_id": 6,
+    "day": "2026-03-07",
+    "taps": 2
+   },
+   {
+    "quest_id": 6,
+    "day": "2026-03-09",
+    "taps": 1
+   },
+   {
+    "quest_id": 6,
+    "day": "2026-03-10",
+    "taps": 2
+   },
+   {
+    "quest_id": 7,
+    "day": "2026-03-10",
+    "taps": 1
+   },
+   {
+    "quest_id": 6,
+    "day": "2026-03-12",
+    "taps": 1
+   },
+   {
+    "quest_id": 6,
+    "day": "2026-03-13",
+    "taps": 2
+   },
+   {
+    "quest_id": 7,
+    "day": "2026-03-14",
+    "taps": 1
+   },
+   {
+    "quest_id": 6,
+    "day": "2026-03-15",
+    "taps": 1
+   },
+   {
+    "quest_id": 6,
+    "day": "2026-03-16",
+    "taps": 2
+   },
+   {
+    "quest_id": 6,
+    "day": "2026-03-18",
+    "taps": 1
+   },
+   {
+    "quest_id": 7,
+    "day": "2026-03-18",
+    "taps": 1
+   },
+   {
+    "quest_id": 6,
+    "day": "2026-03-19",
+    "taps": 2
+   },
+   {
+    "quest_id": 6,
+    "day": "2026-03-21",
+    "taps": 1
+   },
+   {
+    "quest_id": 6,
+    "day": "2026-03-22",
+    "taps": 2
+   },
+   {
+    "quest_id": 7,
+    "day": "2026-03-22",
+    "taps": 1
+   }
+  ],
+  "quest_labels": [
+   {
+    "quest_id": 9,
+    "label_id": 1,
+    "position": 0
+   },
+   {
+    "quest_id": 10,
+    "label_id": 1,
+    "position": 0
+   },
+   {
+    "quest_id": 11,
+    "label_id": 1,
+    "position": 0
+   },
+   {
+    "quest_id": 12,
+    "label_id": 1,
+    "position": 0
+   }
+  ],
+  "wishes": []
+ },
+ "settings": {
+  "language": "en",
+  "prefs": {
+   "start": "quests",
+   "bag": "all",
+   "font": "normal",
+   "calm": false,
+   "vibrate": true,
+   "sound": false,
+   "rail": false,
+   "smart": false,
+   "compact": false,
+   "done": "fold",
+   "confirm_delete": true,
+   "weight": 2,
+   "milestones": 1,
+   "sort": "weight",
+   "theme": "forest",
+   "bars": "standard",
+   "css": true,
+   "date": "auto",
+   "clock": "24",
+   "cal_projects": true,
+   "cal_todos": true,
+   "cal_pauses": false,
+   "cal_names": true,
+   "remind_battle": true,
+   "remind_result": true,
+   "remind_badge": true,
+   "remind_evening": true,
+   "remind_hour": 21,
+   "remind_daily": true,
+   "remind_due": true,
+   "remind_week_goal": true,
+   "remind_hp": true,
+   "remind_lonely": true,
+   "remind_overdue": true,
+   "remind_encounter": true,
+   "remind_goal": true,
+   "remind_morning": false,
+   "remind_morning_hour": 8,
+   "remind_review": false,
+   "remind_sticky": false,
+   "remind_promote": false,
+   "lists": {
+    "daily": {
+     "sort": "weight",
+     "rev": false,
+     "stars": [
+      1,
+      2,
+      3
+     ],
+     "today": false,
+     "only": [],
+     "labels": [],
+     "compact": false
+    },
+    "todo": {
+     "sort": "weight",
+     "rev": false,
+     "stars": [
+      1,
+      2,
+      3
+     ],
+     "today": false,
+     "only": [],
+     "labels": [],
+     "compact": false
+    },
+    "habit": {
+     "sort": "weight",
+     "rev": false,
+     "stars": [
+      1,
+      2,
+      3
+     ],
+     "today": false,
+     "only": [],
+     "labels": [],
+     "compact": false
+    },
+    "project": {
+     "sort": "weight",
+     "rev": false,
+     "stars": [
+      1,
+      2,
+      3
+     ],
+     "today": false,
+     "only": [],
+     "labels": [],
+     "compact": false
+    },
+    "task": {
+     "sort": "weight",
+     "rev": false,
+     "stars": [
+      1,
+      2,
+      3
+     ],
+     "today": false,
+     "only": [],
+     "labels": [],
+     "compact": false
+    },
+    "smart": {
+     "sort": "weight",
+     "rev": false,
+     "stars": [
+      1,
+      2,
+      3
+     ],
+     "today": false,
+     "only": [],
+     "labels": [],
+     "compact": false
+    }
+   },
+   "order": [
+    "daily",
+    "todo",
+    "project",
+    "habit"
+   ],
+   "tour": []
+  },
+  "custom_css": "",
+  "battle_deadline_hour": 12,
+  "difficulty": "normal",
+  "week_start": 0,
+  "day_change_hour": 4,
+  "timezone": "",
+  "mood": {
+   "on": false,
+   "rest": true,
+   "boost": true
+  }
+ },
+ "signature": "004496cf13ee08644174c4f2c3bf9c70e87b75eba2413e9977934a3c26ab554c"
+}

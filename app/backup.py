@@ -25,7 +25,7 @@ import accounts
 import game
 import prefs
 import rhythm
-from db import columns, delete_game, replace_old_boss
+from db import columns, delete_game, guess_along, replace_old_boss
 from items import BOSSES, ENCOUNTERS, ITEMS, OLD_BOSSES, PETS, achievement_step_ok
 
 # ---------------------------------------------------------------------------
@@ -50,6 +50,12 @@ BATTLE_TURNS_MAX = 1000
 # too long text is cut (see fit). So a later version may lower a limit and old backups still work.
 CLAMPED = {("player", "hp"): (0, game.HP_MAX),
            ("quests", "catch_up"): (0, 1),
+           ("sections", "folded"): (0, 1),
+           ("quests", "checks_kept"): (0, 1),
+           ("quests", "along"): (0, 1),
+           ("quests", "finish_seen"): (0, 1),
+           ("project_checks", "goal"): (0, 10**6),
+           ("project_checks", "missing"): (0, 10**6),
            ("quests", "milestones"): (1, game.PROJECT_MILESTONES_MAX),
            ("labels", "color"): (1, game.LABEL_COLORS),
            ("pet", "alone"): (0, game.PET_LONELY_DAYS),
@@ -57,27 +63,38 @@ CLAMPED = {("player", "hp"): (0, game.HP_MAX),
 
 # Tables with a user_id column. The order matters for the import: quests first, the
 # tables below point at them.
-OWN_TABLES = ["player", "quests", "days", "pauses", "battles", "bosses", "pet", "inventory",
+OWN_TABLES = ["player", "quests", "sections", "ideas", "days", "pauses", "battles", "bosses", "pet", "inventory",
               "rewards", "discoveries", "achievements", "events", "encounters", "calendar", "phases", "moods", "labels"]   # older files lack the newer ones: fine
+# Columns of `player` that never travel. game_id names this game on this server, an import is a new game
+# (game.game_id). trial_day: an import is no first day, and a file must not be able to skip a battle.
+OWN_TO_SERVER = ("game_id", "trial_day")
 # Tables that belong to a quest (quest_id) instead of an account.
-QUEST_TABLES = ["completions", "catch_ups", "checklist", "habit_taps", "quest_labels", "wishes"]
+QUEST_TABLES = ["completions", "catch_ups", "checklist", "habit_taps", "quest_labels", "wishes", "project_checks"]
+# … or to an idea (idea_id).
+IDEA_TABLES = ["idea_labels"]
 # Their own id is only a number in this database: on import they get new ones.
-NEW_IDS = ["quests", "checklist", "bosses", "inventory", "rewards", "events", "encounters", "calendar", "phases", "labels"]
+NEW_IDS = ["quests", "sections", "ideas", "checklist", "bosses", "inventory", "rewards", "events", "encounters", "calendar", "phases", "labels"]
 # Texts the player typed: cleaned like in the app (see fit). (table, column) -> (longest, may be empty)
 TEXTS = {("quests", "title"): (game.TITLE_MAX, False),
          ("quests", "note"): (game.NOTE_MAX, True),
+         ("quests", "went_well"): (game.LOOK_BACK_MAX, True),
+         ("quests", "next_time"): (game.LOOK_BACK_MAX, True),
+         ("ideas", "title"): (game.TITLE_MAX, False),
+         ("ideas", "note"): (game.NOTE_MAX, True),
          ("checklist", "text"): (game.CHECKLIST_TEXT_MAX, False),
          ("rewards", "title"): (game.REWARD_TITLE_MAX, False),
-         ("labels", "name"): (game.LABEL_NAME_MAX, False)}
+         ("labels", "name"): (game.LABEL_NAME_MAX, False),
+         ("sections", "name"): (game.SECTION_NAME_MAX, False)}
 # Columns that hold a game day. The game counts with them and the page shows them: anything that is no date refuses the
 # file. Not here: encounters.until, phases.start and moods.day, there the game lets an odd row go (see write_tables).
 DAYS = {"player": ["settled_until", "died_on", "suggest_after"],
         "quests": ["start_day", "due", "done_day", "created_day", "deleted_from", "goal_week", "first_due",
-                   "extended_day", "plan_start", "purged"],
+                   "extended_day", "plan_start", "purged", "trashed", "working"],
+        "ideas": ["created_day", "gone", "trashed"],
         "days": ["day"], "pauses": ["day"], "battles": ["day"], "bosses": ["start_day", "end_day", "quiet_until"],
         "pet": ["sad_until", "lonely_since", "back_on", "fed_on"], "discoveries": ["day"], "achievements": ["day"],
         "encounters": ["day", "answered"], "calendar": ["day", "until"], "completions": ["day"],
-        "catch_ups": ["day", "until"], "checklist": ["done_day"], "habit_taps": ["day"], "wishes": ["day"]}
+        "catch_ups": ["day", "until"], "checklist": ["done_day"], "habit_taps": ["day"], "wishes": ["day"], "project_checks": ["day"]}
 # The same for a moment, and how exactly the game writes it (isoformat's timespec).
 TIMES = {("events", "time"): "minutes", ("battles", "deadline"): "seconds"}
 
@@ -141,13 +158,14 @@ def export(db, uid, now, key, with_settings):
         # In the order they were written (rowid): an index (db.upgrade) would otherwise hand them out sorted
         # by key, and the import gives new ids in file order, so the chronicle would come back mixed up.
         rows = db.execute(f"SELECT * FROM {table} WHERE user_id = ? ORDER BY rowid", (uid,)).fetchall()
-        # game_id stays out: it names this game on this server, an import is a new game (game.game_id).
-        # trial_day too: an import is no first day, and a file must not be able to skip a battle.
-        tables[table] = [{k: r[k] for k in r.keys() if k not in ("user_id", "game_id", "trial_day")} for r in rows]
+        tables[table] = [{k: r[k] for k in r.keys() if k not in ("user_id", *OWN_TO_SERVER)} for r in rows]
     for table in QUEST_TABLES:
         rows = db.execute(f"SELECT t.* FROM {table} t JOIN quests q ON q.id = t.quest_id"
                           " WHERE q.user_id = ? ORDER BY t.rowid", (uid,)).fetchall()
         tables[table] = [dict(r) for r in rows]
+    for table in IDEA_TABLES:
+        tables[table] = [dict(r) for r in db.execute(f"SELECT t.* FROM {table} t JOIN ideas i ON i.id = t.idea_id"
+                                                     " WHERE i.user_id = ? ORDER BY t.rowid", (uid,))]
     content = {
         "kwesto": FORMAT,
         "server": server_id(key),   # older files don't have it (origin() then says "unknown")
@@ -250,7 +268,7 @@ def unknown_things(db, tables):
     """Everything this server would skip, e.g. ["item:laser_sword", "quests.color"]."""
     unknown = []
     for table, rows in tables.items():
-        if table not in OWN_TABLES + QUEST_TABLES:
+        if table not in OWN_TABLES + QUEST_TABLES + IDEA_TABLES:
             unknown.append(f"table:{table}")
             continue
         if not isinstance(rows, list):
@@ -338,10 +356,14 @@ def trial_run(db, uid, now, content, facts, account):
 
 
 def open_everything(db, uid, now):
-    """Works out what the page and the Android app ask for: state, statistics, reminders and widgets."""
+    """Works out what the page and the Android app ask for: state, statistics, archive, trash bin, reminders and widgets."""
     game.state(db, uid, now)
+    game.long_notes(db, uid)
     game.stats(db, uid, now)
-    game.reminders(db, uid, now, prefs.prefs_or_default(accounts.get(db, uid)), home=True, hero=True, boss=True, habits=True)
+    game.archive(db, uid, now)
+    game.trash(db, uid, now)
+    game.reminders(db, uid, now, prefs.prefs_or_default(accounts.get(db, uid)), home=True,
+                   hero=True, boss=True, habits=True, projects=True, streak=True)
 
 
 def replace_game(db, uid, now, content, facts, account):
@@ -366,14 +388,21 @@ def replace_game(db, uid, now, content, facts, account):
     travelled = now + timedelta(minutes=offset - account["time_offset"])   # a test file's own clock
     game.drop_odd_phases(db, uid, game.today_of(db, uid, travelled).isoformat())
     game.drop_odd_wishes(db, uid, game.today_of(db, uid, travelled).isoformat())
+    # The trash bin's days start anew: the next day change must not erase what lay in an old file for long.
+    # Tomorrow is the latest (thrown away today): a later day would count down later than the bin says.
+    today = game.today_of(db, uid, travelled).isoformat()
+    for table in ("quests", "ideas"):
+        db.execute(f"UPDATE {table} SET trashed = max(?, min(trashed, ?)) WHERE user_id = ? AND trashed IS NOT NULL",
+                   (today, game.day_plus(today, 1), uid))
     if moved:
         game.drop_from_import_day(db, uid, game.today_of(db, uid, now))
         game.cap_running(db, uid, game.today_of(db, uid, now).isoformat())
     game.event(db, uid, now, "event.imported", day=facts["day"], test=test)
-    # What the calendar link may show comes in the same step (set_prefs saves both together): a server that stops
-    # right here must not hand out the new game's titles under the old choice. The other settings: apply_settings.
+    # What the calendar link may show and when the trash bin erases come in the same step (set_prefs saves both
+    # together): a server that stops right here must not hand out the new game's titles under the old choice, nor
+    # erase what the file's "never" keeps. The other settings: apply_settings.
     saved = content["settings"].get("prefs") if facts["settings"] else None
-    shown = {k: v for k, v in saved.items() if k in prefs.CALENDAR and prefs.allowed_pref(k, v)} if isinstance(saved, dict) else {}
+    shown = {k: v for k, v in saved.items() if k in (*prefs.CALENDAR, "trash_days") and prefs.allowed_pref(k, v)} if isinstance(saved, dict) else {}
     if shown:
         prefs.set_prefs(db, uid, shown)
     db.commit()
@@ -385,13 +414,15 @@ def write_tables(db, uid, tables):
     filters of the settings point at them too (apply_prefs).
     Labels keep the game's limits (LABELS_MAX, LABELS_PER_QUEST, one per name) by cutting, not refusing,
     like texts that are too long: a second label of a name becomes the first one, labels and a quest's
-    labels above the limit are left out."""
+    labels above the limit are left out. So are open ideas above IDEAS_MAX."""
     quest_ids = {}   # old id from the file -> new id here
+    idea_ids, ideas_open, ideas_cut = {}, 0, set()   # the same for ideas; how many are open; old ids left out
+    section_ids, sections_in = {}, {}   # the same for sections; new project id -> how many it has
     label_ids = {}   # the same for labels: a quest's labels point at them
-    label_names, labels_cut, labels_of = {}, set(), {}   # name -> new id; old ids left out; new quest id -> its label ids
+    label_names, labels_cut, labels_of = {}, set(), {}   # name -> new id; old ids left out; new quest or idea id -> its label ids
     plans, turns = [], 0
-    for table in ["quests"] + [t for t in OWN_TABLES + QUEST_TABLES if t != "quests"]:
-        known = set(columns(db, table)) - {"user_id", "game_id", "trial_day"}   # game_id: a new one (game.game_id)
+    for table in ["quests"] + [t for t in OWN_TABLES + QUEST_TABLES + IDEA_TABLES if t != "quests"]:
+        known = set(columns(db, table)) - {"user_id", *OWN_TO_SERVER}
         types = column_types(db, table)
         for row in tables.get(table, []):
             if unknown_key(table, row):
@@ -405,10 +436,11 @@ def write_tables(db, uid, tables):
                 if t == table and column in values:
                     values[column] = datetime.fromisoformat(values[column]).isoformat(timespec=exact)
             if table == "quests" and values.get("purged"):
-                values["title"], values["note"] = "", None   # erased for good (game.purge_quest): stays erased
+                values["title"] = ""
+                values["note"] = values["went_well"] = values["next_time"] = None   # erased for good (game.erase): stays erased
             else:
                 for column in values.keys() & {c for t, c in TEXTS if t == table}:
-                    values[column] = fit(values[column], table, column)
+                    values[column] = fit(values[column], table, column, values.get("kind"))
             for (t, column), (lowest, highest) in CLAMPED.items():
                 if t == table and values.get(column) is not None:
                     values[column] = min(max(values[column], lowest), highest)
@@ -417,18 +449,38 @@ def write_tables(db, uid, tables):
             old_id = values.pop("id", None) if table in NEW_IDS else None
             if table == "quests":
                 check_reminders(values)
-                values["habit_id"] = values["project_id"] = None   # set below, when all quests have their new ids
+                if "trashed" not in row and values.get("deleted_from") and (
+                        values["kind"] == "todo" or values["kind"] == "project" and not values.get("done_day")):
+                    values["trashed"] = values["deleted_from"]   # a file from before v0.15, see db.to_v0_15
+                values["habit_id"] = values["project_id"] = values["moved_to"] = values["idea_id"] = values["section_id"] = values["follows_id"] = values["streak_from"] = None   # set below, when all quests have their new ids
                 check_rhythms(values)
                 values["pending"] = clean_pending(values.get("pending"), values.get("bad"))
             if table == "events" and not isinstance(json.loads(values.get("params", "{}")), dict):
                 raise ValueError("an event's values are no object")
-            if table in QUEST_TABLES:
-                values["quest_id"] = quest_ids[values["quest_id"]]   # KeyError: points at no quest
-                if table == "quest_labels":
+            if table == "sections":
+                values["project_id"] = quest_ids[values["project_id"]]   # KeyError: points at no quest
+                if sections_in.get(values["project_id"], 0) >= game.SECTIONS_MAX:
+                    continue   # like labels: what is above the limit is left out, its tasks have none then
+                sections_in[values["project_id"]] = sections_in.get(values["project_id"], 0) + 1
+            if table == "ideas":
+                if not values.get("gone"):
+                    if ideas_open >= game.IDEAS_MAX:
+                        ideas_cut.add(old_id)
+                        continue
+                    ideas_open += 1
+                values["project_id"] = quest_ids.get(values.get("project_id"))
+                values["along"] = int(values.get("along") == 1 and values["project_id"] is not None and bool(values.get("gone")))
+                values["checklist"] = json.dumps(game.idea_items(values.get("checklist"))) if values.get("checklist") else None
+            if table in IDEA_TABLES and values["idea_id"] in ideas_cut:
+                continue
+            if table in QUEST_TABLES + IDEA_TABLES:
+                owner, new_ids = ("quest_id", quest_ids) if table in QUEST_TABLES else ("idea_id", idea_ids)
+                values[owner] = new_ids[values[owner]]   # KeyError: points at no quest or idea
+                if table in ("quest_labels", "idea_labels"):
                     if values["label_id"] in labels_cut:
                         continue
                     values["label_id"] = label_ids[values["label_id"]]   # KeyError: points at no label
-                    mine = labels_of.setdefault(values["quest_id"], set())
+                    mine = labels_of.setdefault((owner, values[owner]), set())
                     if values["label_id"] in mine or len(mine) >= game.LABELS_PER_QUEST:
                         continue
                     mine.add(values["label_id"])
@@ -447,15 +499,35 @@ def write_tables(db, uid, tables):
                                 list(values.values()))
             if table == "quests":
                 quest_ids[old_id] = cursor.lastrowid
+            if table == "sections":
+                section_ids[old_id] = cursor.lastrowid
+            if table == "ideas":
+                idea_ids[old_id] = cursor.lastrowid
             if table == "labels":
                 label_ids[old_id] = label_names[name] = cursor.lastrowid
             if table == "battles":
                 plans.append(values["day"])
-    # A good habit's plan and a project's tasks point at another quest: now that every quest has its new id.
+    # A good habit's plan, a project's tasks and a moved original point at another quest: now that every quest has its new id.
     for row in tables.get("quests", []):
-        for column in ("habit_id", "project_id"):   # fixed names, never from the file
+        for column in ("habit_id", "project_id", "moved_to", "follows_id", "streak_from"):   # fixed names, never from the file
             if row.get(column) in quest_ids and row.get("id") in quest_ids:
                 db.execute(f"UPDATE quests SET {column} = ? WHERE id = ?", (quest_ids[row[column]], quest_ids[row["id"]]))
+        if row.get("idea_id") in idea_ids and row.get("id") in quest_ids:
+            db.execute("UPDATE quests SET idea_id = ? WHERE id = ?", (idea_ids[row["idea_id"]], quest_ids[row["id"]]))
+        if row.get("section_id") in section_ids and row.get("id") in quest_ids:   # only one of its own project
+            db.execute("UPDATE quests SET section_id = (SELECT s.id FROM sections s WHERE s.id = ? AND s.project_id = quests.project_id)"
+                       " WHERE id = ?", (section_ids[row["section_id"]], quest_ids[row["id"]]))
+    if any("along" in row for row in tables.get("quests", [])):
+        # Only with a project that left on the same day: edited by hand it would be neither in the project nor on its own
+        db.execute("UPDATE quests SET along = 0 WHERE user_id = ? AND along = 1 AND NOT EXISTS (SELECT 1 FROM quests p"
+                   " WHERE p.id = quests.project_id AND p.deleted_from = quests.deleted_from)", (uid,))
+    else:
+        guess_along(db, uid)   # a file from before v0.15
+    game.clean_links(db, uid)   # no circles of projects
+    for table in ("quests", "ideas"):   # links in notes
+        for row in db.execute(f"SELECT * FROM {table} WHERE user_id = ? AND note LIKE ?", (uid, game.LINKED)).fetchall():
+            longest = game.PROJECT_NOTE_MAX if table == "quests" and row["kind"] == "project" else game.NOTE_MAX
+            db.execute(f"UPDATE {table} SET note = ? WHERE id = ?", (game.renumber_links(row["note"], quest_ids, longest), row["id"]))
     for day in plans:   # the boss's attacks remember their quest (quest_id), see game.prepare_day
         row = db.execute("SELECT status, plan, state FROM battles WHERE user_id = ? AND day = ?", (uid, day)).fetchone()
         plan, state = json.loads(row["plan"]), json.loads(row["state"])
@@ -623,16 +695,18 @@ def check_reminders(quest):
         quest.update(game.clean_reminder(quest.get("kind"), quest.get("project_id"), wanted))
 
 
-def fit(value, table, column):
+def fit(value, table, column, kind=None):
     """A text from the file, cleaned like the app cleans what is typed (no invisible characters,
     one Unicode form). Too long is cut instead of refused: a later version may lower a limit, and
     old backups must still work then. An empty title is a broken file (ValueError)."""
     longest, may_be_empty = TEXTS[(table, column)]
+    if kind == "project" and column == "note":
+        longest = game.PROJECT_NOTE_MAX
     if value is None and may_be_empty:
         return None
     if not isinstance(value, str):
         raise ValueError("bad text")
-    if column == "note":
+    if column in ("note", "went_well", "next_time"):
         return (game.clean_note(value, TEXT_MAX) or "")[:longest].rstrip() or None
     text = game.clean_text(value, TEXT_MAX, missing=None)[:longest].rstrip()
     if not text:

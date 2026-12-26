@@ -98,6 +98,17 @@
         <section id="page-stats" class="page" hidden></section>
         <section id="page-help" class="page" hidden></section>
         <section id="page-settings" class="page" hidden></section>
+        <!-- Choosing several tasks (several.js) -->
+        <div id="pick-bar" role="toolbar" aria-labelledby="pick-count" hidden>
+          <p><b id="pick-count" aria-live="polite"></b><button type="button" data-action="pick-all" data-i18n="pick.all"></button>
+            <button type="button" data-action="pick-end" data-i18n-title="close"><i data-icon="cross"></i></button></p>
+          <button type="button" data-action="pick-do" data-pick="move"><i data-icon="right"></i><span data-i18n="pick.move"></span></button>
+          <button type="button" data-action="pick-do" data-pick="weight"><i data-icon="star"></i><span data-i18n="pick.weight"></span></button>
+          <button type="button" data-action="pick-do" data-pick="label"><i data-icon="pencil"></i><span data-i18n="pick.label"></span></button>
+          <button type="button" data-action="pick-do" data-pick="idea"><i data-icon="bulb"></i><span data-i18n="pick.idea"></span></button>
+          <button type="button" data-action="pick-do" data-pick="archive"><i data-icon="box"></i><span data-i18n="pick.archive"></span></button>
+          <button type="button" data-action="pick-do" data-pick="trash"><i data-icon="trash"></i><span data-i18n="pick.trash"></span></button>
+        </div>
       </main>
     </div>
   </div>
@@ -140,15 +151,41 @@
     </form>
   </dialog>
 
-  <!-- A finished project from the chronicle's archive: read only, nothing to tick or change. -->
+  <!-- An entry of the archive or the trash bin: read only, nothing to tick or change (showArchived in hero.js). -->
   <dialog id="archive-dialog">
     <form method="dialog" class="card">
       <h2 id="archive-title"></h2>
+      <div id="archive-scroll">
       <div id="archive-body"></div>
+      <!-- Only a finished project (series.js) -->
+      <div id="archive-series" class="sheet-lines" hidden>
+        <label id="archive-follows"><span data-i18n="series.continues"></span> <select id="archive-before"></select></label>
+        <div id="archive-look"></div>
+        <div class="row">
+          <button type="button" class="btn grey" data-action="archive-look" data-i18n="look.title"></button>
+          <button type="button" class="btn" id="archive-follow" data-action="archive-follow" data-i18n="follow.title"></button>
+        </div>
+      </div>
+      </div>
       <div class="row">
+        <button type="button" class="btn grey" id="archive-text" data-action="archive-text" data-i18n="copy.as_text"></button>
         <button type="button" class="btn" id="archive-copy" data-action="archive-copy" data-i18n="archive.copy"></button>
-        <button type="button" class="btn red" data-action="archive-purge" data-i18n="archive.purge"></button>
+        <button type="button" class="btn grey" id="archive-back" data-action="trash-to-archive" data-i18n="quest.to_archive"></button>
+        <button type="button" class="btn red" id="archive-trash" data-action="archive-to-trash" data-i18n="quest.to_trash"></button>
+        <button type="button" class="btn red" id="archive-purge" data-action="archive-purge" data-i18n="archive.purge"></button>
         <button type="button" class="btn grey" data-action="close-archive" data-i18n="close"></button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- The trash bin, from its button below the archive. An entry opens in the archive's dialog above. -->
+  <dialog id="trash-dialog">
+    <form method="dialog" class="card">
+      <h2 data-i18n="trash.title"></h2>
+      <div id="trash-body"></div>
+      <div class="row">
+        <button type="button" class="btn red" id="trash-empty" data-action="trash-empty" data-i18n="trash.empty"></button>
+        <button type="button" class="btn grey" data-action="close-trash" data-i18n="close"></button>
       </div>
     </form>
   </dialog>
@@ -203,10 +240,110 @@
     </form>
   </dialog>
 
+  <!-- All parts of a series of projects (series.js) -->
+  <dialog id="series-dialog" aria-labelledby="series-title">
+    <form method="dialog" class="card">
+      <h2 id="series-title" data-i18n="series.title"></h2>
+      <div id="series-body"></div>
+      <div class="row"><button type="button" class="btn grey" data-action="series-close" data-i18n="close"></button></div>
+    </form>
+  </dialog>
+
+  <!-- A project is finished: reward, follow-up, ideas, look back. Nothing has to be filled in (series.js). -->
+  <dialog id="finish-dialog" aria-labelledby="finish-title">
+    <form method="dialog" class="card sheet-lines" id="finish-form">
+      <h2 id="finish-title"></h2>
+      <div class="paid" id="finish-paid"></div>
+      <details class="foldline" id="finish-follow">
+        <summary><i data-icon="fort"></i><span><b data-i18n="follow.title"></b><br><small id="finish-next"></small></span></summary>
+        <label><span data-i18n="label.name"></span><input name="title" maxlength="100" autocomplete="off"></label>
+        <label><span data-i18n="new.due"></span><input type="date" name="due"></label>
+        <label class="check-line" id="finish-take-ideas"><input type="checkbox" name="take_ideas" checked> <span id="finish-ideas-text"></span></label>
+        <label class="check-line"><input type="checkbox" name="take_shape" checked> <span data-i18n="follow.shape"></span></label>
+        <label class="check-line" id="finish-take-note"><input type="checkbox" name="take_note" checked> <span data-i18n="follow.note"></span></label>
+        <label class="check-line" id="finish-take-work"><input type="checkbox" name="take_work" checked> <span id="finish-work-text"></span></label>
+      </details>
+      <div class="foldline" id="finish-ideas">
+        <div class="fold-head"><i data-icon="bulb"></i><b id="finish-ideas-line"></b></div>
+        <div class="choice small">
+          <label><input type="radio" name="ideas" value="keep" checked><span data-i18n="idea.keep"></span></label>
+          <label><input type="radio" name="ideas" value="along"><span data-i18n="finish.along"></span></label>
+        </div>
+      </div>
+      <details class="foldline" id="finish-look">
+        <summary><i data-icon="note"></i><span><b data-i18n="look.title"></b><br><small data-i18n="look.hint"></small></span></summary>
+        <label><span data-i18n="look.went_well"></span><textarea name="went_well" rows="3"></textarea></label>
+        <label><span data-i18n="look.next_time"></span><textarea name="next_time" rows="3"></textarea></label>
+      </details>
+      <div class="row"><button class="btn" id="finish-ok"></button></div>
+    </form>
+  </dialog>
+
+  <!-- A section of a project's tasks (sections.js). Up and down move it at once. -->
+  <dialog id="section-dialog" aria-labelledby="section-title">
+    <form method="dialog" class="card" id="section-form">
+      <h2 id="section-title"></h2>
+      <input name="name" required autocomplete="off" data-i18n-placeholder="label.name">
+      <div class="row" id="section-tools">
+        <button type="button" class="btn grey" id="section-up" data-action="section-up" data-i18n="section.up"></button>
+        <button type="button" class="btn grey" id="section-down" data-action="section-down" data-i18n="section.down"></button>
+        <button type="button" class="btn red" data-action="section-delete" data-i18n="label.delete"></button>
+      </div>
+      <div class="row">
+        <button type="button" class="btn grey" data-action="section-cancel" data-i18n="cancel"></button>
+        <button class="btn" id="section-ok"></button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Moving, stars or labels for several tasks (several.js) -->
+  <dialog id="pick-dialog" aria-labelledby="pick-title">
+    <form method="dialog" class="card sheet-lines" id="pick-form">
+      <h2 id="pick-title"></h2>
+      <div class="sheet-lines" id="pick-move">
+        <label><span data-i18n="new.project"></span> <select name="project"></select></label>
+        <label id="pick-section"><span data-i18n="section.one"></span> <select name="section"></select></label>
+      </div>
+      <div class="sheet-lines" id="pick-weight">
+        <div class="choice small">
+          <label><input type="radio" name="weight" value="1"><span data-i18n="weight.1"></span></label>
+          <label><input type="radio" name="weight" value="2"><span data-i18n="weight.2"></span></label>
+          <label><input type="radio" name="weight" value="3"><span data-i18n="weight.3"></span></label>
+        </div>
+        <p class="muted" data-i18n="pick.from_tomorrow"></p>
+      </div>
+      <div class="sheet-lines" id="pick-labels"></div>
+      <div class="row">
+        <button type="button" class="btn grey" id="pick-close" data-action="pick-close"></button>
+        <button class="btn" id="pick-ok"></button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- A project's tasks as text (copy-text.js) -->
+  <dialog id="copy-dialog" aria-labelledby="copy-title">
+    <form method="dialog" class="card sheet-lines" id="copy-form">
+      <h2 id="copy-title" data-i18n="copy.as_text"></h2>
+      <div class="choice small">
+        <label><input type="radio" name="which" value="done"><span data-i18n="copy.done"></span></label>
+        <label><input type="radio" name="which" value="open"><span data-i18n="copy.open"></span></label>
+        <label><input type="radio" name="which" value="all"><span data-i18n="copy.all"></span></label>
+      </div>
+      <div id="copy-group-field"><h3 data-i18n="section.group"></h3><div class="choice small" id="copy-groups"></div></div>
+      <label class="check-line" id="copy-ideas"><input type="checkbox" name="ideas"> <span data-i18n="copy.ideas"></span></label>
+      <textarea name="text" rows="9" spellcheck="false" aria-labelledby="copy-title"></textarea>
+      <div class="row">
+        <button type="button" class="btn grey" data-action="copy-close" data-i18n="close"></button>
+        <button type="button" class="btn" id="copy-share" data-action="copy-share" data-i18n="badges.share"></button>
+        <button type="button" class="btn" data-action="copy-now" data-i18n="copy.copy"></button>
+      </div>
+    </form>
+  </dialog>
+
   <!-- Search through the active quests (titles and notes). A hit leads to its quest in the list. -->
   <dialog id="search-dialog">
     <form method="dialog" class="card">
-      <h2 data-i18n="search.title"></h2>
+      <h2 id="search-title" data-i18n="search.title"></h2>
       <input id="search-input" type="search" maxlength="100" autocomplete="off" data-i18n-placeholder="search.placeholder">
       <div id="search-results"></div>
       <div class="row">
@@ -252,6 +389,7 @@
         <label><input type="radio" name="kind" value="todo"><span data-i18n="kind.todo"></span></label>
         <label><input type="radio" name="kind" value="habit"><span data-i18n="kind.habit"></span></label>
         <label><input type="radio" name="kind" value="project"><span data-i18n="kind.project"></span></label>
+        <label><input type="radio" name="kind" value="idea"><span data-i18n="kind.idea"></span></label>
       </div>
       <!-- Habits only: good ones pay when tapped, bad ones attack in the evening battle. -->
       <div class="choice" id="habit-fields" hidden>
@@ -317,14 +455,16 @@
         <p class="muted" data-i18n="new.starts_hint"></p>
         </div>
       </div>
-      <!-- Editing an open to-do or task: move it into a project, to another one or out (game.move_quest). -->
+      <!-- Editing an open to-do or task: move it into a project, to another one or out (game.move_quest). An idea: its project. -->
       <label id="move-field" hidden><span data-i18n="new.project"></span> <select name="move"></select></label>
+      <label id="section-field" hidden><span data-i18n="section.one"></span> <select name="section"></select></label>
       <label id="due-field" hidden><span data-i18n="new.due"></span> <input type="date" name="due"></label>
       <!-- To-dos and projects with a date: how long before the evening hour of that day the Android app reminds. -->
       <label class="field-line" id="remind-before-field" hidden><span data-i18n="new.remind_before"></span>
         <select name="remind_before"></select></label>
       <label id="milestones-field" hidden><span data-i18n="new.milestones"></span>
         <input type="number" name="milestones" min="1" max="12" value="1"></label>
+      <label id="follows-field" hidden><span data-i18n="series.continues"></span> <select name="follows"></select></label>
       <!-- New projects only: one task per lesson of an online course (courses.py). The lessons are drawn by
            quest-form.js (drawCourse); when the page shows none, a list can be pasted instead. -->
       <div id="course-fields" hidden>
@@ -360,6 +500,7 @@
         <button type="button" data-action="md" data-md="h2" data-i18n-title="md.h2">H2</button>
         <button type="button" data-action="md" data-md="h3" data-i18n-title="md.h3">H3</button>
         <button type="button" data-action="md" data-md="link" data-i18n-title="md.link"><i data-icon="link"></i></button>
+        <button type="button" data-action="note-link-pick" data-i18n-title="note.pick">#</button>
         <button type="button" data-action="md" data-md="list" data-i18n-title="md.list">•</button>
         <button type="button" data-action="md" data-md="numbered" data-i18n-title="md.numbered">1.</button>
         <button type="button" data-action="md" data-md="task" data-i18n-title="md.task"><i data-icon="checkbox"></i></button>
@@ -382,10 +523,21 @@
       <!-- Only when editing a good habit without a plan: opens this form as a new daily for it. -->
       <button type="button" class="btn" id="quest-plan" data-action="plan-habit" data-i18n="habit.plan" hidden></button>
       <!-- Only when editing: turns the form into a new quest with the same values (see startCopy in quest-form.js). -->
-      <button type="button" class="btn grey" id="quest-duplicate" data-action="duplicate-quest" data-i18n="quest.duplicate" hidden></button>
+      <!-- Next to it, only for an open to-do or task: mark it "in progress" (game.set_working), split it (split.js), back to an idea (game.to_idea). Only for an idea: plan it. -->
+      <div class="row quest-more">
+        <button type="button" class="btn grey" id="quest-duplicate" data-action="duplicate-quest" data-i18n="quest.duplicate" hidden></button>
+        <button type="button" class="btn grey" id="quest-working" data-action="form-working" data-i18n="quest.working_mark" hidden></button>
+        <button type="button" class="btn grey" id="quest-split" data-action="split" data-i18n="split.open" hidden></button>
+        <button type="button" class="btn grey" id="quest-to-idea" data-action="to-idea" data-i18n="quest.to_idea" hidden></button>
+        <button type="button" class="btn gold" id="idea-plan" data-action="idea-plan" data-i18n="idea.plan_it" hidden></button>
+      </div>
       <!-- Only for a missed daily that came back: also on its card, but the compact view has no room for it there. -->
       <button type="button" class="btn grey" id="quest-let-go" data-action="let-go" data-i18n="quest.let_go" hidden></button>
-      <button type="button" class="btn red" id="quest-delete" data-action="delete-quest" data-i18n="quest.delete" hidden></button>
+      <!-- Out of the list: both count the same in the game, the archive keeps it, the trash bin erases it after a while. -->
+      <div class="row" id="quest-remove" hidden>
+        <button type="button" class="btn grey" data-action="archive-quest" data-i18n="quest.to_archive"></button>
+        <button type="button" class="btn red" data-action="delete-quest" data-i18n="quest.to_trash"></button>
+      </div>
       <!-- Always in view at the bottom edge, however long the form is: a name alone is often enough. -->
       <div class="row form-ok">
         <button type="button" class="btn grey" data-action="close-dialog" data-i18n="cancel"></button>
@@ -454,6 +606,48 @@
     </form>
   </dialog>
 
+  <!-- An idea without a project is planned (planIdea in ideas.js): what should it become? -->
+  <dialog id="plan-dialog" aria-labelledby="plan-title">
+    <form method="dialog" class="card">
+      <h2 id="plan-title" data-i18n="idea.plan_it"></h2>
+      <p id="plan-idea"></p>
+      <div class="row"><button type="button" class="btn" data-action="plan-as" data-id="todo" data-i18n="idea.as_todo"></button></div>
+      <div id="plan-into">
+        <label><span data-i18n="idea.into"></span> <select id="plan-project"></select></label>
+        <div class="row"><button type="button" class="btn" data-action="plan-as" data-id="task" data-i18n="idea.into_project"></button></div>
+      </div>
+      <div class="row"><button type="button" class="btn gold" data-action="plan-as" data-id="project" data-i18n="idea.as_project"></button></div>
+      <div class="row"><button class="btn grey" data-i18n="cancel"></button></div>
+    </form>
+  </dialog>
+
+  <!-- An open to-do or task becomes two (split.js). The names are fields, stars and items are drawn below them. -->
+  <dialog id="split-dialog" aria-labelledby="split-title">
+    <form method="dialog" class="card" id="split-form">
+      <h2 id="split-title" data-i18n="split.title"></h2>
+      <p class="muted" id="split-of"></p>
+      <div class="half"><input name="first" maxlength="100" required autocomplete="off" data-i18n-title="split.first"><div id="split-half-0"></div></div>
+      <div class="half"><input name="second" maxlength="100" required autocomplete="off" data-i18n-placeholder="split.second" data-i18n-title="split.second"><div id="split-half-1"></div></div>
+      <div class="row">
+        <button type="button" class="btn grey" data-action="split-close" data-i18n="cancel"></button>
+        <button class="btn" data-i18n="split.go"></button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- A project with ideas goes into the archive or trash bin (askIdeas in ideas.js). The pressed button is the answer. -->
+  <dialog id="project-ideas">
+    <form method="dialog" class="card">
+      <h2 data-i18n="ask.warn"></h2>
+      <p id="project-ideas-text"></p>
+      <div class="row">
+        <button class="btn" value="keep" data-i18n="idea.keep"></button>
+        <button class="btn red" value="along" data-i18n="idea.along"></button>
+      </div>
+      <div class="row"><button class="btn grey" value="" data-i18n="cancel"></button></div>
+    </form>
+  </dialog>
+
   <!-- The calendar feed's link (⚙), shown once right after it was made (showCalendarLink in settings.js). -->
   <dialog id="calendar-dialog" aria-labelledby="calendar-title">
     <form method="dialog" class="card">
@@ -490,6 +684,7 @@
   <script src="/battle.js"></script>
   <script src="/markdown.js"></script>
   <script src="/core.js"></script>
+  <script src="/siege.js"></script>
   <script src="/quests.js"></script>
   <script src="/stage.js"></script>
   <script src="/hatch.js"></script>
@@ -497,8 +692,16 @@
   <script src="/quest-fx.js"></script>
   <script src="/party.js"></script>
   <script src="/quest-form.js"></script>
+  <script src="/ideas.js"></script>
+  <script src="/split.js"></script>
+  <script src="/sections.js"></script>
+  <script src="/series.js"></script>
+  <script src="/copy-text.js"></script>
+  <script src="/several.js"></script>
+  <script src="/note-links.js"></script>
   <script src="/labels.js"></script>
   <script src="/hero.js"></script>
+  <script src="/trash.js"></script>
   <script src="/encounters.js"></script>
   <script src="/mood.js"></script>
   <script src="/calendar.js"></script>

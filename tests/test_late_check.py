@@ -1,6 +1,7 @@
 """Tests for check-offs the Android app queued offline (game.check_late): they count for their own day.
 Run with:  python3 -m unittest discover tests
 """
+import itertools
 import json
 
 from game_base import UID, Basics  # sets the path to app/ first
@@ -52,6 +53,32 @@ class TestLateCheck(Basics):
         game.check_late(self.db, UID, self.now, self.a, MONDAY)
         row = self.db.execute("SELECT streak, best_streak FROM quests WHERE id = ?", (self.a,)).fetchone()
         self.assertEqual((row["streak"], row["best_streak"]), (1, 6))   # Monday still made the old run 6 long
+
+    def test_several_days_offline_keep_the_streak_in_any_order(self):
+        """The app sends the oldest tick first. Then the next day is still missed for a moment, and the streak
+        was lost: 20 became 1."""
+        days = ("2026-12-08", "2026-12-09", "2026-12-10")
+        for order in itertools.permutations(days):
+            with self.subTest(order=order):
+                self.setUp()
+                self.db.execute("UPDATE quests SET streak = 20, best_streak = 20 WHERE id = ?", (self.a,))
+                game.check_quest(self.db, UID, self.now, self.a)       # Monday, still online
+                self.later(days=4)                                    # Friday: three days waited in the app
+                self.assertEqual(self.streak(self.a), 0)
+                for day in order:
+                    game.check_late(self.db, UID, self.now, self.a, day)
+                row = self.db.execute("SELECT streak, best_streak FROM quests WHERE id = ?", (self.a,)).fetchone()
+                self.assertEqual((row["streak"], row["best_streak"]), (24, 24))
+
+    def test_the_next_days_miss_still_attacks(self):
+        """Only Monday was ticked offline: Tuesday's attack of the same daily left the battle too."""
+        self.db.execute("UPDATE quests SET streak = 5 WHERE id = ?", (self.a,))
+        self.later(days=2)                                         # Wednesday 8:00, Tuesday's battle is open
+        messages = game.check_late(self.db, UID, self.now, self.a, MONDAY)
+        self.assertEqual(messages[0]["key"], "msg.late_counted")   # Monday was fought already
+        self.assertEqual({a["title"]: a["streak"] for a in self.plan(TUESDAY)["attacks"]}, {"A": 6, "B": 1})   # what the jester would give back
+        self.assertEqual(self.days_row(TUESDAY), {"planned": 3, "done": 0})
+        self.assertEqual(self.streak(self.a), 0)
 
     def test_fought_battle_stays_but_the_tick_still_pays(self):
         self.later(days=1)
