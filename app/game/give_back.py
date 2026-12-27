@@ -13,12 +13,12 @@ from datetime import datetime
 
 from items import ITEMS
 from .knobs import HP_MAX, PET_LONELY_DAYS, PROJECT_LATE_PER_DAY
-from .core import add_gold, day_change_hour, day_plus, game_day, give_xp, player, read_plan, set_player, today_of, week_start
+from .core import add_gold, day_change_hour, day_plus, game_day, give_xp, player, read_plan, set_player, today_of
 from .projects import deadline_day, overdue
 from .habits import habit_taps
 from .quests import missed_since
-from .outage import can_mark, first_day, GAP, gaps_of, MARKED, move_deadlines, outage_days, outage_news, set_outage, tell_outage
-from .day import habit_run, late_habit_streak, lengthen_old_run, resettle_day
+from .outage import can_mark, MARKED, move_deadlines, set_outage, tell_outage
+from .day import habit_run, lengthen_old_run
 
 
 # ---------------------------------------------------------------------------
@@ -53,9 +53,7 @@ def give_day(db, uid, now, day, late):
     for project_id in late:
         db.execute("UPDATE quests SET late = max(0, late - ?) WHERE id = ?", (PROJECT_LATE_PER_DAY, project_id))
     forgive_milestones(db, uid, day)
-    p = db.execute("SELECT * FROM pet WHERE user_id = ?", (uid,)).fetchone()
-    if p and (p["lonely_since"] == day or 0 < p["alone"] < PET_LONELY_DAYS):   # it was not left alone
-        db.execute("UPDATE pet SET alone = max(0, alone - 1), lonely_since = nullif(lonely_since, ?) WHERE user_id = ?", (day, uid))
+    pet_not_alone(db, uid, day)
     today = today_of(db, uid, now).isoformat()
     restore_habits(db, uid, day, today)
     if not b:
@@ -68,6 +66,14 @@ def give_day(db, uid, now, day, late):
     # No battle that day, like on one the server noticed by itself: its attacks are no missed dates in the statistics
     db.execute("DELETE FROM battles WHERE user_id = ? AND day = ?", (uid, day))
     return back
+
+
+def pet_not_alone(db, uid, day):
+    """The pet was not left alone on `day` after all: one day less in its row of days alone, and no loneliness that
+    began there. Not while it is lonely since an earlier day: that row is full, and this day was not what filled it."""
+    p = db.execute("SELECT * FROM pet WHERE user_id = ?", (uid,)).fetchone()
+    if p and (p["lonely_since"] == day or 0 < p["alone"] < PET_LONELY_DAYS):
+        db.execute("UPDATE pet SET alone = max(0, alone - 1), lonely_since = nullif(lonely_since, ?) WHERE user_id = ?", (day, uid))
 
 
 def battle_of(db, uid, day):
@@ -183,100 +189,3 @@ def forget_death(db, uid, battle_day):
 def add_up(total, more):
     for key, n in more.items():
         total[key] = total.get(key, [] if key == "items" else 0) + n
-
-
-# ---------------------------------------------------------------------------
-# The clock had jumped ahead and is right again
-# ---------------------------------------------------------------------------
-def undo_jump(db, uid, now, start):
-    """The gap that began at `start` (Unix time) was none (outages.clock_went_back). Its outage days go again, and
-    everything that is settled already although it is still to come opens again: otherwise every day would count
-    as closed until the calendar has caught up."""
-    p, today, closed = player(db, uid), today_of(db, uid, now).isoformat(), False
-    if not p:
-        return
-    from_day = first_day(db, uid, start)
-    real = set(outage_days(gaps_of(db, uid), day_change_hour(db, uid), from_day))
-    gone = [r["day"] for r in db.execute("SELECT day FROM pauses WHERE user_id = ? AND outage = ? AND day >= ?", (uid, GAP, from_day))
-            if r["day"] not in real]
-    for day in gone:
-        db.execute("DELETE FROM pauses WHERE user_id = ? AND day = ? AND spontaneous = 0", (uid, day))
-        db.execute("UPDATE pauses SET outage = 0 WHERE user_id = ? AND day = ?", (uid, day))
-        db.execute("UPDATE bosses SET end_day = date(end_day, '-1 day') WHERE user_id = ? AND status = 'active' AND end_day > ?", (uid, day))
-    for b in db.execute("SELECT * FROM battles WHERE user_id = ? AND day > ?", (uid, today)).fetchall():
-        give_battle(db, uid, now, b)
-        if b["status"] == "open":
-            db.execute("DELETE FROM battles WHERE user_id = ? AND day = ?", (uid, b["day"]))
-    if p["settled_until"] >= today:
-        # Today stays closed if it was: by hand, or by the jump. Its battle is there to be fought.
-        closed = today not in gone and db.execute("SELECT 1 FROM days WHERE user_id = ? AND day = ?", (uid, today)).fetchone()
-        until = today if closed else day_plus(today, -1)
-        unsettle_streaks(db, uid, until)
-        db.execute("DELETE FROM days WHERE user_id = ? AND day > ?", (uid, until))
-        db.execute("DELETE FROM catch_ups WHERE day > ? AND quest_id IN (SELECT id FROM quests WHERE user_id = ?)", (until, uid))
-        set_player(db, uid, settled_until=until)
-    back_to_today(db, uid, today, bool(closed))
-    # A boss that came in those days starts now, with all its days
-    db.execute("UPDATE bosses SET end_day = date(?, (julianday(end_day) - julianday(start_day)) || ' days'), start_day = ?"
-               " WHERE user_id = ? AND status = 'active' AND start_day > ?", (today, today, uid, today))
-    db.execute("DELETE FROM events WHERE user_id = ? AND key IN ('event.outage', 'event.outage_days') AND time > ?", (uid, now.isoformat()))
-    news = outage_news(db, uid)
-    if news:
-        left = [day for day in news["days"] if day not in gone]
-        set_player(db, uid, outage_news=json.dumps(news | {"days": left}) if left else None)
-
-
-def unsettle_streaks(db, uid, until):
-    """The days after `until` that the jump settled as outage days (day.settle_outage_day) will be settled once more:
-    without this, a daily done today would get today's streak day twice."""
-    for r in db.execute("SELECT day FROM days WHERE user_id = ? AND day > ? AND pause = 1", (uid, until)).fetchall():
-        db.execute("UPDATE quests SET streak = max(0, streak - 1) WHERE user_id = ? AND kind = 'daily' AND habit_id IS NULL"
-                   " AND id IN (SELECT quest_id FROM completions WHERE day = ? AND caught_up = 0)", (uid, r["day"]))
-        db.execute("UPDATE quests SET streak = max(0, streak - 1) WHERE user_id = ? AND kind = 'habit' AND bad = 0 AND week_goal IS NULL"
-                   " AND id IN (SELECT quest_id FROM habit_taps WHERE day = ? AND taps > 0)", (uid, r["day"]))
-    # A week the jump ended goes on: its goal can still be reached, and a bad habit's week isn't kept yet
-    db.execute("UPDATE quests SET goal_week = NULL, streak = max(0, streak - bad) WHERE user_id = ? AND kind = 'habit' AND goal_week >= ?",
-               (uid, week_start(db, uid, day_plus(until, 1))))
-
-
-def back_to_today(db, uid, today, closed):
-    """What the player did while the clock was wrong lies on days that are still to come: a daily would be done already
-    when they arrive, a deleted to-do would attack until then. It all counts for today. What it paid stays.
-    closed: today is settled already, so its battle and its statistics follow, as after a late tick (day.check_late)."""
-    tomorrow, mine = day_plus(today, 1), "(SELECT id FROM quests WHERE user_id = ?)"
-    ticked = set()
-    for c in db.execute(f"SELECT * FROM completions WHERE day > ? AND quest_id IN {mine} ORDER BY day", (today, uid)).fetchall():
-        db.execute("DELETE FROM completions WHERE quest_id = ? AND day = ?", (c["quest_id"], c["day"]))
-        if db.execute("INSERT OR IGNORE INTO completions (quest_id, day, bonus_xp, bonus_gold, caught_up) VALUES (?, ?, ?, ?, ?)",
-                      (c["quest_id"], today, c["bonus_xp"], c["bonus_gold"], c["caught_up"])).rowcount:
-            ticked.add(c["quest_id"])
-    tapped = set()
-    for r in db.execute(f"SELECT * FROM habit_taps WHERE day > ? AND quest_id IN {mine}", (today, uid)).fetchall():
-        if r["taps"] and not habit_taps(db, r["quest_id"], today):
-            tapped.add(r["quest_id"])
-        db.execute("DELETE FROM habit_taps WHERE quest_id = ? AND day = ?", (r["quest_id"], r["day"]))
-        db.execute("INSERT INTO habit_taps (quest_id, day, taps) VALUES (?, ?, ?)"
-                   " ON CONFLICT(quest_id, day) DO UPDATE SET taps = taps + excluded.taps", (r["quest_id"], today, r["taps"]))
-        if r["taps"]:   # a habit's plan is done by the tap
-            ticked |= {q["id"] for q in db.execute("SELECT id FROM quests WHERE habit_id = ?", (r["quest_id"],))}
-    ticked |= {q["id"] for q in db.execute("SELECT id FROM quests WHERE user_id = ? AND done_day > ?", (uid, today))}
-    db.execute(f"UPDATE checklist SET done_day = ? WHERE done_day > ? AND quest_id IN {mine}", (today, today, uid))
-    # A start day of its own that the player chose stays: only the one that came from the wrong day goes along
-    db.execute("UPDATE quests SET start_day = ? WHERE user_id = ? AND created_day > ? AND start_day = created_day", (today, uid, today))
-    for table, column, latest in (("quests", "created_day", today), ("quests", "done_day", today), ("quests", "working", today),
-                                  ("quests", "deleted_from", tomorrow), ("quests", "trashed", tomorrow),
-                                  ("ideas", "created_day", today), ("ideas", "gone", tomorrow), ("ideas", "trashed", tomorrow)):
-        db.execute(f"UPDATE {table} SET {column} = ? WHERE user_id = ? AND {column} > ?", (latest, uid, latest))
-    if not closed:
-        return
-    b = battle_of(db, uid, today)
-    streaks = {a.get("quest_id"): a.get("streak", 0) for a in read_plan(b)["attacks"]} if b else {}
-    for quest_id in sorted(ticked):
-        q = db.execute("SELECT * FROM quests WHERE id = ?", (quest_id,)).fetchone()
-        if q["kind"] == "daily" and not q["habit_id"] and quest_id in streaks:   # the settlement of today had broken its streak
-            days = q["streak"] + 1 + streaks[quest_id]
-            db.execute("UPDATE quests SET streak = ?, best_streak = max(best_streak, ?) WHERE id = ?", (days, days, quest_id))
-        resettle_day(db, uid, today, quest_id)
-    for quest_id in sorted(tapped):
-        late_habit_streak(db, uid, db.execute("SELECT * FROM quests WHERE id = ?", (quest_id,)).fetchone(), today, tomorrow)
-        resettle_day(db, uid, today)

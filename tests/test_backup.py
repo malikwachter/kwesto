@@ -15,7 +15,7 @@ import backup  # noqa: E402
 import db as database  # noqa: E402
 import game  # noqa: E402
 import prefs  # noqa: E402
-from items import BOSSES  # noqa: E402
+from items import BOSSES, ITEMS  # noqa: E402
 
 KEY = b"this server's secret"
 MONDAY = datetime(2026, 12, 7, 8, 0)
@@ -349,6 +349,32 @@ class TestBackup(unittest.TestCase):
         state = json.loads(self.db.execute("SELECT state FROM battles WHERE user_id = ?", (self.ben,)).fetchone()["state"])
         self.assertEqual(state, {"log": []})
         self.assertIsNone(game.lucky_news(self.db, self.ben))
+
+    def test_what_a_battle_took_is_checked_like_every_other_value(self):
+        """The game hands it out again if the battle's day is marked as an outage day later (game.give_battle): a made-up
+        1e13 XP would level the hero up for minutes, inside a request everybody else waits for."""
+        key = sorted(ITEMS)[0]
+        piece = self.db.execute("INSERT INTO inventory (user_id, item, durability) VALUES (?, ?, 5)", (self.anna, key)).lastrowid
+        took = {"xp": 10**9, "gold": 7, "hp": 500, "streak": 3, "sad": "2026-12-09", "more": {"x": 1}, "wear": {str(piece): 2, "999": 9},
+                "items": [{"item": key, "durability": 4, "worn": 1}, {"item": "nope", "durability": 1}]}
+        self.db.execute("UPDATE battles SET status = 'done', state = ? WHERE user_id = ?",
+                        (json.dumps({"log": [], "took": took, "given": 1}), self.anna))
+        self.import_(self.export(), uid=self.ben, password="secret456")
+        state = json.loads(self.db.execute("SELECT state FROM battles WHERE user_id = ?", (self.ben,)).fetchone()["state"])
+        new = self.db.execute("SELECT max(id) FROM inventory WHERE user_id = ?", (self.ben,)).fetchone()[0]   # the newest, as in the file
+        self.assertNotEqual(new, piece)
+        self.assertEqual(state, {"log": [], "given": True, "took": {
+            "xp": 2 * game.xp_needed(game.XP_LEVEL_STEP_UNTIL), "gold": 7, "hp": game.HP_MAX, "streak": 3, "sad": "2026-12-09",
+            "wear": {str(new): 2}, "items": [{"item": key, "durability": 4, "worn": 1}]}})
+        # Marked afterwards, it is handed out in no time
+        self.db.execute("UPDATE battles SET state = ? WHERE user_id = ?", (json.dumps(state | {"given": False}), self.ben))
+        battle = self.db.execute("SELECT * FROM battles WHERE user_id = ?", (self.ben,)).fetchone()
+        game.give_battle(self.db, self.ben, self.now, battle)
+        self.assertLess(game.player(self.db, self.ben)["level"], 30)   # a few levels at most, where 1e9 XP made 246,355
+        for odd in ({"xp": 1e300}, {"xp": "many"}, {"gold": [1]}, {"hp": 2.5}, {"sad": "soon"}, {"items": [{"item": key, "durability": "x"}]}):
+            self.refused(self.changed("battles", state=json.dumps({"log": [], "took": odd})))
+        self.import_(json.dumps(self.changed("battles", state=json.dumps({"log": [], "took": 5}))))   # no such thing: left out
+        self.assertEqual(json.loads(self.db.execute("SELECT state FROM battles WHERE user_id = ?", (self.anna,)).fetchone()["state"]), {"log": []})
 
     def test_a_lists_label_filter_follows_the_labels_new_ids(self):
         """The saved list views hold label ids. The import gives the labels new ones, so the filter is

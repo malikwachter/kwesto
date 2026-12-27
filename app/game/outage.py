@@ -71,6 +71,20 @@ def move_deadlines(db, uid):
         db.execute("UPDATE battles SET deadline = ? WHERE user_id = ? AND day = ?", (deadline.isoformat(), uid, b["day"]))
 
 
+def reset_deadlines(db, uid, now):
+    """The other way round, after a gap that was none (clock.undo_jump): move_deadlines had moved the waiting battles along
+    with it, and nothing moves them back by itself. Each one gets the deadline of its own day again, at the time of day it
+    has now, and only the gaps and marked days that are left move it. Without this no battle would run by itself until
+    that deadline has come (battle.auto_battles stops at the oldest one that waits).
+    Also a battle that was fought meanwhile, if its deadline is still to come: the day it would have ended by itself
+    decides whether a day marked later gives back what it took (give_back.mark_days)."""
+    for b in db.execute("SELECT day, deadline FROM battles WHERE user_id = ? AND (status = 'open' OR deadline > ?)",
+                        (uid, now.isoformat())).fetchall():
+        own = datetime.combine(date.fromisoformat(b["day"]) + timedelta(days=1), datetime.fromisoformat(b["deadline"]).time())
+        db.execute("UPDATE battles SET deadline = ? WHERE user_id = ? AND day = ?",
+                   (moved_deadline(db, uid, own).isoformat(), uid, b["day"]))
+
+
 # ---------------------------------------------------------------------------
 # Marking
 # ---------------------------------------------------------------------------

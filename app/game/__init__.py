@@ -32,6 +32,7 @@ no import cycles (a module half loaded while another one needs it):
     outage      outage days: the server was off, so there is no battle
     day         the daily settlement, pause days
     give_back   outage days the admin marks afterwards: what their battles took comes back
+    clock       the server's clock had jumped ahead and is right again: the days it settled are taken back
     phases      Schonzeit and Schwungzeit (rest and boost), started by the player
     mood        mood logbook, suggestions of Schonzeit or Schwungzeit from it, its statistics card
     help        the numbers of the help page
@@ -82,6 +83,7 @@ from .encounters import *  # noqa: F401,F403
 from .outage import *  # noqa: F401,F403
 from .day import *  # noqa: F401,F403
 from .give_back import *  # noqa: F401,F403
+from .clock import *  # noqa: F401,F403
 from .phases import *  # noqa: F401,F403
 from .mood import *  # noqa: F401,F403
 from .help import *  # noqa: F401,F403

@@ -179,7 +179,7 @@ def prune(folder, pattern, keep, order, newest=None):
 def set_aside(path, now):
     """The clock had jumped ahead and is right again (outages.clock_went_back): a copy made meanwhile bears the name of a
     day that is still to come. When it came, no copy would be made, and this one would pass as that day's. Renamed, not
-    deleted: if it is the clock that is wrong now, these are the good ones. nightly() removes them after their week."""
+    deleted: if it is the clock that is wrong now, these are the good ones. nightly() removes each a week after its day."""
     for file in (path.parent / "backups").glob("kwesto-*.db"):
         if file.name > f"kwesto-{now:%Y-%m-%d}.db":
             os.replace(file, file.with_name(file.name + AHEAD))
