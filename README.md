@@ -16,6 +16,8 @@ Tick off quests by day, face the boss every evening. Self-hosted.
 
 [Features](#features) · [Quick start](#quick-start) · [Android app](#android-app) · [Game rules](RULES.md) · [Hosting guide](docs/hosting.md)
 
+<img src="docs/img/screens.png" width="830" alt="Kwesto on a wide screen, and on two phones: the quest page and the evening battle">
+
 </div>
 
 ## Features
