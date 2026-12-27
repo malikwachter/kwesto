@@ -3,7 +3,10 @@
 //
 //   deno run --allow-read --allow-write tools/readme_images.js
 //
-// The screens of the app in docs/img/ (screen-*.png) are not made here: docs/development.md says how.
+// With the folder of the website's screenshots (its tools/website/shots.sh makes them from the demo
+// game) it also puts three of them together as docs/img/screens.png, the large picture of the README:
+//
+//   deno run --allow-read --allow-write tools/readme_images.js ../kwesto-website/website/img
 
 const here = (path) => new URL(path, import.meta.url);
 const text = (name) => Deno.readTextFileSync(here("../app/static/" + name));
@@ -25,7 +28,16 @@ const FEATURES = {
   "feature-yours": ["raid_fort", 6],
   "feature-small": ["egg", 8],
 };
-const NIGHT = "#1c0a0e", GOLD = "#ffc53d";   // Glut, the default scheme (themes.css)
+const NIGHT = "#1c0a0e", GOLD = "#ffc53d", SHADOW = "#0a0305";   // Glut, the default scheme (themes.css)
+
+// The large picture: the quest page on a full HD screen, and at its right two phones that cover its
+// lower part and hang out below it. Every screen stands in a dark frame with a hard shadow to the
+// lower right, like the cards of the app. All numbers are pixels of the picture.
+const SCREENS = { desktop: "app-desktop-wide-en", left: "app-quests-en", right: "app-battle-en" };
+const EDGE = 6, DROP = 12;      // the frame's width, and how far its shadow falls
+const PHONE_WIDTH = 516;        // a phone, about a quarter as wide as the desktop
+const PHONE_GAP = 30;           // between the two phones
+const PHONE_TOP = 546;          // just below the buttons under the stage, so pet and boss stay visible
 
 const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
 
@@ -50,6 +62,45 @@ function paint(c, name, left, top, size) {
   SPRITES[name].forEach((row, y) => [...row].forEach((char, x) => {
     if (palette[char]) fill(c, left + x * size, top + y * size, size, size, palette[char]);
   }));
+}
+
+// Copies a picture into a larger one. Screenshots have no see-through parts, so the pixels just replace.
+function paste(c, picture, left, top) {
+  for (let y = 0; y < picture.height; y++) {
+    c.pixels.set(picture.pixels.subarray(y * picture.width * 4, (y + 1) * picture.width * 4), ((top + y) * c.width + left) * 4);
+  }
+}
+
+// A screen in its frame: first the shadow, then the frame over it, then the screen inside.
+function place(c, screen, left, top) {
+  const width = screen.width + 2 * EDGE, height = screen.height + 2 * EDGE;
+  fill(c, left + DROP, top + DROP, width, height, SHADOW);
+  fill(c, left, top, width, height, SHADOW);
+  paste(c, screen, left + EDGE, top + EDGE);
+}
+
+// A smaller copy of a picture. Each new pixel is the average of the patch of old pixels it covers,
+// counted by how much of each old pixel lies inside the patch: that keeps thin lines and small text.
+function shrink(picture, width) {
+  const step = picture.width / width;   // old pixels per new pixel, the same in both directions
+  const out = canvas(width, Math.round(picture.height / step));
+  for (let y = 0; y < out.height; y++) {
+    for (let x = 0; x < width; x++) {
+      const sum = [0, 0, 0, 0];
+      let weight = 0;
+      for (let oy = Math.floor(y * step); oy < Math.min(picture.height, (y + 1) * step); oy++) {
+        const rows = Math.min(oy + 1, (y + 1) * step) - Math.max(oy, y * step);
+        for (let ox = Math.floor(x * step); ox < Math.min(picture.width, (x + 1) * step); ox++) {
+          const share = rows * (Math.min(ox + 1, (x + 1) * step) - Math.max(ox, x * step));
+          const at = (oy * picture.width + ox) * 4;
+          for (let k = 0; k < 4; k++) sum[k] += picture.pixels[at + k] * share;
+          weight += share;
+        }
+      }
+      out.pixels.set(sum.map((value) => Math.round(value / weight)), (y * width + x) * 4);
+    }
+  }
+  return out;
 }
 
 const widthOf = (name) => Math.max(...SPRITES[name].map((row) => row.length));
@@ -90,6 +141,53 @@ async function save(file, c) {
   console.log(`docs/img/${file}.png  ${c.width} x ${c.height}`);
 }
 
+// Reading a PNG file is the same backwards: collect the packed pixels of all IDAT chunks, unpack
+// them, then undo each row's filter. A filter stores a byte as its difference to a guess made from
+// the bytes left of it, above it, or both; adding the guess again gives the byte back.
+async function load(path) {
+  const bytes = await Deno.readFile(path), view = new DataView(bytes.buffer);
+  const packed = [];
+  let width = 0, height = 0, channels = 0;
+  for (let at = 8; at < bytes.length;) {
+    const length = view.getUint32(at), kind = new TextDecoder().decode(bytes.subarray(at + 4, at + 8));
+    const data = bytes.subarray(at + 8, at + 8 + length);
+    if (kind === "IHDR") {
+      width = view.getUint32(at + 8);
+      height = view.getUint32(at + 12);
+      const [depth, type, , , interlaced] = data.subarray(8);
+      if (depth !== 8 || ![2, 6].includes(type) || interlaced) throw new Error(path + ": only plain 8-bit color PNG files can be read");
+      channels = type === 6 ? 4 : 3;   // with or without opacity
+    }
+    if (kind === "IDAT") packed.push(data);
+    at += 12 + length;
+  }
+  const raw = new Uint8Array(await new Response(
+    new Blob(packed).stream().pipeThrough(new DecompressionStream("deflate"))).arrayBuffer());
+  const c = canvas(width, height), row = width * channels;
+  let above = new Uint8Array(row);
+  for (let y = 0; y < height; y++) {
+    const filter = raw[y * (row + 1)], line = raw.subarray(y * (row + 1) + 1, (y + 1) * (row + 1));
+    for (let i = 0; i < row; i++) {
+      const left = i >= channels ? line[i - channels] : 0, up = above[i], corner = i >= channels ? above[i - channels] : 0;
+      let guess = 0;
+      if (filter === 1) guess = left;
+      else if (filter === 2) guess = up;
+      else if (filter === 3) guess = (left + up) >> 1;
+      else if (filter === 4) {   // "Paeth": whichever of the three neighbours is nearest to left + up - corner
+        const p = left + up - corner, toLeft = Math.abs(p - left), toUp = Math.abs(p - up), toCorner = Math.abs(p - corner);
+        guess = toLeft <= toUp && toLeft <= toCorner ? left : toUp <= toCorner ? up : corner;
+      }
+      line[i] = (line[i] + guess) & 255;
+    }
+    for (let x = 0; x < width; x++) {
+      const at = x * channels;
+      c.pixels.set([line[at], line[at + 1], line[at + 2], channels === 4 ? line[at + 3] : 255], (y * width + x) * 4);
+    }
+    above = line;
+  }
+  return c;
+}
+
 await Deno.mkdir(here("../docs/img/"), { recursive: true });
 
 // The hero on Glut's dark red in a golden frame, like the app's icon
@@ -103,4 +201,18 @@ for (const [file, [name, px]] of Object.entries(FEATURES)) {
   const c = canvas(widthOf(name) * px, FEATURE_HEIGHT);
   paint(c, name, 0, FEATURE_HEIGHT - SPRITES[name].length * px, px);
   await save(file, c);
+}
+
+// The large picture, if the folder with the screenshots was given
+const shots = Deno.args[0];
+if (shots) {
+  const [desktop, left, right] = await Promise.all(Object.values(SCREENS).map((name) => load(`${shots}/${name}.png`)));
+  const phones = [shrink(left, PHONE_WIDTH), shrink(right, PHONE_WIDTH)];
+  const framed = PHONE_WIDTH + 2 * EDGE, lastLeft = desktop.width + 2 * EDGE - framed;   // flush with the desktop's right edge
+  const picture = canvas(desktop.width + 2 * EDGE + DROP,
+    Math.max(desktop.height, PHONE_TOP + phones[0].height) + 2 * EDGE + DROP);
+  place(picture, desktop, 0, 0);
+  place(picture, phones[0], lastLeft - PHONE_GAP - framed, PHONE_TOP);
+  place(picture, phones[1], lastLeft, PHONE_TOP);
+  await save("screens", picture);
 }
