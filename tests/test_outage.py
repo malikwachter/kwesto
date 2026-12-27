@@ -1,10 +1,11 @@
 """Tests for outage days: gaps in the server's heartbeat, clocks that jump, days the admin marks afterwards."""
 import json
 import unittest
+from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from unittest import mock
 
-from game_base import Basics, UID, game
+from game_base import Basics, UID, database, game
 
 import accounts
 import outages
@@ -351,6 +352,19 @@ class TestMarking(OutageBasics):
     def mark(self, *days):
         return game.mark_days(self.db, UID, self.now, [f"2026-12-{d}" for d in days])
 
+    @contextmanager
+    def copy(self):
+        """Plays on in a copy of the game, and the next case starts from the same day again."""
+        self.db.commit()
+        game_before, now = self.db, self.now
+        self.db = database.connect(":memory:")
+        game_before.backup(self.db)
+        try:
+            yield
+        finally:
+            self.db.close()
+            self.db, self.now = game_before, now
+
     def test_before_the_visit_nothing_happens_at_all(self):
         self.on("2026-12-12T09:00")
         self.assertEqual(self.mark("09", "10", "11"), ["2026-12-09", "2026-12-10", "2026-12-11"])
@@ -453,6 +467,45 @@ class TestMarking(OutageBasics):
             self.assertEqual((e.exception.key, e.exception.params), ("error.late_too_old", {"days": 3} | ({"again": True} if again else {})))
         self.mark("09")
         game.check_late(self.db, UID, self.now, self.daily, "2026-12-09")
+
+    def test_a_waiting_tick_and_the_marking_count_the_streak_once(self):
+        """The app's ticks from a day without a connection come in before or after the admin marks it. t9 = the tick
+        of the 9th, m9 = the 9th gets marked. The streak was 6, and every tick adds one."""
+        self.on("2026-12-11T09:00")
+        self.visit()
+        for steps in ("t9 m9 m10", "m9 m10 t9", "t10 m9 m10", "m9 m10 t10", "t9 t10 m9 m10", "m9 m10 t9 t10", "t9 m9 m10 t10",
+                      "t10 t9 m9 m10", "m9 t9 m10", "t9 m9 t10", "t9 t10 m9", "t9 t10 m10"):
+            for hour in (9, 13):   # the 10th's battle is still open, or it was fought by itself at noon
+                with self.subTest(steps, hour=hour), self.copy():
+                    self.now = datetime(2026, 12, 11, hour)
+                    self.visit()
+                    for step in steps.split():
+                        day = f"{int(step[1:]):02}"
+                        if step[0] == "m":
+                            self.assertEqual(self.mark(day), [f"2026-12-{day}"])
+                        else:
+                            game.check_late(self.db, UID, self.now, self.daily, f"2026-12-{day}")
+                    q = self.db.execute("SELECT streak, best_streak FROM quests WHERE id = ?", (self.daily,)).fetchone()
+                    self.assertEqual(tuple(q), (6 + steps.count("t"),) * 2)
+
+    def test_a_weekly_goal_with_a_waiting_tap_and_a_marked_day(self):
+        """Two of three days, the last one was tapped without a connection: the weeks come back once, in both orders."""
+        self.db.execute("UPDATE quests SET streak = 4, best_streak = 4, week_goal = 3 WHERE id = ?", (self.habit,))
+        for day in ("09", "10"):
+            self.on(f"2026-12-{day}T10:00")
+            self.visit()
+            game.tap_habit(self.db, UID, self.now, self.habit)
+        self.on("2026-12-14T13:00")
+        self.visit()
+        self.assertEqual(self.streak(self.habit), 0)
+        for tap_first in (True, False):
+            with self.subTest(tap_first=tap_first), self.copy():
+                if not tap_first:
+                    self.mark("13")
+                game.tap_late(self.db, UID, self.now, self.habit, "2026-12-13", "a")
+                if tap_first:
+                    self.mark("13")
+                self.assertEqual(self.streak(self.habit), 4)
 
 
 if __name__ == "__main__":

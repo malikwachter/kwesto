@@ -95,6 +95,8 @@ def restore_quests(db, uid, day, today, plan):
         if not q or not old:
             continue
         if q["kind"] == "daily" and not q["habit_id"]:
+            if db.execute("SELECT 1 FROM completions WHERE quest_id = ? AND day = ? AND caught_up = 0", (q["id"], day)).fetchone():
+                continue   # the app's waiting tick for this day came in first and brought the streak back (day.check_late)
             missed = missed_since(db, uid, q, day, today)
             if missed is not None:   # it broke later anyway: only the run that ended there gets longer
                 days = lengthen_old_run(db, uid, missed, q["id"], old)
