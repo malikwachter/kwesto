@@ -310,6 +310,27 @@ class TestClock(OutageBasics):
         self.visit()
         self.assertEqual((self.streak(self.daily), self.outage()), (1, []))
 
+    def test_a_clock_that_falls_back_into_a_real_outage_erases_nothing(self):
+        """The server was off from the 9th to the 12th. Days later its clock says it is the 10th, for a while."""
+        self.on("2026-12-09T09:00")
+        self.visit()
+        self.off("2026-12-12T09:00")
+        for day in range(12, 17):
+            self.on(f"2026-12-{day}T10:00")
+            self.visit()
+            game.check_quest(self.db, UID, self.now, self.daily)
+        self.on("2026-12-17T10:00")
+        self.visit()
+
+        def all_there():
+            return (dict(self.p()), self.streak(self.daily), self.outage(), {day: b["state"] for day, b in self.battles().items()},
+                    [r["day"] for r in self.db.execute("SELECT day FROM completions ORDER BY day")])
+        before = all_there()
+        self.assertEqual((before[1], before[2], len(before[4])), (5, ["09", "10", "11"], 5))
+        self.off("2026-12-10T10:00")
+        self.off("2026-12-17T10:20")
+        self.assertEqual(all_there(), before)
+
     def jump(self, start, back="2026-12-09T09:20", to="2026-12-13T10:00"):
         """From `start` on the clock says `to`, until it is right again. Between the two the player plays."""
         self.on(start)

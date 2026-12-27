@@ -22,6 +22,7 @@ log = logging.getLogger("kwesto")
 
 BEAT_SECONDS = 300      # how often the time is written down
 GAP_SECONDS = 900       # from this long on it is a gap: a restart for an update takes less
+UNDO_SECONDS = 3 * 86400   # a jump of the clock is only taken back if the server ran no longer than this with the wrong time
 KEEP_SECONDS = 60 * 86400   # older gaps are forgotten: their days are marked and their battles long over
 
 
@@ -85,8 +86,11 @@ def note_gap(db, start, end):
 def clock_went_back(db, now, last):
     """If the time is inside a gap now, that gap never happened: the clock had jumped ahead and is right again. What the
     jump did to the accounts is taken back. Otherwise the clock is wrong now (a small computer without a clock of its
-    own starts in the past): the last note is remembered, so the way back to the right time is no outage."""
-    jump = db.execute("SELECT min(start) AS start FROM outages WHERE end > ? AND start <= ?", (now, now + GAP_SECONDS)).fetchone()["start"]
+    own starts in the past): the last note is remembered, so the way back to the right time is no outage.
+    The server may also have been off for real in that gap. If it ran for days since then, that is far more likely than a
+    clock nobody put right, and taking the gap back would erase all of these days for every player."""
+    gap = db.execute("SELECT min(start) AS start, min(end) AS end FROM outages WHERE end > ? AND start <= ?", (now, now + GAP_SECONDS)).fetchone()
+    jump = gap["start"] if gap["end"] is not None and last - gap["end"] <= UNDO_SECONDS else None
     log.warning("the clock went back by %.1f hours%s", (last - now) / 3600, "" if jump is None else ": the jump before is taken back")
     if jump is None:
         put(db, "clock_high", max(last, value(db, "clock_high") or 0))
