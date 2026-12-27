@@ -260,9 +260,22 @@ const Battle = {
       this.draw();
     } catch (e) {
       toast(e.message, "error");
+      if (["error.no_battle", "error.counted_already"].includes(e.key)) await this.catchUp();
     } finally {
       this.busy = false;
     }
+  },
+
+  // The answer to an earlier tap got lost, but its turn counted: show the battle as it really is now. If it is over, the
+  // stage and the chronicle tell how it ended.
+  async catchUp() {
+    const now = await api("/api/battle").catch(() => null);
+    if (!now || !this.running) return;
+    if (!now.battle) return this.close();
+    this.data = now.battle;
+    this.hitNo = this.data.turns - this.data.turns_left;
+    this.newZone(this.hitNo);
+    this.draw();
   },
 
   // One practice round: the page sends which round and the dummy's HP, the server only answers.
@@ -327,7 +340,7 @@ const Battle = {
     AimSound.stop();
     // A pet has just hatched: first the way back, there its egg waits to be opened (hatch.js).
     const egg = r.messages.some((m) => m.key === "battle.egg_hatched");
-    const another = !egg && (await api("/api/battle")).battle;
+    const another = !egg && (await api("/api/battle").catch(() => ({}))).battle;   // no answer: the result still shows
     const medal = r.messages.find((m) => m.key === "battle.boss_defeated")?.params.medal;
     const lucky = S.pet && r.lucky;   // the pet did it alone: its scene instead of the plain "Victory!" (lucky.js)
     $("#battle").innerHTML = `<div class="result card">

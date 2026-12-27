@@ -37,8 +37,9 @@ CHECK_SECONDS = 3600   # how often the background thread looks whether today's c
 VERSION_COUNTER = "last_version"   # row in the table counters: the version that last opened the database
 
 # What is wrong right now: damaged = what SQLite said, copy = why the last nightly copy failed (a key from reason()).
-# Only in memory: after a restart both are looked at again at once.
-TROUBLE = {"damaged": None, "copy": None}
+# save = why the last try to save something in the database failed (the same keys), until one works again.
+# Only in memory: after a restart all of it is looked at again at once.
+TROUBLE = {"damaged": None, "copy": None, "save": None}
 # What integrity_check also reports, but is no damage: a rule of a column that older rows don't keep
 NO_DAMAGE = re.compile(r"(NULL value in|CHECK constraint failed in|non-unique entry in index) ")
 
@@ -50,6 +51,12 @@ def corrupt(error):
     """Does this error of SQLite say that the file itself is broken? (Not: locked, full, read-only.)"""
     code = getattr(error, "sqlite_errorcode", None)
     return code is not None and code & 0xFF in (sqlite3.SQLITE_CORRUPT, sqlite3.SQLITE_NOTADB)
+
+
+def cant_save(error):
+    """Does this error of SQLite say that nothing can be written? ("full", "rights" or "other", see reason(), else None.)"""
+    code = getattr(error, "sqlite_errorcode", 0) & 0xFF
+    return reason(error) if code in (sqlite3.SQLITE_FULL, sqlite3.SQLITE_READONLY, sqlite3.SQLITE_IOERR, sqlite3.SQLITE_CANTOPEN) else None
 
 
 def damage(path):

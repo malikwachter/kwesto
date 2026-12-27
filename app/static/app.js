@@ -697,7 +697,7 @@ document.addEventListener("toggle", (e) => { if (e.target.classList?.contains("d
 document.addEventListener("visibilitychange", () => { if (!document.hidden && S) load().catch(() => {}); });
 globalThis.addEventListener("online", () => { if (S) load().catch(() => {}); });   // back online: live state, the bar goes
 
-api("/api/logged-in").then((r) => {
+const start = () => api("/api/logged-in").then((r) => {
   $("#login-version").textContent = versionName(r.version);
   legalShown = r.legal || [];
   signupOpen = r.signup === true;
@@ -706,4 +706,10 @@ api("/api/logged-in").then((r) => {
   openLegalFromLink();   // opened with /#imprint or /#privacy
   pendingJump = readJump();   // opened with /#go=…: after the login (or right after load())
   return r.logged_in ? load() : showLogin();
-}).catch(() => toast(t("error.server_unreachable"), "error"));
+}).catch((e) => {
+  if (!startFailed) toast(e.lost ? t("error.server_unreachable") : e.message, "error");
+  startFailed = true;
+  if (e.lost && !APP) setTimeout(start, 5000);   // nothing to show yet: until the server is there (the app has its own card)
+});
+let startFailed = false;   // say it once
+start();

@@ -8,7 +8,7 @@
 // always goes to the network. The page empties API_CACHE on log out and log in; this file on a 401.
 // While Kwesto restarts behind a reverse proxy, the proxy answers with an error page of its own. That is the same
 // as no network: the stored page is shown, and the error page is never stored over it.
-const VERSION = "kw-338";
+const VERSION = "kw-339";
 const API_CACHE = "kw-api";
 const STORED_API = /^\/api\/(logged-in|state|stats|week|notes|widget|help|archive(\/i?\d+)?)$/;
 const FILES = ["/", "/index.html", "/style.css", "/quest-page.css", "/pages.css", "/themes.css", "/theme.js", "/i18n.js", "/i18n-en.js", "/i18n-de.js", "/core.js", "/siege.js", "/quests.js", "/stage.js", "/hatch.js", "/lucky.js", "/outage.js", "/quest-fx.js", "/party.js", "/quest-form.js", "/form-lines.js", "/ideas.js", "/split.js", "/sections.js", "/series.js", "/copy-text.js", "/several.js", "/note-links.js", "/labels.js", "/hero.js", "/trash.js", "/encounters.js", "/mood.js", "/calendar.js", "/journey.js", "/stats.js", "/find.js", "/help.js", "/settings.js", "/settings-page.js", "/server.js", "/about.js", "/list-order.js", "/smart-view.js", "/account.js", "/tour.js", "/app.js", "/battle-fx.js", "/battle.js", "/sprites.js", "/creatures.js", "/markdown.js",
@@ -32,6 +32,26 @@ const fromKwesto = (response) => response.headers.has("X-Kwesto")
   || !(response.status >= 502 && response.status <= 504) && (response.headers.get("Content-Type") || "").startsWith("application/json");
 const noServer = (response) => !fromKwesto(response) && (response.ok || response.status === 404 || response.status >= 500);
 
+// A server that is switched off often gives no answer at all, and the browser waits for minutes on an empty page. So a
+// page that starts waits this long, then it gets the stored copy. The next ones only wait shortly for a while, or every
+// step of the start would wait anew. Without a stored copy, and for a page that shows live data (X-Kwesto-Wait, core.js),
+// it waits on: a slow answer is better than an old state.
+const PATIENCE = 5000, SHORT_PATIENCE = 500, GIVEN_UP_FOR = 20000;
+let gaveUpAt = -GIVEN_UP_FOR;
+async function ask(request, store) {
+  const asked = fetch(request);
+  asked.then(() => { gaveUpAt = -GIVEN_UP_FOR; }, () => {});
+  if (request.headers.has("X-Kwesto-Wait") || !(await caches.match(request, { cacheName: store }))) return asked;
+  let timer;
+  const late = new Promise((_, reject) => {
+    timer = setTimeout(() => {
+      gaveUpAt = Date.now();
+      reject(new TypeError("no answer in time"));
+    }, Date.now() - gaveUpAt < GIVEN_UP_FOR ? SHORT_PATIENCE : PATIENCE);
+  });
+  return Promise.race([asked, late]).finally(() => clearTimeout(timer));
+}
+
 // Network first. A good answer is stored with the time; a 401 (logged out, session expired) throws
 // all stored answers away, so the next person on this device can't read them offline.
 // /api/logged-in, asked first at every start, counts the same: "logged_in": false is not stored
@@ -39,7 +59,7 @@ const noServer = (response) => !fromKwesto(response) && (response.ok || response
 async function apiFetch(request) {
   let response;
   try {
-    response = await fetch(request);
+    response = await ask(request, API_CACHE);
     if (noServer(response)) throw new TypeError("no answer from Kwesto");
   } catch (error) {
     const stored = await caches.match(request, { cacheName: API_CACHE });
@@ -69,7 +89,7 @@ self.addEventListener("fetch", (e) => {
   }
   // Ask the network first (always up to date), use the stored copy when offline.
   e.respondWith(
-    fetch(e.request)
+    ask(e.request, VERSION)
       .then((response) => {
         const own = response.headers.has("X-Kwesto");
         // A proxy's error page: the stored copy instead, and without one the error page. Anything else a proxy sends

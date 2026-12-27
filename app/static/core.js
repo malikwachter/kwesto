@@ -33,15 +33,23 @@ const newId = () => [...crypto.getRandomValues(new Uint8Array(16))].map((n) => n
 const TAPPED = /\/(tap|buy|use|sell|turn)$|^\/api\/(encounters|festival)/;
 const forgetTaps = () => unanswered.forEach((_, action) => { if (TAPPED.test(action.split(" ")[0])) unanswered.delete(action); });
 
+// A server that is switched off often gives no answer at all, and the browser waits for minutes. A request is over after
+// this time; an action sent again has the same id. Reading a course page or a backup may take longer.
+const ANSWER_MS = 20000, SLOW = /^\/api\/(course|import|export)/;
+// Tells the service worker that the page shows live data already: it must not get an old answer only because a new one is slow
+const WAIT = { "X-Kwesto-Wait": "1" };
+
 async function api(path, data) {
   const body = JSON.stringify(data), action = path + " " + body, id = unanswered.get(action) ?? newId();
-  const options = data === undefined ? {} : {
-    method: "POST", headers: { "Content-Type": "application/json", "X-Kwesto-Once": id }, body,
+  const signal = !S || SLOW.test(path) || body?.length > 1e5 ? undefined : AbortSignal.timeout?.(ANSWER_MS);
+  const options = data === undefined ? { signal, headers: S && !storedAt ? WAIT : {} } : {
+    method: "POST", headers: { "Content-Type": "application/json", "X-Kwesto-Once": id }, body, signal,
   };
   // A TypeError, like fetch's own, is the sign for "no answer" (checkQuest in quests.js)
   const lost = () => {
     if (data !== undefined && body.length < 1e5) unanswered.set(action, id);   // not a whole backup file
-    return new TypeError(t("error.server_unreachable"));
+    if (S) showOffline(S.now_at);
+    return Object.assign(new TypeError(t("error.server_unreachable")), { lost: true });
   };
   const response = await fetch(path, options).catch(() => null);
   if (!response || noServer(response)) throw lost();
@@ -68,10 +76,24 @@ async function api(path, data) {
 // When the last GET answer was stored by the service worker (ms since 1970), null for a live one.
 let storedAt = null;
 
-// The page started from stored data (no network): a slim bar over the header says so and since when,
+// The page shows stored data (no network), or an answer didn't come: a slim bar over the header says so and since when,
 // in the look of the Android app's bar. Inside the app that bar shows already, so the page leaves it out.
+// Meanwhile the page looks for the server by itself (the app does that, too).
+const LOOK_AGAIN_MS = 15000;
+let lookTimer = null;
+function lookForServer() {
+  clearTimeout(lookTimer);
+  lookTimer = setTimeout(async () => {
+    // A hidden page loads anyway when it comes back (visibilitychange in app.js)
+    const answer = document.hidden ? null : await fetch("/api/logged-in", { headers: WAIT, signal: AbortSignal.timeout?.(ANSWER_MS) }).catch(() => null);
+    if (!answer || noServer(answer) || answer.headers.has("X-Kwesto-Stored")) return lookForServer();
+    load().catch(lookForServer);
+  }, LOOK_AGAIN_MS);
+}
 function showOffline(since) {
   const bar = $("#offline-bar");
+  if (since && !APP) lookForServer();
+  else clearTimeout(lookTimer);
   bar.hidden = !since || Boolean(APP);
   if (bar.hidden) return;
   const then = new Date(since);
@@ -120,7 +142,10 @@ async function run(path, data = {}, box = null) {
     showMessages(r.messages || []);
     await load(popped);
     return r;
-  } catch (e) { toast(e.message, "error"); }
+  } catch (e) {
+    toast(e.message, "error");
+    if (e.key === "error.counted_already") load().catch(() => {});   // the first answer got lost: show what happened
+  }
 }
 
 // The server's messages after an action. A reward for a quest calls the pet.
@@ -155,6 +180,14 @@ function restart(el, name) {
   el.classList.add(name);
 }
 
+// The server was updated while this page was open: its files are still the old ones, and the new server may send or expect
+// something else. So the page loads itself anew, but only when nothing is open or typed. Otherwise the next load() does it.
+let pageVersion = null;   // the server's version when this page came
+function isOutdated(state) {
+  pageVersion ??= state.account.version;   // also from a stored answer: then the page came from the store, too
+  return !storedAt && pageVersion !== state.account.version && $("#battle").hidden && !$("dialog[open]") && !DRAFTS.some((d) => isDirty(d.el()));
+}
+
 // first: what is still playing on the page and has to end before it is drawn anew (tickPop in quest-fx.js)
 let loadsAsked = 0, loadShown = 0;   // two loads can overlap (a tick, then "undo" at once): the older answer must not win
 async function load(first = null) {
@@ -164,11 +197,13 @@ async function load(first = null) {
   loadShown = turn;
   // When the server's clock (state.now) was read: now, or when the service worker stored the answer
   state.now_at = storedAt || Date.now();
+  if (isOutdated(state)) return location.reload();
   // Hatched, but its egg isn't opened yet: until then the whole page goes on without a pet (hatch.js).
   if (state.pet?.met === 0) [state.egg, state.pet] = [state.pet, null];
   S = state;
+  const offline = storedAt !== null;
   showOffline(storedAt);
-  if (!storedAt) await forgetErasedDaily();
+  if (!offline) await forgetErasedDaily();
   await fillNotes(state);
   if (visit !== logouts) return;
   // The language saved in the account wins over the browser's, so it follows you to every device.
@@ -181,9 +216,9 @@ async function load(first = null) {
     // Imprint and privacy only change when the admin saves them ("legal-form"): fetched once, not after every click
     // Offline these two have no stored answer (the account list is other people's data, it stays off the
     // device): the page still draws, with the list from the last load, and the texts are fetched next time.
-    const [list, legal, outages] = await Promise.all([api("/api/accounts").catch(() => null),
-      legalTexts ? null : api("/api/legal").catch(() => null),
-      outageView?.today === S.today ? null : api("/api/outages").catch(() => null)]);
+    const get = (path) => offline ? null : api(path).catch(() => null);   // offline: don't even wait for them
+    const [list, legal, outages] = await Promise.all([get("/api/accounts"), legalTexts ? null : get("/api/legal"),
+      outageView?.today === S.today ? null : get("/api/outages")]);
     if (visit !== logouts) return;
     S.accounts = list ? list.accounts : before?.accounts;
     S.signup = list ? list.signup : before?.signup;   // open sign-up switched on (only the admin sees it)

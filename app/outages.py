@@ -49,15 +49,16 @@ def put(db, key, number):
                    (key, str(number)))
 
 
-def beat(db, now=None):
+def beat(db, now=None, again=False):
     """Looks how much time has passed since the last note. Called before every request and every few minutes; the
-    caller holds the lock. Cheap as long as nothing happened: one small read."""
+    caller holds the lock. Cheap as long as nothing happened: one small read. Returns whether it wrote something.
+    again = write in any case: the last try failed."""
     now = int(time.time() if now is None else now)
     last = value(db, "heartbeat")
     if last is not None and now < last - GAP_SECONDS:
         clock_went_back(db, now, last)
-    elif last is not None and now - last < BEAT_SECONDS:
-        return
+    elif last is not None and now - last < BEAT_SECONDS and not again:
+        return False
     else:
         start, high = last, value(db, "clock_high")
         if high is not None and high <= now:
@@ -68,6 +69,7 @@ def beat(db, now=None):
             note_gap(db, start, now)
     put(db, "heartbeat", now)
     db.commit()
+    return True
 
 
 def note_gap(db, start, end):
@@ -138,15 +140,15 @@ def mark(db, uid, now, days):
     return len(changed)
 
 
-def start_heartbeat(db, turn):
-    """Background thread. turn = the server's database_turn(): one at a time on the database.
+def start_heartbeat(beat, turn):
+    """Background thread. beat, turn = the server's heartbeat() and database_turn(): one at a time on the database.
     daemon=True: it never keeps the server from stopping."""
     def loop():
         while True:
             time.sleep(BEAT_SECONDS)
             try:
                 with turn():
-                    beat(db)
+                    beat()
             except Exception:   # a full disk must not end the thread: it tries again
                 log.exception("the heartbeat failed")
     threading.Thread(target=loop, name="heartbeat", daemon=True).start()
