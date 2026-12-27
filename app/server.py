@@ -6,7 +6,7 @@ Then in the browser: http://localhost:8080
 
 What this file does:
   1. Serve the files from static/ (the app in the browser)
-  2. Provide the API under /api/... (JSON in, JSON out; the functions and ROUTES are in api.py)
+  2. Provide the API under /api/... (JSON in, JSON out; the functions and ROUTES are in api.py and api_lists.py)
   3. Check the login (name + password for the app, token for Home Assistant)
 The game rules live in the package game/, accounts in accounts.py.
 

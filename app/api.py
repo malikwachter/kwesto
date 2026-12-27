@@ -1,5 +1,6 @@
 """The API: one function per address under /api/..., and ROUTES, the list of all of them with
 who may call them. server.py checks the login and calls these functions; they call the game.
+The functions of archive, trash bin, ideas, sections and series are in api_lists.py.
 """
 import logging
 import threading
@@ -23,6 +24,16 @@ import snapshots
 
 from config import DATA, HA_TOKEN, HA_USER, KEY
 
+# The handlers of the lists beside the quest list (archive, trash bin, ideas, sections, series) are in
+# api_lists.py. Imported by name: ROUTES and ONCE below need each of them, and api.api_archive keeps
+# working for the tests and for tools/old_files.py.
+from api_lists import (
+    api_archive, api_archive_entry, api_earlier, api_finish, api_finish_offer, api_follows, api_idea_archive,
+    api_idea_delete, api_idea_edit, api_idea_new, api_idea_plan, api_linked, api_section_delete, api_section_edit,
+    api_section_new, api_series, api_to_archive, api_to_idea, api_to_trash, api_trash, api_trash_empty,
+    api_trash_purge,
+)
+
 log = logging.getLogger("kwesto")   # the same log as server.py
 
 # Which session the request that is running right now came with. Most API functions don't need it,
@@ -33,8 +44,8 @@ this_request = threading.local()
 
 
 # ---------------------------------------------------------------------------
-# API: every function gets (db, now, data, groups) and returns a dictionary.
-# data = JSON from the request, groups = parts of the address (e.g. the quest id)
+# API: every function gets (db, uid, now, data, g) and returns a dictionary (or nothing).
+# uid = the account whose game it is, data = JSON from the request, g = parts of the address (e.g. the quest id)
 # ---------------------------------------------------------------------------
 def name_of(db, uid):
     """The account name for the log (the id, if the account is gone)."""
@@ -74,14 +85,6 @@ def api_quest_stats(db, uid, now, data, g):
     return game.quest_history(db, uid, now, int(g[0]))
 
 
-def api_archive(db, uid, now, data, g):
-    """The archive in the chronicle. Its own address: it grows with every done to-do, so it is only
-    read when the page is opened, one page at a time, and without the projects' notes and tasks
-    (see api_archive_entry). ?show=all|project|todo|daily|habit|idea &q=search words &before=bookmark."""
-    page = game.archive(db, uid, now, data.get("show", "all"), data.get("before"), data.get("q"))
-    return page | {"trash": game.trash_count(db, uid, game.today_of(db, uid, now).isoformat())}   # for the button below it
-
-
 def api_week(db, uid, now, data, g):
     """The week preview: only read when its popup opens, the state stays small."""
     return game.week_preview(db, uid, now)
@@ -90,71 +93,6 @@ def api_week(db, uid, now, data, g):
 def api_notes(db, uid, now, data, g):
     """The notes that are too long for the state (game.short_note)."""
     return game.long_notes(db, uid)
-
-
-def api_archive_entry(db, uid, now, data, g):
-    """One entry of the archive or trash bin: a project's note and tasks, otherwise the values for "make a copy"
-    (creating the copy is the normal /api/quests)."""
-    quest = game.opened(db, uid, now, g[0])
-    if g[0].isdecimal():   # an idea ("i12") has no follow-up
-        quest["can_follow"] = int(g[0]) not in game.series_links(db, uid)[2]
-    quest["links"] = game.link_targets(db, uid, quest.get("note"), *(i["note"] for i in quest.get("idea_list", [])))
-    return {"quest": quest}
-
-
-def api_linked(db, uid, now, data, g):
-    """A note's link to something that left the quest page: its entry in the archive or trash bin."""
-    return game.linked_entry(db, uid, now, g[0])
-
-
-def api_series(db, uid, now, data, g):
-    """Every part of a project's series, for the window behind the forts."""
-    return {"parts": game.series(db, uid, now, int(g[0]))}
-
-
-def api_earlier(db, uid, now, data, g):
-    """The projects a project can continue. ?for=<id>, without it for a new one."""
-    project_id = int(data["for"]) if str(data.get("for") or "").isdecimal() else None
-    before = game.series_links(db, uid)[1].get(project_id)
-    return {"projects": game.earlier_parts(db, uid, project_id), "before": before}
-
-
-def api_follows(db, uid, now, data, g):
-    game.set_follows(db, uid, int(g[0]), data.get("follows_id"))
-
-
-def api_finish_offer(db, uid, now, data, g):
-    return game.follow_offer(db, uid, now, int(g[0]))
-
-
-def api_finish(db, uid, now, data, g):
-    """The window "project finished": look back, ideas, follow-up (see game.finish_project)."""
-    return {"id": game.finish_project(db, uid, now, int(g[0]), data)}
-
-
-def api_to_trash(db, uid, now, data, g):
-    game.to_trash(db, uid, now, g[0])
-    return {}
-
-
-def api_to_archive(db, uid, now, data, g):
-    game.to_archive(db, uid, now, g[0])
-    return {}
-
-
-def api_trash(db, uid, now, data, g):
-    """The trash bin, one page at a time: ?after=bookmark."""
-    return game.trash(db, uid, now, data.get("after"))
-
-
-def api_trash_purge(db, uid, now, data, g):
-    game.purge_quest(db, uid, now, g[0])
-    return {}
-
-
-def api_trash_empty(db, uid, now, data, g):
-    game.empty_trash(db, uid, now, data.get("mark"))
-    return {}
 
 
 def api_changes(db, uid, now, data, g):
@@ -220,35 +158,6 @@ def api_quest_many(db, uid, now, data, g):
         game.set_labels_of(db, uid, ids, labels)
     # All lines share the rhythm and the start, so one day stands for all of them
     return {"ids": ids, "later": game.first_day_later(db, ids[0], game.today_of(db, uid, now).isoformat())}
-
-
-def api_idea_new(db, uid, now, data, g):
-    """One idea, or one per line like api_quest_many ({lines: [{title, weight}], …})."""
-    lines = data["lines"] if "lines" in data else [{"title": data.get("title"), "weight": data.get("weight", 2)}]
-    return {"ids": game.add_ideas(db, uid, now, lines, data.get("note"), data.get("project_id"), data.get("labels"), data.get("checklist"))}
-
-
-def api_idea_edit(db, uid, now, data, g):
-    game.edit_idea(db, uid, now, int(g[0]), data.get("title"), data.get("weight", 2), data.get("note"),
-                   data.get("project_id"), data.get("labels"))
-
-
-def api_idea_plan(db, uid, now, data, g):
-    """{"kind": "todo" or "project", "project_id": for a task}."""
-    return {"id": game.plan_idea(db, uid, now, int(g[0]), data.get("kind", "todo"), data.get("project_id"))}
-
-
-def api_idea_delete(db, uid, now, data, g):
-    game.remove_idea(db, uid, now, int(g[0]))
-
-
-def api_idea_archive(db, uid, now, data, g):
-    game.remove_idea(db, uid, now, int(g[0]), archive=True)
-
-
-def api_to_idea(db, uid, now, data, g):
-    idea_id, messages = game.to_idea(db, uid, now, int(g[0]))
-    return {"id": idea_id, "messages": messages}
 
 
 def reminder_of(data):
@@ -363,25 +272,6 @@ def api_split(db, uid, now, data, g):
 def api_several(db, uid, now, data, g):
     """Several open tasks in one go: {ids, do, …} (game.change_several)."""
     return {"messages": game.change_several(db, uid, now, data.get("ids"), data.get("do"), data)}
-
-
-def api_section_new(db, uid, now, data, g):
-    return {"id": game.add_section(db, uid, data.get("project_id"), data.get("name"))}
-
-
-def api_section_edit(db, uid, now, data, g):
-    """One of {"name"}, {"up": true or false} (one place) and {"folded": true, false or null}."""
-    section_id = game.own_section(db, uid, g[0])["id"]   # also with none of the keys: an unknown one is refused
-    if "name" in data:
-        game.rename_section(db, uid, section_id, data["name"])
-    if "up" in data:
-        game.move_section(db, uid, section_id, data["up"] is True)
-    if "folded" in data:
-        game.fold_section(db, uid, section_id, data["folded"])
-
-
-def api_section_delete(db, uid, now, data, g):
-    game.delete_section(db, uid, int(g[0]))
 
 
 def api_label_new(db, uid, now, data, g):
