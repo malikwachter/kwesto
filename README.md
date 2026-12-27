@@ -61,25 +61,30 @@ Everything else it can do: [all features](docs/features.md).
 
 ## Quick start
 
-Try it on your own machine:
+The recommended way is **Podman Quadlet**: Kwesto runs as a systemd service under your own user and updates itself.
 
 ```bash
-podman run -d --name kwesto -p 127.0.0.1:8080:8080 -v kwesto-data:/data \
-  -e KW_PASSWORD=your-password -e KW_COOKIE_SECURE=0 \
+mkdir -p ~/.local/share/kwesto/data ~/.config/containers/systemd
+printf 'your-password' | podman secret create kwesto_password -
+curl -L -o ~/.config/containers/systemd/kwesto.container \
+  https://github.com/malikwachter/kwesto/releases/latest/download/kwesto.container
+systemctl --user daemon-reload
+systemctl --user start kwesto
+systemctl --user enable --now podman-auto-update.timer   # daily updates
+loginctl enable-linger                                   # keep running after logout
+```
+
+Put a reverse proxy with HTTPS in front (Caddy, nginx, Traefik), then log in as `admin` with that password.
+Compose, a plain container, all settings, updating and backup: [hosting guide](docs/hosting.md).
+
+Only want a look first? This runs it on your own machine without HTTPS, and keeps nothing:
+
+```bash
+podman run --rm -p 127.0.0.1:8080:8080 -e KW_PASSWORD=test -e KW_COOKIE_SECURE=0 \
   ghcr.io/malikwachter/kwesto:latest
 ```
 
-Open http://localhost:8080 and log in as `admin` with that password. `docker` works the same way.
-
-For real use Kwesto needs HTTPS in front, and `KW_COOKIE_SECURE=0` has to go.
-The [hosting guide](docs/hosting.md) has the setup that updates itself (Podman Quadlet), Compose, all settings, and how to update and back up.
-
-Or run it from source, with nothing to install but Python:
-
-```bash
-git clone https://github.com/malikwachter/kwesto && cd kwesto
-KW_PASSWORD=test KW_COOKIE_SECURE=0 python3 app/server.py
-```
+Then open http://localhost:8080 and log in as `admin` with `test`. Running it from source is one line too: [development](docs/development.md).
 
 ## Android app
 
