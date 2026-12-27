@@ -70,6 +70,16 @@ def look_at_the_fence(test, db, uid):
     test.assertTrue(one("SELECT working FROM quests WHERE user_id = ? AND title = 'Sow herbs'", uid)[0])
 
 
+def look_at_the_outage_days(test, db, uid):
+    """The outage days of the v0.16.0 files: the 18th the server was off (1), the 21st the admin marked (2). The 14th is
+    the player's own pause. And a project that was deleted after its day was closed, which costs in the next battle."""
+    days = {r["day"]: r["outage"] for r in db.execute("SELECT day, outage FROM pauses WHERE user_id = ?", (uid,))}
+    test.assertEqual(days, {"2026-03-14": 0, "2026-03-18": 1, "2026-03-21": 2})
+    test.assertEqual([game.is_outage(db, uid, day) for day in sorted(days)], [False, True, True])
+    shed = db.execute("SELECT gone_late, deleted_from FROM quests WHERE user_id = ? AND title = 'Shed'", (uid,)).fetchone()
+    test.assertEqual(tuple(shed), (1, "2026-03-16"))
+
+
 class TestOldDatabases(unittest.TestCase):
     """A database of an old version, opened by today's server (connect runs upgrade)."""
 
@@ -137,6 +147,17 @@ class TestOldDatabases(unittest.TestCase):
     def test_a_series_with_section_and_ideas_stays(self):
         db = database.connect(self.restore(FIXTURES / "db-v0.15.0.sql"))
         look_at_the_fence(self, db, 1)
+        db.close()
+
+    def test_outage_days_and_a_late_delete_stay(self):
+        db = database.connect(self.restore(FIXTURES / "db-v0.16.0.sql"))
+        look_at_the_outage_days(self, db, 1)
+        self.assertEqual(db.execute("SELECT count(*) FROM outages").fetchone()[0], 1)   # the server's own gap
+        # Nobody had seen the window that tells the outage days yet: the page still gets it.
+        now = datetime(2026, 3, 22, 11)
+        game.settle(db, 1, now)
+        news = game.state(db, 1, now)["outage_news"]
+        self.assertEqual((news["days"], news["marked"]), (["2026-03-18", "2026-03-21"], True))
         db.close()
 
     def test_what_was_deleted_before_the_trash_bin(self):
@@ -308,6 +329,13 @@ class TestOldBackupFiles(unittest.TestCase):
         text = (FIXTURES / "export-format4-v0.15.0.json").read_text()
         backup.import_file(self.db, self.uid, datetime(2026, 3, 23, 9), KEY, text, "secret123")
         look_at_the_fence(self, self.db, self.uid)
+
+    def test_outage_days_and_a_late_delete_come_along(self):
+        text = (FIXTURES / "export-format4-v0.16.0.json").read_text()
+        backup.import_file(self.db, self.uid, datetime(2026, 3, 23, 9), KEY, text, "secret123")
+        look_at_the_outage_days(self, self.db, self.uid)
+        # The window's news stays with the server that had the outage: a file never brings it along.
+        self.assertIsNone(game.state(self.db, self.uid, datetime(2026, 3, 23, 9))["outage_news"])
 
     def test_the_apps_folder_backup_restores_with_its_settings(self):
         """The file the Android app writes into its folder every day (kind "all"): what a player

@@ -8,6 +8,7 @@ Run it for every release that changes the tables (a new step in db.UPGRADES) and
 backup FORMAT; tests/test_old_files.py then loads the new files too. Its own data folder is a
 temporary one, the real data/ is never touched. Only the old server's route functions are called,
 so every row is what that version really wrote. Works from v0.1.0 (one player, no accounts) on.
+From v0.16.0 on its heartbeat is called too, and its clock shows the day played: outage days need both.
 """
 import json
 import os
@@ -99,6 +100,13 @@ if hasattr(routes, "api_finish"):   # v0.15: a series, sections, ideas, the hamm
     call("api_idea_new", now, {"title": "A gate", "project_id": ids["fence"], "note": "Second hand?", "labels": [label]})
     ids["pond"] = (call("api_idea_new", now, {"title": "A small pond"}).get("ids") or [None])[0]
     ids["lamp"] = call("api_quest_new", now, {"title": "Fix the lamp", "kind": "todo"}).get("id")
+# v0.16: outage days, and a project deleted after its day was closed. For both the old server asks its own clock
+# for an account's time (accounts.now) instead of taking the request's `now`, so that clock shows the day played.
+outages = getattr(server, "outages", None)
+if outages:
+    accounts.clock = lambda zone: now
+    ids["shed"] = call("api_quest_new", now, {"title": "Shed", "kind": "project", "weight": 2, "due": "2026-03-27"}).get("id")
+    call("api_quest_new", now, {"title": "Sort the tools", "kind": "todo", "project_id": ids["shed"]})
 call("api_reward_new", now, {"title": "Cinema", "price": 60})
 call("api_pause", now, {"day": "2026-03-14", "on": True})
 call("api_pet_name", now, {"name": "Pip"})
@@ -106,6 +114,10 @@ call("api_pet_name", now, {"name": "Pip"})
 for day in range(21):
     now = start + timedelta(days=day, hours=1)
     miss = day % 5 == 4           # a bad day now and then
+    if outages and day in (16, 17):
+        # The heartbeat the server writes before a request. One note on the 18th, the next a day later: it was off in
+        # between, and the 18th becomes an outage day (what was ticked that morning stays).
+        outages.beat(DB, now.timestamp())
     for key in ("teeth", "workout", "plants"):
         if key in ids and not (miss and key != "teeth"):
             call("api_check", now, {}, (ids[key],))
@@ -134,6 +146,14 @@ for day in range(21):
             call("api_check", now, {}, (ids["paint"],))
             call("api_finish", now, {"went_well": "Dry weather", "next_time": "Buy more paint",
                                      "follow": {"title": "Fence 2", "due": "2026-04-20", "ideas": True, "shape": True, "work": True}}, (ids["fence"],))
+    if outages:
+        if day == 13:   # closed by hand first: what deleting the project costs comes in the next battle (gone_late)
+            call("api_close_day", now)
+            call("api_delete", now, {}, (ids["shed"],))
+        if day == 20:   # the admin marks yesterday, a bad day: its battle is given back
+            marked = call("api_outages_mark", now, {"days": [(now - timedelta(days=1)).date().isoformat()]})
+            if not marked.get("accounts"):
+                log.append("no outage day marked")
 call("api_state", now)
 
 out.mkdir(parents=True, exist_ok=True)
