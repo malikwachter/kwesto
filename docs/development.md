@@ -142,6 +142,9 @@ from files above it. Lint checks each file alone, so a `let` that another file c
 | `tools/old_files.py` | plays three weeks on an old release (unpacked with `git archive`) and writes its database and backup file into `tests/fixtures/` | after a release with a new step in `db.UPGRADES` or a new backup `FORMAT` |
 | `tools/demo.py` | creates a demo account that played for a while (default 90 days), through the game's own functions; server stopped, password from `KW_PASSWORD` | try the page or the app with a full game, screenshots |
 | `tools/changes.py` | writes all version tags' texts into `app/changes.json` (not in git) | run it locally to see the version and the news popup; delete the file to be back on "dev" |
+| `tools/readme_images.js` | draws the README's small pictures (`docs/img/hero.png`, `feature-*.png`) from the pixel grids in `sprites.js` and `creatures.js`, so they are the game's own. Run: `deno run --allow-read --allow-write tools/readme_images.js` | the hero or one of those sprites changed |
+| `docs/img/` | the README's pictures. `screen-*.png` are photos of the website's demo game (scheme Glut, English): run `bash tools/website/shots.sh` in the website's repository (`kwesto-website`) and copy `app-desktop-wide-en.png`, `app-quests-en.png` and `app-battle-en.png` from its `website/img/` here as `screen-desktop.png`, `screen-quests.png` and `screen-battle.png` | the quest page or the battle looks different |
+| `README.md`, `docs/hosting.md`, `docs/features.md` | the README is the short front page: key features, one command to try, links. Hosting, variables, updating and backup are in `docs/hosting.md`, the full list of features in `docs/features.md` | a new variable or hosting step, a new feature worth showing |
 | `Containerfile`, `deploy/` | container image, Quadlet and compose file | deployment |
 | `.github/workflows/` | tests on every push, release on every version tag | CI and releases |
 
