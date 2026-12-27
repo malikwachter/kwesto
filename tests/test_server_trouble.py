@@ -15,7 +15,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from server_base import ServerCase, server  # sets the path to app/ and the test data folder first
+from server_base import ADMIN, ServerCase, server  # sets the path to app/ and the test data folder first
 
 import once
 import snapshots
@@ -31,8 +31,17 @@ def full_disk():
 
 
 class TroubleTest(ServerCase):
+    @classmethod
+    def setUpClass(cls):
+        """A player of its own: the other server tests share the admin's game and move its clock."""
+        super().setUpClass()
+        case = cls()
+        case.log_in()
+        status, body, _ = case.request("/api/accounts", {"name": "trouble", "password": "secret123", "role": "user"} | ADMIN)
+        case.assertEqual(status, 200, body)
+
     def setUp(self):
-        self.log_in()
+        self.log_in("trouble", "secret123")
         self.addCleanup(snapshots.TROUBLE.update, save=None)
 
     def send(self, path, data=None, sent=None):

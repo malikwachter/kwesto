@@ -29,9 +29,10 @@ class TestServer(ServerCase):
         status, body, _ = self.request("/api/quests", {"title": "Brush teeth", "kind": "daily", "weight": 2})
         self.assertEqual(status, 200, body)
         qid = json.loads(body)["id"]
+        xp = json.loads(self.request("/api/state")[1])["player"]["xp"]   # other test files play this game, too
         self.assertEqual(self.request(f"/api/quests/{qid}/check", {})[0], 200)
         state = json.loads(self.request("/api/state")[1])
-        self.assertEqual(state["player"]["xp"], 20)
+        self.assertEqual(state["player"]["xp"], xp + 20)
         hid = json.loads(self.request("/api/quests", {"title": "Walk", "kind": "habit", "weight": 1})[1])["id"]
         answer = json.loads(self.request(f"/api/quests/{hid}/tap", {})[1])   # the habit widget redraws from it
         self.assertEqual((answer["habit"]["taps"], answer["habit"]["week"]), (1, 1))
