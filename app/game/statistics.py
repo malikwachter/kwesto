@@ -29,10 +29,11 @@ def activity(db, uid, start, today, stars):
     """The stars of every day since the first one, for one graph per calendar year (the page sorts them into it).
     Each year has shades of its own (cuts), so a strong year doesn't make the first one pale."""
     days = [(start + timedelta(days=i)).isoformat() for i in range((today - start).days + 1)]
-    return {"first": days[0], "stars": [stars.get(day, 0) for day in days],
+    outages = {r[0] for r in db.execute("SELECT day FROM pauses WHERE user_id = ? AND outage > 0", (uid,))} & set(days)
+    return {"first": days[0], "outages": sorted(outages), "stars": [stars.get(day, 0) for day in days],
             "cuts": {year: heat_cuts(n for day, n in stars.items() if day.startswith(year)) for year in sorted({d[:4] for d in days})},
             "pauses": sorted({r[0] for r in db.execute("SELECT day FROM days WHERE user_id = ? AND pause = 1 UNION SELECT day FROM pauses"
-                                                       " WHERE user_id = ?", (uid, uid))} & set(days))}
+                                                       " WHERE user_id = ?", (uid, uid))} & set(days) - outages)}
 
 
 # ---------------------------------------------------------------------------

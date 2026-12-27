@@ -32,6 +32,7 @@ class TestAppContract(unittest.TestCase):
 
     def test_functions_the_app_calls(self):
         for name in ("kwestoBack",               # Android's back: closes the topmost thing, true if it did something
+                     "kwestoPet",                # species, age and mood of the pet, for pull to refresh
                      "kwestoCanGoBack",          # is there a step back in the settings or the help?
                      "kwestoAppCapabilities",    # the app's answer for ⚙ → App
                      "kwestoQueueDone",          # an offline tick was sent or refused
@@ -82,6 +83,10 @@ class TestAppContract(unittest.TestCase):
 
     def test_network_and_storage(self):
         self.holds(read("sw.js"), 'headers.set("X-Kwesto-Stored"')    # a stored answer is no sign of the server
+        # Whose answer it is: page and service worker have the same rule, the server sets the header it goes by
+        rule = [line for line in read("core.js").splitlines() if "X-Kwesto\")" in line or line.startswith(("  || !(response.status", "const noServer"))]
+        self.assertEqual(len(rule), 3)
+        self.holds(read("sw.js"), "\n".join(rule))
         self.holds(read("sw.js"), 'const API_CACHE = "kw-api";')      # emptied by the app after a login there
         server = (APP / "server.py").read_text(encoding="utf-8")
         for name in ("kw_session=", '"/api/logged-in"', '"/api/logout"'):

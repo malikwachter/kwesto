@@ -14,7 +14,7 @@ from .knobs import (AUTO_BATTLE_HIT, BOSS_DAYS, BOSS_MEDALS, BOSS_REST, BOSS_SIZ
                     HP_MAX, WEAR_SHARE)
 from .core import (any_pet, base_damage, day_plus, discover, drop, equipped, equipped_joker, event,
                    GameError, give_xp, info, msg, pet, pet_params, player, protection_percent,
-                   phase_factor, read_plan, rng, set_player, today_of, attack_value)
+                   phase_factor, read_plan, rng, set_player, today_of, attack_value, xp_needed)
 from .badges import badge_news, badges_seen, check_achievements, count_events, give_badge
 from .quests import with_parent
 from .calendar import note_streak_day
@@ -437,7 +437,8 @@ def death(db, uid, now, battle_day, plan, messages):
         gone = rng.choice([r for r in items if r["item"] == kind])
         db.execute("DELETE FROM inventory WHERE id = ?", (gone["id"],))
         lost.append(msg("battle.item_lost", item=gone["item"]))
-    event(db, uid, now, "event.died", gold=p["gold"] - gold)   # the gold lost: the old veteran gives some back
+    # The gold lost: the old veteran gives some back. The day: if it was an outage, the death doesn't count (give_back.py)
+    event(db, uid, now, "event.died", gold=p["gold"] - gold, day=battle_day)
     messages.extend({"who": "info", "damage": 0, **m} for m in lost)
 
 
@@ -510,7 +511,7 @@ def auto_battles(db, uid, now):
         if not b or now.isoformat() < b["deadline"]:
             return
         result, messages = {"over": False}, []
-        boss, before = active_boss(db, uid, b["day"], now), player(db, uid)
+        boss, before, bag, pt = active_boss(db, uid, b["day"], now), player(db, uid), bag_of(db, uid), pet(db, uid)
         while not result["over"]:
             st, plan = json.loads(b["state"]), read_plan(b)
             action = "attack" if st["turn_i"] < plan["turns"] else "continue"
@@ -520,9 +521,32 @@ def auto_battles(db, uid, now):
         st = json.loads(b["state"])
         if "dealt" in st:
             st["report"] = battle_report(db, uid, st, boss, before, messages)
-            db.execute("UPDATE battles SET state = ? WHERE user_id = ? AND day = ?", (json.dumps(st), uid, b["day"]))
+        st["took"] = what_it_took(db, uid, st, before, bag, pt and pt["sad_until"])
+        db.execute("UPDATE battles SET state = ? WHERE user_id = ? AND day = ?", (json.dumps(st), uid, b["day"]))
         event(db, uid, now, "event.auto_battle", day=b["day"])
         db.commit()
+
+
+def what_it_took(db, uid, st, before, bag, sad):
+    """What an auto battle cost the hero, in case the admin finds out later that nobody could reach the server
+    (give_back.py). before (the hero), bag and sad (the pet's sad_until) are from before its first turn. Only losses:
+    what it won stays anyway."""
+    hero, left, dead = player(db, uid), bag_of(db, uid), st["result"] == "death"
+    total = lambda p: p["xp"] + sum(xp_needed(level) for level in range(1, p["level"]))
+    pt = pet(db, uid)
+    took = {"xp": total(before) - total(hero) if dead else 0,
+            "gold": before["gold"] - hero["gold"] if dead else 0,
+            "hp": 0 if dead else max(0, before["hp"] - hero["hp"]),   # death heals
+            "streak": before["streak"] if not hero["streak"] else 0,
+            "items": [{"item": r["item"], "durability": r["durability"], "worn": r["equipped"]} for i, r in bag.items() if i not in left],
+            "wear": {str(i): r["durability"] - left[i]["durability"] for i, r in bag.items()
+                     if i in left and r["durability"] > left[i]["durability"]},
+            "sad": pt["sad_until"] if pt and pt["sad_until"] != sad else None}
+    return {key: value for key, value in took.items() if value}
+
+
+def bag_of(db, uid):
+    return {r["id"]: r for r in db.execute("SELECT * FROM inventory WHERE user_id = ?", (uid,))}
 
 
 def battle_report(db, uid, st, boss, before, messages):

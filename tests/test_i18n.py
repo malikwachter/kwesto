@@ -104,9 +104,10 @@ class TranslationTest(unittest.TestCase):
     def test_settings_search_words(self):
         # Every line of the settings page has other words for the search, in every language. A line
         # without them is only found by its name, and nobody would notice.
-        page = (STATIC / "settings.js").read_text(encoding="utf-8")
+        page = "".join((STATIC / name).read_text(encoding="utf-8") for name in ("settings.js", "server.js"))
         lines = set(re.findall(r'\bset(?:Line|Choice|Page|Go)\("([a-z_]+)"[,)]', page))
         lines |= set(re.findall(r'"(remind_[a-z_]+)"', re.search(r"^const REMIND_GROUPS = \{(.*?)^\};", page, re.M | re.S).group(1)))
+        lines |= set(re.findall(r'data-line="([a-z_]+)"', page))   # a line with a build of its own
         lines |= {"app_" + kind for kind in re.findall(r'\bperm\("([a-z]+)"', page)}
         self.assertGreater(len(lines), 45)   # the patterns above still find them
         words = {key.removeprefix("settings.words.") for key in self.english if key.startswith("settings.words.")}

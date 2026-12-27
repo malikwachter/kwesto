@@ -3,6 +3,9 @@ Login and accounts: test_server_login.py; static files, headers and the log: tes
 Run with:  python3 -m unittest discover tests
 """
 import json
+import sqlite3
+import time
+from unittest import mock
 
 from server_base import ADMIN, ServerCase, courses, server  # sets the path to app/ and the test data folder first
 
@@ -26,9 +29,10 @@ class TestServer(ServerCase):
         status, body, _ = self.request("/api/quests", {"title": "Brush teeth", "kind": "daily", "weight": 2})
         self.assertEqual(status, 200, body)
         qid = json.loads(body)["id"]
+        xp = json.loads(self.request("/api/state")[1])["player"]["xp"]   # other test files play this game, too
         self.assertEqual(self.request(f"/api/quests/{qid}/check", {})[0], 200)
         state = json.loads(self.request("/api/state")[1])
-        self.assertEqual(state["player"]["xp"], 20)
+        self.assertEqual(state["player"]["xp"], xp + 20)
         hid = json.loads(self.request("/api/quests", {"title": "Walk", "kind": "habit", "weight": 1})[1])["id"]
         answer = json.loads(self.request(f"/api/quests/{hid}/tap", {})[1])   # the habit widget redraws from it
         self.assertEqual((answer["habit"]["taps"], answer["habit"]["week"]), (1, 1))
@@ -46,6 +50,71 @@ class TestServer(ServerCase):
         self.assertEqual(battle["turns_left"], 1)
         status, body, _ = self.request("/api/battle/turn", {"action": "attack", "quality": 1})
         self.assertTrue(json.loads(body)["over"], body)
+
+    def test_9_a_gap_is_known_before_the_days_are_settled(self):
+        """The server's very first request after it was off for five days: outage days, not five missed days."""
+        self.log_in()
+        self.assertEqual(self.request("/api/quests", {"title": "Water the plants", "kind": "daily", "weight": 2})[0], 200)
+        db, now = server.DB, int(time.time())
+
+        def clean():   # the other tests closed today and go on with this account
+            for table in ("battles", "days", "pauses"):
+                db.execute(f"DELETE FROM {table} WHERE user_id = 1")
+            db.execute("DELETE FROM outages")
+            db.execute("UPDATE player SET outage_news = NULL WHERE user_id = 1")
+            db.commit()
+        clean()
+        self.addCleanup(clean)
+        db.execute("UPDATE player SET trial_day = NULL, settled_until = date('now', '-7 days') WHERE user_id = 1")
+        db.execute("UPDATE quests SET created_day = date('now', '-9 days'), start_day = NULL WHERE title = 'Water the plants'")
+        db.execute("UPDATE site SET value = ? WHERE key = 'heartbeat'", (str(now - 5 * 86400),))
+        db.commit()
+        state = json.loads(self.request("/api/state")[1])
+        self.assertGreaterEqual(len(state["outage_news"]["days"]), 4)
+        missed = {r["day"] for r in db.execute("SELECT day FROM battles WHERE user_id = 1")}
+        self.assertTrue(missed)   # the days before the gap are settled as always
+        self.assertEqual(missed & set(state["outage_news"]["days"]), set())
+        self.assertGreaterEqual(int(db.execute("SELECT value FROM site WHERE key = 'heartbeat'").fetchone()[0]), now)
+
+    def test_2_health_looks_at_the_database(self):
+        self.assertEqual(self.request("/health")[:2], (200, b"ok"))
+        with mock.patch.dict(server.snapshots.TROUBLE, damaged="page 5 is broken"):
+            self.assertEqual(self.request("/health")[:2], (503, b"not ok"))   # says nothing more to the outside
+        with mock.patch.object(server, "DB_FILE", server.DATA / "gone.db"):
+            self.assertEqual(self.request("/health")[0], 503)
+        with mock.patch.object(server, "HEALTH_WAIT_SECONDS", 0.05), server.LOCK:   # a request hangs
+            self.assertEqual(self.request("/health")[0], 503)
+        self.assertEqual(self.request("/health")[0], 200)
+
+    def test_2_only_the_admin_sees_how_the_server_is(self):
+        self.log_in()
+        self.assertEqual(json.loads(self.request("/api/state")[1])["server"], {"copy": None, "failed": None, "damaged": False})
+        broken = sqlite3.DatabaseError("database disk image is malformed")
+        broken.sqlite_errorcode = sqlite3.SQLITE_CORRUPT
+        with mock.patch.dict(server.snapshots.TROUBLE), mock.patch.object(server.game, "state", side_effect=broken):
+            self.assertEqual(self.request("/api/state")[0], 500)
+            self.assertEqual(server.snapshots.TROUBLE["damaged"], "database disk image is malformed")   # noticed at once
+        self.assertIsNone(server.snapshots.TROUBLE["damaged"])
+
+    def test_2_outages_belong_to_the_admin(self):
+        self.log_in()
+        view = json.loads(self.request("/api/outages")[1])
+        self.assertEqual((view["protect"], len(view["days"])), (True, 8))
+        self.assertEqual(self.request("/api/outages/protect", {"on": False})[0], 200)
+        self.assertFalse(json.loads(self.request("/api/outages")[1])["protect"])
+        self.assertEqual(self.request("/api/outages/protect", {"on": True})[0], 200)
+        for wrong in ({}, {"on": 1}):
+            self.assertEqual(self.request("/api/outages/protect", wrong)[0], 400)
+        self.assertEqual(self.request("/api/outages/mark", {"days": ["2020-01-01"]})[0], 400)
+        self.assertEqual(self.request("/api/outage/seen", {})[0], 200)
+        self.assertEqual(self.request("/api/accounts", {"name": "Player", "password": "secret123"} | ADMIN)[0], 200)
+        type(self).cookie = None
+        self.assertEqual(self.request("/api/outages")[0], 401)
+        self.log_in("Player", "secret123")
+        for path, data in (("", None), ("/protect", {"on": False}), ("/mark", {"days": [view["days"][0]["day"]]})):
+            self.assertEqual(self.request("/api/outages" + path, data)[0], 403)
+        type(self).cookie = None
+        self.log_in()
 
     def test_2_version_and_news(self):
         self.log_in()

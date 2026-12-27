@@ -7,6 +7,7 @@
   <title>Kwesto – eigenes CSS</title>
   <link rel="icon" href="/icons/icon-192.png">
   <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/quest-page.css">   <!-- stage, encounters, series, sections -->
   <link rel="stylesheet" href="/pages.css">   <!-- battle, statistics, tablet/desktop layouts -->
   <link rel="stylesheet" href="/themes.css">   <!-- after style.css: a scheme overrides its defaults -->
   <!-- German copy of custom-css.html: change both together (test_custom_css_doc.py compares them).
@@ -151,6 +152,8 @@
       <tr><td><code>.archive-row</code>, <code>#archive-dialog</code>, <code>.note-text</code></td><td>ein Eintrag im Archiv (ein Knopf), sein Popup (Notiz, Aufgaben eines Projekts, Kopie und Löschen) und die Notiz darin</td></tr>
       <tr><td><code>.archive-search</code>, <code>.archive-more</code></td><td>das Suchfeld des Archivs und sein Knopf „Mehr laden“</td></tr>
       <tr><td><code>.form-ok</code></td><td>die feste Leiste unten im Quest-Formular mit „Abbrechen“ und „Anlegen“</td></tr>
+      <tr><td><code>#form-lines</code>, <code>.line-head</code>, <code>.line-name</code>, <code>.line-value</code>, <code>.line-body</code></td><td>die Zeilen im Quest-Formular: der Rahmen, eine Zeile zum Antippen, ihr Name, ihr Wert, die Felder darunter (<code>.open</code> = die aufgeklappte Zeile)</td></tr>
+      <tr><td><code>#form-plus</code>, <code>.title-line</code>, <code>.joined</code></td><td>im Quest-Formular: die „+“-Knöpfe für Unbenutztes, der Titel mit seinem Knopf, eine Auswahl als zusammenhängende Leiste</td></tr>
       <tr><td><code>.later</code></td><td>eine neue Daily, die heute nicht dran ist: ihre Karte für einen Moment, mit „Gespeichert für morgen“</td></tr>
       <tr><td><code>.trap-hole</code></td><td>das Loch, in das eine verpasste Daily nach „Loslassen“ fällt; <code>--edge</code> ist die Farbe seines Rands</td></tr>
       <tr><td><code>.found-still</code></td><td>mit „Animationen reduzieren“: der stille Rand um das, wohin eine Suche geführt hat (sonst blinkt es)</td></tr>

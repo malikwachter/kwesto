@@ -42,7 +42,7 @@ def feed_entries(db, uid, now, projects=True, todos=True, pauses=True):
 def pause_ranges(db, uid):
     """The pause days as (first, last), neighbouring days together."""
     ranges = []
-    for r in db.execute("SELECT day FROM pauses WHERE user_id = ? ORDER BY day", (uid,)):
+    for r in db.execute("SELECT day FROM pauses WHERE user_id = ? AND outage = 0 ORDER BY day", (uid,)):
         if ranges and day_plus(ranges[-1][1], 1) == r["day"]:
             ranges[-1] = (ranges[-1][0], r["day"])
         else:

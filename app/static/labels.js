@@ -1,6 +1,6 @@
 // ------------------------------------------------------------------ Labels (game/labels.py)
 // The player's own colored tags on quests: picked in the quest form, made and changed in a small box
-// (from the form's "+ Label" or from ⚙ Game → Labels). Order only, the server says no more about them.
+// (from the form's "+ New" or from ⚙ Game → Labels). Order only, the server says no more about them.
 // Drawing a tag (labelTag, labelDots) is in core.js, the lists' label filter in quests.js.
 // How many colors, labels and labels per quest there are: S.limits (the server's knobs.py), no copy here.
 
@@ -8,12 +8,14 @@
 // unsaved-changes check and "duplicate" see them like any other field. A fourth one can't be ticked.
 function drawLabelPick(chosen) {
   const full = chosen.length >= S.limits.labels_per_quest;
+  $("#label-pick").classList.toggle("full", full);
   $("#label-pick").innerHTML = (S.labels || []).map((l) => {
     const on = chosen.includes(l.id);
     return `<label class="label-choice${on ? " on" : ""}"><input type="checkbox" name="labels" value="${l.id}"
       ${on ? "checked" : ""} ${!on && full ? "disabled" : ""}>${labelTag(l)}</label>`;
   }).join("") + ((S.labels || []).length < S.limits.labels_max
-    ? `<button type="button" class="label-add" data-action="label-new">${t("label.add")}</button>` : "");
+    ? `<button type="button" class="label-add" data-action="label-new">${t("label.add_new")}</button>` : "");
+  drawFormLines();
 }
 const pickedLabels = () => [...questForm.querySelectorAll("[name=labels]:checked")].map((c) => Number(c.value));
 $("#label-pick").addEventListener("change", () => drawLabelPick(pickedLabels()));

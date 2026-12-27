@@ -68,6 +68,7 @@ class TestServerLogin(ServerCase):
 
         self.log_in("anna", "secret123")
         state = json.loads(self.request("/api/state")[1])
+        self.assertNotIn("server", state)   # how the server is only concerns the admin
         self.assertEqual(state["account"], {"name": "anna", "role": "user", "language": None, "test_account": False,
                                             "ha_token": False, "ha_token_used": None,
                                             "calendar_link": False, "calendar_used": None,

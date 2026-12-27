@@ -58,6 +58,7 @@ CLAMPED = {("player", "hp"): (0, game.HP_MAX),
            ("project_checks", "missing"): (0, 10**6),
            ("quests", "milestones"): (1, game.PROJECT_MILESTONES_MAX),
            ("labels", "color"): (1, game.LABEL_COLORS),
+           ("pauses", "outage"): (0, 2),
            ("pet", "alone"): (0, game.PET_LONELY_DAYS),
            ("pet", "met"): (0, 1)}
 
@@ -67,7 +68,7 @@ OWN_TABLES = ["player", "quests", "sections", "ideas", "days", "pauses", "battle
               "rewards", "discoveries", "achievements", "events", "encounters", "calendar", "phases", "moods", "labels"]   # older files lack the newer ones: fine
 # Columns of `player` that never travel. game_id names this game on this server, an import is a new game
 # (game.game_id). trial_day: an import is no first day, and a file must not be able to skip a battle.
-OWN_TO_SERVER = ("game_id", "trial_day")
+OWN_TO_SERVER = ("game_id", "trial_day", "outage_news")
 # Tables that belong to a quest (quest_id) instead of an account.
 QUEST_TABLES = ["completions", "catch_ups", "checklist", "habit_taps", "quest_labels", "wishes", "project_checks"]
 # … or to an idea (idea_id).
@@ -394,9 +395,13 @@ def replace_game(db, uid, now, content, facts, account):
     for table in ("quests", "ideas"):
         db.execute(f"UPDATE {table} SET trashed = max(?, min(trashed, ?)) WHERE user_id = ? AND trashed IS NOT NULL",
                    (today, game.day_plus(today, 1), uid))
+    # No server knows its outages beforehand: such a row would be a day without a battle that still pays.
+    db.execute("DELETE FROM pauses WHERE user_id = ? AND outage > 0 AND day > ?", (uid, today))
     if moved:
         game.drop_from_import_day(db, uid, game.today_of(db, uid, now))
         game.cap_running(db, uid, game.today_of(db, uid, now).isoformat())
+    # Off since the file was made? This server knows its own gaps: those days are no missed ones in this game either.
+    game.mark_outages(db, uid, travelled)
     game.event(db, uid, now, "event.imported", day=facts["day"], test=test)
     # What the calendar link may show and when the trash bin erases come in the same step (set_prefs saves both
     # together): a server that stops right here must not hand out the new game's titles under the old choice, nor
@@ -421,6 +426,7 @@ def write_tables(db, uid, tables):
     label_ids = {}   # the same for labels: a quest's labels point at them
     label_names, labels_cut, labels_of = {}, set(), {}   # name -> new id; old ids left out; new quest or idea id -> its label ids
     plans, turns = [], 0
+    item_ids = {}   # the same for the inventory: what a battle wore down points at its pieces
     for table in ["quests"] + [t for t in OWN_TABLES + QUEST_TABLES + IDEA_TABLES if t != "quests"]:
         known = set(columns(db, table)) - {"user_id", *OWN_TO_SERVER}
         types = column_types(db, table)
@@ -505,6 +511,8 @@ def write_tables(db, uid, tables):
                 idea_ids[old_id] = cursor.lastrowid
             if table == "labels":
                 label_ids[old_id] = label_names[name] = cursor.lastrowid
+            if table == "inventory":
+                item_ids[old_id] = cursor.lastrowid
             if table == "battles":
                 plans.append(values["day"])
     # A good habit's plan, a project's tasks and a moved original point at another quest: now that every quest has its new id.
@@ -534,6 +542,11 @@ def write_tables(db, uid, tables):
         if row["status"] == "open":
             turns += turns_left(plan, state)
         state.pop("lucky", None)   # a Lucky Day still to be shown is read on every page: nothing from a file gets there
+        took = clean_took(state.pop("took", None), item_ids)
+        if took:
+            state["took"] = took
+        if "given" in state:
+            state["given"] = bool(state["given"])
         for attack in plan.get("attacks", []):
             attack["quest_id"] = quest_ids.get(attack.get("quest_id"))
         db.execute("UPDATE battles SET plan = ?, state = ? WHERE user_id = ? AND day = ?", (json.dumps(plan), json.dumps(state), uid, day))
@@ -612,6 +625,29 @@ def check_day(value):
     """A game day from the file as the game writes it (YYYY-MM-DD), or None. An empty text is None too: a column that
     needs a day refuses that itself."""
     return None if value in (None, "") else date.fromisoformat(value).isoformat()
+
+
+def clean_took(took, item_ids):
+    """What an auto battle took (game.what_it_took), or None. The game hands it out again if the battle's day is marked as
+    an outage day later (game.give_battle), so it is checked like every other value of a file. Above all the XP: a
+    made-up amount would level the hero up for minutes, inside a request everybody else waits for. A death costs one
+    level and what was gathered in the next, never more. Items only as items.py knows them, like the inventory's rows.
+    `wear` names the inventory's pieces, which have new ids here (item_ids)."""
+    if not isinstance(took, dict):
+        return None
+
+    def number(value, highest):
+        return min(max(check_value(value or 0, "INTEGER") or 0, 0), highest)
+    clean = {"xp": number(took.get("xp"), 2 * game.xp_needed(game.XP_LEVEL_STEP_UNTIL)), "gold": number(took.get("gold"), NUMBER_MAX),
+             "hp": number(took.get("hp"), game.HP_MAX), "streak": number(took.get("streak"), NUMBER_MAX)}
+    items = took.get("items") if isinstance(took.get("items"), list) else []
+    clean["items"] = [{"item": i["item"], "durability": number(i.get("durability"), NUMBER_MAX), "worn": int(bool(i.get("worn")))}
+                      for i in items if isinstance(i, dict) and isinstance(i.get("item"), str) and i["item"] in ITEMS]
+    wear = took.get("wear") if isinstance(took.get("wear"), dict) else {}
+    clean["wear"] = {str(item_ids[int(old)]): number(n, NUMBER_MAX) for old, n in wear.items()
+                     if old.isdigit() and int(old) in item_ids and number(n, NUMBER_MAX)}
+    clean["sad"] = check_day(took["sad"]) if isinstance(took.get("sad"), str) else None
+    return {key: value for key, value in clean.items() if value}
 
 
 def turns_left(plan, state):

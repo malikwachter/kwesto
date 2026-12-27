@@ -7,6 +7,7 @@
   <title>Kwesto – own CSS</title>
   <link rel="icon" href="/icons/icon-192.png">
   <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/quest-page.css">   <!-- stage, encounters, series, sections -->
   <link rel="stylesheet" href="/pages.css">   <!-- battle, statistics, tablet/desktop layouts -->
   <link rel="stylesheet" href="/themes.css">   <!-- after style.css: a scheme overrides its defaults -->
   <!-- The same as in the app: your color scheme and your own CSS (open with #nocss to leave it out).
@@ -151,6 +152,8 @@
       <tr><td><code>.archive-row</code>, <code>#archive-dialog</code>, <code>.note-text</code></td><td>an entry in the archive (a button), its popup (note, a project's tasks, copy and erase) and the note inside it</td></tr>
       <tr><td><code>.archive-search</code>, <code>.archive-more</code></td><td>the archive's search field and its "Load more" button</td></tr>
       <tr><td><code>.form-ok</code></td><td>the fixed bar at the bottom edge of the quest form with "Cancel" and "Create"</td></tr>
+      <tr><td><code>#form-lines</code>, <code>.line-head</code>, <code>.line-name</code>, <code>.line-value</code>, <code>.line-body</code></td><td>the quest form's lines: the frame, a line to tap, its name, its value, the fields below it (<code>.open</code> = the unfolded line)</td></tr>
+      <tr><td><code>#form-plus</code>, <code>.title-line</code>, <code>.joined</code></td><td>in the quest form: the "+" buttons of what isn't used, the title with its button, a choice as one joined bar</td></tr>
       <tr><td><code>.later</code></td><td>a new daily that is not due today: its card for a moment, with "Saved for tomorrow"</td></tr>
       <tr><td><code>.trap-hole</code></td><td>the hole a missed daily falls into after "Let go"; <code>--edge</code> is the color of its rim</td></tr>
       <tr><td><code>.found-still</code></td><td>with "Reduce animations": the still edge around what a search led to (otherwise it blinks)</td></tr>

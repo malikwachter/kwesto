@@ -85,7 +85,7 @@ async function removeIdea(what) {
 async function questToIdea() {
   const now = await savedEdit();
   if (!now) return;
-  if (prefs.confirm_delete && !await ask(t("confirm.to_idea"))) return;
+  if (prefs.confirm_delete && !await ask(withCounts("confirm.to_idea", now))) return;
   const r = await run(`/api/quests/${now.id}/idea`);
   if (r) { dialog.close(); revealIdea(r.id); }
 }
@@ -166,7 +166,7 @@ async function goToIdea(id) {
 
 // ------------------------------------------------------------------ A project goes: what about its ideas?
 // "keep", "along" or "" (cancel). Asked every time, also when the question before deleting is switched off.
-function askIdeas(what, n) {
-  $("#project-ideas-text").innerHTML = `${esc(t(`confirm.${what}_project`))}<br><br>${esc(t(n === 1 ? "idea.ask_one" : "idea.ask", { n }))}`;
+function askIdeas(what, project, n) {
+  $("#project-ideas-text").innerHTML = `${esc(removeQuestion(what, project))}<br><br>${esc(t(n === 1 ? "idea.ask_one" : "idea.ask", { n }))}`;
   return dialogAnswer($("#project-ideas"));
 }

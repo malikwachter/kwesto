@@ -149,6 +149,15 @@ class TestHabitPlans(Basics):
         with self.assertRaises(game.GameError):
             game.add_quest(self.db, UID, self.now, "", "daily", habit_id=self.h)
 
+    def test_a_plan_deleted_on_a_free_day_makes_room_at_once(self):
+        self.db.execute("UPDATE quests SET rhythm = '* * 5' WHERE id = ?", (self.d,))   # today is a Monday
+        game.delete_quest(self.db, UID, self.now, self.d)
+        new = game.add_quest(self.db, UID, self.now, "", "daily", habit_id=self.h)
+        game.tap_habit(self.db, UID, self.now, self.h)
+        self.assertTrue(game.is_done(self.db, self.row(new), "2026-12-07"))
+        self.later(days=1)
+        self.assertEqual((self.plan()["attacks"], self.plan()["budget"]), ([], 2))   # still counted once
+
     def test_deleting_the_habit_deletes_its_plan(self):
         game.delete_quest(self.db, UID, self.now, self.h)
         self.assertIsNotNone(self.row(self.d)["deleted_from"])

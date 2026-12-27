@@ -177,6 +177,7 @@ async function drawFollowsField() {
   const untouched = !isDirty(questForm), some = fillEarlier(questForm.follows, answer);
   followsReady = some;
   $("#follows-field").hidden = !some || questForm.kind.value !== "project";
+  drawFormLines();
   if (untouched) markSaved(questForm);   // the filled field is no change of the player's
 }
 

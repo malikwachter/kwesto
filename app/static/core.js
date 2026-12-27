@@ -16,14 +16,55 @@ let selectedItem = null;
 let selectedBadge = null;   // key of the seal tapped on the hero page
 
 // ------------------------------------------------------------------ Server
+// Did Kwesto itself answer? Every answer of the server carries X-Kwesto (end_headers in server.py). Without it the answer
+// comes from a reverse proxy: while Kwesto restarts, that sends an error page of its own (502, sometimes 404), which
+// means the same as no network. JSON counts too, in case a proxy lets no unknown header through. A proxy's other refusals
+// (413: the file is too big for it) say nothing about Kwesto being gone. Same rule in sw.js.
+const fromKwesto = (response) => response.headers.has("X-Kwesto")
+  || !(response.status >= 502 && response.status <= 504) && (response.headers.get("Content-Type") || "").startsWith("application/json");
+const noServer = (response) => !fromKwesto(response) && (response.ok || response.status === 404 || response.status >= 500);
+
+// Every action carries an id. If no answer comes, nobody knows whether it counted: the same action again gets the same
+// id, and the server gives its first answer again instead of buying or creating twice (once.py).
+const unanswered = new Map();   // the action (address and data) -> its id
+const newId = () => [...crypto.getRandomValues(new Uint8Array(16))].map((n) => n.toString(16).padStart(2, "0")).join("");   // randomUUID needs https
+// Once the page shows what really happened, the same action again is meant as a new one. Not while the form that sent it
+// is still open: there "save" again would create the quest twice.
+const TAPPED = /\/(tap|buy|use|sell|turn)$|^\/api\/(encounters|festival)/;
+const formOpen = (path) => path === "/api/rewards" ? !!$("#reward-form")?.title.value : !!$("dialog[open]");   // the only form outside a popup
+const forgetSeen = () => unanswered.forEach((_, action) => {
+  const path = action.split(" ")[0];
+  if (TAPPED.test(path) || !formOpen(path)) unanswered.delete(action);
+});
+
+// A server that is switched off often gives no answer at all, and the browser waits for minutes. A request is over after
+// this time; an action sent again has the same id. Reading a course page or a backup may take longer.
+const ANSWER_MS = 20000, SLOW = /^\/api\/(course|import|export)/;
+// Tells the service worker that the page shows live data already: it must not get an old answer only because a new one is slow
+const WAIT = { "X-Kwesto-Wait": "1" };
+
 async function api(path, data) {
-  const options = data === undefined ? {} : {
-    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data),
+  const body = JSON.stringify(data), action = path + " " + body, id = unanswered.get(action) ?? newId();
+  const signal = !S || SLOW.test(path) || body?.length > 1e5 ? undefined : AbortSignal.timeout?.(ANSWER_MS);
+  const options = data === undefined ? { signal, headers: S && !storedAt ? WAIT : {} } : {
+    method: "POST", headers: { "Content-Type": "application/json", "X-Kwesto-Once": id }, body, signal,
   };
-  const response = await fetch(path, options);
+  // A TypeError, like fetch's own, is the sign for "no answer" (checkQuest in quests.js)
+  const lost = () => {
+    if (data !== undefined && body.length < 1e5) unanswered.set(action, id);   // not a whole backup file
+    if (S) showOffline(S.now_at);
+    return Object.assign(new TypeError(t("error.server_unreachable")), { lost: true });
+  };
+  const response = await fetch(path, options).catch(() => null);
+  if (!response || noServer(response)) throw lost();
   if (data === undefined) storedAt = Number(response.headers.get("X-Kwesto-Stored")) || null;
-  const json = await response.json().catch(() => ({}));
-  if (response.status === 401 && !path.startsWith("/api/login")) {
+  const json = await response.json().catch(() => {
+    if (response.ok) throw lost();   // it broke off in the middle
+    return {};
+  });
+  unanswered.delete(action);
+  if (!storedAt && (path === "/api/state" || path === "/api/battle")) forgetSeen();
+  if (response.status === 401 && fromKwesto(response) && !path.startsWith("/api/login")) {
     forgetStored();
     showLogin();
     throw new Error(t("error.login_required"));
@@ -39,10 +80,24 @@ async function api(path, data) {
 // When the last GET answer was stored by the service worker (ms since 1970), null for a live one.
 let storedAt = null;
 
-// The page started from stored data (no network): a slim bar over the header says so and since when,
+// The page shows stored data (no network), or an answer didn't come: a slim bar over the header says so and since when,
 // in the look of the Android app's bar. Inside the app that bar shows already, so the page leaves it out.
+// Meanwhile the page looks for the server by itself (the app does that, too).
+const LOOK_AGAIN_MS = 15000;
+let lookTimer = null;
+function lookForServer() {
+  clearTimeout(lookTimer);
+  lookTimer = setTimeout(async () => {
+    // A hidden page loads anyway when it comes back (visibilitychange in app.js)
+    const answer = document.hidden ? null : await fetch("/api/logged-in", { headers: WAIT, signal: AbortSignal.timeout?.(ANSWER_MS) }).catch(() => null);
+    if (!answer || noServer(answer) || answer.headers.has("X-Kwesto-Stored")) return lookForServer();
+    load().catch(lookForServer);
+  }, LOOK_AGAIN_MS);
+}
 function showOffline(since) {
   const bar = $("#offline-bar");
+  if (since && !APP) lookForServer();
+  else clearTimeout(lookTimer);
   bar.hidden = !since || Boolean(APP);
   if (bar.hidden) return;
   const then = new Date(since);
@@ -91,7 +146,10 @@ async function run(path, data = {}, box = null) {
     showMessages(r.messages || []);
     await load(popped);
     return r;
-  } catch (e) { toast(e.message, "error"); }
+  } catch (e) {
+    toast(e.message, "error");
+    if (e.key === "error.counted_already") load().catch(() => {});   // the first answer got lost: show what happened
+  }
 }
 
 // The server's messages after an action. A reward for a quest calls the pet.
@@ -126,6 +184,14 @@ function restart(el, name) {
   el.classList.add(name);
 }
 
+// The server was updated while this page was open: its files are still the old ones, and the new server may send or expect
+// something else. So the page loads itself anew, but only when nothing is open or typed. Otherwise the next load() does it.
+let pageVersion = null;   // the server's version when this page came
+function isOutdated(state) {
+  pageVersion ??= state.account.version;   // also from a stored answer: then the page came from the store, too
+  return !storedAt && pageVersion !== state.account.version && $("#battle").hidden && !$("dialog[open]") && !DRAFTS.some((d) => isDirty(d.el()));
+}
+
 // first: what is still playing on the page and has to end before it is drawn anew (tickPop in quest-fx.js)
 let loadsAsked = 0, loadShown = 0;   // two loads can overlap (a tick, then "undo" at once): the older answer must not win
 async function load(first = null) {
@@ -135,11 +201,13 @@ async function load(first = null) {
   loadShown = turn;
   // When the server's clock (state.now) was read: now, or when the service worker stored the answer
   state.now_at = storedAt || Date.now();
+  if (isOutdated(state)) return location.reload();
   // Hatched, but its egg isn't opened yet: until then the whole page goes on without a pet (hatch.js).
   if (state.pet?.met === 0) [state.egg, state.pet] = [state.pet, null];
   S = state;
+  const offline = storedAt !== null;
   showOffline(storedAt);
-  if (!storedAt) await forgetErasedDaily();
+  if (!offline) await forgetErasedDaily();
   await fillNotes(state);
   if (visit !== logouts) return;
   // The language saved in the account wins over the browser's, so it follows you to every device.
@@ -152,11 +220,13 @@ async function load(first = null) {
     // Imprint and privacy only change when the admin saves them ("legal-form"): fetched once, not after every click
     // Offline these two have no stored answer (the account list is other people's data, it stays off the
     // device): the page still draws, with the list from the last load, and the texts are fetched next time.
-    const [list, legal] = await Promise.all([api("/api/accounts").catch(() => null),
-      legalTexts ? null : api("/api/legal").catch(() => null)]);
+    const get = (path) => offline ? null : api(path).catch(() => null);   // offline: don't even wait for them
+    const [list, legal, outages] = await Promise.all([get("/api/accounts"), legalTexts ? null : get("/api/legal"),
+      outageView?.today === S.today ? null : get("/api/outages")]);
     if (visit !== logouts) return;
     S.accounts = list ? list.accounts : before?.accounts;
     S.signup = list ? list.signup : before?.signup;   // open sign-up switched on (only the admin sees it)
+    if (outages) outageView = { ...outages, today: S.today };
     if (legal) {
       legalTexts = legal.texts;
       legalShown = LEGAL_KINDS.filter((kind) => legalTexts[kind]);   // after saving, the links follow right away
@@ -169,6 +239,7 @@ async function load(first = null) {
   showNews();
   showBadgeNews();
   openEgg();
+  openOutage();
   openLucky();
   openMood();
   askFinish();
@@ -296,13 +367,20 @@ function dialogAnswer(box) {
   });
 }
 
+// The question before a quest leaves the list, with a word on whether it still counts today (q.counts, worked out on the
+// server: does tonight's battle need it?). "next" = today is closed, so what is missing attacks in the next battle.
+const withCounts = (key, q) => t(key) + (q?.counts ? " " + t(q.counts === "next" ? "confirm.counts_next"
+  : q.kind === "project" ? "confirm.counts_project" : "confirm.counts") : "");
+const countsLabel = (entry) => t(entry.counts === "next" ? "archive.counts_next" : "archive.counts");   // on an entry of archive or trash bin
+const removeQuestion = (what, q) => withCounts(`confirm.${what}${q?.kind === "project" ? "_project" : ""}`, q);   // what = "archive" or "delete"
+
 // Our own popup instead of confirm()/prompt(), so it looks like the rest of the app.
 // level: "info" (a plain question), "warn" (think twice), "danger" (cannot be undone).
 // Returns a Promise: true/false, or, when `value` is given, the typed text (null = cancelled).
 // Use it with await: if (await ask(t("confirm.delete"))) { … }
 // maxLength: as long as the server allows for that field (it checks again anyway).
 // secret: the field shows dots (a password), and the answer is not trimmed (spaces may belong to it).
-function ask(text, { level = "warn", value = null, maxLength = 30, extra = null, secret = false } = {}) {
+function ask(text, { level = "warn", value = null, maxLength = 30, extra = null, secret = false, title = null, ok = null } = {}) {
   const box = $("#ask");
   const input = $("#ask-input");
   // extra = { label, onClick }: a third button that does something and leaves the question open.
@@ -312,9 +390,9 @@ function ask(text, { level = "warn", value = null, maxLength = 30, extra = null,
   more.textContent = extra?.label ?? "";
   more.onclick = extra?.onClick ?? null;
   box.className = level;
-  $("#ask-title").innerHTML = esc(t("ask." + level));
+  $("#ask-title").innerHTML = esc(title ?? t("ask." + level));
   $("#ask-text").innerHTML = esc(text);
-  $("#ask-ok").textContent = t(level === "danger" ? "ask.ok_danger" : "ok");
+  $("#ask-ok").textContent = ok ?? t(level === "danger" ? "ask.ok_danger" : "ok");
   $("#ask-ok").className = "btn" + (level === "danger" ? " red" : "");
   input.hidden = value === null;
   input.type = secret ? "password" : "text";
@@ -655,6 +733,7 @@ function draw() {
   drawTabIcons();
   drawHeader();
   drawAccountEntry();
+  drawServerBanner();
   drawEncounterBanner();
   drawMoodBanner();
   drawQuests();

@@ -24,6 +24,16 @@ class TestServerStatic(ServerCase):
             self.assertIn("frame-ancestors 'none'", headers["Content-Security-Policy"])
             self.assertEqual(headers["X-Frame-Options"], "DENY")
 
+    def test_1_every_answer_says_it_is_kwestos(self):
+        """The page, its service worker and the app tell by X-Kwesto an answer from a proxy's error page."""
+        for path in ("/", "/app.js", "/api/state", "/api/nothing", "/nothing", "/health"):
+            self.assertEqual(self.request(path)[2]["X-Kwesto"], "1", path)
+        connection = http.client.HTTPConnection("127.0.0.1", self.httpd.server_address[1])
+        self.addCleanup(connection.close)
+        connection.request("DELETE", "/")   # refused by http.server itself, before our code
+        answer = connection.getresponse()
+        self.assertEqual((answer.status, answer.getheader("X-Kwesto")), (501, "1"))
+
     def test_2_gzip_only_when_asked_and_worth_it(self):
         self.log_in()
         plain = self.request("/api/state")

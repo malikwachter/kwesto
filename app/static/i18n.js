@@ -35,7 +35,7 @@ function setLanguage(lang) {
 }
 
 // Looks up a text and fills in the {blanks}. Some values are keys themselves
-// and get translated first: item, boss, encounter, festival, species, rarity, field, result, day (a date), hour (a number).
+// and get translated first: item, boss, encounter, festival, species, rarity, field, result, day and last_day (dates), hour (a number).
 function t(key, params = {}) {
   const p = { ...params };
   // An erased quest (chronicle.py erase) left its old battles and entries with an empty title
@@ -54,6 +54,7 @@ function t(key, params = {}) {
   if (p.result) p.result = t("result." + p.result);
   if (p.setting) p.setting = t("settings." + p.setting);
   if (p.day) p.day = fmtDate(p.day);
+  if (p.last_day) p.last_day = fmtDate(p.last_day);
   if (typeof p.hour === "number") p.hour = fmtHour(p.hour);   // 4 → "4:00" or "4:00 AM"
   if (typeof p.factor === "number") p.factor = p.factor.toLocaleString(LANG);   // 1.2 → "1,2" in German
   const text = (STRINGS[LANG]?.[key] ?? STRINGS.en[key] ?? key).replace(ICON_TAG, (all, name) => mark(name));

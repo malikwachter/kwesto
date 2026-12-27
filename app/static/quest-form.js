@@ -8,6 +8,7 @@ function drawChecklistEdit() {
     <input data-item="${n}" value="${esc(i.text)}" maxlength="80">
     <button type="button" class="x" data-action="checklist-remove" data-id="${n}" title="${t("quest.delete")}" aria-label="${t("quest.delete")}">${icon("cross")}</button>
   </div>`).join("");
+  drawFormLines();   // how many there are stands on their line
 }
 function addFormItem() {
   const input = $("#checklist-new");
@@ -43,6 +44,8 @@ function buildRhythmButtons() {
 }
 
 const checked = (sel) => [...document.querySelectorAll(sel + " input:checked")].map((c) => c.value);
+// The other way round: ticks the numbers of a list like "1,3,5" ("*" = all)
+const check = (sel, list) => document.querySelectorAll(sel + " input").forEach((c) => (c.checked = list === "*" || list.split(",").includes(c.value)));
 
 // Builds a cron-style rhythm from the buttons: "day month weekday" (see app/rhythm.py).
 function expressionFromButtons(mode = questForm.rmode.value) {
@@ -116,11 +119,8 @@ let remindWish = null;
 questForm.remind_before.addEventListener("change", (e) => {
   remindWish = e.target.value === "" ? null : Number(e.target.value);
 });
-// The same for a project's number of milestones (see milestonesMax)
+// The same for a project's number of milestones (see milestonesMax and stepField in form-lines.js)
 let milestonesWish = 1;
-questForm.milestones.addEventListener("change", (e) => {
-  milestonesWish = Math.min(S.limits.milestones_max, Math.max(1, Number(e.target.value) || 1));
-});
 const option = (value, label, selected) => `<option value="${value}" ${selected ? "selected" : ""}>${esc(label)}</option>`;
 
 // "Off", then how early: 0 = at the evening hour of that day, hours, days, a week; only up to `max`.
@@ -175,6 +175,7 @@ function fillProjects(chosen) {
 
 function openQuestForm(q, habit = null, project = null, work = null) {
   const f = questForm;
+  openLine = null;
   editId = q ? q.id : null;
   editStart = q?.start_day || "";
   planOf = habit ? habit.id : null;
@@ -192,7 +193,6 @@ function openQuestForm(q, habit = null, project = null, work = null) {
   setKey($("#quest-form-ok"), q ? "save" : "create");
   setKey($("#edit-hint"), q && q.kind === "project" ? "edit.hint_project" : "edit.hint");
   $("#edit-hint").hidden = !q;
-  $("#start-fields").hidden = !!q;
   $("#multi-field").hidden = !!q || planMode;   // "several at once" only makes new quests
   f.multi.checked = false;
   f.lines.value = "";
@@ -235,9 +235,12 @@ function openQuestForm(q, habit = null, project = null, work = null) {
     f.week_goal.value = String(("week_goal" in p ? p.week_goal : q.week_goal) || 0);
     f.milestones.value = String(q.milestones || 1);
     f.note.value = q.note || "";
-    // Plain "every day" and "every X days" go back to their buttons, anything else is shown as text.
-    const every = /^every (\d+) (\S+)$/.exec(rhythm);
-    f.rmode.value = lastMode = rhythm === "* * *" ? "daily" : every ? "interval" : "advanced";
+    // What the buttons can make goes back to them, anything else is shown as text.
+    const every = /^every (\d+) (\S+)$/.exec(rhythm), week = /^\* \* ([1-7](?:,[1-7])*)$/.exec(rhythm);
+    const month = /^(\d+(?:,\d+)*) (\*|\d+(?:,\d+)*) \*$/.exec(rhythm);
+    f.rmode.value = lastMode = rhythm === "* * *" ? "daily" : every ? "interval" : week ? "week" : month ? "month" : "advanced";
+    if (week) check("#weekdays", week[1]);
+    if (month) { check("#month-days", month[1]); check("#months", month[2]); }
     f.expression.value = rhythm;
     f.next.value = every ? nextIntervalDate(every[2], Number(every[1])) : "";
     if (every) f.every.value = every[1];
@@ -306,7 +309,6 @@ function startCopy(q, values = null) {
     "#multi-field"]) {
     $(id).hidden = true;
   }
-  $("#start-fields").hidden = false;
   f.startmode.value = "today";   // like a new quest
   drawChecklistEdit();
   updateForm();
@@ -336,19 +338,18 @@ function updateForm() {
   // A daily notifies only with a time of its own.
   $("#remind-before-field").hidden = $("#due-field").hidden || !f.due.value;
   const edited = S.quests.find((q) => q.id === editId);
-  $("#catch-up-field").hidden = planMode || !!edited?.habit_id;   // a habit can be tapped any day, a project has its own dates
-  f.catch_up.disabled = f.rmode.value === "daily" || !rhythmGaps;
+  drawCatchUp();
   if (project) {   // fewer milestones while the deadline is close, the wished number again when it moves away
     f.milestones.max = milestonesMax(edited, f.due.value);
     f.milestones.value = String(Math.min(milestonesWish, Number(f.milestones.max)));
   }
   const max = project ? remindBeforeMax(edited, f.due.value, Number(f.milestones.value)) : 168;
   f.remind_before.innerHTML = remindBeforeOptions(remindWish, max);
-  f.remind_on.disabled = !f.remind_time.value;
-  const clear = f.querySelector("[data-action=time-clear]");   // not every browser's time field can be emptied
-  clear.hidden = !f.remind_time.value;
-  clear.innerHTML = icon("cross");
-  clear.title = clear.ariaLabel = t("remind.clear_time");
+  $("#time-field").hidden = !daily;
+  $("#start-fields").hidden = !daily || !!editId;   // editing keeps the start date
+  f.remind_on.disabled = f.remind_on.parentElement.hidden = !f.remind_time.value;
+  $("#bell-text").textContent = t(f.remind_on.checked ? "bell.on" : "remind.off");
+  for (const x of f.querySelectorAll("[data-action=field-clear]")) x.hidden = !f[x.dataset.id].value;   // not every browser's fields can be emptied
   $("#deadline-hint").hidden = !(project && editId);   // only when there is a deadline to move
   $("#milestones-field").hidden = !project;
   $("#course-fields").hidden = !project || !!editId || copyMode;   // only a new project gets lessons
@@ -356,9 +357,8 @@ function updateForm() {
   // Good habits have a weekly goal (days), bad ones a weekly limit (free taps): one field, two meanings
   const bad = f.bad.value === "1";
   $("#goal-field").hidden = !habit;
-  $("#goal-good").hidden = bad;
-  $("#goal-bad").hidden = !bad;
   f.week_goal.max = bad ? "20" : "6";
+  f.week_goal.value = String(Math.min(Number(f.week_goal.value), Number(f.week_goal.max)));
   $("#checklist-fields").hidden = habit || idea || planMode || project || multiOn();   // a habit is a single tap; a project's steps are its tasks
   const mode = f.rmode.value;
   // Switching to "advanced": take over the rhythm chosen so far as text
@@ -379,10 +379,19 @@ function updateForm() {
   }
   $("#advanced").hidden = mode !== "advanced";
   f.start.hidden = f.startmode.value !== "date";
+  drawSteps();
+  drawFormLines();
   if (daily) {
     clearTimeout(previewTimer);
     previewTimer = setTimeout(preview, 250);
   }
+}
+
+// A habit can be tapped any day and a project has its own dates: their plan has nothing to catch up on.
+const canCatchUp = () => !planMode && !S.quests.find((q) => q.id === editId)?.habit_id;
+// Only a rhythm with free days leaves room for it (game.catch_up_of)
+function drawCatchUp() {
+  $("#catch-up-field").hidden = !canCatchUp() || questForm.rmode.value === "daily" || !rhythmGaps;
 }
 
 // Asks the server when the daily is due the next few times.
@@ -394,7 +403,7 @@ async function preview() {
     el.classList.toggle("error", !r.valid);
     if (r.valid) {
       rhythmGaps = r.gaps !== false;   // an older server doesn't say it
-      questForm.catch_up.disabled = !rhythmGaps;
+      drawCatchUp();
     }
     el.textContent = r.valid
       ? `${rhythmText(r.parts)} · ${t("preview.next", { dates: r.upcoming.map(fmtDate).join(", ") || t("preview.none") })}`
@@ -413,12 +422,14 @@ questForm.note.addEventListener("keydown", (e) => {
 // size into field.style, so an empty style.width means: not dragged, nothing to do.
 new ResizeObserver(() => {
   const field = questForm.note;
-  if (!dialog.open || !field.style.width) return;
-  const s = getComputedStyle(questForm);   // what the form adds left and right of the field
-  const frame = ["paddingLeft", "paddingRight", "borderLeftWidth", "borderRightWidth"].reduce((sum, k) => sum + parseFloat(s[k]), 0);
+  if (!dialog.open || !field.style.width || !field.offsetWidth) return;   // no width: its line is folded
+  const frame = questForm.offsetWidth - $("#md-bar").offsetWidth;   // what form and line add left and right of the field
   dialog.style.width = `min(94vw, max(420px, ${field.offsetWidth + frame}px))`;
 }).observe(questForm.note);
-questForm.addEventListener("input", (e) => { if (["expression", "every", "remind_time"].includes(e.target.name)) updateForm(); });
+questForm.addEventListener("input", (e) => {
+  if (["expression", "every", "remind_time"].includes(e.target.name)) updateForm();
+  else drawFormLines();   // what is typed stands on its line too
+});
 questForm.addEventListener("submit", (e) => {
   e.preventDefault();
   saveQuest();
@@ -446,7 +457,7 @@ async function savedEdit() {
 // Also called by "save all" (see DRAFTS): true when the server took it and the form closed.
 async function saveQuest() {
   const f = questForm;
-  if (!f.reportValidity()) return false;   // "save all" skips the browser's own check of the submit button
+  if (showWrongField()) return false;   // form-lines.js; the form has novalidate, this is the browser's only check
   if (isIdeaForm()) return saveIdea();   // ideas.js
   const daily = f.kind.value === "daily", project = f.kind.value === "project";
   const dated = (f.kind.value === "todo" && !taskMode) || project;
@@ -465,8 +476,8 @@ async function saveQuest() {
     remind_on: daily && !!f.remind_time.value && f.remind_on.checked,
     remind_before: dated && !$("#remind-before-field").hidden && f.remind_before.value !== "" ? Number(f.remind_before.value) : null,
   };
-  // Greyed out it still sends the wish: it does nothing then, but is there again with another rhythm
-  if (daily && !$("#catch-up-field").hidden) values.catch_up = f.catch_up.checked;
+  // Hidden it still sends the wish: it does nothing then, but is there again with another rhythm
+  if (daily && canCatchUp()) values.catch_up = f.catch_up.checked;
   if (!$("#section-field").hidden) values.section_id = Number(f.section.value) || null;
   if (project && !$("#follows-field").hidden) values.follows_id = Number(f.follows.value) || null;
   if (editId && !$("#move-field").hidden) values.project_id = Number(f.move.value) || null;
@@ -496,7 +507,7 @@ async function saveQuest() {
 }
 
 // ------------------------------------------------------------------ Several at once
-// The switch below the title turns it into a field for one quest per line. "*" to "***" at the end of a
+// The button in the title's field turns it into a field for one quest per line. "*" to "***" at the end of a
 // line, after a space, gives that quest its stars ("Footnote*" keeps its star in the title), otherwise the form's stars count. A leading "- ", "• " or "1." (a list
 // copied from a note) is dropped, like in the course import. The server checks it all again.
 const quickMax = () => S.limits.quick_max;   // the server's limit
@@ -519,6 +530,8 @@ function updateMulti() {
   f.title.hidden = multi;
   f.title.required = !multi;
   f.lines.hidden = !multi;
+  $("#multi-field").classList.toggle("on", multi);
+  $("#multi-field").setAttribute("aria-pressed", String(multi));
   $("#note-fields").hidden = multi;   // one note for many quests would be a copy in each: left out
   const projectKind = f.querySelector("[name=kind][value=project]");
   projectKind.disabled = multi || !!editId || planMode;   // projects get their tasks from the course import
@@ -550,6 +563,15 @@ function offerMulti(title, note) {
   $("#multi-offer-text").textContent = t("multi.offer", { n });
   $("#multi-offer-yes").textContent = t("multi.take", { n });
   $("#multi-offer").hidden = false;
+}
+
+// The button: what was typed as the one title becomes the first line.
+function switchMulti() {
+  const f = questForm;
+  f.multi.checked = !f.multi.checked;
+  if (f.multi.checked && !f.lines.value.trim()) f.lines.value = f.title.value;
+  updateForm();
+  (f.multi.checked ? f.lines : f.title).focus();
 }
 
 function takeMulti() {
@@ -620,7 +642,7 @@ function courseStatus() {
 // Inputs via value/textContent-safe esc(): lesson titles come from someone else's page.
 function drawCourse() {
   const box = $("#course-lessons");
-  if (!course) { box.innerHTML = ""; return; }
+  if (!course) { box.innerHTML = ""; return drawFormLines(); }
   const weights = (w) => [1, 2, 3].map((n) => `<option value="${n}" ${n === w ? "selected" : ""}>${"★".repeat(n)}</option>`).join("");
   box.innerHTML = `
     <div class="row course-tools">
@@ -640,6 +662,7 @@ function drawCourse() {
       </li>`).join("")}
     </ol>`;
   courseStatus();
+  drawFormLines();
 }
 
 // Typing a title, ticking a lesson or changing its stars: keep it in `course`, no redraw (the cursor stays).

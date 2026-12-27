@@ -10,7 +10,7 @@ import rhythm
 from .knobs import (CATCH_UP_PAY, CHECKLIST_MAX_ITEMS, CHECKLIST_TEXT_MAX, ENC_BOUNTY, ID_MAX, NOTE_MAX, PROJECT_NOTE_MAX,
                     QUEST_STREAK_BONUS, QUEST_STREAK_BONUS_MAX, QUICK_ADD_MAX, REMIND_BEFORE_HOURS, RHYTHM_MAX,
                     TITLE_MAX, WEEK_GOAL_MAX, WEEK_LIMIT_MAX)
-from .core import (add_gold, call_next_boss, clean_int, clean_text, counts_on, day_change_hour, day_plus,
+from .core import (add_gold, call_next_boss, clean_int, clean_text, closed_by_hand, counts_on, day_change_hour, day_plus,
                    GameError, give_xp, is_pause, msg, next_week_start, own_quest, pay, pending_changes, planned, player,
                    refuse_if_paused_today, running_encounter, today_of, visible_only)
 from .projects import clean_milestones, milestones_max, open_project, set_deadline, update_project
@@ -256,24 +256,30 @@ def clean_week_goal(goal, bad=False):
 def plan_parent(db, uid, today, habit_id):
     """A daily can be the firm plan of a good habit ("read on Mon, Wed, Fri"). Checking it is a tap
     on the habit, so nothing is counted twice. Only one plan per habit: otherwise one tap would
-    fulfil two dailies and fill the battle budget twice. A plan deleted today still counts today,
-    so a new one has to wait until tomorrow. Bad habits get no plan ("smoke on Mondays" makes no sense)."""
+    fulfil two dailies and fill the battle budget twice. A plan deleted on one of its days still counts today,
+    so a new one has to wait until tomorrow (living_daily). Bad habits get no plan ("smoke on Mondays" makes no sense)."""
     p = own_quest(db, uid, habit_id, kind="habit", error="error.plan_parent")
     if p["bad"]:
         raise GameError("error.plan_parent")
-    if db.execute("SELECT 1 FROM quests WHERE habit_id = ? AND (deleted_from IS NULL OR deleted_from > ?)",
-                  (p["id"], today)).fetchone():
+    if living_daily(db, "habit_id", p["id"], today):
         raise GameError("error.plan_exists")
     return p
+
+
+def living_daily(db, column, parent_id, today):
+    """The habit's plan (column "habit_id") or the project's "keep working on" daily ("project_id") that counts today:
+    the one in the list, or one deleted today if today was one of its days. None = there is room for a new one."""
+    rows = db.execute(f"SELECT * FROM quests WHERE {column} = ? AND kind = 'daily' AND (deleted_from IS NULL OR deleted_from > ?)"
+                      " ORDER BY deleted_from IS NOT NULL", (parent_id, today)).fetchall()   # the one in the list first
+    return next((q for q in rows if q["deleted_from"] is None or scheduled_on(q, today)), None)
 
 
 def work_parent(db, uid, today, project_id):
     """A daily "keep working on" a project ticks itself whenever a task or a checklist item of the
     project is ticked (see sync_work). Only one per project, for the same reason as a habit's plan:
-    one tick would fulfil two dailies. A deleted one still counts today, so a new one waits until tomorrow."""
+    one tick would fulfil two dailies. One deleted on one of its days still counts today, so a new one waits until tomorrow."""
     p = open_project(db, uid, today, project_id)
-    if db.execute("SELECT 1 FROM quests WHERE project_id = ? AND kind = 'daily'"
-                  " AND (deleted_from IS NULL OR deleted_from > ?)", (p["id"], today)).fetchone():
+    if living_daily(db, "project_id", p["id"], today):
         raise GameError("error.work_exists")
     return p
 
@@ -501,8 +507,7 @@ def sync_work(db, uid, now, project_id, messages):
     It gets a real completion like any daily, so taking back a tick from an earlier day never changes
     a past day. Only while today is open: after "close day" the battle is set up already."""
     today = today_of(db, uid, now).isoformat()
-    w = db.execute("SELECT * FROM quests WHERE project_id = ? AND kind = 'daily'"
-                   " AND (deleted_from IS NULL OR deleted_from > ?)", (project_id, today)).fetchone()
+    w = living_daily(db, "project_id", project_id, today)
     if not w or player(db, uid)["settled_until"] >= today or not scheduled_on(w, today):
         return
     worked = db.execute("SELECT 1 FROM quests t WHERE t.project_id = ? AND t.kind = 'todo' AND (t.done_day = ?"
@@ -544,8 +549,9 @@ def delete_quest(db, uid, now, quest_id, archive=False, ideas_too=False, commit=
     if task and q["deleted_from"] is None:
         # A finished project's bonus was counted from its tasks: they stay until it is open again.
         open_project(db, uid, today.isoformat(), q["project_id"])
-    db.execute("UPDATE quests SET deleted_from = ?, trashed = ?, working = NULL WHERE id = ? AND user_id = ? AND deleted_from IS NULL",
-               (tomorrow, None if archive else tomorrow, quest_id, uid))
+    # Closing the day first is no way around that for what is only settled on deleting: see late_attacks in balance.py.
+    db.execute("UPDATE quests SET deleted_from = ?, trashed = ?, gone_late = ?, working = NULL WHERE id = ? AND user_id = ? AND deleted_from IS NULL",
+               (tomorrow, None if archive else tomorrow, closed_by_hand(db, uid, today.isoformat()), quest_id, uid))
     if q and q["kind"] == "project" and q["deleted_from"] is None:
         if ideas_too:
             db.execute("UPDATE ideas SET gone = ?, along = 1 WHERE project_id = ? AND gone IS NULL", (tomorrow, quest_id))
@@ -758,8 +764,8 @@ def set_checklist(db, quest_id, items):
         db.execute("DELETE FROM checklist WHERE id = ?", (item_id,))
 
 
-def check_item(db, uid, now, item_id):
-    """Ticks an item or takes the tick back. The quest follows the list:
+def check_item(db, uid, now, item_id, done=None):
+    """Ticks an item or takes the tick back; done = the state it should have afterwards. The quest follows the list:
     last item ticked -> quest done, an item of a done quest taken back -> quest open again."""
     today = today_of(db, uid, now).isoformat()
     row = db.execute("SELECT c.id, c.done_day, c.quest_id FROM checklist c JOIN quests q ON q.id = c.quest_id"
@@ -774,6 +780,8 @@ def check_item(db, uid, now, item_id):
         if not scheduled_on(q, today) and not catch_up_of(db, q, today):
             raise GameError("error.not_due_today")
     was = item_done(q, row["done_day"], today)
+    if done == was:
+        return []
     db.execute("UPDATE checklist SET done_day = ? WHERE id = ?", (None if was else today, row["id"]))
     all_done = all(item_done(q, r["done_day"], today) for r in checklist_rows(db, q["id"]))
     messages = []

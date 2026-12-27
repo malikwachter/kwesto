@@ -73,7 +73,7 @@ function smartCards() {
     `<h3 class="smart-head ${g}">${t("smart." + g)} <small>${groups[g].length}</small></h3>${groups[g].map(row).join("")}`).join("");
   const grid = (inside) => inside && `<div class="smart-rows">${inside}</div>`;
   const now = rows(SMART_NOW), wait = rows(SMART_WAIT);
-  const folded = !done.length ? "" : prefs.done === "fold"
+  const folded = !done.length ? "" : doneMode() === "fold"
     ? `<details class="done-fold" ${doneOpen ? "open" : ""}><summary>${esc(t("quests.done_folded", { count: done.length }))}</summary>${grid(done.map(row).join(""))}</details>`
     : grid(`<h3 class="smart-head">${t("smart.done")} <small>${done.length}</small></h3>${done.map(row).join("")}`);
   const strip = habits.length ? `<div class="habit-strip" role="group" aria-label="${t("quests.habits")}">${habits.map(compactHabit).join("")}</div>` : "";
@@ -99,11 +99,13 @@ setInterval(() => {
 
 // ------------------------------------------------------------------ The view menu
 // Uses the small menu of the lists (#list-menu, openListMenu in quests.js) with the kind "view".
+// Where done quests are now. "In place" is for the lists only: the smart order has no place for a done one, they come last.
+const doneMode = () => prefs.smart && prefs.done === "normal" ? "end" : prefs.done;
 const viewButton = () => `<button class="btn grey day-view" data-action="view-menu" title="${t("view.title")}" aria-label="${t("view.title")}">${icon("view")}</button>`;
 
 function viewMenu() {
-  const choice = (key, options) => `<div class="choice small">${options.map(([value, text]) =>
-    `<label><input type="radio" name="view-${key}" data-view="${key}" value="${value}" ${prefs[key] === value ? "checked" : ""}><span>${t(text)}</span></label>`).join("")}</div>`;
+  const choice = (key, options, now = prefs[key]) => `<div class="choice small">${options.map(([value, text]) =>
+    `<label><input type="radio" name="view-${key}" data-view="${key}" value="${value}" ${now === value ? "checked" : ""}><span>${t(text)}</span></label>`).join("")}</div>`;
   const lists = shownLists();
   const names = { daily: "quests.dailies", todo: "quests.todos", project: "quests.projects", habit: "quests.habits" };
   const step = (name, by, key, off) => `<button type="button" class="tool-btn" data-action="view-move" data-list="${name}" data-by="${by}" title="${t(key)}"
@@ -111,11 +113,13 @@ function viewMenu() {
   return `<h3>${t("view.page")}</h3>${choice("smart", [[true, "view.smart"], [false, "view.lists"]])}
     <h3>${t("view.quests")}</h3>
     ${choice("compact", [[true, "list.compact"], [false, "list.normal"]])}
+    <h3>${t("settings.done")}</h3>
+    ${choice("done", DONE_MODES.filter((m) => m !== "normal" || !prefs.smart).map((m) => [m, "settings.done_" + m]), doneMode())}
     ${prefs.smart ? "" : `<h3>${t("view.order")}</h3>${lists.map((name, i) => `<div class="view-line"><span>${t(names[name])}</span>
       ${step(name, -1, "list.forward", !i)}${step(name, 1, "list.backward", i === lists.length - 1)}</div>`).join("")}`}`;
 }
 
-// Smart or lists, compact or normal: every quest slides from where it was. The menu stays open, to try things out.
+// Smart or lists, compact or normal, where done quests go: every quest slides from where it was. The menu stays open, to try things out.
 function changeView(key, value) {
   const before = questPlaces();
   savePref(key, value);

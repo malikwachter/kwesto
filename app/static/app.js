@@ -11,9 +11,12 @@ function showLogin() {
   helpHome();
   S = null;
   logouts++;
+  unanswered.clear();   // there may be a password in it
   tourDrop();
   stageDrop();
   luckyDrop();
+  outageDrop();
+  serverDrop();
   document.querySelectorAll("dialog[open]").forEach((box) => box.close());
   $("#app").hidden = true;
   $("#battle").hidden = true;
@@ -100,6 +103,9 @@ const JUMPS = ["new", "today", "battle", "close", "hero", "shop", "encounter", "
 // The Android app asks for this list: a server without it gets no shortcuts there.
 globalThis.kwestoJumps = JUMPS;
 
+// Whose pet the app draws at pull to refresh, with the names of "hero" in /api/widget. Only reads: called at every touch.
+globalThis.kwestoPet = () => S ? { pet: S.pet ? { species: S.pet.species, age: S.pet.age, mood: S.pet.mood, sad: S.pet.sad } : null, egg: !!S.egg } : null;
+
 // Android's back gesture: the app asks the page first. Closes the topmost open thing (a dialog, the ☰ menu,
 // the battle) or goes one step back in the settings, the statistics or the help's search, and returns true; false when nothing was open, then the app goes back itself.
 globalThis.kwestoBack = () => {
@@ -146,6 +152,7 @@ async function jump(j) {
     // shared text counts as unsaved: closing the form asks before it is lost.
     questForm.title.value = j.title.replace(/\s+/g, " ").trim().slice(0, 100);
     questForm.note.value = j.note.trim().slice(0, S.limits.note_max);
+    updateForm();
     offerMulti(j.title, j.note);   // a shared list: "one quest per line?" (nothing made yet)
   }
 }
@@ -276,6 +283,7 @@ document.addEventListener("change", async (e) => {
     tellApp({ type: "app-icon", on: !el.checked });
     return;
   }
+  if ("outageProtect" in el.dataset) return protectOutages(el.checked);
   if ("signup" in el.dataset) {   // open sign-up on/off: asks for the admin's password like account changes
     const confirm = await adminPassword(t(el.checked ? "prompt.signup_on" : "prompt.signup_off"));
     if (!confirm || !(await run("/api/accounts/signup", { open: el.checked, ...confirm }))) draw();
@@ -417,7 +425,7 @@ document.addEventListener("click", async (e) => {
     case "app-backup": tellApp({ type: "app-backup", do: el.dataset.kind }); break;
     case "legal": openLegal(el.dataset.kind); break;
     case "md": mdTool(questForm.note, el.dataset.md); break;
-    case "item-check": await run(`/api/checklist/${id}/check`, {}, el.closest(".done") ? null : el); drawChecklist(); break;
+    case "item-check": await run(`/api/checklist/${id}/check`, { done: !el.closest(".done") }, el.closest(".done") ? null : el); drawChecklist(); break;
     case "checklist-add": addFormItem(); break;
     case "pick-start": $("#list-menu").close(); startPicking(el.dataset.list); break;
     case "pick": togglePick(el); break;
@@ -438,7 +446,11 @@ document.addEventListener("click", async (e) => {
       setListView(listMenu.name, { ...v, sort: el.dataset.sort, rev: el.dataset.sort === v.sort && !v.rev });
       break;
     }
-    case "time-clear": questForm.remind_time.value = ""; updateForm(); break;
+    case "form-line": tapFormLine(id); break;
+    case "form-step": stepField(questForm[id], Number(el.dataset.by)); break;
+    case "field-clear": questForm[id].value = ""; updateForm(); break;
+    case "multi-switch": switchMulti(); break;
+    case "md-more": drawMdMore(true); break;
     case "list-reset": setListView(listMenu.name, { ...listView(listMenu.name), stars: [1, 2, 3], today: false, only: [], labels: [] }); break;
     case "course-load": await loadCourse(); break;
     case "course-paste": pasteCourse(); break;
@@ -487,12 +499,11 @@ document.addEventListener("click", async (e) => {
       if (ideaId) { await removeIdea(what); break; }
       const ideas = ideasOf(Number(editId)).length;
       if (ideas) {
-        const answer = await askIdeas(what, ideas);
+        const answer = await askIdeas(what, byId(S.quests, editId), ideas);
         if (answer && await run(`/api/quests/${editId}/${what}`, { ideas: answer })) dialog.close();
         break;
       }
-      const question = `confirm.${what}${byId(S.quests, editId)?.kind === "project" ? "_project" : ""}`;
-      if ((!prefs.confirm_delete || await ask(t(question))) && await run(`/api/quests/${editId}/${what}`)) dialog.close();
+      if ((!prefs.confirm_delete || await ask(removeQuestion(what, byId(S.quests, editId)))) && await run(`/api/quests/${editId}/${what}`)) dialog.close();
       break;
     }
     case "close-day": await closeDay(); break;
@@ -513,7 +524,7 @@ document.addEventListener("click", async (e) => {
       if (b) tellApp({ type: "share-badge", key: b.key, step: b.step, tier: b.tier, day: b.day });
       break;
     }
-    case "equip": await run(`/api/items/${id}/equip`); break;
+    case "equip": await run(`/api/items/${id}/equip`, { on: !byId(S.inventory, id).equipped }); break;
     case "use": selectedItem = null; await run(`/api/items/${id}/use`); break;
     case "sell": case "sell-rest": {
       // Selling the last piece of a kind asks first: it is gone then (the logbook keeps the find).
@@ -538,6 +549,10 @@ document.addEventListener("click", async (e) => {
     case "feed": await feedPet(); break;
     case "hatch": tapEgg(); break;
     case "lucky": tapLucky(el); break;
+    case "server-banner": openTab("settings"); openSettingsGroup("server"); break;
+    case "copy-scene": endCopyScene(); break;
+    case "outage-day": pickOutageDay(el); break;
+    case "outage-mark": await markOutageDays(); break;
     case "boss-story": openBossStory(id); break;
     case "pet-name": {
       const name = await ask(t("prompt.pet_name"), { level: "info", value: petName(S.pet) });
@@ -682,7 +697,7 @@ document.addEventListener("toggle", (e) => { if (e.target.classList?.contains("d
 document.addEventListener("visibilitychange", () => { if (!document.hidden && S) load().catch(() => {}); });
 globalThis.addEventListener("online", () => { if (S) load().catch(() => {}); });   // back online: live state, the bar goes
 
-api("/api/logged-in").then((r) => {
+const start = () => api("/api/logged-in").then((r) => {
   $("#login-version").textContent = versionName(r.version);
   legalShown = r.legal || [];
   signupOpen = r.signup === true;
@@ -691,4 +706,10 @@ api("/api/logged-in").then((r) => {
   openLegalFromLink();   // opened with /#imprint or /#privacy
   pendingJump = readJump();   // opened with /#go=…: after the login (or right after load())
   return r.logged_in ? load() : showLogin();
-}).catch(() => toast(t("error.server_unreachable"), "error"));
+}).catch((e) => {
+  if (!startFailed) toast(e.lost ? t("error.server_unreachable") : e.message, "error");
+  startFailed = true;
+  if (e.lost && !APP) setTimeout(start, 5000);   // nothing to show yet: until the server is there (the app has its own card)
+});
+let startFailed = false;   // say it once
+start();

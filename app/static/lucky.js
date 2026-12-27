@@ -64,7 +64,8 @@ function drawLucky(el) {
 
 // A tap: straight to the end. After that the pet hops, like everywhere.
 function tapLucky(el) {
-  if (luckyFrames.length === 1) return petTap(el.querySelector(".pet-pic"));
+  const pet = el.querySelector(".pet-pic");   // none in the window after an outage without a pet
+  if (luckyFrames.length === 1) return pet && petTap(pet);
   luckyFrames = luckyFrames.slice(-1);
   drawLucky(el);
 }

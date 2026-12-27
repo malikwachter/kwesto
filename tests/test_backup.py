@@ -15,7 +15,7 @@ import backup  # noqa: E402
 import db as database  # noqa: E402
 import game  # noqa: E402
 import prefs  # noqa: E402
-from items import BOSSES  # noqa: E402
+from items import BOSSES, ITEMS  # noqa: E402
 
 KEY = b"this server's secret"
 MONDAY = datetime(2026, 12, 7, 8, 0)
@@ -59,9 +59,9 @@ class TestBackup(unittest.TestCase):
     def test_every_game_table_is_exported(self):
         """A new table in db.py must go into backup.py too, otherwise a backup silently misses it."""
         tables = {r["name"] for r in self.db.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
-        # accounts, counters, site (imprint/privacy) and sessions (logins) belong to the server, not to one player's game.
-        # queued_taps only stops an offline tap from counting twice: an imported game has none waiting.
-        self.assertEqual(tables - {"accounts", "counters", "site", "sessions", "queued_taps"},
+        # accounts, counters, site (imprint/privacy), outages (when the server was off) and sessions (logins) belong to the server, not to one player's game.
+        # queued_taps only stops an offline tap from counting twice: an imported game has none waiting. answers (once.py) are kept for a day only.
+        self.assertEqual(tables - {"accounts", "counters", "site", "outages", "sessions", "queued_taps", "answers"},
                          set(backup.OWN_TABLES + backup.QUEST_TABLES + backup.IDEA_TABLES))
 
     def test_ideas_come_along_with_everything_they_point_at(self):
@@ -69,7 +69,7 @@ class TestBackup(unittest.TestCase):
         label = game.add_label(self.db, self.anna, "Bug", 1)
         project = self.quests(self.anna)["project", "Move"]["id"]
         game.add_ideas(self.db, self.anna, self.now, [{"title": "Lamp"}], project_id=project, labels=[label])
-        todo = game.add_quest(self.db, self.anna, self.now, "Paint", "todo", checklist=[{"text": "brush"}])
+        todo = game.add_quest(self.db, self.anna, self.now, "Paint", "todo", due="2026-12-07", checklist=[{"text": "brush"}])
         idea, _ = game.to_idea(self.db, self.anna, self.now, todo)
         game.remove_idea(self.db, self.anna, self.now, idea)
         content = json.loads(self.export())
@@ -350,6 +350,32 @@ class TestBackup(unittest.TestCase):
         self.assertEqual(state, {"log": []})
         self.assertIsNone(game.lucky_news(self.db, self.ben))
 
+    def test_what_a_battle_took_is_checked_like_every_other_value(self):
+        """The game hands it out again if the battle's day is marked as an outage day later (game.give_battle): a made-up
+        1e13 XP would level the hero up for minutes, inside a request everybody else waits for."""
+        key = sorted(ITEMS)[0]
+        piece = self.db.execute("INSERT INTO inventory (user_id, item, durability) VALUES (?, ?, 5)", (self.anna, key)).lastrowid
+        took = {"xp": 10**9, "gold": 7, "hp": 500, "streak": 3, "sad": "2026-12-09", "more": {"x": 1}, "wear": {str(piece): 2, "999": 9},
+                "items": [{"item": key, "durability": 4, "worn": 1}, {"item": "nope", "durability": 1}]}
+        self.db.execute("UPDATE battles SET status = 'done', state = ? WHERE user_id = ?",
+                        (json.dumps({"log": [], "took": took, "given": 1}), self.anna))
+        self.import_(self.export(), uid=self.ben, password="secret456")
+        state = json.loads(self.db.execute("SELECT state FROM battles WHERE user_id = ?", (self.ben,)).fetchone()["state"])
+        new = self.db.execute("SELECT max(id) FROM inventory WHERE user_id = ?", (self.ben,)).fetchone()[0]   # the newest, as in the file
+        self.assertNotEqual(new, piece)
+        self.assertEqual(state, {"log": [], "given": True, "took": {
+            "xp": 2 * game.xp_needed(game.XP_LEVEL_STEP_UNTIL), "gold": 7, "hp": game.HP_MAX, "streak": 3, "sad": "2026-12-09",
+            "wear": {str(new): 2}, "items": [{"item": key, "durability": 4, "worn": 1}]}})
+        # Marked afterwards, it is handed out in no time
+        self.db.execute("UPDATE battles SET state = ? WHERE user_id = ?", (json.dumps(state | {"given": False}), self.ben))
+        battle = self.db.execute("SELECT * FROM battles WHERE user_id = ?", (self.ben,)).fetchone()
+        game.give_battle(self.db, self.ben, self.now, battle)
+        self.assertLess(game.player(self.db, self.ben)["level"], 30)   # a few levels at most, where 1e9 XP made 246,355
+        for odd in ({"xp": 1e300}, {"xp": "many"}, {"gold": [1]}, {"hp": 2.5}, {"sad": "soon"}, {"items": [{"item": key, "durability": "x"}]}):
+            self.refused(self.changed("battles", state=json.dumps({"log": [], "took": odd})))
+        self.import_(json.dumps(self.changed("battles", state=json.dumps({"log": [], "took": 5}))))   # no such thing: left out
+        self.assertEqual(json.loads(self.db.execute("SELECT state FROM battles WHERE user_id = ?", (self.anna,)).fetchone()["state"]), {"log": []})
+
     def test_a_lists_label_filter_follows_the_labels_new_ids(self):
         """The saved list views hold label ids. The import gives the labels new ones, so the filter is
         mapped: left as it was, it pointed at nothing, or at another label that got the old number."""
@@ -578,6 +604,40 @@ class TestBackup(unittest.TestCase):
                                           (self.anna,)).fetchone())       # made-up days from the import day on
         self.assertIsNone(self.db.execute("SELECT 1 FROM bosses WHERE user_id = ? AND start_day >= '2026-12-08'",
                                           (self.anna,)).fetchone())
+
+    def test_outage_days_come_along_but_never_from_the_future(self):
+        """A day without a battle that still pays: a file must not be able to bring one along (game/outage.py)."""
+        self.db.executemany("INSERT INTO pauses (user_id, day, outage) VALUES (?, ?, ?)",
+                            [(self.anna, "2026-12-05", 1), (self.anna, "2026-12-08", 1), (self.anna, "2026-12-10", 2), (self.anna, "2026-12-11", 0)])
+        self.db.execute("UPDATE player SET outage_news = '{}' WHERE user_id = ?", (self.anna,))
+        text = self.export()
+
+        def days():
+            return [(r["day"][8:], r["outage"]) for r in self.db.execute("SELECT * FROM pauses WHERE user_id = ? ORDER BY day", (self.anna,))]
+        self.import_(text)   # this server's own file: today may well be an outage day
+        self.assertEqual(days(), [("05", 1), ("08", 1), ("11", 0)])
+        self.assertIsNone(game.player(self.db, self.anna)["outage_news"])   # told on the server it happened on
+        content = json.loads(text)
+        content["tables"]["days"][0]["gold"] = 1   # changed by hand: nothing from the import day on
+        self.import_(json.dumps(content))
+        self.assertEqual(days(), [("05", 1), ("11", 0)])
+
+    def test_the_days_the_server_was_off_since_the_backup_are_no_missed_days(self):
+        """Exported on Tuesday, off from Wednesday to Friday, imported on Saturday."""
+        text = self.export()
+        utc = lambda day: int(datetime(2026, 12, day, 0, 0).timestamp())
+        for gap in (True, False):   # without a gap they were missed, as ever
+            with self.subTest(gap=gap):
+                self.now = datetime(2026, 12, 12, 9, 0)
+                self.db.execute("DELETE FROM outages")
+                if gap:
+                    self.db.execute("INSERT INTO outages (start, end) VALUES (?, ?)", (utc(9), utc(12)))
+                self.import_(text)
+                game.settle(self.db, self.anna, self.now)
+                off = [r["day"][8:] for r in self.db.execute("SELECT day FROM pauses WHERE user_id = ? AND outage = 1 ORDER BY day", (self.anna,))]
+                fought = {r["day"][8:] for r in self.db.execute("SELECT day FROM battles WHERE user_id = ?", (self.anna,))}
+                self.assertEqual(off, ["09", "10", "11"] if gap else [])
+                self.assertEqual(fought & {"09", "10", "11"}, set() if gap else {"09", "10", "11"})
 
     def test_a_boss_of_an_older_version_comes_along(self):
         """The Grumble Ghost is gone from the game: a beaten one still counts, one that still stands becomes another boss."""

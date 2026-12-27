@@ -70,7 +70,8 @@ CREATE TABLE IF NOT EXISTS player (
     badges_seen   INTEGER NOT NULL DEFAULT 0,  -- how many achievements rows the player was shown (game.badge_news)
     suggest_after TEXT,                -- no Schonzeit/Schwungzeit suggestion before this game day (game/mood.py), NULL = any day
     game_id       TEXT,                -- random, new for each game (game.game_id); never in a backup file, NULL = not made yet
-    trial_day     TEXT                 -- first game day of a new game: no battle that night (game/day.py); never in a backup file
+    trial_day     TEXT,                -- first game day of a new game: no battle that night (game/day.py); never in a backup file
+    outage_news   TEXT                 -- JSON: outage days the page hasn't told about yet (game.outage_news); never in a backup file
 );
 
 CREATE TABLE IF NOT EXISTS quests (
@@ -118,6 +119,7 @@ CREATE TABLE IF NOT EXISTS quests (
     streak_from  INTEGER REFERENCES quests(id),      -- a follow-up's "keep working on" daily: the one whose streak it took over (game/series.py)
     checks_kept  INTEGER NOT NULL DEFAULT 0,         -- projects only: 1 = every past check is in project_checks (0: worked out once, game.keep_checks)
     idea_id      INTEGER REFERENCES ideas(id),       -- to-dos only: the idea it went back to being (game.to_idea)
+    gone_late    INTEGER NOT NULL DEFAULT 0,         -- 1 = deleted after that day was closed: what was missing attacks in the next battle (balance.late_attacks)
     on_time      INTEGER                             -- projects only: 1 = no milestone missed so far, 0 = one was; empty = from before achievements (never counts)
 );
 
@@ -192,6 +194,7 @@ CREATE TABLE IF NOT EXISTS pauses (
     user_id INTEGER NOT NULL,
     day     TEXT NOT NULL,
     spontaneous INTEGER NOT NULL DEFAULT 0,   -- 1 = set on the day itself, uses the quota (game/day.py)
+    outage  INTEGER NOT NULL DEFAULT 0,       -- 1 = the server was off that day, 2 = marked by the admin (game/outage.py)
     PRIMARY KEY (user_id, day)
 );
 
@@ -382,6 +385,16 @@ CREATE TABLE IF NOT EXISTS queued_taps (
     PRIMARY KEY (user_id, tap)
 );
 
+-- Answers to actions, by the id the page gave its request (once.py): sent again because the answer got lost, it
+-- counts once. Kept for a day, not in backups.
+CREATE TABLE IF NOT EXISTS answers (
+    user_id INTEGER NOT NULL,
+    once    TEXT NOT NULL,     -- the page's id for the request
+    at      INTEGER NOT NULL,  -- Unix time
+    answer  TEXT NOT NULL,     -- JSON
+    PRIMARY KEY (user_id, once)
+);
+
 -- Numbers the server must remember for good. "last_account_id": the highest account id ever
 -- given out. SQLite would give a deleted account's id to the next new one, and a backup file is
 -- signed for an id (backup.py): the new account must never pass as the deleted one.
@@ -396,6 +409,13 @@ CREATE TABLE IF NOT EXISTS counters (
 CREATE TABLE IF NOT EXISTS site (
     key   TEXT PRIMARY KEY,
     value TEXT NOT NULL
+);
+
+-- Gaps in the server's heartbeat (outages.py): it was off or asleep from `start` to `end` (Unix time).
+CREATE TABLE IF NOT EXISTS outages (
+    id    INTEGER PRIMARY KEY,
+    start INTEGER NOT NULL,
+    end   INTEGER NOT NULL
 );
 
 -- Logins: one row per logged-in device (sessions.py). The cookie carries a random key, only its hash
@@ -672,6 +692,13 @@ def to_v0_15(db):
         add_column(db, "quests", column)
 
 
+def to_v0_16(db):
+    """v0.16.0: deleted after the day was closed, outage days (the table outages comes from SCHEMA)."""
+    add_column(db, "quests", "gone_late INTEGER NOT NULL DEFAULT 0")   # 0: what was deleted before the update stays free
+    add_column(db, "pauses", "outage INTEGER NOT NULL DEFAULT 0")   # older pauses were all the player's own
+    add_column(db, "player", "outage_news TEXT")
+
+
 def sort_out_deleted(db, before):
     """v0.15: where everything lies that was deleted before there was a trash bin. before = the columns the quests
     had until now, so it runs once. Also after rebuild_quests(), which brings both columns at once."""
@@ -708,7 +735,7 @@ def replace_old_boss(db):
 
 # In the order of the versions. Versions without a change to the tables have no step.
 UPGRADES = [to_v0_1, to_v0_2, to_v0_3, to_v0_4, to_v0_5, to_v0_7, to_v0_8, to_v0_9, to_v0_10, to_v0_11, to_v0_12,
-            to_v0_13, to_v0_14, to_v0_15]
+            to_v0_13, to_v0_14, to_v0_15, to_v0_16]
 
 
 def every_start(db):
@@ -793,5 +820,5 @@ def delete_game(db, uid):
     for table in ("completions", "catch_ups", "checklist", "habit_taps", "quest_labels", "wishes", "project_checks"):
         db.execute(f"DELETE FROM {table} WHERE quest_id IN (SELECT id FROM quests WHERE user_id = ?)", (uid,))
     for table in GAINED_USER_ID + REBUILT_WITH_USER_ID + ["discoveries", "achievements", "encounters", "calendar", "phases", "moods",
-                                                         "queued_taps", "labels"]:
+                                                         "queued_taps", "answers", "labels"]:
         db.execute(f"DELETE FROM {table} WHERE user_id = ?", (uid,))

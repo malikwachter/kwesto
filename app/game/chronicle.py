@@ -10,6 +10,7 @@ import rhythm
 
 from .knobs import ARCHIVE_SEARCH_MAX, ARCHIVE_SIZE, ID_MAX
 from .core import clean_int, clean_text, day_plus, GameError, today_of
+from .balance import next_battle, tonight
 from .projects import active_days, crit_factor, days_until, finished_tasks
 from .quests import checklist_rows
 from .labels import quest_label_ids
@@ -19,8 +20,8 @@ from .sections import sections_view
 # ---------------------------------------------------------------------------
 # What is gone from the quest list (parameters :uid and :today), each thing only once. "gone" = the first day
 # it no longer counts. A finished to-do or project leaves the list by itself that day. What the player archives or
-# trashes leaves the list at once, so it is here at once too, although it still counts today ("gone" is tomorrow):
-# until then it can be moved, but not erased (OVER).
+# trashes leaves the list at once, so it is here at once too ("gone" is tomorrow). If tonight's battle is about it, it
+# still counts today: until tomorrow it can be moved, but not erased (still_counting).
 # - A task removed together with its project is inside the project's entry (along), one removed on its own is an
 #   entry (OWN_ENTRY), also when its project goes on the same day.
 # - A habit's plan and a "keep working on" daily went along with their habit or project.
@@ -41,7 +42,58 @@ ENTRIES = f"""SELECT * FROM (SELECT 0 AS idea, id, kind, title, note, gone, tras
         WHERE q.idea_id = i.id AND q.deleted_from > :today), i.gone), i.trashed
     FROM ideas i WHERE i.user_id = :uid AND i.gone IS NOT NULL AND i.along = 0) WHERE """
 ARCHIVED, TRASHED = ENTRIES + "trashed IS NULL", ENTRIES + "trashed IS NOT NULL"
-OVER = " AND gone <= :today"   # added to one of them: only what doesn't count any more
+
+
+def belongings(db, uid):
+    """What goes along with a quest when it is erased, because it carries the same text: quest id, or -id for an idea ->
+    list of the same. A project's tasks and "keep working on" daily, a habit's plan, the originals of a quest that was
+    moved (moved_to), the ideas that went along with a project and the to-do an idea once was (idea_id).
+    Not a task removed on its own: it has its own entry, which may lie in the archive while its project is erased.
+    Nor one that is an idea now: it goes with the idea, which may live on."""
+    belongs = {}
+    for r in db.execute("SELECT id, project_id FROM ideas WHERE user_id = ? AND along = 1", (uid,)):
+        belongs.setdefault(r["project_id"], []).append(-r["id"])
+    for r in db.execute("SELECT id, idea_id FROM quests WHERE user_id = ? AND idea_id IS NOT NULL", (uid,)):
+        belongs.setdefault(-r["idea_id"], []).append(r["id"])
+    for r in db.execute("SELECT q.id, coalesce(q.moved_to, q.habit_id, q.project_id) AS parent FROM quests q"
+                        " WHERE q.user_id = ? AND parent IS NOT NULL AND q.idea_id IS NULL"
+                        f" AND (q.moved_to IS NOT NULL OR q.project_id IS NULL OR NOT {OWN_ENTRY})", (uid,)):
+        belongs.setdefault(r["parent"], []).append(r["id"])
+    return belongs
+
+
+def with_belongings(belongs, ids):
+    """These ids and everything that goes along with them."""
+    found, waiting = set(), [*ids]
+    while waiting:   # each id once, so a circle in a hand-made backup file can't run forever
+        i = waiting.pop()
+        if i not in found:
+            found.add(i)
+            waiting += belongs.get(i, [])
+    return found
+
+
+def still_counting(db, uid, today, rows):
+    """Which of these entries (rows of ENTRIES) still count, as ref_of -> True or "next" (see when_counts): a battle that
+    is still to come is about them or about something that went along with them, and it needs their names."""
+    late = {r["id"] for r in db.execute("SELECT id FROM quests WHERE user_id = ? AND gone_late = 1", (uid,))}
+    rows = [r for r in rows if r["gone"] > today or (r["id"] in late and not r["idea"])]
+    if not rows:
+        return {}
+    when = when_counts(db, uid, today)
+    counting = {ref_of(r): when(-r["id"] if r["idea"] else r["id"]) for r in rows}
+    return {ref: counts for ref, counts in counting.items() if counts}
+
+
+def when_counts(db, uid, today, balance=None):
+    """A function that says of a quest (or -id for an idea) with everything that goes along with it: True = tonight's
+    battle is about it, "next" = the one after it (only once today is closed), False = none."""
+    names, later, belongs = tonight(db, uid, today, balance), next_battle(db, uid, today), belongings(db, uid)
+
+    def when(ref):
+        ids = with_belongings(belongs, [ref])
+        return "next" if ids & later else bool(ids & names)
+    return when
 
 
 def project_bonuses(db, uid):
@@ -99,7 +151,8 @@ def rhythm_summary(db, q):
 
 
 def summaries(db, uid, rows, today):
-    """The entries of one page (rows of ENTRIES), mixed kinds. counts = it still counts today."""
+    """The entries of one page (rows of ENTRIES), mixed kinds. counts = it still counts (still_counting)."""
+    counting = still_counting(db, uid, today, rows)
     bonus = project_bonuses(db, uid) if any(r["kind"] == "project" for r in rows) else {}
 
     def full(sql, idea):   # id -> the whole row
@@ -117,7 +170,7 @@ def summaries(db, uid, rows, today):
         if q["kind"] == "todo":
             return todo_summary(q) | {"project": q["project_title"] or None}   # None: a to-do of its own
         return rhythm_summary(db, q)
-    return [summary(q) | {"counts": q["gone"] > today} for q in rows]
+    return [summary(q) | {"counts": counting.get(ref_of(q), False)} for q in rows]
 
 
 def tasks_of(db, p):
@@ -225,30 +278,12 @@ def erase(db, uid, day, quest_ids, idea_ids=()):
     """Erases quests and ideas for good: title, note, checklist and labels. The caller checks that they are final
     and commits. The rows stay with their days, streaks and weight, so statistics, boss HP and
     old battles count exactly as before: erasing can never make a game look better.
-    An idea has no days to keep: its row goes. What belongs to them goes along, because it carries the same text: a project's tasks and "keep working
-    on" daily, a habit's plan, the originals of a quest that was moved (moved_to), the ideas that went along with a
-    project and the to-do an idea once was (idea_id). Not a task removed on its own: it has its
-    own entry, which may lie in the archive while its project is erased. Nor one that is an idea now: it goes with
-    the idea, which may live on.
+    An idea has no days to keep: its row goes. What belongs to them goes along (belongings).
     Their titles also go from old battles and the chronicle, all in one pass (erase_titles).
     `purged` (the day) marks them: never in the archive or trash bin again, never editable (own_quest)."""
     if not quest_ids and not idea_ids:
         return
-    belongs = {}   # quest id, or -id for an idea -> what goes along with it
-    for r in db.execute("SELECT id, project_id FROM ideas WHERE user_id = ? AND along = 1", (uid,)):
-        belongs.setdefault(r["project_id"], []).append(-r["id"])
-    for r in db.execute("SELECT id, idea_id FROM quests WHERE user_id = ? AND idea_id IS NOT NULL", (uid,)):
-        belongs.setdefault(-r["idea_id"], []).append(r["id"])
-    for r in db.execute("SELECT q.id, coalesce(q.moved_to, q.habit_id, q.project_id) AS parent FROM quests q"
-                        " WHERE q.user_id = ? AND parent IS NOT NULL AND q.idea_id IS NULL"
-                        f" AND (q.moved_to IS NOT NULL OR q.project_id IS NULL OR NOT {OWN_ENTRY})", (uid,)):
-        belongs.setdefault(r["parent"], []).append(r["id"])
-    ids, waiting = set(), [*quest_ids, *(-i for i in idea_ids)]
-    while waiting:   # each id once, so a circle in a hand-made backup file can't run forever
-        quest_id = waiting.pop()
-        if quest_id not in ids:
-            ids.add(quest_id)
-            waiting += belongs.get(quest_id, [])
+    ids = with_belongings(belongings(db, uid), [*quest_ids, *(-i for i in idea_ids)])
     ideas = [(-i,) for i in ids if i < 0]
     db.executemany("UPDATE quests SET idea_id = NULL WHERE idea_id = ?", ideas)
     db.executemany("DELETE FROM idea_labels WHERE idea_id = ?", ideas)

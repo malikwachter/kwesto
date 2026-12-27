@@ -93,7 +93,7 @@ def pay(db, uid, day, weight, share=1.0):
     Taking a tick back happens on the same day, so it always takes back exactly this amount.
     Nothing on a pause day: otherwise pausing every day would pay without any risk of a battle.
     (A pause for today closes the day, see pause_today, so no tick from before it is taken back.)"""
-    if is_pause(db, uid, day):
+    if is_day_off(db, uid, day):
         return 0, 0
     factor = share * DIFFICULTIES[difficulty_on(db, uid, day)]["pay"] * phase_factor(phase_on(db, uid, day), "pay")
     xp_factor, gold_factor = encounter_pay(db, uid, day, weight)
@@ -144,6 +144,27 @@ def phase_factor(kind, what):
 
 def is_pause(db, uid, day):
     return db.execute("SELECT 1 FROM pauses WHERE user_id = ? AND day = ?", (uid, day)).fetchone() is not None
+
+
+def is_outage(db, uid, day):
+    """A pause day because nobody could play: the server was off or out of reach (outage.py). No battle, but ticks pay."""
+    return db.execute("SELECT 1 FROM pauses WHERE user_id = ? AND day = ? AND outage > 0", (uid, day)).fetchone() is not None
+
+
+def is_day_off(db, uid, day):
+    """A pause day the player chose. On an outage day play goes on, only the battle is missing."""
+    return is_pause(db, uid, day) and not is_outage(db, uid, day)
+
+
+def closed_by_hand(db, uid, today):
+    """Is today over because the player ended it: "close day", or a pause for today? Its battle is settled, so it
+    can't see what is deleted from now on. Not on a planned pause day (deleting is free there) nor on a new game's
+    first day: no battle there that somebody could get around."""
+    p = player(db, uid)
+    if p["settled_until"] < today or p["trial_day"] == today:
+        return False
+    pause = db.execute("SELECT spontaneous FROM pauses WHERE user_id = ? AND day = ?", (uid, today)).fetchone()
+    return pause is None or bool(pause["spontaneous"])
 
 
 def refuse_if_paused_today(db, uid, today):
@@ -338,13 +359,15 @@ def protection_percent(db, uid):
     return sum(ITEMS[r["item"]]["protection"] for r in equipped(db, uid, "armor") if r["durability"] > 0)
 
 
-def equip(db, uid, now, inventory_id):
-    """Puts an item on, or takes it off if it is already equipped."""
+def equip(db, uid, now, inventory_id, on=None):
+    """Puts an item on, or takes it off if it is already equipped; on = how it should be afterwards."""
     row = own_item(db, uid, inventory_id)
     item = ITEMS[row["item"]]
     joker = item.get("effect") == "joker"
     if item["type"] not in ("weapon", "armor", "pet_gear") and not joker:
         raise GameError("error.cannot_equip")
+    if on is not None and on == bool(row["equipped"]):
+        return
     if row["equipped"]:
         db.execute("UPDATE inventory SET equipped = 0 WHERE id = ?", (inventory_id,))
     elif joker:   # one joker at the ready is enough: it is used up when it saves the streak
@@ -391,7 +414,7 @@ def pet_level_ups(level, xp):
     return level, xp
 
 
-def give_xp(db, uid, now, amount, messages):
+def give_xp(db, uid, now, amount, messages, pet_too=True):
     p = player(db, uid)
     xp, level, hp, best = p["xp"] + amount, p["level"], p["hp"], p["best_level"]
     if amount < 0:
@@ -411,7 +434,7 @@ def give_xp(db, uid, now, amount, messages):
     set_player(db, uid, xp=xp, level=level, hp=hp, best_level=best)
 
     pt = pet(db, uid)
-    if pt:  # the pet learns along: half the XP
+    if pt and pet_too:  # the pet learns along: half the XP
         pet_level, pet_xp = pet_level_ups(pt["level"], pt["xp"] + amount // 2)
         messages.extend(msg("msg.pet_level_up", level=n, **pet_params(pt)) for n in range(pt["level"] + 1, pet_level + 1))
         db.execute("UPDATE pet SET xp = ?, level = ? WHERE user_id = ?", (pet_xp, pet_level, uid))

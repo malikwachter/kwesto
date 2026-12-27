@@ -149,6 +149,22 @@ const SPRITES = {
   st_flag: ["ayyyy.", "ayyyyy", "ayNyyy", "ayyyy.", "ay....", "a.....", "a.....", "a.....", "a....."],
   // What stands on the way in the journey on the statistics page (journey.js); a level's number goes onto the sign
   jr_sign: ["111111111", "1nnnnnnn1", "1nnnnnnn1", "1nnnnnnn1", "1nnnnnnn1", "1nnnnnnn1", "111111111", "...1N1...", "...1N1...", "...1N1..."],
+  jr_pole: ["...1......", ".w.1.w....", "1111111...", "...n.b....", "...n..b...", "...n..b...", "...n...b..", "...n...b..", "...n....b.",
+    "...n....bb", "...n......", "..1n1....."],   // an outage of three days or more: a pole whose wire hangs loose
+  // The window after an outage (outage.js): the server with its three lamps (L, colored there), its socket, the plug, a spark
+  srv: ["kkkkkkkkkkkkkk", "kaaaaaaaaaaaak", "kaAAAAAAAALaak", "kaaaaaaaaaaaak", "kkkkkkkkkkkkkk", "kaaaaaaaaaaaak", "kaAAAAAAAALaak",
+    "kaaaaaaaaaaaak", "kkkkkkkkkkkkkk", "kaaaaaaaaaaaak", "kaAAAAAAAALaak", "kaaaaaaaaaaaak", "kkkkkkkkkkkkkk", ".kk........kk."],
+  srv_socket: ["kkkkk", "kwwwk", "kwkwk", "kwwwk", "kwkwk", "kwwwk", "kkkkk"],
+  srv_plug: ["....kkkk...", "...kAAAAk..", "nnnkAAAAwww", "nnnkAAAAk..", "...kAAAAwww", "....kkkk..."],
+  srv_spark: ["..y..", "y.w.y", ".www.", "y.w.y", "..y.."],
+  // The nightly copy (server.js): the disk, whole and broken in two, and its box in two layers with a lamp (L, colored there)
+  disk: ["kkkkkkkkkk.", "kbaaaAabbbk", "kbaaaAabbbk", "kbaaaaabbbk", "kbbbbbbbbbk", "kbwwwwwwwbk", "kbwAAAAAwbk", "kbwwwwwwwbk", "kbwAAAwwwbk",
+    "kbwwwwwwwbk", "kkkkkkkkkkk"],
+  disk_left: ["kkkkk...", "kbaaaA..", "kbaaa...", "kbaa....", "kbbbb...", "kbwwww..", "kbwAAAA.", "kbwwww..", "kbwAA...", "kbwwww..", "kkkkk..."],
+  disk_right: ["..kkkkk.", "...abbbk", "..Aabbbk", ".aaabbbk", "..bbbbbk", "...wwwbk", "....Awbk", "...wwwbk", "..Awwwbk", "...wwwbk", "..kkkkkk"],
+  disk_box_back: ["kkkkkkkkkkkkkkkkkkk", "kNNNNNNNNNNNNNNNNNk"],
+  disk_box: ["kkkkkkkkkkkkkkkkkkk", "knnnnnnnnnnnnnnnnnk", "knnnnnnnnnnnnnLLnnk", "knnwwwwwwwnnnnLLnnk", "knnwAAAAwwnnnnnnnnk", "knnwwwwwwwnnnnnnnnk",
+    "knnnnnnnnnnnnnnnnnk", "kNNNNNNNNNNNNNNNNNk", "kkkkkkkkkkkkkkkkkkk"],
   jr_tent: ["....1....", "...1o1...", "..1owo1..", ".1owNwo1.", "1owNNNwo1", "111111111"],
   jr_grave: ["..111..", ".1waa1.", ".1w1a1.", ".1waa1.", ".1waa1.", ".1waa1.", "1111111"],
   st_petal: ["r.", "rr"],
@@ -533,6 +549,9 @@ function blanket(width, up) {
 }
 
 SPRITE_COLORS.jr_sign = { n: "#e8bd80", N: "#7a4f28", 1: "#2a1708" };
+SPRITE_COLORS.disk = SPRITE_COLORS.disk_left = SPRITE_COLORS.disk_right = { b: "#3f78c8" };
+SPRITE_COLORS.disk_box = SPRITE_COLORS.disk_box_back = { n: "#8a5a3b", N: "#5a3a24" };
+SPRITE_COLORS.jr_pole = { 1: "#5a3a24", n: "#8a5a3b", b: "#1c0a0e", w: "#e8e8f0" };
 SPRITE_COLORS.jr_tent = { o: "#d6711f", w: "#e8e8f0", N: "#3a1a10", 1: "#2a120a" };
 SPRITE_COLORS.jr_grave = { w: "#cdd3e0", a: "#8e98ad", 1: "#262b38" };
 // Digits of 3 × 5 pixels, for painting onto something small
@@ -737,6 +756,7 @@ const ICONS = {
   link: ["aaaa...", "a..aaaa", "a..a..a", "aaaa..a", "...aaaa"],
   calendar: [".A...A.", "rrrrrrr", "rrrrrrr", "awwwwwa", "awAwAwa", "awwwwwa", "aaaaaaa"],
   note: ["YYYYYY", "YyyyyY", "YYYYyY", "YyyyyY", "YYYyyY", "YyyyY.", "YYYY.."],
+  plug: ["..w.w..", "..w.w..", ".aaaaa.", ".aaaaa.", "..aAa..", "...A...", "...A..."],   // an outage day
   pause: ["BBBBBBB", "BbbbbbB", "BbwbwbB", "BbwbwbB", "BbwbwbB", "BbbbbbB", "BBBBBBB"],
   swords: ["...w...", "..awa..", "..awa..", "..awa..", ".YYYYY.", "...n...", "...Y..."],
   shield: ["BBBBBBB", "BbbybbB", "BbbybbB", "ByyyyyB", "BbbybbB", ".BbybB.", "..BBB.."],
@@ -804,12 +824,29 @@ const ICONS = {
   edit: [".....x.", "....xxx", "...xxx.", "..xxx..", ".xxx...", "xx.....", "x.xxxxx"],
   quote: ["xx.xx", "xx.xx", ".x..x", "x..x."],
   collapse: ["...x", "..xx", ".xxx", "xxxx", ".xxx", "..xx", "...x"],
+  // The quest form's lines (form-lines.js): folded, unfolded, a notification, several quests at once
+  unfold: ["x..", "xx.", "xxx", "xx.", "x.."],
+  fold: ["xxxxx", ".xxx.", "..x.."],
+  bell: ["...x...", "..xxx..", ".xxxxx.", ".xxxxx.", ".xxxxx.", "xxxxxxx", "...x..."],
+  several: ["xxxxxxx", ".......", "xxxxxxx", "....x..", "xx..x..", "..xxxxx", "....x..", "....x.."],
 };
 for (const [name, grid] of Object.entries(ICONS)) SPRITES["i:" + name] = grid;
 // The weather of the mood logbook in the drafts' own tones: a warm grey cloud, a dark storm cloud, gold sun, blue rain.
 const WEATHER_COLORS = { c: "#c99a98", d: "#7a6264", y: "#ffc53d", b: "#6fb7ff" };
 for (const name of ["moon", "mood_1", "mood_2", "mood_3", "mood_4", "mood_5", "mood_6"]) SPRITE_COLORS["i:" + name] = WEATHER_COLORS;
 SPRITE_COLORS["i:bulb"] = { y: "#ffc53d", w: "#fff6d8", c: "#c99a98" };
+
+// Small guests of the stage (stage.js): the nervous boss's sweat, the butterfly and, in winter, the robin (two pictures each: wings)
+Object.assign(SPRITES, {
+  drop: [".b.", ".b.", "bwb", "bbb", ".b."],
+  butterfly_1: ["yy.yy", "yokoy", ".yky.", "oy.yo"],
+  butterfly_2: [".y.y.", ".oko.", ".yky.", ".o.o."],
+  robin_1: ["nn.nnn...", ".nnnnkn..", ".nnnrrnyy", "..nnrrrn.", "..nnrrrn.", "...wwww..", "........."],
+  robin_2: ["...nnn...", "..nnnkn..", "..nnrrnyy", ".nnnrrrn.", "nnnnrrrn.", "n..wwww..", "....y.y.."],
+});
+SPRITE_COLORS.drop = { b: "#6fb7ff", w: "#e6f3ff" };
+SPRITE_COLORS.butterfly_1 = SPRITE_COLORS.butterfly_2 = { y: "#ffe08a", o: "#ff8c42", k: "#2a1a20" };
+SPRITE_COLORS.robin_1 = SPRITE_COLORS.robin_2 = { n: "#7a5636", k: "#1a1014", r: "#f0502e", y: "#ffc53d", w: "#f3e6d8" };
 
 // An icon as HTML ("" for an unknown name). Decoration only: the text next to it says the same.
 function icon(name, size = 2) {

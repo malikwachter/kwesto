@@ -27,8 +27,9 @@ function drawQuests() {
   // A phone shows only the moon, so what it means is in the label. Not "disabled" when there is nothing to
   // close: a tap then says why (paused, already closed).
   const closeText = S.pause_today ? t("quests.paused")   // ticks still count, but pay nothing
+    : S.outage_today ? t("quests.outage")   // no battle to fight earlier
     : S.closed ? t("quests.day_closed", { hour: S.day_change_hour }) : t("quests.close_day");
-  const off = S.pause_today || S.closed;
+  const off = S.pause_today || S.outage_today || S.closed;
   const closeButton = `<button class="btn grey day-close ${off ? "off" : ""}" data-action="${off ? "close-day-off" : "close-day"}" ${off ? 'aria-disabled="true"' : ""}
     title="${esc(closeText)}" aria-label="${esc(closeText)}">${icon("end_day")}<span> ${esc(closeText)}</span></button>`;
   $("#page-quests").innerHTML = `
@@ -311,7 +312,7 @@ $("#list-menu").addEventListener("click", (e) => { if (e.target === e.currentTar
 $("#list-menu").addEventListener("close", () => (listMenu = null));
 $("#list-menu").addEventListener("change", (e) => {
   const d = e.target.dataset;
-  if (d.view) return changeView(d.view, e.target.value === "true");
+  if (d.view) return changeView(d.view, d.view === "done" ? e.target.value : e.target.value === "true");
   if (d.taskGroup) { savePref("task_group", d.taskGroup); return drawQuests(); }
   const { name } = listMenu, v = listView(name);
   if (d.listStar) {
@@ -337,10 +338,10 @@ const waitingSync = new Map();
 // to the app instead of failing. Taking a tick back needs network: it shows the normal error.
 async function checkQuest(id, box) {
   const q = byId(S.quests, id);
-  if (q.done || APP?.offline_queue !== true) return run(`/api/quests/${id}/check`, {}, q.done ? null : box);
+  if (q.done || APP?.offline_queue !== true) return run(`/api/quests/${id}/check`, { done: !q.done }, q.done ? null : box);
   if (waitingSync.has(q.id)) return;
   try {
-    const r = await api(`/api/quests/${id}/check`, {});
+    const r = await api(`/api/quests/${id}/check`, { done: true });
     const popped = tickPop(box);
     showMessages(r.messages || []);
     await load(popped);

@@ -10,15 +10,21 @@ Two kinds:
   for the first time (its upgrade() may change the tables at once, and an auto-update gives no warning).
   The newest UPGRADE_KEEP are kept.
 
+If the database is damaged (a dying disk, a file copied over the running one), no copy is made and none is deleted:
+otherwise the good ones would be gone after NIGHTLY_KEEP nights. The admin sees both, damage and failed copies
+(report()), and /health says "not ok".
+
 Deleted accounts stay in these copies until the copies are removed (at most NIGHTLY_KEEP days for the
 nightly ones). docs/privacy-template.md says so.
 """
+import errno
 import logging
 import os
+import re
 import sqlite3
 import threading
 import time
-from datetime import datetime
+from datetime import datetime, timedelta
 
 import changes
 
@@ -27,8 +33,102 @@ log = logging.getLogger("kwesto")
 NIGHTLY_KEEP = 7       # nightly copies kept: one week back
 UPGRADE_KEEP = 3       # copies from before an upgrade kept: the last three versions
 NIGHTLY_HOUR = 3       # the day's copy is made at the first check from 3:00 on (server time): at night if it runs
+AHEAD = ".ahead"       # added to the name of a copy made while the clock ran ahead (set_aside)
 CHECK_SECONDS = 3600   # how often the background thread looks whether today's copy is missing
 VERSION_COUNTER = "last_version"   # row in the table counters: the version that last opened the database
+
+# What is wrong right now: damaged = what SQLite said, copy = why the last nightly copy failed (a key from reason()).
+# save = why the last try to save something in the database failed (the same keys), until one works again.
+# Only in memory: after a restart all of it is looked at again at once.
+TROUBLE = {"damaged": None, "copy": None, "save": None}
+# What integrity_check also reports, but is no damage: a rule of a column that older rows don't keep
+NO_DAMAGE = re.compile(r"(NULL value in|CHECK constraint failed in|non-unique entry in index) ")
+
+
+# ---------------------------------------------------------------------------
+# Is the database sound?
+# ---------------------------------------------------------------------------
+def corrupt(error):
+    """Does this error of SQLite say that the file itself is broken? (Not: locked, full, read-only.)"""
+    code = getattr(error, "sqlite_errorcode", None)
+    return code is not None and code & 0xFF in (sqlite3.SQLITE_CORRUPT, sqlite3.SQLITE_NOTADB)
+
+
+def cant_save(error):
+    """Does this error of SQLite say that nothing can be written? ("full", "rights" or "other", see reason(), else None.)"""
+    code = getattr(error, "sqlite_errorcode", 0) & 0xFF
+    return reason(error) if code in (sqlite3.SQLITE_FULL, sqlite3.SQLITE_READONLY, sqlite3.SQLITE_IOERR, sqlite3.SQLITE_CANTOPEN) else None
+
+
+def damage(path):
+    """Reads the whole database file. What SQLite says is broken in it, or None."""
+    db = sqlite3.connect(path)   # an own connection: it only reads, so the server's requests go on meanwhile
+    try:
+        said = [row[0] for row in db.execute("PRAGMA integrity_check")]
+    except sqlite3.DatabaseError as e:
+        if not corrupt(e):
+            raise
+        return str(e)
+    finally:
+        db.close()
+    return next((line for line in said if line != "ok" and not NO_DAMAGE.match(line)), None)
+
+
+def note_damage(said):
+    if said and not TROUBLE["damaged"]:
+        log.error("the database is damaged: %s. No new copies are made and none are deleted", said.replace("\n", " ")[:200])
+    TROUBLE["damaged"] = said
+
+
+def damaged_text(path, said):
+    """For a server that can't start with this file: what is wrong and what to do, in one message."""
+    last = last_copy(path)
+    return (f"Kwesto did not start: the database {path} is damaged ({said}). "
+            + (f"The last copy of it is backups/kwesto-{last}.db. Put it in the place of kwesto.db, delete kwesto.db-wal and"
+               " kwesto.db-shm, then start again." if last else "There is no nightly copy of it in backups/."))
+
+
+def readable(path):
+    """Can the file be opened and read right now? For /health: with an own connection, so it notices a file that is
+    gone (the folder isn't mounted any more), which the server's open connection may not."""
+    try:
+        db = sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True)
+        try:
+            db.execute("SELECT count(*) FROM accounts").fetchone()
+        finally:
+            db.close()
+    except sqlite3.Error as e:
+        log.error("the database can't be read: %s", e)
+        if corrupt(e):
+            note_damage(str(e))
+        return False
+    return True
+
+
+# ---------------------------------------------------------------------------
+# The copies
+# ---------------------------------------------------------------------------
+def last_copy(path, today=None):
+    """The day of the newest nightly copy ("YYYY-MM-DD") or None. Not one from a clock that ran ahead (see prune)."""
+    today = f"{today or datetime.now():%Y-%m-%d}"
+    days = [f.stem.removeprefix("kwesto-") for f in (path.parent / "backups").glob("kwesto-*.db")]
+    return max((day for day in days if day <= today), default=None)
+
+
+def report(path):
+    """For the admin's page: the day of the last nightly copy, why the newest one failed (or None), is the file damaged."""
+    return {"copy": last_copy(path), "failed": TROUBLE["copy"], "damaged": TROUBLE["damaged"] is not None}
+
+
+def reason(error):
+    """Why a copy failed, as a key for the page: "full", "rights" or "other" (the log has the details)."""
+    code = getattr(error, "sqlite_errorcode", 0) & 0xFF
+    if getattr(error, "errno", None) in (errno.ENOSPC, errno.EDQUOT) or code == sqlite3.SQLITE_FULL:
+        return "full"
+    if getattr(error, "errno", None) in (errno.EACCES, errno.EPERM, errno.EROFS) or code in (
+            sqlite3.SQLITE_CANTOPEN, sqlite3.SQLITE_READONLY, sqlite3.SQLITE_PERM):
+        return "rights"
+    return "other"
 
 
 def version_value(version):
@@ -51,22 +151,39 @@ def copy_into(source, target):
     db = sqlite3.connect(source)
     try:
         db.execute("VACUUM INTO ?", (str(temp),))
+        os.chmod(temp, 0o600)
+        os.replace(temp, target)
+    except BaseException:
+        temp.unlink(missing_ok=True)   # half a copy only takes the space the next one needs
+        raise
     finally:
         db.close()
-    os.chmod(temp, 0o600)
-    os.replace(temp, target)
 
 
-def prune(folder, pattern, keep, order):
-    """Deletes all but the `keep` newest files matching `pattern`; `order(file)` says how new a file is.
-    Not the file times: a copied or restored folder gets new ones."""
-    files = sorted(folder.glob(pattern), key=order, reverse=True)
-    for old in files[keep:]:
-        old.unlink(missing_ok=True)
-    # A copy cut off halfway leaves its .tmp (see copy_into). A nightly one has another date than the next
-    # copy, so nothing would ever overwrite it. Called right after a finished copy: no .tmp is in the making.
+def drop_halves(folder, pattern):
+    """A copy cut off halfway because the server was stopped leaves its .tmp. A nightly one has another date than the
+    next copy, so nothing would ever overwrite it. Called before a copy: on a full disk it may need just this space."""
     for left in folder.glob(pattern + ".tmp"):
         left.unlink(missing_ok=True)
+
+
+def prune(folder, pattern, keep, order, newest=None):
+    """Deletes all but the `keep` newest files matching `pattern`; `order(file)` says how new a file is.
+    Not the file times: a copied or restored folder gets new ones. newest: a file that says it is newer than this one
+    comes from a time when the clock ran ahead. It takes no place and stays until its day has come."""
+    files = sorted((f for f in folder.glob(pattern) if newest is None or order(f) <= newest), key=order, reverse=True)
+    for old in files[keep:]:
+        old.unlink(missing_ok=True)
+
+
+def set_aside(path, now):
+    """The clock had jumped ahead and is right again (outages.clock_went_back): a copy made meanwhile bears the name of a
+    day that is still to come. When it came, no copy would be made, and this one would pass as that day's. Renamed, not
+    deleted: if it is the clock that is wrong now, these are the good ones. nightly() removes each a week after its day."""
+    for file in (path.parent / "backups").glob("kwesto-*.db"):
+        if file.name > f"kwesto-{now:%Y-%m-%d}.db":
+            os.replace(file, file.with_name(file.name + AHEAD))
+            log.warning("backups/%s was made while the clock ran ahead: it is now %s", file.name, file.name + AHEAD)
 
 
 def upgrade_order(file):
@@ -94,7 +211,10 @@ def before_upgrade(path, version=None):
         if last > new:   # an older image on a newer database: upgrade() can't undo anything
             log.warning("the database was last opened by a newer Kwesto version than %s", version)
         return None
+    if said := damage(path):   # changing the tables of a damaged file could break the rest
+        raise SystemExit(damaged_text(path, said))
     target = path.parent / f"pre-upgrade-v{version}.db"
+    drop_halves(path.parent, "pre-upgrade-v*.db")
     try:
         copy_into(path, target)
     except (OSError, sqlite3.Error) as e:
@@ -125,16 +245,32 @@ def nightly(path, now=None):
     target = path.parent / "backups" / f"kwesto-{now:%Y-%m-%d}.db"
     if now.hour < NIGHTLY_HOUR or target.exists():
         return None
-    copy_into(path, target)
-    prune(target.parent, "kwesto-*.db", NIGHTLY_KEEP, lambda f: f.name)   # the date in the name sorts
+    note_damage(damage(path))
+    if TROUBLE["damaged"]:
+        return None
+    drop_halves(target.parent, "kwesto-*.db")
+    try:
+        copy_into(path, target)
+    except (OSError, sqlite3.Error) as e:
+        TROUBLE["copy"] = reason(e)
+        raise
+    TROUBLE["copy"] = None
+    prune(target.parent, "kwesto-*.db", NIGHTLY_KEEP, lambda f: f.name, newest=target.name)   # the date in the name sorts
+    for old in target.parent.glob("kwesto-*.db" + AHEAD):
+        if old.name < f"kwesto-{now - timedelta(days=NIGHTLY_KEEP):%Y-%m-%d}.db":
+            old.unlink(missing_ok=True)
     log.info("nightly copy of the database: backups/%s", target.name)
     return target
 
 
 def start_nightly(path):
-    """Background thread: looks every CHECK_SECONDS whether today's copy is missing.
-    daemon=True: it never keeps the server from stopping."""
+    """Background thread: looks at the start whether the database is sound, then every CHECK_SECONDS whether today's
+    copy is missing. daemon=True: it never keeps the server from stopping."""
     def loop():
+        try:
+            note_damage(damage(path))
+        except Exception:
+            log.exception("could not check the database")
         while True:
             try:
                 nightly(path)

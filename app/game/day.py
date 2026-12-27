@@ -5,10 +5,10 @@ import json
 import math
 from datetime import date, datetime, time, timedelta
 
-from .knobs import (CATCH_UP_PAY, HABIT_REWARDED_TAPS, LATE_CHECK_MAX_DAYS, PAUSE_MAX_DAYS_AHEAD, PAUSE_RANGE_MAX_DAYS, PAUSE_SPONTANEOUS_MAX, PAUSE_SPONTANEOUS_WINDOW,
-                    TURNS_PERFECT_DAY)
+from .knobs import (CATCH_UP_PAY, HABIT_REWARDED_TAPS, PAUSE_MAX_DAYS_AHEAD, PAUSE_RANGE_MAX_DAYS, PAUSE_SPONTANEOUS_MAX, PAUSE_SPONTANEOUS_WINDOW,
+                    TAP_IDS_DAYS, TURNS_PERFECT_DAY)
 from .core import (add_gold, battle_deadline_hour, counts_on, create_if_new, day_plus, difficulty_on, event,
-                   GameError, give_xp, is_pause, msg, own_quest, pay, phase_on, player, read_plan, rng, running_encounter, set_player,
+                   GameError, give_xp, is_day_off, is_outage, is_pause, msg, own_quest, pay, phase_on, player, read_plan, rng, running_encounter, set_player,
                    today_of, week_start)
 from .projects import check_days, note_milestones, project_crits, settle_projects
 from .badges import check_achievements
@@ -16,6 +16,7 @@ from .habits import bad_habit_attacks, habit_taps, tap_habit, tapped_days, week_
 from .quests import apply_pending, catch_up_of, check_quest, is_done, missed_since, note_missed, scheduled_on, streak_bonus
 from .balance import day_balance, streak_quests, streak_status, week_check_day, week_goal_missing
 from .battle import auto_battles
+from .outage import moved_deadline, refuse_too_late
 from .pets import pet_morning, settle_pet, settle_pet_late
 from .wishes import make_wish, wants_wish, wish_ticked
 from .encounters import encounter_morning
@@ -68,14 +69,13 @@ def check_late(db, uid, now, quest_id, day):
     if day >= today:
         return check_quest(db, uid, now, quest_id, True, day)   # today as usual, a future day is refused there
     date.fromisoformat(day)   # a broken date is refused here
-    if day < day_plus(today, -LATE_CHECK_MAX_DAYS):
-        raise GameError("error.late_too_old", days=LATE_CHECK_MAX_DAYS)
+    refuse_too_late(db, uid, day, today)
     q = own_quest(db, uid, quest_id)
     # Plain dailies and to-dos only: a habit's plan, a project's task or its "keep working on" daily
     # change projects, milestones and habit weeks too, which are settled for that day already.
     if q["kind"] not in ("daily", "todo") or q["habit_id"] or q["project_id"]:
         raise GameError("error.late_kind")
-    if is_pause(db, uid, day):
+    if is_day_off(db, uid, day):
         raise GameError("error.day_paused")
     late_for = catch_up_of(db, q, day)   # ticked offline while it was a catch-up quest
     if not counts_on(q, day) or (q["kind"] == "daily" and not scheduled_on(q, day) and not late_for):
@@ -94,13 +94,15 @@ def check_late(db, uid, now, quest_id, day):
         db.execute("UPDATE checklist SET done_day = ? WHERE quest_id = ?", (day, q["id"]))
     elif q["kind"] == "daily":
         old = attack.get("streak", 0) if attack else 0   # the streak before that day's settlement reset it
-        bonus_xp, bonus_gold = streak_bonus(db, uid, day, dict(q, streak=old))
+        missed = missed_since(db, uid, q, day, today)
+        # An outage day's settlement reset nothing, so there the streak goes on: what came after it doesn't count for the bonus
+        before = max(0, q["streak"] - done_since(db, q, day)) if missed is None and is_outage(db, uid, day) else old
+        bonus_xp, bonus_gold = streak_bonus(db, uid, day, dict(q, streak=before))
         db.execute("INSERT INTO completions (quest_id, day, bonus_xp, bonus_gold) VALUES (?, ?, ?, ?)",
                    (q["id"], day, bonus_xp, bonus_gold))
         db.execute("UPDATE checklist SET done_day = ? WHERE quest_id = ?", (day, q["id"]))
         # Kept since then (q["streak"]) + that day + the streak it had before, if nothing was missed in between.
         # After a later miss the streak it has now started there: that day only lengthens the run that ended there.
-        missed = missed_since(db, uid, q, day, today)
         if missed is None:
             days = q["streak"] + 1 + old
             db.execute("UPDATE quests SET streak = ?, best_streak = MAX(best_streak, ?) WHERE id = ?", (days, days, q["id"]))
@@ -113,10 +115,11 @@ def check_late(db, uid, now, quest_id, day):
     spared = False
     # Every settled day from then on: its statistics, and its battle if nobody touched it yet. A to-do
     # attacked every day it was overdue, so later days can change too.
-    for d in range(-LATE_CHECK_MAX_DAYS, 0):
-        x = day_plus(today, d)
-        if x >= day and not is_pause(db, uid, x):
+    x = day
+    while x < today:
+        if not is_pause(db, uid, x):
             spared = resettle_day(db, uid, x, q["id"]) or spared
+        x = day_plus(x, 1)
     xp, gold = pay(db, uid, day, q["weight"], CATCH_UP_PAY if late_for else 1.0)
     late = "late_spared" if spared else "late_counted"
     messages = [msg(f"msg.{late}", day=day), msg("msg.quest_done", xp=xp, gold=gold)]
@@ -128,6 +131,11 @@ def check_late(db, uid, now, quest_id, day):
     event(db, uid, now, f"event.{late}", title=q["title"], day=day)
     db.commit()
     return messages
+
+
+def done_since(db, q, day):
+    """On how many of its dates after `day` the daily was done."""
+    return db.execute("SELECT count(*) FROM completions WHERE quest_id = ? AND day > ? AND caught_up = 0", (q["id"], day)).fetchone()[0]
 
 
 def lengthen_old_run(db, uid, day, quest_id, days):
@@ -161,26 +169,26 @@ def tap_late(db, uid, now, quest_id, day, tap):
     Like every offline tick a matter of trust: the app could also just not send a bad tap."""
     if not isinstance(tap, str) or not 0 < len(tap) <= 64 or not isinstance(day, str):
         raise GameError("error.invalid_input")
+    # Before the day is looked at: a tap that counted, but whose answer got lost, may come again days later. It is not "too late".
+    if db.execute("SELECT 1 FROM queued_taps WHERE user_id = ? AND tap = ?", (uid, tap)).fetchone():
+        return []   # sent twice: nothing more
     today = today_of(db, uid, now).isoformat()
     if day > today:
         raise GameError("error.invalid_input")   # the app never queues a tap for a later day
     if day < today:
         date.fromisoformat(day)   # a broken date is refused here
-        if day < day_plus(today, -LATE_CHECK_MAX_DAYS):
-            raise GameError("error.late_too_old", days=LATE_CHECK_MAX_DAYS)
-    if db.execute("SELECT 1 FROM queued_taps WHERE user_id = ? AND tap = ?", (uid, tap)).fetchone():
-        return []   # sent twice: nothing more
+        refuse_too_late(db, uid, day, today)
     q = own_quest(db, uid, quest_id, kind="habit")
     if day == today:
         messages = tap_habit(db, uid, now, q["id"])   # today as usual (also its errors)
     else:
-        if is_pause(db, uid, day):
+        if is_day_off(db, uid, day):
             raise GameError("error.day_paused")
         if not counts_on(q, day):
             raise GameError("error.late_not_due")
         messages = late_habit_tap(db, uid, now, q, day)
     # Forget ids that can't count any more; the new one is kept as long as it could come again.
-    db.execute("DELETE FROM queued_taps WHERE user_id = ? AND day < ?", (uid, day_plus(today, -LATE_CHECK_MAX_DAYS)))
+    db.execute("DELETE FROM queued_taps WHERE user_id = ? AND day < ?", (uid, day_plus(today, -TAP_IDS_DAYS)))
     db.execute("INSERT INTO queued_taps (user_id, tap, day) VALUES (?, ?, ?)", (uid, tap, day))
     db.commit()
     return messages
@@ -207,7 +215,7 @@ def late_habit_tap(db, uid, now, q, day):
         messages.append(msg("msg.habit_no_reward", max=HABIT_REWARDED_TAPS))
     if before == 0:   # the day's first tap changes what that day was: tapped or not, clean or not
         late_habit_streak(db, uid, q, day, today_of(db, uid, now).isoformat())
-        if not q["bad"]:
+        if not q["bad"] and not is_pause(db, uid, day):   # an outage day has no battle and no balance
             # Like a late tick (check_late): the day's statistics follow, and its battle while nobody touched
             # it. The habit's plan for that day counts as done by the tap, so its attack leaves the battle.
             plans = [p["id"] for p in db.execute("SELECT * FROM quests WHERE habit_id = ? AND user_id = ?", (q["id"], uid))
@@ -228,24 +236,35 @@ def late_habit_streak(db, uid, q, day, today):
     Bad habit: `day` was no clean day, so the clean streak can only be the days after it."""
     if q["week_goal"]:
         return
-    since, kept, x = 0, True, day_plus(day, 1)
-    while x < today:   # the settled days after `day`; pause days leave every streak alone
-        if not is_pause(db, uid, x):
-            since += 1
-            kept = kept and habit_taps(db, q["id"], x) > 0
-        x = day_plus(x, 1)
+    since, kept, before = habit_run(db, uid, q, day, today)
+    if is_outage(db, uid, day):   # its settlement reset nothing: a good habit's streak gets this day on top, a bad one's stays
+        if kept and not q["bad"]:
+            db.execute("UPDATE quests SET streak = streak + 1, best_streak = MAX(best_streak, streak + 1) WHERE id = ?", (q["id"],))
+        return
     if q["bad"]:
         db.execute("UPDATE quests SET streak = MIN(streak, ?) WHERE id = ?", (since, q["id"]))
         return
-    before, x = 0, day_plus(day, -1)
-    while x >= q["created_day"] and (is_pause(db, uid, x) or habit_taps(db, q["id"], x) > 0):
-        before += not is_pause(db, uid, x)
-        x = day_plus(x, -1)
     if kept and q["streak"] == since:
         days = since + 1 + before
         db.execute("UPDATE quests SET streak = ?, best_streak = MAX(best_streak, ?) WHERE id = ?", (days, days, q["id"]))
     elif not kept:   # a later miss broke it anyway: `day` only lengthens the old run
         db.execute("UPDATE quests SET best_streak = MAX(best_streak, ?) WHERE id = ?", (before + 1, q["id"]))
+
+
+def habit_run(db, uid, q, day, today):
+    """(since, kept, before) around `day`: how many days came after it up to yesterday, was the habit tapped on all of them,
+    and how many days in a row it was tapped before it. Pause days leave every streak alone, so they don't count."""
+    since, kept, x = 0, True, day_plus(day, 1)
+    while x < today:
+        if not is_pause(db, uid, x):
+            since += 1
+            kept = kept and habit_taps(db, q["id"], x) > 0
+        x = day_plus(x, 1)
+    before, x = 0, day_plus(day, -1)
+    while x >= q["created_day"] and (is_pause(db, uid, x) or habit_taps(db, q["id"], x) > 0):
+        before += not is_pause(db, uid, x) or is_outage(db, uid, x) and habit_taps(db, q["id"], x) > 0
+        x = day_plus(x, -1)
+    return since, kept, before
 
 
 def add_late_attacks(db, uid, day, q, count):
@@ -308,12 +327,13 @@ def resettle_day(db, uid, day, quest_id=None):
     return spared
 
 
-def settle_week_goals(db, uid, day):
+def settle_week_goals(db, uid, day, forgive=False):
     """At the settlement of a habit's week (see week_check_day): goal reached = the week stays in
     the streak (added when it was reached) and may raise the best streak. Only short because of pause
     days = the streak stays as it is, like pause days leave every streak alone. Missed = back to 0.
     A bad habit's limit: the week counts (+1) if it stayed within the limit, else the streak is back to 0.
-    No bonus for that: a bad habit you never tap would pay every week for nothing."""
+    No bonus for that: a bad habit you never tap would pay every week for nothing.
+    forgive: the week ends on an outage day, nobody knew that beforehand. A missed goal breaks nothing then."""
     for q in db.execute("SELECT * FROM quests WHERE user_id = ? AND kind = 'habit'", (uid,)).fetchall():
         if not counts_on(q, day) or not week_check_day(db, q, day):
             continue
@@ -323,9 +343,17 @@ def settle_week_goals(db, uid, day):
                        " WHERE id = ?" if kept else "UPDATE quests SET streak = 0 WHERE id = ?", (q["id"],))
         elif tapped_days(db, q, day) >= q["week_goal"]:
             db.execute("UPDATE quests SET best_streak = MAX(best_streak, streak) WHERE id = ?", (q["id"],))
-        elif week_goal_missing(db, q, day):
+        elif week_goal_missing(db, q, day) and not forgive:
             db.execute("UPDATE quests SET streak = 0 WHERE id = ?", (q["id"],))
         db.execute("UPDATE quests SET goal_week = ? WHERE id = ?", (week_start(db, uid, day), q["id"]))
+
+
+def settle_outage_day(db, uid, day):
+    """An outage day has no battle, but what was done on it counts: dailies and tapped habits get their streak day, a
+    week that ends on it keeps what it reached. Nothing breaks."""
+    settle_quest_streaks(db, [], day_balance(db, uid, day)[1])
+    settle_habit_streaks(db, uid, day, only_tapped=True)
+    settle_week_goals(db, uid, day, forgive=True)
 
 
 def settle_quest_streaks(db, attacks, hits):
@@ -341,12 +369,15 @@ def settle_quest_streaks(db, attacks, hits):
             db.execute("UPDATE quests SET streak = 0 WHERE id = ?", (q["id"],))
 
 
-def settle_habit_streaks(db, uid, day):
+def settle_habit_streaks(db, uid, day, only_tapped=False):
     """At the day change: a habit's own streak. Good habit: +1 for a day it was tapped.
     Bad habit: +1 for a clean day without a tap. Otherwise back to 0.
-    Every day counts (habits have no rhythm), except pause days: prepare_day stops before."""
+    Every day counts (habits have no rhythm), except pause days: prepare_day stops before.
+    only_tapped: an outage day. A good habit that was tapped gets its day, everything else stays as it is."""
     for q in db.execute("SELECT * FROM quests WHERE user_id = ? AND kind = 'habit'", (uid,)).fetchall():
         if not counts_on(q, day) or q["week_goal"]:   # with a weekly goal the streak counts weeks
+            continue
+        if only_tapped and (q["bad"] or not habit_taps(db, q["id"], day)):
             continue
         kept = (habit_taps(db, q["id"], day) > 0) != bool(q["bad"])
         if kept:
@@ -374,6 +405,8 @@ def prepare_day(db, uid, day, now):
         # The gold counts on pause days too: they are real days of waiting for a reward (savings_rate)
         db.execute("INSERT OR REPLACE INTO days (user_id, day, planned, done, pause, gold) VALUES (?, ?, 0, 0, 1, ?)",
                    (uid, day, player(db, uid)["gold"]))
+        if is_outage(db, uid, day):
+            settle_outage_day(db, uid, day)
         next_morning(db, uid, day, now)
         return
 
@@ -428,6 +461,7 @@ def prepare_day(db, uid, day, now):
     state = {"attack_i": 0, "turn_i": 0, "shield": None, "blocked": 0,
              "was_hit": False, "log": [], "result": None}
     deadline = datetime.combine(date.fromisoformat(day) + timedelta(days=1), time(battle_deadline_hour(db, uid)))
+    deadline = moved_deadline(db, uid, deadline)   # it passed while the server was off
     db.execute("INSERT OR REPLACE INTO battles (user_id, day, status, deadline, plan, state) VALUES (?, ?, 'open', ?, ?, ?)",
                (uid, day, deadline.isoformat(), json.dumps(plan), json.dumps(state)))
 
@@ -469,7 +503,7 @@ def set_pauses(db, uid, now, first, last=None, on=True):
     if on:
         db.executemany("INSERT OR IGNORE INTO pauses (user_id, day) VALUES (?, ?)", days)
     else:
-        db.executemany("DELETE FROM pauses WHERE user_id = ? AND day = ?", days)
+        db.executemany("DELETE FROM pauses WHERE user_id = ? AND day = ? AND outage = 0", days)
     db.commit()
 
 
@@ -479,10 +513,10 @@ def days_between(first, last):
 
 def spontaneous_used(db, uid, today):
     """The spontaneous pause days in the last PAUSE_SPONTANEOUS_WINDOW days (today included), oldest first.
-    A rolling window: unused days lapse, so there is nothing to save up."""
+    A rolling window: unused days lapse, so there is nothing to save up. A day that turned out to be an outage day is free."""
     since = day_plus(today, 1 - PAUSE_SPONTANEOUS_WINDOW)
     return [r["day"] for r in db.execute("SELECT day FROM pauses WHERE user_id = ? AND spontaneous = 1"
-                                         " AND day BETWEEN ? AND ? ORDER BY day", (uid, since, today))]
+                                         " AND outage = 0 AND day BETWEEN ? AND ? ORDER BY day", (uid, since, today))]
 
 
 def pause_quota(db, uid, today):
@@ -532,8 +566,9 @@ def pause_today(db, uid, now):
 def drop_from_import_day(db, uid, today):
     """After importing a file this server can't check (from another server, or changed by hand): days and
     bosses dated from the import day on go. A real game has none (today isn't settled yet), so they can only
-    be made up, e.g. a beaten boss or perfect days in the future. A boss of the file that started today is
+    be made up, e.g. a beaten boss, perfect days or outage days in the future. A boss of the file that started today is
     lost too: a new one comes on the next request. (Up to v0.11 this was part of the leaderboard's move mark.)"""
     day = today.isoformat()
     db.execute("DELETE FROM days WHERE user_id = ? AND day >= ?", (uid, day))
     db.execute("DELETE FROM bosses WHERE user_id = ? AND start_day >= ?", (uid, day))
+    db.execute("DELETE FROM pauses WHERE user_id = ? AND outage > 0 AND day >= ?", (uid, day))   # a day without a battle that pays

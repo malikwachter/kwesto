@@ -26,6 +26,8 @@ import math
 import mimetypes
 import os
 import re
+import signal
+import sqlite3
 import sys
 import threading
 import time
@@ -40,12 +42,14 @@ import changes
 import db as database
 import game
 import legal
+import once
+import outages
 import prefs
 import second_factor
 import sessions
 import snapshots
 
-from api import ROUTES, name_of, this_request
+from api import ONCE, ROUTES, name_of, this_request
 from limits import FAILED_LOGINS, LOGIN_LOCK_SECONDS, LOGIN_MAX_FAILS, client_group, forget_old_fails, log_ip, signup_wait
 from config import COOKIE_SECURE, DATA, HA_TOKEN, HA_TOKEN_MIN, HA_TOKEN_SHORT, HA_USER, KEY, PASSWORD, PORT, SOURCE_URL, TRUST_PROXY
 
@@ -57,11 +61,23 @@ log = logging.getLogger("kwesto")
 STATIC = (Path(__file__).parent / "static").resolve()
 BODY_MAX = 100_000                 # biggest request the app sends (a quest with a long checklist) …
 BODY_MAX_IMPORT = 2 * backup.IMPORT_MAX_BYTES   # … except an imported file (sent as text, its quotes and line breaks get escaped)
+HEALTH_WAIT_SECONDS = 10           # /health: a request that keeps the database for longer than this hangs
+STOP_WAIT_SECONDS = 5              # stopping: how long a running action may take (podman kills after 10)
 LOGIN_DELAY_SECONDS = 1.5          # wait after every wrong password (login, or asked again)
 
 DB_FILE = DATA / "kwesto.db"
-snapshots.before_upgrade(DB_FILE)   # a new version may change the tables at once: copy them first
-DB = database.connect(DB_FILE)
+NEW_GAME = not DB_FILE.exists()    # main() says so: with players it means that the data folder is missing
+try:
+    snapshots.before_upgrade(DB_FILE)   # a new version may change the tables at once: copy them first
+    DB = database.connect(DB_FILE)
+except sqlite3.DatabaseError as e:
+    # one clear message instead of a traceback
+    if snapshots.corrupt(e):
+        raise SystemExit(snapshots.damaged_text(DB_FILE, e)) from None
+    if not snapshots.cant_save(e):
+        raise
+    raise SystemExit(f"Kwesto did not start: the database {DB_FILE} can't be opened or written ({e})."
+                     " Is the disk full, is the folder mounted, may Kwesto write there? (Also kwesto.db-wal and kwesto.db-shm.)") from None
 snapshots.remember_version(DB)
 LOCK = threading.Lock()            # only one request at a time touches the database
 # A password check costs about 64 MB for a moment (accounts.SCRYPT) and the login runs it outside LOCK,
@@ -81,6 +97,34 @@ def database_turn():
         except BaseException:
             DB.rollback()
             raise
+
+
+def heartbeat():
+    """outages.beat(), and what it says about the disk: it writes every few minutes, so it notices when that fails."""
+    try:
+        if outages.beat(DB, again=snapshots.TROUBLE["save"] is not None):
+            snapshots.TROUBLE["save"] = None
+    except sqlite3.Error as e:
+        snapshots.TROUBLE["save"] = snapshots.cant_save(e)
+        raise
+
+
+def healthy():
+    """For /health: the server is only well if its database can be reached, read and written and isn't damaged. Whoever watches it
+    decides what follows: deploy/kwesto.container only marks the container, a restart wouldn't mend the file."""
+    if not LOCK.acquire(timeout=HEALTH_WAIT_SECONDS):
+        log.error("a request has kept the database for more than %d seconds", HEALTH_WAIT_SECONDS)
+        return False
+    try:
+        if snapshots.TROUBLE["save"]:   # is there room again?
+            heartbeat()
+    except sqlite3.Error:
+        DB.rollback()
+    finally:
+        LOCK.release()
+    return snapshots.TROUBLE["damaged"] is None and snapshots.TROUBLE["save"] is None and snapshots.readable(DB_FILE)
+
+
 accounts.ensure_first_admin(DB, PASSWORD)   # very first start: account "admin" (does nothing later)
 
 
@@ -212,6 +256,13 @@ class Handler(BaseHTTPRequestHandler):
         return origin is not None and urlsplit(origin).netloc != self.headers.get("Host")
 
     # --- Responses ---
+    def end_headers(self):
+        """Every answer says that it is Kwesto's, also the ones http.server gives by itself. Behind a reverse proxy the
+        page (api in core.js, sw.js) and the Android app tell by it whether the server answered or only the proxy,
+        which sends an error page of its own while Kwesto restarts. ("Server" won't do: many proxies write their own.)"""
+        self.send_header("X-Kwesto", "1")
+        super().end_headers()
+
     def respond(self, status, body, content_type="application/json; charset=utf-8", headers=None, packed=None):
         """packed: the body already gzipped (static files keep theirs, see file()), else packed here if needed."""
         if isinstance(body, (dict, list)):
@@ -294,7 +345,7 @@ class Handler(BaseHTTPRequestHandler):
         path = self.path.split("?")[0]
         try:
             if path == "/health":
-                return self.respond(200, b"ok", "text/plain")
+                return self.respond(200, b"ok", "text/plain") if healthy() else self.respond(503, b"not ok", "text/plain")
             if path.startswith("/api/"):
                 return self.api(method, path)
             if method == "GET":
@@ -308,7 +359,16 @@ class Handler(BaseHTTPRequestHandler):
             # Details into the log, not to the outside (they could show how the server is built).
             log.warning("invalid input on %s %r: %r ip=%s", method, log_path(path), str(e)[:200], self.log_ip())
             self.error(400, "error.invalid_input")
-        except Exception:   # unexpected error = a bug: the whole traceback into the log, nothing to the outside
+        except (ConnectionError, TimeoutError) as e:   # the player's connection broke: nobody left to answer
+            log.info("the connection broke on %s %r: %s ip=%s", method, log_path(path), type(e).__name__, self.log_ip())
+            self.close_connection = True
+        except Exception as e:   # unexpected error = a bug: the whole traceback into the log, nothing to the outside
+            if snapshots.corrupt(e):
+                snapshots.note_damage(str(e))   # or no bug: the admin sees it at once, not only after the next night
+            elif why := snapshots.cant_save(e):   # no bug either: the player gets to know that nothing is saved
+                snapshots.TROUBLE["save"] = why
+                log.error("nothing can be saved (%s) on %s %r", e, method, log_path(path))
+                return self.error(500, "error.disk_full" if why == "full" else "error.cant_save")
             log.exception("internal error on %s %r", method, log_path(path))
             self.error(500, "error.internal")
 
@@ -384,11 +444,24 @@ class Handler(BaseHTTPRequestHandler):
                         log.warning("forbidden: %r (%s) tried %r ip=%s", account["name"], account["role"],
                                     log_path(path), self.log_ip())
                         return self.error(403, f"error.{who}_only")
-                account = prefs.apply_clock(DB, account)  # a waiting day change or time zone, once its day has come
-                now = accounts.now(account)                  # with the dev mode's time travel
-                game.settle(DB, account["id"], now)          # settle past days first
+                try:
+                    heartbeat()                               # was the server off, or did its clock jump? Before settle()
+                    account = prefs.apply_clock(DB, account)  # a waiting day change or time zone, once its day has come
+                    now = accounts.now(account)                  # with the dev mode's time travel
+                    game.settle(DB, account["id"], now)          # settle past days first
+                except sqlite3.Error as e:
+                    if method != "GET" or not snapshots.cant_save(e):
+                        raise
+                    # The disk is full: nothing can be saved, but everything can still be looked at
+                    DB.rollback()
+                    account = accounts.get(DB, account["id"])
+                    now = accounts.now(account)
                 # A function that only does something returns nothing: then the answer is just {"ok": true}.
-                result = function(DB, account["id"], now, data, match.groups()) or {}
+                sent = once.request_id(self.headers.get(once.HEADER)) if function in ONCE else None
+
+                def action():
+                    return function(DB, account["id"], now, data, match.groups()) or {}
+                result = once.run(DB, account["id"], sent, action) if sent else action()
             # Slow work without the database (fetching a course page) comes back as a function and
             # runs here, after the lock: meanwhile everyone else can play on.
             after_lock = result.pop("_after_lock", None)
@@ -566,10 +639,28 @@ def static_bytes(target):
     return body, packed
 
 
+class WebServer(ThreadingHTTPServer):
+    def handle_error(self, request, client_address):
+        """A player's connection that broke while the answer was sent is no error of the server: no traceback."""
+        if not isinstance(sys.exc_info()[1], (ConnectionError, TimeoutError)):
+            super().handle_error(request, client_address)
+
+
+def stop(signum, frame):
+    """podman stop, systemd: like Ctrl+C. Without this the first process of a container ignores the signal: it goes on
+    for 10 seconds and is then killed in the middle of whatever it does."""
+    raise KeyboardInterrupt
+
+
 def main():
     logging.basicConfig(level=logging.INFO, stream=sys.stdout,
                         format="%(asctime)s %(levelname)-7s %(message)s", datefmt="%Y-%m-%d %H:%M:%S")
+    signal.signal(signal.SIGTERM, stop)
+    if NEW_GAME:
+        log.warning("no database in %s yet, made a new and empty one. If there are players already, their data folder is"
+                    " missing here: stop the server and mount it", DATA)
     with database_turn():
+        heartbeat()   # first of all: the days the server was off are no missed days (outages.py)
         uids = accounts.all_ids(DB)
         for uid in uids:   # catch up on the days the server was off, for every account
             try:
@@ -592,12 +683,16 @@ def main():
     if TRUST_PROXY:
         log.info("KW_TRUST_PROXY=1: client addresses are taken from X-Forwarded-For")
     snapshots.start_nightly(DB_FILE)
+    outages.start_heartbeat(heartbeat, database_turn)
     try:
         # Creating the server takes the port; only then is it really running.
-        server = ThreadingHTTPServer(("0.0.0.0", PORT), Handler)
+        server = WebServer(("0.0.0.0", PORT), Handler)
         log.info("Kwesto is running on port %d", PORT)
         server.serve_forever()
     except KeyboardInterrupt:
+        # Let the action that runs right now finish. The lock is kept: nothing new begins before the process ends.
+        if LOCK.acquire(timeout=STOP_WAIT_SECONDS):
+            DB.close()   # also puts kwesto.db-wal back into kwesto.db, unless the nightly copy runs right now
         log.info("Kwesto stopped. See you soon!")
     except OSError as e:
         if e.errno == 98:

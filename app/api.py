@@ -13,13 +13,15 @@ import courses
 import game
 import ical
 import legal
+import outages
 import prefs
 import qr
 import rhythm
 import second_factor
 import sessions
+import snapshots
 
-from config import HA_TOKEN, HA_USER, KEY
+from config import DATA, HA_TOKEN, HA_USER, KEY
 
 log = logging.getLogger("kwesto")   # the same log as server.py
 
@@ -41,8 +43,10 @@ def name_of(db, uid):
 
 
 def api_state(db, uid, now, data, g):
+    """The admin's also holds how the server is: {"copy", "failed", "damaged"}, see snapshots.report."""
     account = accounts.get(db, uid)
-    return game.state(db, uid, now) | {"account": accounts.view(account) | {"ha_linked": ha_linked(db, account)}}
+    server = {"server": snapshots.report(DATA / "kwesto.db")} if account["role"] == "admin" else {}
+    return game.state(db, uid, now) | server | {"account": accounts.view(account) | {"ha_linked": ha_linked(db, account)}}
 
 
 def ha_linked(db, account):
@@ -283,12 +287,20 @@ def same_game(db, uid, data):
         raise game.GameError("error.other_game")
 
 
+def target(data, name):
+    """The state a tap wants, or None = the other one. The page says which: sent twice (the first answer got lost, or
+    another device was faster), a tick stays a tick instead of being taken back."""
+    if data.get(name) is not None and not isinstance(data[name], bool):
+        raise game.GameError("error.invalid_input")
+    return data.get(name)
+
+
 def api_check(db, uid, now, data, g):
-    """Without data it toggles (the page). The app's notification sends {"done": true, "day": "…"}:
+    """Without data it toggles. The page sends {"done": true or false}. The app's notification sends {"done": true, "day": "…"}:
     only ever checks off, and only on the notification's game day. With "queued": true (a click the app
     kept while offline) a past day counts too."""
-    done, day = data.get("done"), data.get("day")
-    if (done is not None and not isinstance(done, bool)) or (day is not None and not isinstance(day, str)):
+    done, day = target(data, "done"), data.get("day")
+    if day is not None and not isinstance(day, str):
         raise game.GameError("error.invalid_input")
     if data.get("queued") and done is True and day:
         # Queued offline by the app: counts for its own day, also after the day change (game.check_late).
@@ -300,10 +312,15 @@ def api_check(db, uid, now, data, g):
 def api_tap(db, uid, now, data, g):
     """Habits: +1 tap for today, or with {"undo": true} one tap back. "habit" = the habit afterwards
     (game.habit_item), so the app's habit widget redraws without asking again.
-    Queued offline by the app: {"queued": true, "day", "tap": its id} counts for its own day (game.tap_late)."""
+    Queued offline by the app: {"queued": true, "day", "tap": its id} counts for its own day (game.tap_late).
+    The app may give a tap for today its "tap" id too: if the answer gets lost, it queues the tap with the same id."""
     if data.get("queued"):
         same_game(db, uid, data)
         messages = game.tap_late(db, uid, now, int(g[0]), data.get("day"), data.get("tap"))
+    elif data.get("tap") is not None:
+        if data.get("undo"):
+            raise game.GameError("error.invalid_input")   # taking back is never queued, so it has no id
+        messages = game.tap_late(db, uid, now, int(g[0]), game.today_of(db, uid, now).isoformat(), data["tap"])
     else:
         messages = game.tap_habit(db, uid, now, int(g[0]), bool(data.get("undo")))
     return {"messages": messages, "habit": game.tapped_habit(db, uid, now, int(g[0]))}
@@ -380,7 +397,7 @@ def api_label_delete(db, uid, now, data, g):
 
 
 def api_check_item(db, uid, now, data, g):
-    return {"messages": game.check_item(db, uid, now, int(g[0]))}
+    return {"messages": game.check_item(db, uid, now, int(g[0]), target(data, "done"))}
 
 
 def api_let_go(db, uid, now, data, g):
@@ -411,7 +428,7 @@ def api_item_use(db, uid, now, data, g):
 
 
 def api_item_equip(db, uid, now, data, g):
-    game.equip(db, uid, now, int(g[0]))
+    game.equip(db, uid, now, int(g[0]), target(data, "on"))
 
 
 def api_item_sell(db, uid, now, data, g):
@@ -544,6 +561,29 @@ def api_accounts(db, uid, now, data, g):
 def api_signup_setting(db, uid, now, data, g):
     accounts.set_signup(db, uid, data.get("admin_password"), data.get("open"))
     log.info("open sign-up switched %s by %r", "on" if data.get("open") else "off", name_of(db, uid))
+
+
+def api_outages(db, uid, now, data, g):
+    """{"protect": bool, "days": [{"day", "outage", "open"}]}, see outages.overview."""
+    return outages.overview(db, uid, now)
+
+
+def api_outages_protect(db, uid, now, data, g):
+    if type(data.get("on")) is not bool:
+        raise game.GameError("error.invalid_input")
+    outages.set_protected(db, data["on"])
+    log.info("protection of outage days switched %s by %r", "on" if data["on"] else "off", name_of(db, uid))
+
+
+def api_outages_mark(db, uid, now, data, g):
+    """{"days": ["2026-12-24", …]} for all accounts. The page names the days and asks first: there is no way back."""
+    count = outages.mark(db, uid, now, data.get("days"))
+    log.info("outage days marked by %r: %s, accounts changed: %d", name_of(db, uid), ", ".join(sorted(data["days"])), count)
+    return {"accounts": count} | outages.overview(db, uid, now)
+
+
+def api_outage_seen(db, uid, now, data, g):
+    game.outage_seen(db, uid)
 
 
 # An admin's changes to accounts ask for the admin's own password ("admin_password"), like the
@@ -792,6 +832,9 @@ ROUTES = [
     ("GET", r"/api/accounts", api_accounts, "admin"),
     ("POST", r"/api/accounts", api_account_new, "admin"),
     ("POST", r"/api/accounts/signup", api_signup_setting, "admin"),
+    ("GET", r"/api/outages", api_outages, "admin"),
+    ("POST", r"/api/outages/protect", api_outages_protect, "admin"),
+    ("POST", r"/api/outages/mark", api_outages_mark, "admin"),
     ("POST", r"/api/accounts/(\d{1,18})/role", api_account_role, "admin"),
     ("POST", r"/api/accounts/(\d{1,18})/password", api_account_password, "admin"),
     ("POST", r"/api/accounts/(\d{1,18})/delete", api_account_delete, "admin"),
@@ -830,6 +873,7 @@ ROUTES = [
     ("GET", r"/api/widget", api_widget, "app"),
     ("GET", r"/api/changes", api_changes, "app"),
     ("POST", r"/api/news/seen", api_news_seen, "app"),
+    ("POST", r"/api/outage/seen", api_outage_seen, "app"),
     ("GET", r"/api/battle", api_battle, "app"),
     ("POST", r"/api/battle/turn", api_battle_turn, "app"),
     ("GET", r"/api/practice", api_practice, "app"),
@@ -888,6 +932,11 @@ ROUTES = [
     ("POST", r"/api/ha/quest", api_ha_quest, "ha"),
     ("POST", r"/api/ha/complete", api_ha_complete, "ha"),
 ]
+# What would count twice if the page sent it again because the answer got lost (once.py): creating, buying, using up.
+# Not here: what only sets something (twice is the same as once) or refuses the second time by itself.
+ONCE = {api_quest_new, api_quest_many, api_course_create, api_idea_new, api_idea_plan, api_split, api_finish, api_section_new,
+        api_label_new, api_reward_new, api_reward_buy, api_shop_buy, api_item_use, api_item_sell, api_tap, api_encounter,
+        api_festival, api_battle_turn}
 # A safety net for later changes: a "public" address that could change something would be a hole.
 assert all(method == "GET" for method, _, _, who in ROUTES if who == "public"), "public routes may only read"
 

@@ -1,7 +1,7 @@
 // Kwesto – the interface: a project's tasks in groups (server: game/sections.py). By the player's own sections,
 // by first label or as one list (pref "task_group", in the ⇅ menu). Order and filter work inside each group.
 
-const SECTION_FOLD_MS = 550;      // as long as .sec.finished and .sec-body.closing in style.css
+const SECTION_FOLD_MS = 550;      // as long as .sec.finished and .sec-body.closing in quest-page.css
 const groupFold = new Map();      // group key → folded, for groups without a row of their own on the server
 const groupDone = new Map();      // group key → was it finished when last drawn: only then it folds in front of you
 const groupClosing = new Set();   // … these are just doing that
@@ -131,6 +131,7 @@ let sectionsFrom = null;   // the project whose sections the field holds
 function fillSections(chosen = null) {   // when the form opens
   sectionsFrom = null;
   drawSectionField(chosen);
+  drawFormLines();
 }
 function drawSectionField(chosen = null) {
   const f = questForm, moving = !$("#move-field").hidden;

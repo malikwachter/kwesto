@@ -279,6 +279,15 @@ class TestLateTap(Basics):
         self.tap(self.walk, "t1", "2026-12-11")
         self.assertEqual(self.taps(self.walk, "2026-12-11"), 1)     # also once per id
 
+    def test_a_tap_that_counted_is_never_too_late(self):
+        """The answer got lost, the app sends it again after days without a network: it did count, so no error."""
+        self.assertEqual(self.tap(self.walk, "t1"), ["msg.quest_done"])
+        self.later(days=9)
+        self.assertEqual(self.tap(self.walk, "t1"), [])
+        self.assertEqual(self.taps(self.walk), 1)
+        with self.assertRaises(game.GameError):
+            self.tap(self.walk, "t2")   # another one from that day is too late, as before
+
     def test_paused_day_is_refused(self):
         game.set_pause(self.db, UID, self.now, TUESDAY)
         self.later(days=2)

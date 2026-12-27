@@ -776,6 +776,17 @@ class TestWorkOn(Basics):
         self.check(self.tasks[0])   # to-dos may still be ticked, but the battle is set up already
         self.assertFalse(self.work_done())
 
+    def test_one_deleted_on_a_free_day_makes_room_at_once(self):
+        game.delete_quest(self.db, UID, self.now, self.work)
+        with self.assertRaises(game.GameError):   # today is one of its days: it attacks tonight
+            game.add_quest(self.db, UID, self.now, "", "daily", work_of=self.pid)
+        self.db.execute("UPDATE quests SET rhythm = '* * 5' WHERE id = ?", (self.work,))
+        self.work = game.add_quest(self.db, UID, self.now, "", "daily", work_of=self.pid)
+        self.check(self.tasks[0])
+        self.assertTrue(self.work_done())   # the new one ticks itself, not the one that is gone
+        self.later(days=1)
+        self.assertEqual((self.plan("2026-12-07")["attacks"], self.plan("2026-12-07")["budget"]), ([], 2))
+
     def test_it_ends_with_its_project(self):
         for t in self.tasks:
             self.check(t)
