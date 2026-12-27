@@ -24,6 +24,7 @@ Values of `/api/ha/status`:
 | `day_closed`, `battle_open` | day already settled, battle waiting |
 | `died_today` | fell in battle today (for "hard" consequences) |
 | `pause_today` | today is a pause day |
+| `outage_today` | today is an outage day (the server was off for 12 hours or more, or the admin marked it): nothing attacks tonight, but ticking still pays. Not there before v0.16 |
 | `boss`, `boss_hp`, `boss_hp_max` | current boss (`boss` is its key, e.g. `dust_dragon`). All three are `null` after a win, until the next boss comes, and on a new game's first day |
 | `pet`, `pet_sad`, `care` | pet (care in %) |
 | `limits` | bad habits with a weekly limit: `[{"title", "taps", "limit", "free_left"}]` (taps this week, free taps left) |
@@ -223,7 +224,7 @@ automation:
 | Plant sensor reports dry soil | `rest_command.kwesto_task` with `title: Water the tomatoes`, `project: Garden` (a task in the open project "Garden") |
 | NFC tag scanned | `rest_command.kwesto_complete` with `title: Get up` |
 | Dishwasher finished | `rest_command.kwesto_complete` with `title: Dishwasher` |
-| 20:00, `open_today` > 0, at home | push to the phone with the open titles, repeat every 30 min |
+| 20:00, `open_today` > 0, `outage_today` off, at home | push to the phone with the open titles, repeat every 30 min |
 | `battle_open` turns on, in the morning | push "Today's battle is waiting!" with a link to the app |
 | `died_today` on | a hard consequence, e.g. no streaming today |
 | Light for overdue to-dos | living room light briefly red when `overdue` > 0 |

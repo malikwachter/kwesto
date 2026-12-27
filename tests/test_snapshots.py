@@ -10,6 +10,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "app"))
 
 import db as database  # noqa: E402
+import outages  # noqa: E402
 import snapshots  # noqa: E402
 
 
@@ -146,6 +147,31 @@ class NightlyTest(SnapshotBase):
             snapshots.nightly(self.path, datetime(2026, 12, day, 3, 0))
         names = sorted(f.name for f in (self.folder / "backups").iterdir())
         self.assertEqual(names, [f"kwesto-2026-12-{day:02d}.db" for day in range(3, 10)] + ["kwesto-2027-01-20.db"])
+
+    def test_a_copy_from_a_jump_does_not_stand_in_for_its_day(self):
+        self.make_db()
+        snapshots.nightly(self.path, datetime(2026, 12, 8, 3, 0))
+        snapshots.nightly(self.path, datetime(2026, 12, 13, 3, 0))   # the clock is five days ahead …
+        snapshots.set_aside(self.path, datetime(2026, 12, 8, 9, 0))   # … and right again
+        names = lambda: sorted(f.name for f in (self.folder / "backups").iterdir())
+        aside = "kwesto-2026-12-13.db" + snapshots.AHEAD
+        self.assertEqual(names(), ["kwesto-2026-12-08.db", aside])
+        self.assertIsNotNone(snapshots.nightly(self.path, datetime(2026, 12, 13, 3, 0)))   # the real 13th gets its own
+        self.assertIn(aside, names())   # nothing is lost at once: perhaps the clock is wrong now
+        snapshots.nightly(self.path, datetime(2026, 12, 20, 3, 0))
+        self.assertIn(aside, names())
+        snapshots.nightly(self.path, datetime(2026, 12, 21, 3, 0))
+        self.assertNotIn(aside, names())
+
+    def test_the_heartbeat_sets_it_aside(self):
+        self.make_db()
+        db, now = database.connect(self.path), int(datetime(2026, 12, 8, 3, 30).timestamp())
+        outages.beat(db, now)
+        outages.beat(db, now + 5 * 86400)
+        snapshots.nightly(self.path, datetime(2026, 12, 13, 3, 30))
+        outages.beat(db, now + 600)
+        db.close()
+        self.assertIsNone(snapshots.last_copy(self.path, datetime(2026, 12, 20)))
 
     def test_a_cut_off_copy_goes_with_the_next_prune(self):
         """A .tmp file of a copy that was cut off has another date than the next copy: it stayed for good."""

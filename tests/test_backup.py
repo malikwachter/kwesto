@@ -596,6 +596,23 @@ class TestBackup(unittest.TestCase):
         self.import_(json.dumps(content))
         self.assertEqual(days(), [("05", 1), ("11", 0)])
 
+    def test_the_days_the_server_was_off_since_the_backup_are_no_missed_days(self):
+        """Exported on Tuesday, off from Wednesday to Friday, imported on Saturday."""
+        text = self.export()
+        utc = lambda day: int(datetime(2026, 12, day, 0, 0).timestamp())
+        for gap in (True, False):   # without a gap they were missed, as ever
+            with self.subTest(gap=gap):
+                self.now = datetime(2026, 12, 12, 9, 0)
+                self.db.execute("DELETE FROM outages")
+                if gap:
+                    self.db.execute("INSERT INTO outages (start, end) VALUES (?, ?)", (utc(9), utc(12)))
+                self.import_(text)
+                game.settle(self.db, self.anna, self.now)
+                off = [r["day"][8:] for r in self.db.execute("SELECT day FROM pauses WHERE user_id = ? AND outage = 1 ORDER BY day", (self.anna,))]
+                fought = {r["day"][8:] for r in self.db.execute("SELECT day FROM battles WHERE user_id = ?", (self.anna,))}
+                self.assertEqual(off, ["09", "10", "11"] if gap else [])
+                self.assertEqual(fought & {"09", "10", "11"}, set() if gap else {"09", "10", "11"})
+
     def test_a_boss_of_an_older_version_comes_along(self):
         """The Grumble Ghost is gone from the game: a beaten one still counts, one that still stands becomes another boss."""
         content = json.loads(self.export())

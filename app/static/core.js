@@ -28,10 +28,14 @@ const noServer = (response) => !fromKwesto(response) && (response.ok || response
 // id, and the server gives its first answer again instead of buying or creating twice (once.py).
 const unanswered = new Map();   // the action (address and data) -> its id
 const newId = () => [...crypto.getRandomValues(new Uint8Array(16))].map((n) => n.toString(16).padStart(2, "0")).join("");   // randomUUID needs https
-// A tap on a button may be meant a second time. Once the page shows what really happened, the next one is a new one.
-// What a form sent stays: it is still open, and "save" would create the quest twice.
+// Once the page shows what really happened, the same action again is meant as a new one. Not while the form that sent it
+// is still open: there "save" again would create the quest twice.
 const TAPPED = /\/(tap|buy|use|sell|turn)$|^\/api\/(encounters|festival)/;
-const forgetTaps = () => unanswered.forEach((_, action) => { if (TAPPED.test(action.split(" ")[0])) unanswered.delete(action); });
+const formOpen = (path) => path === "/api/rewards" ? !!$("#reward-form")?.title.value : !!$("dialog[open]");   // the only form outside a popup
+const forgetSeen = () => unanswered.forEach((_, action) => {
+  const path = action.split(" ")[0];
+  if (TAPPED.test(path) || !formOpen(path)) unanswered.delete(action);
+});
 
 // A server that is switched off often gives no answer at all, and the browser waits for minutes. A request is over after
 // this time; an action sent again has the same id. Reading a course page or a backup may take longer.
@@ -59,7 +63,7 @@ async function api(path, data) {
     return {};
   });
   unanswered.delete(action);
-  if (!storedAt && (path === "/api/state" || path === "/api/battle")) forgetTaps();
+  if (!storedAt && (path === "/api/state" || path === "/api/battle")) forgetSeen();
   if (response.status === 401 && fromKwesto(response) && !path.startsWith("/api/login")) {
     forgetStored();
     showLogin();

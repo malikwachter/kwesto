@@ -310,6 +310,74 @@ class TestClock(OutageBasics):
         self.visit()
         self.assertEqual((self.streak(self.daily), self.outage()), (1, []))
 
+    def jump(self, start, back="2026-12-09T09:20", to="2026-12-13T10:00"):
+        """From `start` on the clock says `to`, until it is right again. Between the two the player plays."""
+        self.on(start)
+        self.visit()
+        self.off(to)
+        yield
+        self.off(back)
+
+    def test_what_was_done_with_a_wrong_clock_counts_for_today(self):
+        habit = game.add_quest(self.db, UID, self.now, "Read", "habit", 2)
+        old, chair = (game.add_quest(self.db, UID, self.now, name, "todo", 2, due="2026-12-10") for name in ("Old", "Chair"))
+        self.on("2026-12-09T08:00")
+        self.visit()
+        game.tap_habit(self.db, UID, self.now, habit)
+        for _ in self.jump("2026-12-09T09:00"):
+            game.check_quest(self.db, UID, self.now, self.daily)
+            game.check_quest(self.db, UID, self.now, old)
+            game.tap_habit(self.db, UID, self.now, habit)
+            game.delete_quest(self.db, UID, self.now, chair)
+            new = game.add_quest(self.db, UID, self.now, "New", "daily", 1)
+            game.add_ideas(self.db, UID, self.now, [{"title": "Boat", "weight": 1}])
+            gold = self.p()["gold"]
+        self.assertEqual(self.p()["gold"], gold)
+        today, tomorrow = "2026-12-09", "2026-12-10"
+        rows = {q["id"]: q for q in self.db.execute("SELECT * FROM quests")}
+        self.assertEqual([r["day"] for r in self.db.execute("SELECT day FROM completions")], [today])
+        self.assertEqual([tuple(r) for r in self.db.execute("SELECT day, taps FROM habit_taps")], [(today, 2)])
+        self.assertEqual((rows[old]["done_day"], rows[chair]["deleted_from"], rows[chair]["trashed"]), (today, tomorrow, tomorrow))
+        self.assertEqual((rows[new]["created_day"], rows[new]["start_day"] or today), (today, today))
+        self.assertEqual(self.db.execute("SELECT created_day FROM ideas").fetchone()[0], today)
+        self.on("2026-12-10T09:00")
+        self.visit()
+        self.assertEqual((self.streak(self.daily), self.streak(habit)), (1, 1))
+        game.check_quest(self.db, UID, self.now, self.daily)   # the days to come are open
+
+    def test_ticked_today_and_again_with_a_wrong_clock(self):
+        """Two ticks, but only one day of the streak, and the week goes on."""
+        run, sweets = (game.add_quest(self.db, UID, self.now, name, "habit", 2, bad=bad) for name, bad in (("Run", False), ("Sweets", True)))
+        self.db.execute("UPDATE quests SET week_goal = 1, streak = 3 WHERE id IN (?, ?)", (run, sweets))
+        self.on("2026-12-09T08:00")
+        self.visit()
+        game.check_quest(self.db, UID, self.now, self.daily)
+        for _ in self.jump("2026-12-09T09:00", to="2026-12-14T10:00"):
+            game.check_quest(self.db, UID, self.now, self.daily)
+        self.assertEqual([r["day"] for r in self.db.execute("SELECT day FROM completions")], ["2026-12-09"])
+        self.assertEqual(self.streak(sweets), 3)
+        game.tap_habit(self.db, UID, self.now, run)
+        self.assertEqual(self.streak(run), 4)
+        self.on("2026-12-10T09:00")
+        self.visit()
+        self.assertEqual(self.streak(self.daily), 1)
+
+    def test_a_jump_in_the_evening_leaves_today_closed(self):
+        """Its open daily attacks tonight, unless it was ticked with the wrong clock."""
+        game.add_quest(self.db, UID, self.now, "Sport", "daily", 2)
+        self.on("2026-12-09T08:00")
+        self.visit()
+        self.db.execute("UPDATE quests SET streak = 4, best_streak = 4 WHERE id = ?", (self.daily,))
+        habit = game.add_quest(self.db, UID, self.now, "Read", "habit", 2)
+        for _ in self.jump("2026-12-09T18:00", back="2026-12-09T18:20"):
+            game.tap_habit(self.db, UID, self.now, habit)
+            game.check_quest(self.db, UID, self.now, self.daily)
+        self.assertEqual(self.p()["settled_until"], "2026-12-09")
+        plan = json.loads(self.battles()["09"]["plan"])
+        self.assertEqual([a["title"] for a in plan["attacks"]], ["Sport"])
+        self.assertEqual(sorted(plan["done"]), ["Read", "Water"])
+        self.assertEqual((self.streak(self.daily), self.streak(habit)), (5, 1))
+
     def test_a_clock_that_starts_in_the_past(self):
         self.on("2026-12-09T09:00")
         self.visit()
@@ -398,6 +466,20 @@ class TestMarking(OutageBasics):
         self.assertLessEqual({"event.outage_back", "event.outage_streak", "event.outage_item"}, set(self.keys()))
         self.assertEqual(self.mark("09", "10", "11"), [])   # each day once
         self.assertEqual(dict(self.p()) | {"outage_news": None}, now | {"outage_news": None})
+
+    def test_a_lost_item_goes_back_to_its_place(self):
+        for other, worn in ((None, 1), ("wooden_sword", 0)):
+            with self.subTest(other), self.copy():
+                self.db.execute("INSERT INTO inventory (user_id, item, durability, equipped) VALUES (1, 'iron_sword', 40, 1)")
+                self.on("2026-12-12T09:00")
+                self.db.execute("UPDATE player SET hp = 1")
+                with mock.patch.object(game.battle, "DEATH_ITEM_LOSS_CHANCE", 1.0):
+                    self.visit()
+                self.assertIsNone(self.db.execute("SELECT 1 FROM inventory WHERE item = 'iron_sword'").fetchone())
+                if other:   # something else is in its place by now: that one stays
+                    self.db.execute("INSERT INTO inventory (user_id, item, durability, equipped) VALUES (1, ?, 40, 1)", (other,))
+                self.mark("09", "10", "11")
+                self.assertEqual(self.db.execute("SELECT equipped FROM inventory WHERE item = 'iron_sword'").fetchone()[0], worn)
 
     def test_a_death_that_came_back_never_counts_again(self):
         self.on("2026-12-12T09:00")

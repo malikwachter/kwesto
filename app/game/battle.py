@@ -538,7 +538,7 @@ def what_it_took(db, uid, st, before, bag, sad):
             "gold": before["gold"] - hero["gold"] if dead else 0,
             "hp": 0 if dead else max(0, before["hp"] - hero["hp"]),   # death heals
             "streak": before["streak"] if not hero["streak"] else 0,
-            "items": [{"item": r["item"], "durability": r["durability"]} for i, r in bag.items() if i not in left],
+            "items": [{"item": r["item"], "durability": r["durability"], "worn": r["equipped"]} for i, r in bag.items() if i not in left],
             "wear": {str(i): r["durability"] - left[i]["durability"] for i, r in bag.items()
                      if i in left and r["durability"] > left[i]["durability"]},
             "sad": pt["sad_until"] if pt and pt["sad_until"] != sad else None}

@@ -389,9 +389,9 @@ Some days are special by the real date, the same for everyone and known in advan
 - **The last battle before it:** if its deadline passed while the server was off, it can be fought until the same hour of the day after the server came back.
 - **Ticks and taps made offline** (Android app) for an outage day count up to 7 days after it. Days without a server don't make a waiting tick older.
 - In the trash bin outage days don't count.
-- **Marked afterwards:** if the server ran but nobody could reach it, an admin marks the days, up to 7 days back, for all accounts. What battles the server fought by itself on those days took comes back on top of what you have now: XP (also a lost level), gold, HP, a lost item, streaks. What they won stays. A day whose battle you fought yourself stays as it is: you did reach the server. A death on such a day no longer counts (no grave on the journey, the days alive go on), and the day's missed dailies are no missed dates.
+- **Marked afterwards:** if the server ran but nobody could reach it, an admin marks the days, up to 7 days back, for all accounts. What battles the server fought by itself on those days took comes back on top of what you have now: XP (also a lost level), gold, HP, a lost item, streaks. What they won stays, and a boss that fled meanwhile stays gone. A day whose battle you fought yourself stays as it is: you did reach the server. A death on such a day no longer counts (no grave on the journey, the days alive go on), and the day's missed dailies are no missed dates.
 - It is written into the chronicle, and a window tells it once at the next visit: the days, what came back, and until when a waiting battle can be fought. On the outage day itself the boss sleeps on the stage. The activity calendar shows such days with grey stripes, the journey three or more in a row as a pole with a loose wire.
-- If the clock had jumped ahead and is right again, those days are taken back, and today can be played as before.
+- If the clock had jumped ahead and is right again, those days are taken back, and today can be played as before. Only if 12 hours of today were over when it jumped, today stays closed, with its battle there to be fought. What was ticked, created or deleted with the wrong clock counts for today.
 
 ## Rest and boost time (Schonzeit, Schwungzeit)
 

@@ -400,6 +400,8 @@ def replace_game(db, uid, now, content, facts, account):
     if moved:
         game.drop_from_import_day(db, uid, game.today_of(db, uid, now))
         game.cap_running(db, uid, game.today_of(db, uid, now).isoformat())
+    # Off since the file was made? This server knows its own gaps: those days are no missed ones in this game either.
+    game.mark_outages(db, uid, travelled)
     game.event(db, uid, now, "event.imported", day=facts["day"], test=test)
     # What the calendar link may show and when the trash bin erases come in the same step (set_prefs saves both
     # together): a server that stops right here must not hand out the new game's titles under the old choice, nor

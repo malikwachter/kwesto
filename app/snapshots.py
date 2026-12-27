@@ -24,7 +24,7 @@ import re
 import sqlite3
 import threading
 import time
-from datetime import datetime
+from datetime import datetime, timedelta
 
 import changes
 
@@ -33,6 +33,7 @@ log = logging.getLogger("kwesto")
 NIGHTLY_KEEP = 7       # nightly copies kept: one week back
 UPGRADE_KEEP = 3       # copies from before an upgrade kept: the last three versions
 NIGHTLY_HOUR = 3       # the day's copy is made at the first check from 3:00 on (server time): at night if it runs
+AHEAD = ".ahead"       # added to the name of a copy made while the clock ran ahead (set_aside)
 CHECK_SECONDS = 3600   # how often the background thread looks whether today's copy is missing
 VERSION_COUNTER = "last_version"   # row in the table counters: the version that last opened the database
 
@@ -175,6 +176,16 @@ def prune(folder, pattern, keep, order, newest=None):
         old.unlink(missing_ok=True)
 
 
+def set_aside(path, now):
+    """The clock had jumped ahead and is right again (outages.clock_went_back): a copy made meanwhile bears the name of a
+    day that is still to come. When it came, no copy would be made, and this one would pass as that day's. Renamed, not
+    deleted: if it is the clock that is wrong now, these are the good ones. nightly() removes them after their week."""
+    for file in (path.parent / "backups").glob("kwesto-*.db"):
+        if file.name > f"kwesto-{now:%Y-%m-%d}.db":
+            os.replace(file, file.with_name(file.name + AHEAD))
+            log.warning("backups/%s was made while the clock ran ahead: it is now %s", file.name, file.name + AHEAD)
+
+
 def upgrade_order(file):
     """pre-upgrade-v0.10.0.db -> (0, 10, 0): as text 0.10 would sort before 0.9."""
     return changes.number(file.name.removeprefix("pre-upgrade-v").removesuffix(".db")) or (0, 0, 0)
@@ -245,6 +256,9 @@ def nightly(path, now=None):
         raise
     TROUBLE["copy"] = None
     prune(target.parent, "kwesto-*.db", NIGHTLY_KEEP, lambda f: f.name, newest=target.name)   # the date in the name sorts
+    for old in target.parent.glob("kwesto-*.db" + AHEAD):
+        if old.name < f"kwesto-{now - timedelta(days=NIGHTLY_KEEP):%Y-%m-%d}.db":
+            old.unlink(missing_ok=True)
     log.info("nightly copy of the database: backups/%s", target.name)
     return target
 

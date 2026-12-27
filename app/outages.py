@@ -11,9 +11,12 @@ Times are Unix time (seconds): real time, without time zones and without the dev
 import logging
 import threading
 import time
+from datetime import datetime
+from pathlib import Path
 
 import accounts
 import game
+import snapshots
 
 log = logging.getLogger("kwesto")
 
@@ -91,6 +94,12 @@ def clock_went_back(db, now, last):
     db.execute("UPDATE outages SET end = ? WHERE end > ?", (now, now))
     db.execute("DELETE FROM outages WHERE end - start <= ?", (GAP_SECONDS,))
     for_every_account(db, lambda db, uid, now: game.undo_jump(db, uid, now, jump))
+    path = db.execute("PRAGMA database_list").fetchone()["file"]
+    if path:   # not a database in memory (tests)
+        try:
+            snapshots.set_aside(Path(path), datetime.fromtimestamp(now))
+        except OSError:   # the players' days matter more
+            log.exception("could not rename the copies from the days to come")
 
 
 def for_every_account(db, function):
