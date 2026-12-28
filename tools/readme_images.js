@@ -13,8 +13,10 @@
 //
 //   deno run --allow-read --allow-write tools/readme_images.js --app ../kwesto-android
 //
-// Its large picture needs three screenshots from a phone or the emulator (APP_SCREENS below);
-// without them it is left out.
+// Its large picture needs three pictures of a phone (APP_SCREENS below), from the app's own folder
+// of store screenshots or from a folder named after the app's. Without them it is left as it is.
+//
+//   deno run --allow-read --allow-write tools/readme_images.js --app ../kwesto-android FOLDER
 
 const here = (path) => new URL(path, import.meta.url);
 const text = (name) => Deno.readTextFileSync(here("../app/static/" + name));
@@ -231,10 +233,11 @@ await Deno.mkdir(folder, { recursive: true });
 
 if (app) {
   await features(APP_FEATURES, APP_FEATURE_HEIGHT);
-  const files = APP_SCREENS.map((name) => `${app}/${APP_SHOTS}/${name}.png`);
+  const from = Deno.args[2] || `${app}/${APP_SHOTS}`;
+  const files = APP_SCREENS.map((name) => `${from}/${name}.png`);
   const missing = files.filter((file) => { try { Deno.statSync(file); return false; } catch { return true; } });
   if (missing.length) {
-    console.log("no screens.png, these screenshots are missing:\n  " + missing.join("\n  "));
+    console.log("screens.png left as it is, these pictures are missing:\n  " + missing.join("\n  "));
   } else {
     const phones = (await Promise.all(files.map(load))).map((shot) => shrink(shot, PHONE_WIDTH));
     const framed = PHONE_WIDTH + 2 * EDGE;
