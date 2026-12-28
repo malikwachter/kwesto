@@ -7,6 +7,14 @@
 // game) it also puts three of them together as docs/img/screens.png, the large picture of the README:
 //
 //   deno run --allow-read --allow-write tools/readme_images.js ../kwesto-website/website/img
+//
+// The Android app's README gets its pictures from here too, because the sprites live here. With the
+// folder of the app's repository, only that README's pictures are made, in its docs/img/:
+//
+//   deno run --allow-read --allow-write tools/readme_images.js --app ../kwesto-android
+//
+// Its large picture needs three screenshots from a phone or the emulator (APP_SCREENS below);
+// without them it is left out.
 
 const here = (path) => new URL(path, import.meta.url);
 const text = (name) => Deno.readTextFileSync(here("../app/static/" + name));
@@ -28,6 +36,16 @@ const FEATURES = {
   "feature-yours": ["raid_fort", 6],
   "feature-small": ["egg", 8],
 };
+// The app's README: its own six features. The snooze clock is 28 pixels high, so these are a bit higher.
+const APP_FEATURE_HEIGHT = 168;
+const APP_FEATURES = {
+  "feature-widgets": ["axolotl", 6],
+  "feature-reminders": ["snooze_clock", 6],
+  "feature-offline": ["hourglass", 10],
+  "feature-login": ["half_shield", 10],
+  "feature-phone": ["wind_boots", 10],
+  "feature-small": ["egg", 8],
+};
 const NIGHT = "#1c0a0e", GOLD = "#ffc53d", SHADOW = "#0a0305";   // Glut, the default scheme (themes.css)
 
 // The large picture: the quest page on a full HD screen, and at its right two phones that cover its
@@ -38,6 +56,15 @@ const EDGE = 6, DROP = 12;      // the frame's width, and how far its shadow fal
 const PHONE_WIDTH = 516;        // a phone, about a quarter as wide as the desktop
 const PHONE_GAP = 30;           // between the two phones
 const PHONE_TOP = 546;          // just below the buttons under the stage, so pet and boss stay visible
+
+// The app's large picture: three phones side by side, in the same frames. The screenshots lie where
+// app stores look for them, so they are named in the order the stores show them.
+const APP_SHOTS = "fastlane/metadata/android/en-US/images/phoneScreenshots";
+const APP_SCREENS = ["1-widgets", "2-game", "3-notifications"];
+const APP_GAP = 36;             // between two phones
+
+// Where save() writes. With --app it becomes the app's docs/img/.
+let folder = import.meta.dirname + "/../docs/img/";
 
 const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
 
@@ -137,8 +164,8 @@ async function save(file, c) {
   head.set([8, 6, 0, 0, 0], 8);   // 8 bits per color, with opacity, the rest as usual
   const parts = [new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]), chunk("IHDR", head), chunk("IDAT", packed),
     chunk("IEND", new Uint8Array(0))];
-  await Deno.writeFile(here("../docs/img/" + file + ".png"), new Uint8Array(await new Blob(parts).arrayBuffer()));
-  console.log(`docs/img/${file}.png  ${c.width} x ${c.height}`);
+  await Deno.writeFile(folder + file + ".png", new Uint8Array(await new Blob(parts).arrayBuffer()));
+  console.log(`${app ? app + "/" : ""}docs/img/${file}.png  ${c.width} x ${c.height}`);
 }
 
 // Reading a PNG file is the same backwards: collect the packed pixels of all IDAT chunks, unpack
@@ -188,31 +215,55 @@ async function load(path) {
   return c;
 }
 
-await Deno.mkdir(here("../docs/img/"), { recursive: true });
-
-// The hero on Glut's dark red in a golden frame, like the app's icon
-const size = 8, frame = 10, side = 228;
-const logo = canvas(side, side, GOLD);
-fill(logo, frame, frame, side - 2 * frame, side - 2 * frame, NIGHT);
-paint(logo, "hero", (side - widthOf("hero") * size) / 2, (side - SPRITES.hero.length * size) / 2, size);
-await save("hero", logo);
-
-for (const [file, [name, px]] of Object.entries(FEATURES)) {
-  const c = canvas(widthOf(name) * px, FEATURE_HEIGHT);
-  paint(c, name, 0, FEATURE_HEIGHT - SPRITES[name].length * px, px);
-  await save(file, c);
+// All feature pictures of one README: equally high, each sprite standing on the lower edge
+async function features(list, height) {
+  for (const [file, [name, px]] of Object.entries(list)) {
+    const c = canvas(widthOf(name) * px, height);
+    paint(c, name, 0, height - SPRITES[name].length * px, px);
+    await save(file, c);
+  }
 }
 
-// The large picture, if the folder with the screenshots was given
-const shots = Deno.args[0];
-if (shots) {
-  const [desktop, left, right] = await Promise.all(Object.values(SCREENS).map((name) => load(`${shots}/${name}.png`)));
-  const phones = [shrink(left, PHONE_WIDTH), shrink(right, PHONE_WIDTH)];
-  const framed = PHONE_WIDTH + 2 * EDGE, lastLeft = desktop.width + 2 * EDGE - framed;   // flush with the desktop's right edge
-  const picture = canvas(desktop.width + 2 * EDGE + DROP,
-    Math.max(desktop.height, PHONE_TOP + phones[0].height) + 2 * EDGE + DROP);
-  place(picture, desktop, 0, 0);
-  place(picture, phones[0], lastLeft - PHONE_GAP - framed, PHONE_TOP);
-  place(picture, phones[1], lastLeft, PHONE_TOP);
-  await save("screens", picture);
+const app = Deno.args[0] === "--app" ? Deno.args[1] : null;
+if (Deno.args[0] === "--app" && !app) throw new Error("--app needs the folder of the app's repository");
+if (app) folder = app.replace(/\/+$/, "") + "/docs/img/";
+await Deno.mkdir(folder, { recursive: true });
+
+if (app) {
+  await features(APP_FEATURES, APP_FEATURE_HEIGHT);
+  const files = APP_SCREENS.map((name) => `${app}/${APP_SHOTS}/${name}.png`);
+  const missing = files.filter((file) => { try { Deno.statSync(file); return false; } catch { return true; } });
+  if (missing.length) {
+    console.log("no screens.png, these screenshots are missing:\n  " + missing.join("\n  "));
+  } else {
+    const phones = (await Promise.all(files.map(load))).map((shot) => shrink(shot, PHONE_WIDTH));
+    const framed = PHONE_WIDTH + 2 * EDGE;
+    const picture = canvas(phones.length * framed + (phones.length - 1) * APP_GAP + DROP,
+      Math.max(...phones.map((phone) => phone.height)) + 2 * EDGE + DROP);
+    phones.forEach((phone, i) => place(picture, phone, i * (framed + APP_GAP), 0));
+    await save("screens", picture);
+  }
+} else {
+  // The hero on Glut's dark red in a golden frame, like the app's icon
+  const size = 8, frame = 10, side = 228;
+  const logo = canvas(side, side, GOLD);
+  fill(logo, frame, frame, side - 2 * frame, side - 2 * frame, NIGHT);
+  paint(logo, "hero", (side - widthOf("hero") * size) / 2, (side - SPRITES.hero.length * size) / 2, size);
+  await save("hero", logo);
+
+  await features(FEATURES, FEATURE_HEIGHT);
+
+  // The large picture, if the folder with the screenshots was given
+  const shots = Deno.args[0];
+  if (shots) {
+    const [desktop, left, right] = await Promise.all(Object.values(SCREENS).map((name) => load(`${shots}/${name}.png`)));
+    const phones = [shrink(left, PHONE_WIDTH), shrink(right, PHONE_WIDTH)];
+    const framed = PHONE_WIDTH + 2 * EDGE, lastLeft = desktop.width + 2 * EDGE - framed;   // flush with the desktop's right edge
+    const picture = canvas(desktop.width + 2 * EDGE + DROP,
+      Math.max(desktop.height, PHONE_TOP + phones[0].height) + 2 * EDGE + DROP);
+    place(picture, desktop, 0, 0);
+    place(picture, phones[0], lastLeft - PHONE_GAP - framed, PHONE_TOP);
+    place(picture, phones[1], lastLeft, PHONE_TOP);
+    await save("screens", picture);
+  }
 }
