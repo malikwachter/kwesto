@@ -171,6 +171,14 @@ class TestBackup(unittest.TestCase):
         last = self.db.execute("SELECT key FROM events WHERE user_id = ? ORDER BY id DESC", (self.anna,)).fetchone()
         self.assertEqual(last["key"], "event.imported")
 
+    def test_a_reward_keeps_its_note(self):
+        game.add_reward(self.db, self.anna, "Pizza", 80)
+        reward = self.db.execute("SELECT id FROM rewards WHERE user_id = ? AND title = 'Pizza'", (self.anna,)).fetchone()["id"]
+        game.edit_reward(self.db, self.anna, reward, "Pizza", 80, "With olives\n- thin")
+        self.import_(self.export())
+        self.assertEqual(self.db.execute("SELECT note FROM rewards WHERE user_id = ? AND title = 'Pizza'", (self.anna,)).fetchone()["note"],
+                         "With olives\n- thin")
+
     def test_the_trash_bin_travels_and_its_days_start_with_the_import(self):
         project = game.add_quest(self.db, self.anna, self.now, "Garden", "project")
         original = game.add_quest(self.db, self.anna, self.now, "Dig", "todo")

@@ -229,6 +229,21 @@
     </form>
   </dialog>
 
+  <!-- Changing a reward of the shop: name, price, note (hero.js). -->
+  <dialog id="reward-dialog">
+    <form method="dialog" class="card" id="reward-edit">
+      <h2 data-i18n="shop.reward_edit"></h2>
+      <label><span data-i18n="shop.reward_name"></span><input name="title" required maxlength="60"></label>
+      <label><span data-i18n="shop.reward_price"></span><input name="price" type="number" min="1" max="100000" required></label>
+      <label><span data-i18n="quest.note"></span><textarea name="note" rows="4" spellcheck="true"></textarea></label>
+      <div class="row">
+        <button class="btn" data-i18n="save"></button>
+        <button type="button" class="btn grey" data-action="reward-cancel" data-i18n="cancel"></button>
+        <button type="button" class="btn red" data-action="reward-delete" data-i18n="quest.delete"></button>
+      </div>
+    </form>
+  </dialog>
+
   <!-- Making or changing a label: name, one of 8 colors, a preview (labels.js). Above the quest form. -->
   <dialog id="label-dialog">
     <form method="dialog" class="card" id="label-form">

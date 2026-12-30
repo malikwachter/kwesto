@@ -639,7 +639,7 @@ dialog .card { display: grid; gap: .8rem; margin: 0; }
 .idea .title { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .idea small { color: var(--muted); }
 .idea .btn { flex: none; }
-.idea .mini { flex: none; display: grid; place-items: center; min-width: 28px; height: 28px; padding: 0; background: none; border: 0; cursor: pointer; }
+.idea .mini, .reward .mini { flex: none; display: grid; place-items: center; min-width: 28px; height: 28px; padding: 0; background: none; border: 0; cursor: pointer; }
 .idea.light { animation: idea-frame .6s step-end forwards; }
 .idea.light > .icon { animation: idea-bulb .6s step-end; }
 @keyframes idea-frame { 0% { border-style: dashed; } 40%, 100% { border-style: solid; border-color: var(--gold); background: var(--panel-light); } }
@@ -699,6 +699,9 @@ dialog .card { display: grid; gap: .8rem; margin: 0; }
 /* Empty lists are equally high, with their text in the middle */
 #page-quests > .card:not(.wide):has(> .list-empty) { min-height: 9.5rem; display: grid; grid-template-rows: auto 1fr; }
 #page-quests > .card:not(.wide) > .list-empty { place-self: center; max-width: 18rem; margin: 0; text-align: center; }
+.shop-row.reward { cursor: pointer; }   /* a tap opens its window (name, price, note) */
+#reward-edit label > span { display: block; font-size: .85rem; color: var(--muted); }
+#reward-edit textarea { resize: vertical; }
 /* Smart view (smart-view.js): boxes with groups of quests, side by side from 720px (pages.css). The rows' gap is
    the space between them, so the rows have no margin of their own. */
 .smart-rows { display: grid; grid-template-columns: repeat(var(--smart-columns, 1), minmax(0, 1fr)); gap: .5rem; }

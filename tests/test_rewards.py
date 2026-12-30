@@ -86,16 +86,35 @@ class TestRewards(Basics):
         game.delete_reward(self.db, UID, 1)
         self.assertIsNone(game.reminders(self.db, UID, self.now, on)["goal"])
 
+    def test_changing_a_reward(self):
+        game.add_reward(self.db, UID, "Cake", 50)
+        game.set_goal(self.db, UID, 1)
+        game.edit_reward(self.db, UID, 1, " Pizza ", "80", "With olives\n\n\n\nhttps://example.org  ")
+        reward = game.rewards_view(self.db, UID, TODAY)[0][0]
+        self.assertEqual((reward["title"], reward["price"], reward["goal"]), ("Pizza", 80, 1))   # still the goal
+        self.assertEqual(reward["note"], "With olives\n\nhttps://example.org")   # cleaned like a quest's note
+        game.edit_reward(self.db, UID, 1, "Pizza", 80, "")
+        self.assertIsNone(self.db.execute("SELECT note FROM rewards").fetchone()["note"])
+
+    def test_a_refused_change_leaves_the_reward_alone(self):
+        game.add_reward(self.db, UID, "Cake", 50)
+        for uid, title, price, note in ((UID, "", 5, None), (UID, "Pizza", 0, None), (UID, "Pizza", 5, "x" * (game.NOTE_MAX + 1)),
+                                        (UID, "Pizza", 5, ["x"]), (UID + 1, "Pizza", 5, None)):   # the last: another account's
+            with self.assertRaises(game.GameError):
+                game.edit_reward(self.db, uid, 1, title, price, note)
+        self.assertEqual(tuple(self.db.execute("SELECT title, price, note FROM rewards").fetchone()), ("Cake", 50, None))
+
     def test_old_database_gets_the_columns(self):
-        """A database from before v0.10: days without gold (NULL = unknown), rewards without goal (0)."""
+        """A database from before v0.10: days without gold (NULL = unknown), rewards without goal (0) and note (v0.17)."""
         path = Path(tempfile.mkdtemp()) / "before-goal.db"
         db = database.connect(path)
         db.execute("ALTER TABLE days DROP COLUMN gold")
         db.execute("ALTER TABLE rewards DROP COLUMN goal")
+        db.execute("ALTER TABLE rewards DROP COLUMN note")
         db.execute("INSERT INTO rewards (user_id, title, price) VALUES (1, 'Cake', 5)")
         db.commit()
         db.close()
         db = database.connect(path)
-        self.assertEqual(db.execute("SELECT goal FROM rewards").fetchone()["goal"], 0)
+        self.assertEqual(tuple(db.execute("SELECT goal, note FROM rewards").fetchone()), (0, None))
         self.assertIn("gold", database.columns(db, "days"))
         db.close()

@@ -181,11 +181,11 @@ function drawShop() {
     <div class="card" data-tour="rewards">
       <h2>${t("shop.rewards")}</h2>
       ${drawGoal()}
-      ${S.rewards.map((r) => `<div class="shop-row">
+      ${S.rewards.map((r) => `<div class="shop-row reward" data-action="reward-edit" data-id="${r.id}" title="${t("shop.reward_edit")}" tabindex="0">
           <button class="x goal-btn ${r.goal ? "on" : ""}" data-action="reward-goal" data-id="${r.id}" title="${plain(t("shop.goal_set"))}">${icon("target")}</button>
           <span class="title">${esc(r.title)}${waitText(r.wait) ? `<small class="muted">${esc(waitText(r.wait))}</small>` : ""}</span>
-          <button class="btn small gold" data-action="reward-buy" data-id="${r.id}" ${S.player.gold < r.price ? "disabled" : ""}>${icon("coin")} ${r.price}</button>
-          <button class="x" data-action="reward-delete" data-id="${r.id}" title="${t("quest.delete")}" aria-label="${t("quest.delete")}">${icon("cross")}</button></div>`).join("")
+          ${r.note ? `<button class="mini" data-action="reward-note" data-id="${r.id}" title="${t("quest.note")}" aria-label="${t("quest.note")}">${icon("note")}</button>` : ""}
+          <button class="btn small gold" data-action="reward-buy" data-id="${r.id}" ${S.player.gold < r.price ? "disabled" : ""}>${icon("coin")} ${r.price}</button></div>`).join("")
         || `<p class="muted">${t("shop.rewards_empty")}</p>`}
       <form id="reward-form" class="row" style="margin-top:.8rem">
         <input name="title" placeholder="${t("shop.reward_placeholder")}" required maxlength="60" style="flex:2 1 0">
@@ -390,6 +390,32 @@ async function purgeArchived() {
   await forgetErased();
   toast(t("archive.purged"));
   archivedGone();
+}
+
+// ------------------------------------------------------------------ Changing a reward: name, price, note
+let rewardId = null;   // the reward in the window
+function openReward(r) {
+  const f = $("#reward-edit");
+  rewardId = r.id;
+  f.note.maxLength = S.limits.note_max;
+  f.title.value = r.title;
+  f.price.value = r.price;
+  f.note.value = r.note || "";
+  markSaved(f);
+  $("#reward-dialog").showModal();
+}
+async function saveRewardEdit() {
+  const f = $("#reward-edit");
+  if (!f.reportValidity()) return false;
+  const ok = await saveDraft(f, () => run(`/api/rewards/${rewardId}`, { title: f.title.value, price: Number(f.price.value), note: f.note.value }));
+  if (ok) $("#reward-dialog").close();
+  return ok;
+}
+$("#reward-edit").addEventListener("submit", (e) => { e.preventDefault(); saveRewardEdit(); });
+async function deleteReward() {
+  if (!(await ask(t("shop.reward_delete_ask", { title: byId(S.rewards, rewardId).title }), { level: "danger" }))) return;
+  markSaved($("#reward-edit"));   // what was typed goes with it
+  if (await run(`/api/rewards/${rewardId}/delete`)) $("#reward-dialog").close();
 }
 
 // A draft's save (see DRAFTS in core.js) returns true when the server took it: "save all" goes on only then.

@@ -561,9 +561,10 @@ function noteButton(q) {
     <span class="mini-bar"><i style="width:${used * 100}%"></i></span></button>`;
 }
 
-function openNote(q) {
-  $("#note-title").textContent = questTitle(q);
-  $("#note-text").innerHTML = markdown(q.note, S.note_links);   // safe: markdown() escapes every piece
+function openNote(q) { showNote(questTitle(q), q.note); }
+function showNote(title, note) {   // also a reward's (hero.js)
+  $("#note-title").textContent = title;
+  $("#note-text").innerHTML = markdown(note, S.note_links);   // safe: markdown() escapes every piece
   showSheet($("#note-dialog"));
 }
 

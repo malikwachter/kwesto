@@ -84,6 +84,7 @@ TEXTS = {("quests", "title"): (game.TITLE_MAX, False),
          ("ideas", "note"): (game.NOTE_MAX, True),
          ("checklist", "text"): (game.CHECKLIST_TEXT_MAX, False),
          ("rewards", "title"): (game.REWARD_TITLE_MAX, False),
+         ("rewards", "note"): (game.NOTE_MAX, True),
          ("labels", "name"): (game.LABEL_NAME_MAX, False),
          ("sections", "name"): (game.SECTION_NAME_MAX, False)}
 # Columns that hold a game day. The game counts with them and the page shows them: anything that is no date refuses the

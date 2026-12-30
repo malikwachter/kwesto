@@ -535,7 +535,10 @@ document.addEventListener("click", async (e) => {
     }
     case "shop-buy": if (await run(`/api/shop/${id}/buy`)) toast(t("shop.bought")); break;
     case "reward-buy": if (await run(`/api/rewards/${id}/buy`)) toast(t("shop.treat")); break;
-    case "reward-delete": await run(`/api/rewards/${id}/delete`); break;
+    case "reward-edit": openReward(byId(S.rewards, Number(id))); break;
+    case "reward-note": { const r = byId(S.rewards, Number(id)); showNote(r.title, r.note); break; }
+    case "reward-cancel": $("#reward-dialog").close(); break;
+    case "reward-delete": await deleteReward(); break;
     case "reward-goal": await run(`/api/rewards/${id}/goal`); break;
     case "pause-remove": {
       const [from, to] = id.split("/");

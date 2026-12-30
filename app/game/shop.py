@@ -11,6 +11,7 @@ from .knobs import (CAL_HARVEST, CAL_WARMTH, HP_MAX, REWARD_PRICE_MAX, REWARD_TI
 from .core import (add_gold, add_item, clean_int, clean_text, day_plus, equipped, event, GameError, msg, own_item,
                    pet, pet_params, player, running_boost, set_player, today_of)
 from .pets import feed_pet
+from .quests import clean_note
 
 
 # ---------------------------------------------------------------------------
@@ -124,10 +125,23 @@ def sell(db, uid, now, item_key, all_but_one=False):
     return msg("msg.sold", item=item_key, n=len(gone), gold=gold)
 
 
+def clean_reward(title, price):
+    return (clean_text(title, REWARD_TITLE_MAX, "error.reward_invalid"),
+            clean_int(price, 1, REWARD_PRICE_MAX, "error.reward_invalid"))
+
+
 def add_reward(db, uid, title, price):
-    title = clean_text(title, REWARD_TITLE_MAX, "error.reward_invalid")
-    price = clean_int(price, 1, REWARD_PRICE_MAX, "error.reward_invalid")
-    db.execute("INSERT INTO rewards (user_id, title, price) VALUES (?, ?, ?)", (uid, title, price))
+    db.execute("INSERT INTO rewards (user_id, title, price) VALUES (?, ?, ?)", (uid, *clean_reward(title, price)))
+    db.commit()
+
+
+def edit_reward(db, uid, reward_id, title, price, note):
+    """Name, price and note at once, as the window sends them. A lower price needs no rule: it is the player's own
+    reward, and deleting it and adding a cheaper one was always possible. It stays the goal if it was."""
+    changed = db.execute("UPDATE rewards SET title = ?, price = ?, note = ? WHERE id = ? AND user_id = ?",
+                         (*clean_reward(title, price), clean_note(note), reward_id, uid)).rowcount
+    if not changed:
+        raise GameError("error.reward_not_found")
     db.commit()
 
 

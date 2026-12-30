@@ -252,7 +252,8 @@ CREATE TABLE IF NOT EXISTS rewards (
     user_id INTEGER NOT NULL DEFAULT 1,
     title   TEXT NOT NULL,
     price   INTEGER NOT NULL,
-    goal    INTEGER NOT NULL DEFAULT 0   -- 1 = the reward the player saves for (at most one, game.set_goal)
+    goal    INTEGER NOT NULL DEFAULT 0,  -- 1 = the reward the player saves for (at most one, game.set_goal)
+    note    TEXT                         -- free text for the player, like a quest's note (empty = none)
 );
 
 -- The logbooks on the statistics page: the first time an item was found or a boss was met.
@@ -699,6 +700,11 @@ def to_v0_16(db):
     add_column(db, "player", "outage_news TEXT")
 
 
+def to_v0_17(db):
+    """v0.17.0: notes on rewards."""
+    add_column(db, "rewards", "note TEXT")
+
+
 def sort_out_deleted(db, before):
     """v0.15: where everything lies that was deleted before there was a trash bin. before = the columns the quests
     had until now, so it runs once. Also after rebuild_quests(), which brings both columns at once."""
@@ -735,7 +741,7 @@ def replace_old_boss(db):
 
 # In the order of the versions. Versions without a change to the tables have no step.
 UPGRADES = [to_v0_1, to_v0_2, to_v0_3, to_v0_4, to_v0_5, to_v0_7, to_v0_8, to_v0_9, to_v0_10, to_v0_11, to_v0_12,
-            to_v0_13, to_v0_14, to_v0_15, to_v0_16]
+            to_v0_13, to_v0_14, to_v0_15, to_v0_16, to_v0_17]
 
 
 def every_start(db):

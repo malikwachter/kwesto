@@ -333,6 +333,10 @@ def api_reward_new(db, uid, now, data, g):
     game.add_reward(db, uid, data.get("title"), data.get("price"))
 
 
+def api_reward_edit(db, uid, now, data, g):
+    game.edit_reward(db, uid, int(g[0]), data.get("title"), data.get("price"), data.get("note"))
+
+
 def api_reward_buy(db, uid, now, data, g):
     game.buy_reward(db, uid, now, int(g[0]))
 
@@ -809,6 +813,7 @@ ROUTES = [
     ("POST", r"/api/labels/(\d{1,18})", api_label_edit, "app"),
     ("POST", r"/api/labels/(\d{1,18})/delete", api_label_delete, "app"),
     ("POST", r"/api/rewards", api_reward_new, "app"),
+    ("POST", r"/api/rewards/(\d{1,18})", api_reward_edit, "app"),
     ("POST", r"/api/rewards/(\d{1,18})/buy", api_reward_buy, "app"),
     ("POST", r"/api/rewards/(\d{1,18})/delete", api_reward_delete, "app"),
     ("POST", r"/api/rewards/(\d{1,18})/goal", api_reward_goal, "app"),

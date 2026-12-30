@@ -450,7 +450,7 @@ Off by default (⚙ → Game rules → Mood logbook). Switched on, closing the d
 - Healing potion (30 gold), repair kit (40 gold). Seasonal goods only from the merchant and at festivals (see Calendar).
 - **Inventory (hero page):** the same items lie as one tile with a count (×5); every worn piece has its own tile. Tabs: all, gear, consumables, decor (remembered in the account). No limit.
 - **Selling:** every piece that is not worn can be sold for gold: common 10, rare 25, epic 60, but never more than half of what the shop or the merchant asks (healing potion 10, repair kit 20). "Sell 1" takes the most worn spare; "All but 1" keeps one for the collection (a worn one, else the best spare). Selling the last piece of a kind asks first. Joker, half shield, jester and hourglass can be sold too. Found items stay in the logbook, so badges never go away. Sales are written into the chronicle.
-- Your own rewards with your own price: "an episode of a series", "pizza" … Buying takes the gold and is written into the chronicle.
+- Your own rewards with your own price: "an episode of a series", "pizza" … Buying takes the gold and is written into the chronicle. A tap on a reward changes its name, price and note; one with a note shows a small sign that opens it.
 - **How long until I can afford it:** under each reward the game says "≈ 5 days", "≈ 3 weeks" or "≈ 4 months". It measures how your gold really grew over the last 3 weeks (pause days included), so potions, small treats and deaths are in it. With fewer than 14 days known it says "rough", with fewer than 3 nothing; if your gold shrank over those weeks it says "not in sight at your pace". While you type a price, the same appears under the form.
 - **Goal:** the target in front of a reward makes it the one you save for (tap again: no goal). It stands on top with a bar of your gold. The Android app shows it in its widget and tells you when the gold is there.
 - **Debt:** taking back a check also takes back its gold, even if you spent it already. Gold can then go below 0, and the shop waits until you are out of debt. Otherwise check, spend, take back, check again would pay twice. A death halves your gold, but never a debt.
@@ -574,7 +574,7 @@ Every text is checked by the server, whatever the browser does. Too long is refu
 | Quest title | 100 characters |
 | Checklist item | 80 characters (30 items) |
 | Quest note | 2000 characters, line breaks and spaces kept (tab = 4 spaces) |
-| Reward | 60 characters, price 1 to 100,000 gold |
+| Reward | 60 characters, price 1 to 100,000 gold, note 2000 characters |
 | Label | 20 characters (20 labels, 3 per quest) |
 | Section | 40 characters (12 per project) |
 | Look back | 500 characters per answer |

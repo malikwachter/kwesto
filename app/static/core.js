@@ -508,13 +508,14 @@ function markFound(el, blink) {
 // asks first: cancel, discard or save all. A redraw (after any action, or when the app comes back
 // to the front) keeps what was typed. Settings that save on change (dropdowns, switches) and one-time
 // actions (password, HA token, new account, import, pause day) are not drafts.
-// page: where the fields live; null = a popup that closes with any tab tap.
+// page: where the fields live; null = a popup that closes with any tab tap (close: how, when its changes are thrown away).
 // save: an arrow, because the save functions are in files loaded after this one.
 const DRAFTS = [
   { page: "settings", el: () => $("#legal-form"), name: () => t("settings.legal"), save: () => saveLegal() },
   { page: "settings", el: () => $("#custom-css"), name: () => t("settings.custom_css"), save: () => saveOwnCss() },
   { page: "shop", el: () => $("#reward-form"), name: () => t("shop.rewards"), save: () => saveReward() },
-  { page: null, el: () => (dialog.open ? questForm : null), name: () => $("#quest-form-title").textContent, save: () => saveQuest() },
+  { page: null, el: () => (dialog.open ? questForm : null), name: () => $("#quest-form-title").textContent, save: () => saveQuest(), close: () => dialog.close() },
+  { page: null, el: () => ($("#reward-dialog").open ? $("#reward-edit") : null), name: () => $("#reward-edit").title.value, save: () => saveRewardEdit(), close: () => $("#reward-dialog").close() },
 ];
 
 // What a form (or a single field) holds right now. The quest form keeps its checklist outside its fields.
@@ -551,7 +552,7 @@ async function leaveDrafts(page) {
     for (const d of lost()) {
       const el = d.el();
       if (d.page) setFields(el, JSON.parse(el.savedState)[0]);   // back to what is saved
-      else dialog.close();   // the quest form starts fresh next time anyway
+      else d.close();   // a popup starts fresh next time anyway
     }
     return true;
   }
