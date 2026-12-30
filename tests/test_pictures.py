@@ -7,10 +7,12 @@ hole in the page and nobody would notice. These tests read app/static/sprites.js
 import re
 import sys
 import unittest
+import zlib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT / "app"))
+sys.path[:0] = [str(ROOT / "app"), str(ROOT / "tools")]
+import icons  # noqa: E402
 from items import BOSSES, ENCOUNTERS, ITEMS, OLD_BOSSES, PETS  # noqa: E402
 
 STATIC = ROOT / "app" / "static"
@@ -54,6 +56,18 @@ class TestPictures(unittest.TestCase):
         for key in [info["image"] for info in BOSSES.values()] + PETS:
             self.assertIn(key, creatures())
         self.assertEqual(len(creatures()), len(BOSSES) + len(PETS))   # nothing left over
+
+    def test_the_icons_show_the_hero_of_the_game(self):
+        """tools/icons.py has a copy of the hero: once the game's changed and the browser tab kept the old one."""
+        hero = re.search(r"^  hero: \[\n(.*?)^  \],$", SPRITES, re.M | re.S).group(1)
+        self.assertEqual(icons.HERO, rows(hero))
+        colors = letters(re.search(r"^const COLORS = \{(.*?)^\};", SPRITES, re.M | re.S).group(1))
+        colors.update(letters(re.search(r"^const HERO_COLORS = \{(.*?)^\};", SPRITES, re.M | re.S).group(1)))
+        self.assertEqual(icons.COLORS, {char: colors[char] for char in icons.COLORS})
+        for name, pixels in icons.pictures().items():   # compared unpacked: another zlib may pack differently
+            def packed(png):
+                return zlib.decompress(png[png.index(b"IDAT") + 4:png.index(b"IEND") - 8])
+            self.assertEqual(packed((STATIC / "icons" / name).read_bytes()), packed(icons.png(pixels)), f"{name}: run tools/icons.py")
 
     def test_pets_have_three_looks_at_every_age_and_bosses_leave_a_mess(self):
         for name, body in creatures().items():
