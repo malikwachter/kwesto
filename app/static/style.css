@@ -402,6 +402,12 @@ main { padding: 1rem; padding-bottom: 6rem; max-width: 640px; margin: 0 auto; }
 #changes-dialog, #legal-dialog { width: min(720px, 94vw); }   /* wider than a question, narrower than a note: short lines read better */
 #search-dialog .card { grid-template-rows: auto auto minmax(0, 1fr) auto; overflow: hidden; }
 #search-results { overflow-y: auto; }
+/* The Android app: a window closes when it is pulled down by its title (swipe.js), the small bar on top shows it.
+   The title reaches up to the window's edge, so the finger finds it. pan-down: up still scrolls, down is the pull. */
+.swipes dialog:not(#ask, #unsaved, #project-ideas, #hatch, #tour) > .card {
+  background-image: linear-gradient(var(--muted) 0 0); background-size: 48px 4px; background-position: center 6px; background-repeat: no-repeat;
+}
+.swipes dialog:not(#ask, #unsaved, #project-ideas, #hatch, #tour) > .card > :first-child { touch-action: pan-down; margin-top: -1rem; padding-top: 1.2rem; }
 /* Week preview: only the days scroll. What comes every day once on top, then one day per block with a dashed line
    between; on a wide screen the seven days stand side by side. */
 #week-dialog .card { grid-template-rows: auto minmax(0, 1fr) auto; overflow: hidden; }
