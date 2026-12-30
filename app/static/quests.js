@@ -633,7 +633,7 @@ async function openWeek() {
   const week = await api("/api/week");
   const daily = week.every_day.map(weekLine).join("");
   $("#week-body").innerHTML = (daily ? `<section class="week-daily"><h3>${t("week.every_day")}</h3><div class="week-lines">${daily}</div></section>` : "")
-    + `<div class="week-days">${week.days.map((d) => weekDay(d, week.every_day)).join("")}</div>`;
+    + `<div class="week-days">${week.days.map((d, i) => weekDay(d, week.every_day, i)).join("")}</div>`;
   $("#week-dialog").showModal();
 }
 const weekTitle = (id) => { const q = byId(S.quests, id); return q ? esc(questTitle(q)) : "?"; };
@@ -645,8 +645,8 @@ function weekLine(id) {
 }
 
 // One day: deadlines, checks and weekly goals on top, because they count all day, then its dailies by time. What comes
-// every day stands above all days and is left out here.
-function weekDay(d, everyDay) {
+// every day stands above all days and is left out here. i: its place, the days drop in one after the other (style.css).
+function weekDay(d, everyDay, i) {
   const mark = (kind, sign, id, text) => `<p class="week-mark ${kind}">${icon(sign)}<span>${weekTitle(id)}<small>${esc(text)}</small></span></p>`;
   const marks = [
     ...d.checks.map((c) => mark("due", "finish", c.id, t(c.k === c.n ? "week.deadline" : "week.milestone", c))),
@@ -655,7 +655,7 @@ function weekDay(d, everyDay) {
   ].join("");
   const own = d.dailies.filter((id) => !everyDay.includes(id)).map(weekLine).join("");
   const empty = marks || own ? "" : `<p class="muted">${esc(t(d.pause ? "week.pause" : d.dailies.length ? "week.only_daily" : "week.nothing"))}</p>`;
-  return `<section class="week-day"><h3>${longWeekday((new Date(d.day + "T12:00").getDay() + 6) % 7)} <small>${fmtDate(d.day)}</small></h3>
+  return `<section class="week-day" style="--i:${i}"><h3>${longWeekday((new Date(d.day + "T12:00").getDay() + 6) % 7)} <small>${fmtDate(d.day)}</small></h3>
       ${marks}${own && `<div class="week-lines">${own}</div>`}${empty}</section>`;
 }
 
