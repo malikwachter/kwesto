@@ -627,28 +627,36 @@ async function goToQuest(id) {
 $("#search-input").addEventListener("input", drawSearch);
 
 // ------------------------------------------------------------------ Week preview
-// The server says which quest is due on which day (it knows the rhythms, pauses and changes from
+// The server says which quest is due on which day and in which order (it knows the rhythms, pauses and changes from
 // tomorrow on); the titles come from S.quests, which holds every active quest already.
 async function openWeek() {
   const week = await api("/api/week");
-  $("#week-body").innerHTML = week.days.map(weekDay).join("");
+  const daily = week.every_day.map(weekLine).join("");
+  $("#week-body").innerHTML = (daily ? `<section class="week-daily"><h3>${t("week.every_day")}</h3><div class="week-lines">${daily}</div></section>` : "")
+    + `<div class="week-days">${week.days.map((d) => weekDay(d, week.every_day)).join("")}</div>`;
   $("#week-dialog").showModal();
 }
+const weekTitle = (id) => { const q = byId(S.quests, id); return q ? esc(questTitle(q)) : "?"; };
 
-// One day: deadlines, checks and weekly goals written out, the dailies only counted (unfold for titles).
-function weekDay(d) {
-  const title = (id) => { const q = byId(S.quests, id); return q ? esc(questTitle(q)) : "?"; };
-  const lines = [
-    ...d.checks.map((c) => `${icon("finish")} ${title(c.id)} · ${t(c.k === c.n ? "week.deadline" : "week.milestone", c)}`),
-    ...d.todos.map((id) => `${icon("calendar")} ${title(id)} · ${t("week.todo")}`),
-    ...d.week_goals.map((g) => `${icon("target")} ${title(g.id)} · ${t("week.goal", g)}`),
-  ];
-  const dailies = d.dailies.length ? `<details><summary>${t("week.dailies", { n: d.dailies.length })}</summary>
-      <ul>${d.dailies.map((id) => `<li>${title(id)}</li>`).join("")}</ul></details>` : "";
-  const empty = !lines.length && !dailies ? `<p class="muted">${esc(t(d.pause ? "week.pause" : "week.nothing"))}</p>` : "";
-  const weekday = weekdayName(new Date(d.day + "T12:00:00").getDay() || 7);
-  return `<section class="week-day"><h3>${weekday} ${fmtDate(d.day)}</h3>
-      ${lines.map((l) => `<p>${l}</p>`).join("")}${dailies}${empty}</section>`;
+// A daily: its time, title and stars. The three are cells of one grid, so all times of a list stand below each other.
+function weekLine(id) {
+  const q = byId(S.quests, id), at = q?.remind_time;
+  return `<div class="week-line"><span class="week-time">${at ? esc(fmtHour(Number(at.slice(0, 2)), at.slice(3))) : "–"}</span><span>${weekTitle(id)}</span>${q ? stars(q.weight) : "<i></i>"}</div>`;
+}
+
+// One day: deadlines, checks and weekly goals on top, because they count all day, then its dailies by time. What comes
+// every day stands above all days and is left out here.
+function weekDay(d, everyDay) {
+  const mark = (kind, sign, id, text) => `<p class="week-mark ${kind}">${icon(sign)}<span>${weekTitle(id)}<small>${esc(text)}</small></span></p>`;
+  const marks = [
+    ...d.checks.map((c) => mark("due", "finish", c.id, t(c.k === c.n ? "week.deadline" : "week.milestone", c))),
+    ...d.todos.map((id) => mark("due", "calendar", id, t("week.todo"))),
+    ...d.week_goals.map((g) => mark("goal", "target", g.id, t("week.goal", g))),
+  ].join("");
+  const own = d.dailies.filter((id) => !everyDay.includes(id)).map(weekLine).join("");
+  const empty = marks || own ? "" : `<p class="muted">${esc(t(d.pause ? "week.pause" : d.dailies.length ? "week.only_daily" : "week.nothing"))}</p>`;
+  return `<section class="week-day"><h3>${longWeekday((new Date(d.day + "T12:00").getDay() + 6) % 7)} <small>${fmtDate(d.day)}</small></h3>
+      ${marks}${own && `<div class="week-lines">${own}</div>`}${empty}</section>`;
 }
 
 // The quest's tick and its checklist can't change: not due today, a daily after "close day", or a done

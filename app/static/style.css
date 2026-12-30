@@ -402,11 +402,37 @@ main { padding: 1rem; padding-bottom: 6rem; max-width: 640px; margin: 0 auto; }
 #changes-dialog, #legal-dialog { width: min(720px, 94vw); }   /* wider than a question, narrower than a note: short lines read better */
 #search-dialog .card { grid-template-rows: auto auto minmax(0, 1fr) auto; overflow: hidden; }
 #search-results { overflow-y: auto; }
-/* Week preview: like the archive popup, only the days scroll. One day per block, a dashed line between. */
+/* Week preview: only the days scroll. What comes every day once on top, then one day per block with a dashed line
+   between; on a wide screen the seven days stand side by side. */
 #week-dialog .card { grid-template-rows: auto minmax(0, 1fr) auto; overflow: hidden; }
-#week-body { overflow-y: auto; }
-.week-day + .week-day { border-top: 2px dashed var(--panel-light); padding-top: .4rem; margin-top: .4rem; }
-.week-day h3, .week-day p, .week-day ul { margin: .2rem 0; }
+#week-body { overflow-y: auto; padding-right: .5rem; }   /* room for the scroll bar */
+.week-daily, .week-day { font-size: .87rem; }
+.week-daily { background: var(--night); border: var(--pixel) solid var(--border); padding: .5rem .6rem; margin-bottom: .7rem; }
+.week-daily h3 { color: var(--gold); margin-bottom: .3rem; }
+.week-day + .week-day { border-top: 2px dashed var(--panel-light); padding-top: .5rem; margin-top: .5rem; }
+.week-day h3 { font-size: .95rem; color: var(--text); text-transform: none; letter-spacing: 0; margin: 0 0 .2rem; }
+.week-day h3 small { font-weight: 400; color: var(--muted); }
+.week-day p { margin: .2rem 0; }
+.week-lines { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: .15rem .7rem; align-items: baseline; overflow-wrap: anywhere; }
+.week-line { display: contents; }
+.week-time { text-align: end; color: var(--gold); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.week-mark { display: flex; gap: .5rem; align-items: baseline; background: var(--panel-light); border-left: 5px solid var(--gold); padding: .2rem .4rem; overflow-wrap: anywhere; }
+.week-mark.goal { border-color: var(--green); }
+.week-mark > span { min-width: 0; }
+.week-mark small { display: block; color: var(--muted); font-size: .75rem; }
+@media (min-width: 1000px) {
+  #week-dialog { width: min(1240px, 94vw); }
+  .week-daily .week-lines { display: flex; flex-wrap: wrap; gap: .2rem 2rem; }
+  .week-daily .week-line { display: flex; gap: .5rem; align-items: baseline; }
+  .week-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: .4rem; }
+  .week-day, .week-day + .week-day { background: var(--night); border: var(--pixel) solid var(--border); padding: .5rem; margin: 0; }
+  .week-day h3 small { display: block; }
+  .week-day { font-size: .8rem; }
+  .week-mark { gap: .35rem; padding-right: .2rem; }
+  .week-day .week-lines { grid-template-columns: minmax(0, 1fr); gap: 0; }   /* narrow: the time above its title, no stars */
+  .week-day .week-lines .stars { display: none; }
+  .week-day .week-time { text-align: start; font-size: .75rem; margin-top: .3rem; }
+}
 /* A new daily that isn't due today (showLater in quests.js): the message for 3 s, then the quest closes like a
    circle of blocks into a small clock (swallowLater in quest-fx.js). Everything jumps from picture to picture
    (step-end), and the clock only takes sizes with whole pixels: 3, 5 or 7 px each. --late: how long ago it began.
@@ -667,6 +693,9 @@ dialog .card { display: grid; gap: .8rem; margin: 0; }
 .quest-more:not(:has(> :not([hidden]))) { display: none; }
 .shop-row { display: flex; align-items: center; gap: .8rem; padding: .5rem 0; border-bottom: 2px dashed var(--panel-light); }
 .shop-row .title { flex: 1; }
+.shop-row.reward { cursor: pointer; }   /* a tap opens its window (name, price, note) */
+#reward-edit label > span { display: block; font-size: .85rem; color: var(--muted); }
+#reward-edit textarea { resize: vertical; }
 .shop-row .title small { display: block; }                 /* a reward's wait ("≈ 5 days") under its title */
 .goal-btn { opacity: .35; } .goal-btn.on { opacity: 1; }    /* the target in front: pale = not the goal */
 /* The reward the player saves for, above the list: target, title and wait, then a bar of gold ÷ price */
@@ -699,9 +728,6 @@ dialog .card { display: grid; gap: .8rem; margin: 0; }
 /* Empty lists are equally high, with their text in the middle */
 #page-quests > .card:not(.wide):has(> .list-empty) { min-height: 9.5rem; display: grid; grid-template-rows: auto 1fr; }
 #page-quests > .card:not(.wide) > .list-empty { place-self: center; max-width: 18rem; margin: 0; text-align: center; }
-.shop-row.reward { cursor: pointer; }   /* a tap opens its window (name, price, note) */
-#reward-edit label > span { display: block; font-size: .85rem; color: var(--muted); }
-#reward-edit textarea { resize: vertical; }
 /* Smart view (smart-view.js): boxes with groups of quests, side by side from 720px (pages.css). The rows' gap is
    the space between them, so the rows have no margin of their own. */
 .smart-rows { display: grid; grid-template-columns: repeat(var(--smart-columns, 1), minmax(0, 1fr)); gap: .5rem; }

@@ -352,6 +352,22 @@ class TestWeekPreview(Basics):
         self.assertEqual(days["2026-12-13"]["week_goals"], [{"id": read, "done": 1, "goal": 3}])
         self.assertEqual(sum(len(v["week_goals"]) for v in days.values()), 1)   # only on the week's last day
 
+    def test_dailies_by_time_and_what_comes_every_day_once(self):
+        """The heaviest quest stood on top, whatever its time. What comes every day is named once more on its own."""
+        late = game.add_quest(self.db, UID, self.now, "Bins", "daily", 3, "* * 2,3", reminder={"remind_time": "19:30"})
+        free = game.add_quest(self.db, UID, self.now, "Words", "daily", 3, "* * *")
+        early = game.add_quest(self.db, UID, self.now, "Tea", "daily", 1, "* * *", reminder={"remind_time": "07:00"})
+        new = game.add_quest(self.db, UID, self.now, "Bath", "daily", 1, "* * *", reminder={"remind_time": "08:00"})
+        self.db.execute("UPDATE quests SET start_day = '2026-12-09' WHERE id = ?", (new,))   # not yet on Tuesday
+        game.set_pause(self.db, UID, self.now, "2026-12-10")
+        week = game.week_preview(self.db, UID, self.now)
+        self.assertEqual(week["every_day"], [early, free])   # the pause day doesn't count against them
+        self.assertEqual([d["dailies"] for d in week["days"][:4]],
+                         [[early, late, free], [early, new, late, free], [], [early, new, free]])
+        for i in range(1, 8):
+            game.set_pause(self.db, UID, self.now, game.day_plus("2026-12-07", i))
+        self.assertEqual(game.week_preview(self.db, UID, self.now)["every_day"], [])   # nothing comes at all
+
     def test_a_date_changed_today_shows_at_once(self):
         tax = game.add_quest(self.db, UID, self.now, "Tax", "todo", 2, due="2026-12-09")
         free = game.add_quest(self.db, UID, self.now, "Shelf", "todo", 2, due="2026-12-09")

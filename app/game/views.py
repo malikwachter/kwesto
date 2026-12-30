@@ -50,7 +50,9 @@ def week_preview(db, uid, now):
     """What comes in the next PREVIEW_DAYS days: per day the dailies due, to-do deadlines, project checks
     (the deadline is the last one) and weekly goals settled that day. Only ids and numbers: the app has
     every active quest with its title already. No attacks are foretold: which tasks are missing changes
-    every day, so a check shows its goal and the tasks done as of today."""
+    every day, so a check shows its goal and the tasks done as of today.
+    A day's dailies stand in the order of their time, those without one at the end. "every_day" = the ones that come
+    on every single day: the page shows them once instead of seven times. They are in the days as well."""
     today = today_of(db, uid, now).isoformat()
     rows = db.execute("SELECT * FROM quests WHERE user_id = ? AND deleted_from IS NULL ORDER BY weight DESC, id",
                       (uid,)).fetchall()
@@ -58,7 +60,9 @@ def week_preview(db, uid, now):
     days = [day_plus(today, i) for i in range(1, PREVIEW_DAYS + 1)]
     result = {d: {"day": d, "pause": d in pauses, "dailies": [], "todos": [], "checks": [], "week_goals": []}
               for d in days}
-    for q in rows:
+    every_day = []
+    # By time, then as before by weight. Only dailies have a time, everything else keeps its order.
+    for q in sorted(rows, key=lambda q: q["remind_time"] or "99:99"):
         if q["kind"] == "todo" and not q["done_day"]:
             due = planned(q, days[0])["due"]   # a date changed today counts from tomorrow on, like all days here
             due = due and deadline_day(db, uid, due)   # no battle on a pause day: the deadline moves on
@@ -69,17 +73,21 @@ def week_preview(db, uid, now):
                 if day in result:
                     goal, done = milestone_goal(db, q, since, day, k, n)
                     result[day]["checks"].append({"id": q["id"], "k": k, "n": n, "goal": goal, "done": done})
+        due_days = [d for d in days if q["kind"] == "daily" and scheduled_on(planned(q, d), d)
+                    and not (is_work(q) and work_ended(db, q, d))]
+        if len(due_days) == len(days) and len(pauses.intersection(days)) < len(days):   # a pause in between changes nothing
+            every_day.append(q["id"])
         for d in days:
             if d in pauses:
                 continue   # nothing is due on a pause day
             p = planned(q, d)
-            if q["kind"] == "daily" and scheduled_on(p, d) and not (is_work(q) and work_ended(db, q, d)):
+            if d in due_days:
                 result[d]["dailies"].append(q["id"])
             elif q["kind"] == "habit" and not q["bad"] and week_check_day(db, p, d):   # a limit has nothing to plan
                 missing = week_goal_missing(db, p, d)
                 done = tapped_days(db, q, d)
                 result[d]["week_goals"].append({"id": q["id"], "done": done, "goal": done + missing})
-    return {"days": list(result.values())}
+    return {"every_day": every_day, "days": list(result.values())}
 
 
 def next_date(q, today):
