@@ -36,10 +36,13 @@ FETCH_PORTS = (None, 80, 443)  # only the usual web ports (None = the scheme's o
 PREVIEW_LIMIT = 10            # previews per account ...
 PREVIEW_WINDOW = 600          # ... in 10 minutes. Enough for trying a few addresses, too few to scan with.
 LESSONS_MAX = 100             # more than this is most likely a menu, not a course
+LESSON_TEXT_MAX = 1000        # characters of a lesson's name that are looked at: its duration may stand after a description
 WEIGHT_MINUTES = (10, 30)     # up to 10 minutes ★, up to 30 ★★, longer ★★★ (only a suggestion)
 USER_AGENT = "Kwesto course import (+https://github.com/malikwachter/kwesto)"
 
 # "Dauer: ca. 6 Min.", "Dauer 8 Minuten", "approx. 12 min", "45 minutes"
+# Only for text with single spaces (see split_duration): several \s* in a row can share a run of spaces
+# in so many ways that a few hundred of them take seconds, and Python lets no other request run meanwhile.
 DURATION = re.compile(
     r"(?:gesch[äa]tzte\s+)?(?:dauer|duration|length)?\s*:?\s*(?:ca\.?|approx\.?|~)?\s*"
     r"(\d{1,3})\s*(?:min(?:uten|utes|ute)?\.?)", re.IGNORECASE)
@@ -113,7 +116,7 @@ class PageReader(HTMLParser):
         self.title, self.og_title = "", ""
         self.json_ld, self.links = [], []
         self._in_title = self._in_json = False
-        self._json_buf, self._link_stack = [], []
+        self._json_buf, self._link = [], None   # _link: the open link as [address, texts]
 
     def handle_starttag(self, tag, attrs):
         a = dict(attrs)
@@ -124,7 +127,8 @@ class PageReader(HTMLParser):
         elif tag == "script" and (a.get("type") or "").lower() == "application/ld+json":
             self._in_json, self._json_buf = True, []
         elif tag == "a" and a.get("href"):
-            self._link_stack.append([a["href"], []])
+            self._end_link()   # a link inside a link isn't valid: like in a browser, the new one ends the old one
+            self._link = [a["href"], []]
 
     def handle_endtag(self, tag):
         if tag == "title":
@@ -132,21 +136,27 @@ class PageReader(HTMLParser):
         elif tag == "script" and self._in_json:
             self._in_json = False
             self.json_ld.append("".join(self._json_buf))
-        elif tag == "a" and self._link_stack:
-            href, text = self._link_stack.pop()
-            self.links.append((href, " ".join(" ".join(text).split())))
+        elif tag == "a":
+            self._end_link()
 
     def handle_data(self, data):
         if self._in_title:
             self.title += data
         if self._in_json:
             self._json_buf.append(data)
-        for link in self._link_stack:   # nested tags inside <a> count to its text
-            link[1].append(data)
+        if self._link:   # nested tags inside <a> count to its text
+            self._link[1].append(data)
+
+    def _end_link(self):
+        if self._link:
+            href, text = self._link
+            self.links.append((href, " ".join(" ".join(text).split())))
+            self._link = None
 
 
 def split_duration(text):
     """'Sowing seeds Duration: approx. 6 min' -> ('Sowing seeds', 6)"""
+    text = " ".join(text.split())[:LESSON_TEXT_MAX]   # before any pattern, see DURATION
     match = DURATION.search(text)
     minutes = int(match.group(1)) if match else None
     if match:

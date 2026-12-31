@@ -3,6 +3,8 @@ Run with:  python3 -m unittest discover tests
 """
 import json
 import sys
+import time
+import tracemalloc
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -131,6 +133,35 @@ class TestCourses(unittest.TestCase):
             with self.assertRaises(GameError, msg=url) as e:
                 courses.preview(url)
             self.assertEqual(e.exception.key, "error.course_bad_url", url)
+
+    def test_a_lesson_name_full_of_spaces_blocks_nobody(self):
+        """Python's re lets no other request run meanwhile, so one forged page would stop the server for everyone.
+        The short run comes first: with the old pattern it took seconds, the long one would never have ended."""
+        for spaces in (300, 500_000):
+            part = {"@type": "Course", "name": "Soil" + " " * spaces + "basics", "url": "/1"}
+            page = f'<script type="application/ld+json">{json.dumps({"@type": "Course", "hasPart": [part]})}</script>'
+            start = time.monotonic()
+            lessons = courses.read_course(page, BASE)["lessons"]
+            self.assertLess(time.monotonic() - start, 1, f"{spaces} spaces")
+            self.assertEqual([l["title"] for l in lessons], ["Soil basics"])
+
+    def test_a_long_name_is_cut_but_keeps_its_length(self):
+        """The duration often stands at the very end, after a sentence or two about the lesson."""
+        self.assertEqual(courses.split_duration("Soil \n\t basics " + "x" * 300 + "  Duration:  approx.  12  min"),
+                         (("Soil basics " + "x" * 300)[:courses.TITLE_MAX], 12))
+
+    def test_links_that_are_never_closed_eat_no_memory(self):
+        """Each text once went into every link still open: 180,000 of them fit into a page and would need over 100 GB."""
+        page = "".join(f'<a href="/courses/intro-gardening/{i}">Plant {i}' for i in range(3000)) + "</a>"
+        tracemalloc.start()
+        try:
+            found = courses.read_course(page, BASE)
+            peak = tracemalloc.get_traced_memory()[1]
+        finally:
+            tracemalloc.stop()
+        self.assertLess(peak, 8_000_000)
+        # Like in a browser: the next link ends the one before it
+        self.assertEqual([l["title"] for l in found["lessons"]], [f"Plant {i}" for i in range(courses.LESSONS_MAX)])
 
     def test_weight_by_length(self):
         self.assertEqual([courses.weight_for(m) for m in (None, 6, 25, 90)], [None, 1, 2, 3])
