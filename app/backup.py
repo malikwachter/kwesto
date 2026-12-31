@@ -44,6 +44,9 @@ TRAVEL_MAX_DAYS = 3650      # a test file's own clock may run at most this far a
 # Biggest number a file may hold. No real game comes near it; a made-up 1e300 as XP would make the
 # level-up loop run forever (1e300 - 100 is still 1e300) and stop the whole server.
 NUMBER_MAX = 10**9
+# Highest level of the hero and the pet in a file. From level 100 on a level takes about six weeks, so no real game
+# comes near it.
+LEVEL_MAX = 10_000
 # Most turns left in a file's open battle. A real one has one turn per missed quest; a made-up billion would
 # keep the battle that runs on its own (game.auto_battles) busy for hours, and every other request waiting.
 BATTLE_TURNS_MAX = 1000
@@ -662,19 +665,22 @@ def turns_left(plan, state):
 
 
 def check_levels(table, values):
-    """The hero and the pet as a real game leaves them: level at least 1, and less XP than the next
+    """The hero and the pet as a real game leaves them: level from 1 to LEVEL_MAX, and less XP than the next
     level needs (give_xp levels up until it is so). A file that breaks this was changed by hand:
     refused, not repaired. Gold may be below 0
     since FORMAT 4 (a debt, see game.add_gold): a made-up debt only hurts its maker."""
     level, xp = values.get("level", 1), values.get("xp", 0)
+    # The two old curves below had no end. Here they stop where the hero's stops today: a made-up level would
+    # allow XP for thousands of level-ups at the next tick.
+    old = min(level, game.XP_LEVEL_STEP_UNTIL)
     needed = game.xp_needed(level) if table == "player" else game.pet_xp_needed(level)
     if table == "player":
         # Before v0.10 each level needed 50 XP more (now XP_LEVEL_STEP): a file from then may hold
         # more XP than the new curve allows. Fine: the next XP the hero earns levels them up.
-        needed = max(needed, 100 + 50 * (level - 1))
+        needed = max(needed, 100 + 50 * (old - 1))
     else:   # … and before v0.14 a pet's level needed 100 XP more each time, without an end
-        needed = max(needed, 100 * level)
-    if level < 1 or not 0 <= xp < needed:
+        needed = max(needed, 100 * old)
+    if not 1 <= level <= LEVEL_MAX or not 0 <= xp < needed:
         raise ValueError(f"impossible {table}")
 
 

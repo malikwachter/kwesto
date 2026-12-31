@@ -766,6 +766,35 @@ class TestBackup(unittest.TestCase):
         self.assertEqual(game.pet(self.db, self.anna)["xp"], 4300)
         self.assertEqual(len(self.quests(self.anna)), 6)   # the real game is untouched
 
+    def test_a_level_no_game_can_reach_is_refused(self):
+        """Work grows with the level: a made-up billion kept the server busy for minutes at every lost battle."""
+        pet = {"species": "fox", "name": None, "xp": 0}
+        for level, fine in ((backup.LEVEL_MAX, True), (backup.LEVEL_MAX + 1, False), (10**9, False)):
+            for table, row in (("player", {"level": level, "best_level": level}), ("pet", pet | {"level": level})):
+                content = json.loads(self.export())
+                content["tables"][table] = [(content["tables"][table][0] if table == "player" else {}) | row]
+                if fine:
+                    self.import_(json.dumps(content))
+                else:
+                    self.refused(content)
+
+    def test_xp_for_thousands_of_levels_at_once_are_refused(self):
+        """The old curve had no end, so a high level allowed XP for any number of level-ups at the next tick:
+        each one brings a message, a line in the chronicle and an item. Older files may still hold a bit more."""
+        old_hero, old_pet = 100 + 50 * (game.XP_LEVEL_STEP_UNTIL - 1), 100 * game.XP_LEVEL_STEP_UNTIL
+        for table, most in (("player", old_hero), ("pet", old_pet)):
+            for xp, fine in ((most - 1, True), (most, False)):
+                content = json.loads(self.export())
+                row = content["tables"]["player"][0] if table == "player" else {"species": "fox", "name": None}
+                content["tables"][table] = [row | {"level": 5000, "xp": xp}]
+                if not fine:
+                    self.refused(content)
+                    continue
+                self.import_(json.dumps(content))
+                todo = self.quests(self.anna)["todo", "Boxes"]["id"]
+                messages = game.check_quest(self.db, self.anna, self.now, todo)
+                self.assertLess(len([m for m in messages if "level_up" in m["key"]]), 6)
+
     def changed(self, table, row=-1, **values):
         """Anna's file with one row of a table changed."""
         content = json.loads(self.export())

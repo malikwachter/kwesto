@@ -248,6 +248,13 @@ def xp_needed(level):
     return 100 + XP_LEVEL_STEP * (min(level, XP_LEVEL_STEP_UNTIL) - 1)
 
 
+def xp_total(level):
+    """All the XP it takes from level 1 to this one: xp_needed of every level before it, without going through them."""
+    done = level - 1
+    growing = min(done, XP_LEVEL_STEP_UNTIL)   # these levels need more each time, the others all the same
+    return 100 * done + XP_LEVEL_STEP * (growing * (growing - 1) // 2 + (done - growing) * (XP_LEVEL_STEP_UNTIL - 1))
+
+
 def base_damage(level):
     return 10 + 3 * (level - 1)
 

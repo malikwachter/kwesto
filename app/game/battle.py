@@ -14,7 +14,7 @@ from .knobs import (AUTO_BATTLE_HIT, BOSS_DAYS, BOSS_MEDALS, BOSS_REST, BOSS_SIZ
                     HP_MAX, WEAR_SHARE)
 from .core import (any_pet, base_damage, day_plus, discover, drop, equipped, equipped_joker, event,
                    GameError, give_xp, info, msg, pet, pet_params, player, protection_percent,
-                   phase_factor, read_plan, rng, set_player, today_of, attack_value, xp_needed)
+                   phase_factor, read_plan, rng, set_player, today_of, attack_value, xp_total)
 from .badges import badge_news, badges_seen, check_achievements, count_events, give_badge
 from .quests import with_parent
 from .calendar import note_streak_day
@@ -532,7 +532,7 @@ def what_it_took(db, uid, st, before, bag, sad):
     (give_back.py). before (the hero), bag and sad (the pet's sad_until) are from before its first turn. Only losses:
     what it won stays anyway."""
     hero, left, dead = player(db, uid), bag_of(db, uid), st["result"] == "death"
-    total = lambda p: p["xp"] + sum(xp_needed(level) for level in range(1, p["level"]))
+    total = lambda p: p["xp"] + xp_total(p["level"])
     pt = pet(db, uid)
     took = {"xp": total(before) - total(hero) if dead else 0,
             "gold": before["gold"] - hero["gold"] if dead else 0,

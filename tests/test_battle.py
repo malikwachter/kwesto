@@ -2,6 +2,7 @@
 Run with:  python3 -m unittest discover tests
 """
 import json
+import time
 from unittest import mock
 
 from game_base import UID, TOMORROW, Basics  # sets the path to app/ first
@@ -48,6 +49,18 @@ class TestBattle(Basics):
         self.later(days=2, hours=4)     # Wednesday 12:00 = deadline for Tuesday
         self.assertIsNone(game.open_battle(self.db, UID))
         self.assertLess(self.p()["hp"], 100)
+
+    def test_what_a_lost_auto_battle_took_is_quick_at_any_level(self):
+        """The XP of all levels so far once were added up level by level: with a forged level everybody waited."""
+        game.add_quest(self.db, UID, self.now, "A", "daily", 2, start=TOMORROW)
+        self.later(days=1)
+        for level in (3, 102, 3 * 10**7):
+            game.set_player(self.db, UID, level=level, xp=30, hp=1)
+            before = time.monotonic()
+            self.later(days=1, hours=4 if level == 3 else 0)   # noon: the deadline
+            self.assertLess(time.monotonic() - before, 1, level)
+            b = self.db.execute("SELECT state FROM battles WHERE status != 'open' ORDER BY day DESC").fetchone()
+            self.assertEqual(json.loads(b["state"])["took"]["xp"], 30 + game.xp_needed(level - 1))   # that level and what it had
 
     def test_boss_victory_brings_egg(self):
         q = game.add_quest(self.db, UID, self.now, "A", "daily", 3)
@@ -147,6 +160,8 @@ class TestBattle(Basics):
 
     def test_level_curve_grows_by_the_step(self):
         self.assertEqual([game.xp_needed(level) for level in (1, 2, 3, 100, 101, 500)], [100, 140, 180, 4060, 4060, 4060])
+        for level in (1, 2, 3, 99, 100, 101, 102, 500):
+            self.assertEqual(game.xp_total(level), sum(game.xp_needed(n) for n in range(1, level)), level)
         # XP from an old save above the new curve is not lost: the next XP levels up.
         game.set_player(self.db, UID, level=4, xp=240)   # fine on the old curve (+50: 250 to level 5), above 220
         game.give_xp(self.db, UID, self.now, 140, [])     # 380 = 220 for level 5 + 160 towards level 6
