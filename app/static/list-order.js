@@ -5,7 +5,8 @@
 const LIST_ORDER = ["daily", "todo", "project", "habit"];
 const listOrder = () => prefs.order || LIST_ORDER;
 const listCards = () => [...document.querySelectorAll("#page-quests > [data-list-card]")];
-const shownLists = () => listCards().map((card) => card.dataset.listCard);
+// Without the card with ideas: it always stands below the lists and has no place in their order.
+const shownLists = () => listCards().map((card) => card.dataset.listCard).filter((name) => LIST_ORDER.includes(name));
 
 // `shown` = the lists on the page in their new order. A list that isn't there (no projects) keeps its place.
 function saveListOrder(shown) {
