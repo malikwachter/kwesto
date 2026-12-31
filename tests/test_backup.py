@@ -527,6 +527,43 @@ class TestBackup(unittest.TestCase):
         self.assertEqual(e.exception.key, "error.import_bad_file")
         self.assertFalse(accounts.get(self.db, self.anna)["test_account"])
 
+    def test_time_travel_in_a_file_cannot_skip_the_limit_of_days(self):
+        """A test file's own clock counts for the limit too: else every day up to it is caught up while all others
+        wait, twice, and longer the further it is (694 days took 4 s, 19 years more than 3 minutes)."""
+        content = json.loads(self.export())
+        longest = backup.IMPORT_MAX_AGE_DAYS * 24 * 60
+        for minutes in (longest + 24 * 60, 10**7, -10**7):
+            content["account"] = {"test_account": 1, "time_offset": minutes}
+            with mock.patch.object(game, "settle", side_effect=ValueError) as settle:   # without the limit it would run for minutes
+                self.refused(content)
+            settle.assert_not_called()
+        self.assertFalse(accounts.get(self.db, self.anna)["test_account"])
+        self.assertEqual(len(self.quests(self.anna)), 6)   # the real game is untouched
+        content["account"]["time_offset"] = longest   # as far as an old backup may lie behind: still fine
+        self.import_(json.dumps(content))
+        self.assertEqual(accounts.get(self.db, self.anna)["time_offset"], longest)
+
+    def test_a_test_account_far_ahead_keeps_its_clock(self):
+        """The limit is about the days to catch up. A test game that travelled for years has none, as long as its
+        clock stays within TRAVEL_MAX_DAYS; beyond that nobody can tell what else would count up to there."""
+        self.db.execute("UPDATE accounts SET test_account = 1 WHERE id = ?", (self.anna,))
+        for days, fine in ((backup.TRAVEL_MAX_DAYS, True), (backup.TRAVEL_MAX_DAYS + 1, False)):
+            content = json.loads(self.export())
+            there = self.now + timedelta(days=days)
+            yesterday = (there - timedelta(days=1)).date().isoformat()
+            content["day"] = there.date().isoformat()
+            content["tables"]["player"][0]["settled_until"] = yesterday
+            content["account"] = {"test_account": 1, "time_offset": days * 24 * 60}
+            check = lambda: backup.read(self.db, self.anna, self.now, KEY, json.dumps(content))
+            if fine:
+                check()
+                self.import_(json.dumps(content))
+                self.db.execute("UPDATE accounts SET time_offset = 0 WHERE id = ?", (self.anna,))
+            else:
+                with self.assertRaises(game.GameError) as e:
+                    check()   # already before the password
+                self.assertEqual(e.exception.key, "error.import_bad_file")
+
     def test_a_file_from_the_future_is_refused(self):
         """A last settled day after today would mean no day change, no boss and no cost until then: a free
         pause from an edited file, or a locked game from a server whose clock ran ahead."""

@@ -40,6 +40,7 @@ OLDEST_FORMAT = 1           # older files are refused: raise it only if old file
 IMPORT_MAX_BYTES = 5_000_000   # a year of playing is well below 1 MB
 TEXT_MAX = 200_000          # longest single value (a battle's plan and log are the longest)
 IMPORT_MAX_AGE_DAYS = 400   # older backups are refused: every day in between is caught up (battles, pet), which takes a while
+TRAVEL_MAX_DAYS = 3650      # a test file's own clock may run at most this far ahead: what counts up to today must come to an end
 # Biggest number a file may hold. No real game comes near it; a made-up 1e300 as XP would make the
 # level-up loop run forever (1e300 - 100 is still 1e300) and stop the whole server.
 NUMBER_MAX = 10**9
@@ -223,6 +224,8 @@ def read(db, uid, now, key, text, others=False):
         raise game.GameError("error.import_bad_file") from None
     if (game.today_of(db, uid, now) - day).days > IMPORT_MAX_AGE_DAYS:
         raise game.GameError("error.import_too_old_backup", days=IMPORT_MAX_AGE_DAYS)
+    if abs(file_clock(accounts.get(db, uid), content)) > TRAVEL_MAX_DAYS * 24 * 60:
+        raise game.GameError("error.import_bad_file")
     if runs_ahead(db, uid, now, content):
         raise game.GameError("error.import_future")
     sent = content.pop("signature", None)
@@ -239,6 +242,14 @@ def read(db, uid, now, key, text, others=False):
     return content, facts
 
 
+def file_clock(account, content):
+    """How many minutes the file's game runs ahead of the real time (dev mode's time travel). Only a test
+    account keeps it: otherwise a changed file could set the clock ahead."""
+    data = content.get("account") if isinstance(content.get("account"), dict) else {}
+    offset = data.get("time_offset")
+    return offset if (account["test_account"] or data.get("test_account")) and type(offset) is int else 0
+
+
 def runs_ahead(db, uid, now, content):
     """True if the file's game day, last settled day or last death lies after today. A settled day in
     the future means no day change, no boss and no cost until then: a free pause from an edited file, or
@@ -246,14 +257,7 @@ def runs_ahead(db, uid, now, content):
     comes along with the file (replace_game), so its later days are fine. Values that are no dates are
     left to the trial run."""
     account = accounts.get(db, uid)
-    data = content.get("account") if isinstance(content.get("account"), dict) else {}
-    offset = data.get("time_offset")
-    if (account["test_account"] or data.get("test_account")) and type(offset) is int:
-        try:
-            now += timedelta(minutes=offset - account["time_offset"])
-        except OverflowError:
-            return False   # far beyond year 9999: the trial run refuses it
-    today = game.today_of(db, uid, now)
+    today = game.today_of(db, uid, now + timedelta(minutes=file_clock(account, content) - account["time_offset"]))
     rows = content["tables"].get("player")
     days = [content.get("day")] + [row.get(column) for row in (rows if isinstance(rows, list) else []) if isinstance(row, dict)
                     for column in ("settled_until", "died_on")]
@@ -338,13 +342,13 @@ def trial_run(db, uid, now, content, facts, account):
     try:
         db.backup(copy)   # the whole database: small, and importing is rare
         replace_game(copy, uid, now, content, facts, account)
+        # The next request's time: the same clock, with the time travel the file brought along. Before the limit
+        # below, or a file could travel past it.
+        now += timedelta(minutes=accounts.get(copy, uid)["time_offset"] - account["time_offset"])
         row = game.player(copy, uid)
         if row and (game.today_of(copy, uid, now) - date.fromisoformat(row["settled_until"])).days \
                 > IMPORT_MAX_AGE_DAYS + 1:   # +1: a backup's last settled day is the day before it
             raise ValueError("too many days to catch up")
-        # The next request's time: the same clock, with the time travel the file brought along
-        travel = accounts.get(copy, uid)["time_offset"] - account["time_offset"]
-        now += timedelta(minutes=travel)
         game.settle(copy, uid, now)
         open_everything(copy, uid, now)
         game.settle(copy, uid, now + timedelta(days=2))   # by then an open battle's deadline has passed
@@ -378,14 +382,12 @@ def replace_game(db, uid, now, content, facts, account):
         raise game.GameError("error.import_bad_file") from None   # the server rolls everything back
     game.badges_seen(db, uid)   # the file's badges are no news: one toast for each would be a flood
     data = content.get("account") if isinstance(content.get("account"), dict) else {}
-    offset = data.get("time_offset", 0)
     # A test account (dev mode here, or the file says so) stays one. A file this server can't check
     # does NOT make a test account (that punished honest moves to another server): it only loses what
     # is dated from today on (game.drop_from_import_day) and its running effects are cut (game.cap_running).
     test = account["test_account"] or bool(data.get("test_account"))
     moved = not facts["trusted"] and not test
-    # Time travel only for test accounts: otherwise a changed file could set the clock ahead.
-    offset = offset if test and type(offset) is int else 0
+    offset = file_clock(account, content)
     db.execute("UPDATE accounts SET test_account = ?, time_offset = ? WHERE id = ?", (int(test), offset, uid))
     travelled = now + timedelta(minutes=offset - account["time_offset"])   # a test file's own clock
     game.drop_odd_phases(db, uid, game.today_of(db, uid, travelled).isoformat())
